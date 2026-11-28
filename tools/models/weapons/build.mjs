@@ -22,7 +22,7 @@ const SRC = join(ROOT, 'tools', 'models', 'weapons');
 const OUT = join(ROOT, 'assets', 'models', 'weapons');
 const MANIFEST = join(ROOT, 'js', 'weapons', 'weapon-art-manifest.js');
 const BLENDER = process.env.BLENDER || 'blender';
-const NOT_WEAPONS = new Set(['kit', 'preview']);
+const NOT_WEAPONS = new Set(['kit', 'preview', 'rifle']);   // 공용 모듈(무기가 아님)
 
 const all = readdirSync(SRC).filter((f) => f.endsWith('.py')).map((f) => f.slice(0, -3)).filter((id) => !NOT_WEAPONS.has(id)).sort();
 const pick = process.argv.slice(2);

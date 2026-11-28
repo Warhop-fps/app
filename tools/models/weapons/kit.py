@@ -293,6 +293,8 @@ def empty(name, pos, parent=None):
 FINISH = {
     # 이름: (밑색, 금속성, 거칠기, 닳은 곳 색, 닳은 곳 금속성, 닳은 곳 거칠기, 닳음 세기, 미세 요철 세기, 요철 크기)
     'cerakote':  ((0.040, 0.042, 0.045), 0.15, 0.58, (0.42, 0.43, 0.44), 0.9, 0.32, 1.0, 0.15, 900),
+    'lightgrey': ((0.300, 0.310, 0.320), 0.55, 0.42, (0.62, 0.63, 0.64), 0.9, 0.30, 0.7, 0.12, 900),
+    'plum':      ((0.075, 0.062, 0.088), 0.15, 0.55, (0.40, 0.39, 0.42), 0.85, 0.32, 0.9, 0.15, 900),
     'tan':       ((0.300, 0.255, 0.190), 0.05, 0.66, (0.46, 0.44, 0.40), 0.85, 0.35, 0.9, 0.15, 900),
     'od':        ((0.120, 0.135, 0.090), 0.05, 0.64, (0.42, 0.43, 0.40), 0.85, 0.35, 0.9, 0.15, 900),
     'polymer':   ((0.030, 0.031, 0.033), 0.0, 0.72, (0.09, 0.09, 0.095), 0.0, 0.55, 0.6, 0.35, 1800),
@@ -429,6 +431,9 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP'):
     meshes = [o for o in sc.objects if o.type == 'MESH']
     for o in meshes:
         apply_mods(o)
+        far = [v.co for v in o.data.vertices if max(abs(v.co.x), abs(v.co.y), abs(v.co.z)) > 2.0]
+        if far:
+            raise RuntimeError(f"{o.name}: 정점 {len(far)}개가 2 m 밖으로 튀었다(깎기·모따기 실패). 예: {tuple(round(c, 3) for c in far[0])}")
     bakeable = [o for o in meshes if not _is_plain(o)]
     # 굽는 것 중 부품이 아닌 것은 몸통 하나로
     body_parts = [o for o in bakeable if o.name not in parts]
@@ -555,7 +560,7 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP'):
         o.select_set(False)
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=False, export_apply=True, export_yup=True,
-        export_image_format=image_format, export_texcoords=True, export_normals=True, export_tangents=False,
+        export_image_format=image_format, export_image_quality=65, export_texcoords=True, export_normals=True, export_tangents=False,
         export_materials='EXPORT', export_animations=False, export_extras=False, export_cameras=False, export_lights=False,
     )
     keep = os.environ.get('KIT_KEEP')      # 굽은 텍스처를 확인하고 싶을 때 남길 폴더

@@ -16,7 +16,7 @@ const ASSETS_DOC = readFileSync(new URL('../docs/ASSETS.md', import.meta.url), '
 /** 게임이 디코더 없이 읽는 확장(CSP에 wasm 허용이 없어 Draco·meshopt·KTX2는 못 쓴다) */
 const ALLOWED_EXT = ['EXT_texture_webp', 'KHR_materials_emissive_strength', 'KHR_mesh_quantization', 'KHR_texture_transform'];
 /** 무기 하나의 상한 */
-const MAX_BYTES = 800 * 1024, MAX_TRIS = 14000;
+const MAX_BYTES = 1024 * 1024, MAX_TRIS = 18000;   // 긴 총(지정사수·저격·LN-3)까지 들어가는 상한. 보통 소총 700 KB·1.3만, 권총 400 KB·6천
 
 function readGlb(buf) {
   assert.equal(buf.readUInt32LE(0), 0x46546c67, 'glTF 매직');

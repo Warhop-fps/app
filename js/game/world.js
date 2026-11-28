@@ -925,6 +925,7 @@ function buildWorld(ctx, opts) {
     if (local.loadout && !pickableWeapons(ruleset, null, mode === 'zombie').includes(local.loadout)) local.loadout = null;
     arsenal.setAllowedSlots(rulesetOf(ruleset).slots);
     arsenal.setLoadout(resolveLoadout());
+    if (typeof vm.requestArt === 'function') vm.requestArt(Object.values(arsenal.getLoadout() || {}));   // 장비 무기의 Blender 모형만 미리 받는다
     settleArsenal();
     return ruleset;
   }
@@ -1201,6 +1202,7 @@ function buildWorld(ctx, opts) {
         play('switch', { gain: 0.6 });
       }
     } else arsenal.setLoadout({ [key]: id });
+    if (typeof vm.requestArt === 'function') vm.requestArt([id]);
     settleArsenal();
     return true;
   }

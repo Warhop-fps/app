@@ -2927,7 +2927,8 @@ export function createViewmodel(camera, opts = {}) {
     if (!glbSwap.size) return;
     for (const key of [...glbSwap]) {
       const old = models[key];
-      if (old && !old.glb && cur === old && visible) continue;
+      // 들고 보이는 무기는 바꾸지 않는다. 단 꺼내는 동작 중(drawT < 1)이거나 스코프로 모형이 숨었으면 바꾼다(배틀로얄·좀비 줍기는 들자마자 받기 시작하므로)
+      if (old && !old.glb && cur === old && visible && root.visible && drawT >= 1) continue;
       glbSwap.delete(key);
       if (!old || old.glb) continue;
       const held = cur === old;
@@ -2947,7 +2948,9 @@ export function createViewmodel(camera, opts = {}) {
       if (held) {
         const id = curId;
         curId = null; cur = null;
+        const keepDraw = drawT, keepAds = adsBlend;   // 꺼내던 동작·조준 상태를 이어 간다(처음부터 다시 꺼내지 않게)
         setWeapon(id);
+        drawT = keepDraw; adsBlend = keepAds;
       }
     }
   }
@@ -2975,7 +2978,7 @@ export function createViewmodel(camera, opts = {}) {
       const m = BUILDERS[key]();
       m.id = key;
       m.def = getDef(key) || {};
-      if (!useGlb(m, key)) requestGlb(key);
+      useGlb(m, key);                        // 받아 둔 모형이 있으면 쓴다. 받기는 실제로 들 때(setWeapon)·장비를 정할 때(requestArt)만
       models[key] = finalize(m);
     }
     return models[key];
@@ -3194,6 +3197,7 @@ export function createViewmodel(camera, opts = {}) {
     if (!id) return false;
     if (id === curId && cur) { syncShield(); return true; }
     const m = ensureModel(id);
+    requestGlb(builderIdFor(id));
     for (const k of Object.keys(models)) models[k].g.visible = models[k] === m;
     curId = id;
     cur = m;
@@ -4002,6 +4006,8 @@ export function createViewmodel(camera, opts = {}) {
     /** 최상위 그룹(디버그용) */
     group: root,
     setWeapon,
+    /** 장비(주무기·보조·칼·투척)를 정했을 때 그 무기들의 Blender 모형만 미리 받는다(36종을 한꺼번에 받지 않게) */
+    requestArt: (ids) => { for (const id of ids || []) if (typeof id === 'string') requestGlb(builderIdFor(id)); },
     play,
     update,
     setTeam,
