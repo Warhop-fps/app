@@ -425,16 +425,21 @@ const front = [
   ...vending(-13.4, -12.5, 'white', 'neon_cyan'),
   ...vending(12.5, 13.4, 'container_red', 'neon_pink')
 ];
-// 생울타리(1.9 m). 관광버스 뒤(x 8.5~19.5)는 위가 평평하고 두툼하게 다듬은 덩어리(깊이 2.3 m)와 그 뒤의 높은 측백 줄(5 m, 버스 지붕에서 뛴 최고 높이 약 4.4 m보다 높다)이라,
-// 버스 지붕(3.1 m)에서 걸어 내려서거나 뛰어도(달려 뛰면 뒤 줄에 막혀) 평평한 윗면에 올라선다. 버스 지붕 가장자리(z 19.3)와 0.8 m 떨어져 있다.
-// 그 뒤 숲길은 폭 1.1 m로 좁아진다(요청 2026-12-01)
-const HEDGE_TOP = { x0: 8.5, x1: 19.5, z0: 20.1, z1: 22.4, back: 22.9 };
+// 생울타리(1.235 m, 예전 1.9 m에서 35% 낮춤, 요청 2026-12-01). 러너가 뛰어오르는 높이(1.3 m 위부터)와 좀비 길찾기의 뛰어오르기(1.2 m까지)보다 높아
+// 좀비는 위로 올라오지 않는다. 사람은 턱 오르기로 오른다. 관광버스 뒤(x 8.5~19.5)는 위가 평평하고 두툼하게 다듬은 덩어리(깊이 2.3 m)와
+// 그 뒤의 측백 줄(3.25 m)이라, 버스 지붕(3.1 m)에서 걸어 내려서면 평평한 윗면에 내려선다. 버스 지붕 가장자리(z 19.3)와 0.8 m 떨어져 있다.
+// 그 뒤 숲길은 폭 1.1 m로 좁아진다
+const HEDGE_H = 1.9 * 0.65;
+const HEDGE_TOP = { x0: 8.5, x1: 19.5, z0: 20.1, z1: 22.4, back: 22.9, backH: 5 * 0.65 };
 const hedge = [
-  rect(-HALF_X, HEDGE_Z - 0.35, -22.5, HEDGE_Z + 0.35, 0, 1.9, 'moss'),
-  rect(-19.5, HEDGE_Z - 0.35, HEDGE_TOP.x0, HEDGE_Z + 0.35, 0, 1.9, 'moss'),
-  rect(HEDGE_TOP.x0, HEDGE_TOP.z0, HEDGE_TOP.x1, HEDGE_TOP.z1, 0, 1.9, 'moss'),
-  rect(HEDGE_TOP.x0, HEDGE_TOP.z1, HEDGE_TOP.x1, HEDGE_TOP.back, 0, 5, 'moss'),
-  rect(22.5, HEDGE_Z - 0.35, HALF_X, HEDGE_Z + 0.35, 0, 1.9, 'moss')
+  rect(-HALF_X, HEDGE_Z - 0.35, -22.5, HEDGE_Z + 0.35, 0, HEDGE_H, 'moss'),
+  rect(-19.5, HEDGE_Z - 0.35, HEDGE_TOP.x0, HEDGE_Z + 0.35, 0, HEDGE_H, 'moss'),
+  rect(HEDGE_TOP.x0, HEDGE_TOP.z0, HEDGE_TOP.x1, HEDGE_TOP.z1, 0, HEDGE_H, 'moss'),
+  rect(HEDGE_TOP.x0, HEDGE_TOP.z1, HEDGE_TOP.x1, HEDGE_TOP.back, 0, HEDGE_TOP.backH, 'moss'),
+  rect(22.5, HEDGE_Z - 0.35, HALF_X, HEDGE_Z + 0.35, 0, HEDGE_H, 'moss'),
+  // 숲길 두 문 앞 측백 덤불(3.25 m): 낮아진 생울타리 너머로 편의점 앞에서 좀비 문이 보이지 않게 가린다. 뒤 숲길은 2.1 m 남는다
+  rect(-26.2, HEDGE_Z + 0.35, -23.8, HEDGE_Z + 0.95, 0, HEDGE_TOP.backH, 'moss'),
+  rect(23.8, HEDGE_Z + 0.35, 26.2, HEDGE_Z + 0.95, 0, HEDGE_TOP.backH, 'moss')
 ];
 
 /* ---------------- 맵 밖 경치 ---------------- */

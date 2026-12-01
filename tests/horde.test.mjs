@@ -2235,3 +2235,16 @@ describe('보호막이 다 막은 피격', () => {
     assert.ok(!ev2.some((e) => e.type === 'shielded'));
   });
 });
+
+describe('휴게소 생울타리', () => {
+  test('좀비는 생울타리 위로 오르지 않는다: 길찾기에 걷는 칸이 없고, 러너가 뛰어오르는 높이(1.3 m)보다 낮다', async () => {
+    const { default: restarea } = await import('../js/maps/restarea.js');
+    const rnav = buildNavGrid(restarea);
+    for (const [x, z] of [[14, 21.3], [0, 20.9], [-25, 20.9], [25, 20.9]]) {
+      assert.equal(rnav.nearestWalkable({ x, y: 1.3, z }, 0.3), null, `x ${x} 위`);
+    }
+    const tops = restarea.solids.filter((s) => s.mat === 'moss' && s.z + s.d / 2 > 19.5 && s.h < 2).map((s) => s.y + s.h);
+    assert.ok(tops.length >= 4);
+    for (const top of tops) assert.ok(top < 1.3, `윗면 ${top}`);
+  });
+});

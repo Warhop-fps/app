@@ -1600,7 +1600,7 @@ export function createHorde(o = {}) {
       }
       return;
     }
-    // 러너: 노리는 사람이 걸어서 못 닿는 높은 곳(방음벽·생울타리 위 등)에 있고 더 다가가지 못하고 있으면 그 자리로 뛰어오른다
+    // 러너: 노리는 사람이 걸어서 못 닿는 높은 곳(방음벽·관광버스 지붕 위 등)에 있고 더 다가가지 못하고 있으면 그 자리로 뛰어오른다
     const lp = Z.t && Z.t.leap && !T.decoy ? Z.t.leap : null;
     if (lp && now >= Z.hopAt && dy >= HOP_MIN_UP && dy <= lp.up && d <= lp.range && now - Z.progressAt > lp.stallMs && startHop(Z, T, lp)) return;
     // 원거리 적(산성 좀비·비행 좀비·마녀·폭격 하피): 쿨타임이 끝났고 사거리 안에서 보이면 한 발 쏜다(분신에게는 다가가 할퀸다).
