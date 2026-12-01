@@ -6,6 +6,6 @@
  *          three.js에 의존하지 않아 node에서도 불러올 수 있다.
  */
 export const BRAND = Object.freeze({
-  name: 'SKALA 작전',   // 한국어 화면 이름
-  nameEn: 'SKALA OPS'   // 영어 화면 이름
+  name: 'WarHop',       // 한국어 화면 이름
+  nameEn: 'WarHop'      // 영어 화면 이름
 });

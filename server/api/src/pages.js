@@ -89,7 +89,7 @@ export function checkoutHtml(opts) {
   const attrText = Object.entries(attrs).map(([k, v]) => `${k}="${escapeHtml(v)}"`).join(' ');
   const body = `<main id="pay" ${attrText}>
   ${opts.test ? '<span class="tag">테스트 결제</span>' : ''}
-  <h1>SKALA 작전 코인 충전</h1>
+  <h1>WarHop 코인 충전</h1>
   ${opts.test ? '<p class="warn">토스페이먼츠 테스트 결제예요. 결제창이 열려도 실제로 돈이 나가지 않아요.</p>' : ''}
   <dl>
     <dt>상품</dt><dd>${escapeHtml(opts.orderName)}</dd>
@@ -103,7 +103,7 @@ export function checkoutHtml(opts) {
   <p id="msg" role="status"></p>
   <small>결제를 마치면 게임으로 돌아가고 코인이 바로 들어와요. 그 코인을 쓰지 않았다면 상점의 구매 내역에서 ${escapeHtml(String(opts.refundDays))}일 안에 환불할 수 있어요.</small>
 </main>`;
-  return layout('SKALA 작전 테스트 결제', body, { script: true });
+  return layout("WarHop 테스트 결제", body, { script: true });
 }
 
 export function messageHtml({ title, text, returnUrl }) {

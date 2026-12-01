@@ -92,7 +92,7 @@ aws configure sso
 
 | 질문 | 답 |
 |---|---|
-| SSO session name | `skala` |
+| SSO session name | `warhop` |
 | SSO start URL | 3-7에서 메모한 포털 URL |
 | SSO region | `ap-northeast-2` |
 | SSO registration scopes | 그냥 엔터 |
@@ -104,12 +104,12 @@ aws configure sso
 | (계정이 하나면 자동 선택) | — |
 | CLI default client Region | `ap-northeast-2` |
 | CLI default output format | `json` |
-| CLI profile name | `skala` |
+| CLI profile name | `minkyu` |
 
 확인:
 
 ```powershell
-$env:AWS_PROFILE = 'skala'; aws sts get-caller-identity
+$env:AWS_PROFILE = 'minkyu'; aws sts get-caller-identity
 ```
 
 성공: `"Account": "1234..."`, `"Arn": "...AWSReservedSSO_AdministratorAccess.../minkyu"`.
@@ -117,11 +117,11 @@ $env:AWS_PROFILE = 'skala'; aws sts get-caller-identity
 다음부터는 PowerShell을 열 때마다 이 두 줄이면 된다(8시간마다 다시):
 
 ```powershell
-aws sso login --profile skala
+aws sso login --profile minkyu
 ```
 
 ```powershell
-$env:AWS_PROFILE = 'skala'
+$env:AWS_PROFILE = 'minkyu'
 ```
 
 ## 5. 지원금·예산 확인 (브라우저, 5분)
@@ -143,5 +143,5 @@ $env:AWS_PROFILE = 'skala'
 | 설치 뒤 `aws`를 찾을 수 없음 | 창을 새로 안 엶 | PowerShell 닫고 새로 열기 |
 | `Installer hash does not match` | 받는 도중 파일이 바뀜(또는 게시자가 막 새 버전을 냄) | **설치하지 말고** 몇 시간 뒤 다시. 해시 무시 옵션은 쓰지 않는다 |
 | `aws configure sso`에서 `InvalidRequestException` | 포털 URL·리전이 틀림 | 3-7의 URL, Identity Center를 켠 리전 다시 확인 |
-| `Token has expired` / `ExpiredToken` | 8시간 지남 | `aws sso login --profile skala` |
-| `Unable to locate credentials` | 새 창에서 프로필을 안 정함 | `$env:AWS_PROFILE = 'skala'` |
+| `Token has expired` / `ExpiredToken` | 8시간 지남 | `aws sso login --profile minkyu` |
+| `Unable to locate credentials` | 새 창에서 프로필을 안 정함 | `$env:AWS_PROFILE = 'minkyu'` |
