@@ -21,6 +21,7 @@
     "server:install": "npm --prefix server ci",
     "server:bots": "node server/tools/bots.js",
     "server:load": "node server/tools/load.js",
+    "server:ramp": "node server/tools/load-ramp.js",
     "test:server": "node --test \"server/test/*.test.mjs\""
   },
   "engines": {
