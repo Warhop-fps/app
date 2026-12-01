@@ -42,6 +42,7 @@ import { createBot, pickBotWeapon, botLoadout, loadoutKey } from './bots.js';
 import { BOMB, BOMB_REASON_LABELS, siteAt, within, otherTeam } from './mission.js';
 import { buildNavGrid } from './navgrid.js';
 import { meleeTrace } from './world.js';
+import { isBackshot } from './backshot.js';
 import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
 import { startHordeSolo } from './horde/solo.js';
 import { h, btn } from '../ui/dom.js';
@@ -788,7 +789,7 @@ export function createPractice({ ctx, world, ui }) {
       }
       if (ev.attacker === me.id && ev.victim !== me.id) {
         if (ev.halfShot) myHalfShots++;
-        world.feedbackDamage({ amount: ev.amount, head: !!ev.head, kill: ev.hp <= 0, half: !!ev.halfShot, incoming: false });
+        world.feedbackDamage({ amount: ev.amount, head: !!ev.head, kill: ev.hp <= 0, half: !!ev.halfShot, back: !!ev.back, incoming: false });
       }
     }
     /** 배틀로얄 구급상자: match 'heal' → 체력 */
@@ -801,7 +802,7 @@ export function createPractice({ ctx, world, ui }) {
       if (ui) {
         if (ev.cause === 'zone') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'zone', weaponName: t('game.br.zoneName'), weaponIcon: '⛔', weaponShort: t('game.br.zoneShort'), mode: 'ffa' });
         else if (ev.cause === 'fall') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'fall', weaponName: t('game.br.fallName'), weaponIcon: '🪂', weaponShort: t('game.br.fallShort'), mode: 'ffa' });
-        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, weaponId: ev.weaponId, head: ev.head, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
+        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, weaponId: ev.weaponId, head: ev.head, back: !!ev.back, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
       }
       world.noteKill({ killer: ev.killer, victim: ev.victim, killerTeam: ev.killerTeam, victimTeam: ev.victimTeam });   // 연속 킬(내 킬만 센다)
       alive.set(ev.victim, false);
@@ -904,7 +905,7 @@ export function createPractice({ ctx, world, ui }) {
         const st = standings(view) || {};
         let ranking = Array.isArray(resultsEv && resultsEv.ranking) && resultsEv.ranking.length ? resultsEv.ranking
           : Array.isArray(st.ranking) && st.ranking.length ? st.ranking : ffaRanking();
-        ranking = ranking.map((r, i) => ({ rank: r.rank || i + 1, id: r.id, name: r.name || nameOf(r.id), kills: r.kills | 0, deaths: r.deaths | 0, head: (r.head ?? r.headshots) | 0, me: r.id === me.id, bot: r.bot ?? (r.id !== me.id) }));
+        ranking = ranking.map((r, i) => ({ rank: r.rank || i + 1, id: r.id, name: r.name || nameOf(r.id), kills: r.kills | 0, deaths: r.deaths | 0, head: (r.head ?? r.headshots) | 0, back: (r.back ?? r.backshots) | 0, me: r.id === me.id, bot: r.bot ?? (r.id !== me.id) }));
         const winnerId = resultsEv ? resultsEv.winner || null : st.winnerId || null;
         ui.show('results', {
           mode: 'ffa', ruleset: rs.id, ranking, winnerId, winnerName: winnerId ? nameOf(winnerId) : '', reason: resultsEv ? resultsEv.reason : '',
@@ -934,7 +935,7 @@ export function createPractice({ ctx, world, ui }) {
     /* ---------- 내 판정 → match ---------- */
     offs.push(world.on('hitClaim', (c) => {
       myProtectUntil = 0;                       // 먼저 공격하면 보호 끝(match와 같은 규칙)
-      apply(match.claimHit({ attackerId: me.id, victimId: c.victimId, weaponId: c.weaponId, part: c.part, dist: c.dist, kind: c.kind, count: c.count, shotId: c.shotId, t: c.t }));
+      apply(match.claimHit({ attackerId: me.id, victimId: c.victimId, weaponId: c.weaponId, part: c.part, dist: c.dist, kind: c.kind, count: c.count, shotId: c.shotId, t: c.t, back: c.back === true }));
     }));
     offs.push(world.on('explosion', (x) => {
       if (ffa) {                                // 수류탄도 '먼저 공격' → 던진 사람의 보호 끝(match와 같은 규칙)
@@ -1145,6 +1146,12 @@ export function createPractice({ ctx, world, ui }) {
       }
     }
 
+    /** 사격 대상 목록(targetsFor)에서 맞은 사람의 yaw를 찾아 백샷인지 본다 */
+    function backshotOf(list, victimId, d) {
+      const id = String(victimId);
+      const tgt = list.find((x) => x && String(x.id) === id);
+      return !!tgt && isBackshot(d, tgt.yaw);
+    }
     function botClaim(b, claim) {
       if (ffa && b.protectUntil > simMs) { b.protectUntil = 0; world.setActorProtect(b.id, 0); }   // 먼저 공격하면 보호 끝
       apply(match.claimHit(claim));
@@ -1165,7 +1172,7 @@ export function createPractice({ ctx, world, ui }) {
         if (!shown || (hit.kind === 'player' && shown.hit.kind !== 'player')) shown = { hit, d };
         if (hit.kind !== 'player') continue;
         const v = byVictim.get(hit.id);
-        if (!v) byVictim.set(hit.id, { hit, count: 1 });
+        if (!v) byVictim.set(hit.id, { hit, count: 1, d });
         else {
           v.count++;
           if (PART_ORDER.indexOf(hit.part) < PART_ORDER.indexOf(v.hit.part)) v.hit = hit;
@@ -1180,7 +1187,9 @@ export function createPractice({ ctx, world, ui }) {
       hear(e, b.id, b.team);
       const shotId = ++b.shotSeq;
       for (const [victimId, v] of byVictim) {
-        botClaim(b, { attackerId: b.id, victimId, weaponId: ev.weaponId, part: v.hit.part, dist: v.hit.dist, count: v.count, shotId });
+        // 백샷: 사람의 사격과 같은 규칙(game/backshot.js). 맞은 쪽이 바라보던 방향은 사격 대상 목록의 yaw
+        const back = backshotOf(list, victimId, v.d);
+        botClaim(b, { attackerId: b.id, victimId, weaponId: ev.weaponId, part: v.hit.part, dist: v.hit.dist, count: v.count, shotId, ...(back ? { back: true } : null) });
       }
     }
     function botWeaponEvent(b, ev) {
@@ -1189,11 +1198,14 @@ export function createPractice({ ctx, world, ui }) {
         case 'swing': world.actorFire({ id: b.id, weaponId: ev.weaponId, origin: eyeOf(b), dir: dirFromYawPitch(b.yaw, b.pitch), kind: ev.kind }); break;
         case 'melee': {
           const e = eyeOf(b);
-          const hit = meleeTrace(map.world, e, dirFromYawPitch(b.yaw, b.pitch), num(ev.range, 1.8), num(ev.arc, 0.6), targetsFor(b), b.id);
+          const f = dirFromYawPitch(b.yaw, b.pitch);
+          const list = targetsFor(b);
+          const hit = meleeTrace(map.world, e, f, num(ev.range, 1.8), num(ev.arc, 0.6), list, b.id);
           if (hit) {
             const def = getDef(ev.weaponId);
             if (def && def.hitSound) world.sound(def.hitSound, { pos: hit.point });
-            botClaim(b, { attackerId: b.id, victimId: hit.id, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind, count: 1, shotId: ++b.shotSeq });
+            const back = backshotOf(list, hit.id, f);
+            botClaim(b, { attackerId: b.id, victimId: hit.id, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind, count: 1, shotId: ++b.shotSeq, ...(back ? { back: true } : null) });
           }
           break;
         }

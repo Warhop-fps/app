@@ -19,6 +19,7 @@ export default {
   'results.kills': ['처치', 'Kills'],
   'results.deaths': ['전사', 'Deaths'],
   'results.hsRate': ['헤드샷 비율', 'Headshot %'],
+  'results.backshots': ['백샷', 'Backshots'],
   'results.pointsEarned': ['획득 포인트', 'Points earned'],
   'results.balance': ['보유 {points}', 'Balance {points}'],
   'results.rounds': ['라운드 기록', 'Round history'],

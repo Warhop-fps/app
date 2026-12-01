@@ -141,13 +141,16 @@ ctx.registerScreen('match', {
 | `input:fire` | `{ down }` — 좌클릭(잠금 중) |
 | `input:aim` | `{ active, source: 'user'\|'reset'\|'release' }` — 우클릭(hold/toggle 설정 반영) |
 | `input:reload` / `input:jump` | `{}` |
-| `input:inspect` | `{}` — F(무기 살펴보기) |
-| `input:use` | `{ down }` — E(폭파 미션 설치·해체, 누르고 있는 동안). 휴대폰은 설치/해체 버튼(`input.touch.use`) |
+| `input:inspect` | `{}` — V(무기 살펴보기) |
+| `input:quickTurn` | `{}` — F(뒤로 돌기, 키 반복 제외). 휴대폰은 ↻ 버튼(`input.touch.quickTurn`). player.js가 시점을 180° 돌린다 |
+| `input:use` | `{ down }` — E(상호작용: 폭파 미션 설치·해체, 즉시 부활, 구급상자, 누르고 있는 동안). 같은 키가 `input:interact`도 낸다(좀비 멀티 살리기). 휴대폰은 설치/해체 버튼(`input.touch.use`) |
 | `input:slot` | `{ slot: 1..4 }` |
 | `input:cycle` | `{ dir: 1\|-1 }` — 휠(1 = 다음) |
 | `input:walk` | `{ down }` — Shift |
 | `input:crouch` | `{ down }` — 왼·오른 Ctrl 또는 C(누르고 있는 동안, 하나라도 눌려 있으면 down) |
 | `input:scoreboard` | `{ open }` — Tab 누름/뗌 |
+
+키는 모두 기본 배치다. 사용자가 설정의 키 배치(설정 `keys`, `js/core/keybinds.js`)에서 바꾸면 input.js가 바꾼 키로 같은 이벤트를 낸다. 안내 글자는 `{key_동작}` 자리(i18n)로 지금 키 이름을 쓴다.
 | `input:menu` | `{ reason: 'esc'\|'unlock' }` |
 | `input:key` | `{ code, down }` — 모든 키(`e.code`, 반복 제외) |
 | `input:chat` | `{}` — 잠금 중 Enter(휴대폰은 채팅 버튼). 이모트 휠이 열려 있거나 키 반복이면 내지 않는다. 멀티플레이 경기면 session이 채팅 입력칸을 연다 |

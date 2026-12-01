@@ -10,6 +10,7 @@
 import { h, btn, setText, num } from './dom.js';
 import { makeScreen } from './parts.js';
 import { t } from '../core/i18n.js';
+import { actionOf } from '../core/keybinds.js';
 
 /** 카드가 처음 뜬 뒤 잠그는 시간(ms). 그동안 누른 클릭·터치·숫자 키는 카드를 고르지 않는다(숫자 키는 게임의 무기 교체로 간다) */
 export const CARD_ARM_MS = 1000;
@@ -197,7 +198,7 @@ export function createCardPicker(ctx) {
   // 누른 순간을 기록한다(잠금 중에 누르기 시작한 클릭은 잠금이 풀린 뒤 떼어도 고르지 않는다)
   ctx.listen(el, 'pointerdown', () => gate.press(), true);
 
-  // 숫자 키 1~4로 선택, Enter로 확인, R 길게 눌러 다시 뽑기(화면이 떠 있을 때만).
+  // 숫자 키 1~4로 선택, Enter로 확인, 재장전 키(기본 R) 길게 눌러 다시 뽑기(화면이 떠 있을 때만).
   // 잠긴 동안의 숫자 키와 짧게 누른 R은 막지 않고 게임으로 보낸다(무기 교체·재장전).
   ctx.listen(window, 'keydown', (e) => {
     if (!api.visible || e.repeat) return;
@@ -212,7 +213,7 @@ export function createCardPicker(ctx) {
       pick(state.sel);
       return;
     }
-    if (e.code === 'KeyR' && !state.picked && !rerollBtn.disabled && !gate.holding() && gate.holdStart()) {
+    if (actionOf(e.code) === 'reload' && !state.picked && !rerollBtn.disabled && !gate.holding() && gate.holdStart()) {
       rerollBtn.classList.add('is-holding');
       holdTimer = ctx.later(() => {
         holdTimer = 0;
@@ -222,7 +223,7 @@ export function createCardPicker(ctx) {
       }, REROLL_HOLD_MS);
     }
   }, true);
-  ctx.listen(window, 'keyup', (e) => { if (e.code === 'KeyR') holdStop(); }, true);
+  ctx.listen(window, 'keyup', (e) => { if (actionOf(e.code) === 'reload') holdStop(); }, true);
   ctx.listen(window, 'blur', () => holdStop());
 
   const api = makeScreen(el, {

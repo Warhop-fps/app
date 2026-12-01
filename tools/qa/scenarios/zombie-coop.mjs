@@ -5,7 +5,7 @@
  *          한 번으로 공개 좀비 방을 만들어 대기실로 가고, 손님은 로비 목록에서 들어간다(손님은 로비 방 만들기 시트의 좀비 설정도 본다).
  *          방장이 돌리는 좀비가 손님 화면에도 그려지는지, 손님의 사격과 탄창 줍기(수류탄도 채움)를 방장이 확정하는지, 팀 레벨이 오르면 둘 다 증강을
  *          고르고 고르는 사람은 무적이며 좀비가 노리지 않는지(20초 제한 · 카드 입력 잠금 · [확인] · 고른 뒤 3초 무적), 쓰러진 손님을 방장이 옆에서
- *          F를 3초 눌러 그 자리에서 체력 10으로 살리는지(바닥 표식 · 이름표 · 살리기 막대), 살리지 않으면 다음 스테이지에 절반 체력으로 일어나는지 본다.
+ *          E를 3초 눌러 그 자리에서 체력 10으로 살리는지(바닥 표식 · 이름표 · 살리기 막대), 살리지 않으면 다음 스테이지에 절반 체력으로 일어나는지 본다.
  *          --relay node면 실시간 메시지를 Node 중계 서버로 보낸다(운영 설정과 같은 길).
  */
 import { startRelay } from '../../../server/relay/src/node.js';
@@ -327,7 +327,7 @@ export default {
       for (const page of [host, guest]) { t.page = page; t.errorsOk(page === host ? '방장: 증강' : '손님: 증강'); }
       t.page = host;
 
-      t.setSection('쓰러진 손님을 방장이 옆에서 F를 3초 눌러 살린다');
+      t.setSection('쓰러진 손님을 방장이 옆에서 E를 3초 눌러 살린다');
       await host.eval(FREEZE);
       await ensureZombies(host, 1);
       // 방장 시뮬레이션의 좀비 공격으로 손님을 쓰러뜨린다(시험용: 체력 1)
@@ -338,8 +338,8 @@ export default {
       const down = await host.eval(`({ pos: ${PL(gid)}.downPos, phase: ${DIRECTOR}.phase })`);
       t.check(Array.isArray(down.pos) && down.phase === 'wave', '좀비에게 쓰러진 자리(downPos)를 방장이 기억하고 경기는 이어진다', down);
       await guest.waitFor(`!__qa.world.localAlive`, 8000, { label: '손님 쓰러짐' }).then(() => t.check(true, '손님 화면도 쓰러진다'), (err) => t.check(false, '손님 화면도 쓰러진다', err.message));
-      const gsub = await guest.waitFor(`/동료가 F를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
-      t.check(/동료가 F를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 F를 3초 누르면 · 아니면 다음 스테이지', gsub);
+      const gsub = await guest.waitFor(`/동료가 E 키를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
+      t.check(/동료가 E 키를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 E 키를 3초 누르면 · 아니면 다음 스테이지', gsub);
       await host.waitFor(`__qa.world.horde.downs.length === 1`, 4000, { label: '방장 화면의 쓰러진 동료 표시' });
       const mark = await host.eval(`({ downs: __qa.world.horde.downs, stats: __qa.world.horde.stats, team: [...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent) })`);
       const md = mark.downs[0];
@@ -361,13 +361,13 @@ export default {
         c.player.state.pitch = -0.45;
         return true;
       })()`);
-      await host.waitFor(`/F 길게 눌러 🩹 손님 살리기 \\(3초\\)/.test(__qa.text('.sk-hint') || '')`, 4000, { label: '살리기 안내' }).then(
-        () => t.check(true, '쓰러진 동료 옆에 서면 안내: F 길게 눌러 🩹 손님 살리기 (3초)'), async (err) => t.check(false, '쓰러진 동료 옆에 서면 살리기 안내', { err: err.message, hint: await host.eval(`__qa.text('.sk-hint')`) }));
+      await host.waitFor(`/E 길게 눌러 🩹 손님 살리기 \\(3초\\)/.test(__qa.text('.sk-hint') || '')`, 4000, { label: '살리기 안내' }).then(
+        () => t.check(true, '쓰러진 동료 옆에 서면 안내: E 길게 눌러 🩹 손님 살리기 (3초)'), async (err) => t.check(false, '쓰러진 동료 옆에 서면 살리기 안내', { err: err.message, hint: await host.eval(`__qa.text('.sk-hint')`) }));
       const hbox = await host.eval(BOXES);
       if (hbox.warnHit) t.note(`방장 화면(${hbox.vw}x${hbox.vh}): 살리기 안내 줄과 무적 표시(.sk-hz-warn)가 겹친다 ${JSON.stringify({ hint: hbox.hint, warn: hbox.warn })}`);
       await t.shot('revive-marker');
       const t0 = Date.now();
-      await host.key('KeyF', 'down');
+      await host.key('KeyE', 'down');
       await sleep(1400);
       const hold = await host.eval(`(() => {
         const r = ${DIRECTOR}.internals.revives.get(${JSON.stringify(gid)});
@@ -375,7 +375,7 @@ export default {
         return { rv: r ? { by: r.by, ms: r.ms } : null, bar: __qa.visible('.sk-hz-revive') ? __qa.text('.sk-hz-revive-t') : '', fill: fill ? Number(fill[1]) : 0,
           hint: __qa.text('.sk-hint'), downs: __qa.world.horde.downs, team: [...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent), interact: __qa.ctx.input.state.interact };
       })()`);
-      t.check(hold.interact && hold.rv && hold.rv.by === hid && hold.rv.ms > 500, 'F를 누르고 있는 동안 방장이 살리기 시간을 센다', hold);
+      t.check(hold.interact && hold.rv && hold.rv.by === hid && hold.rv.ms > 500, 'E를 누르고 있는 동안 방장이 살리기 시간을 센다', hold);
       t.check(/🩹 손님 살리는 중/.test(hold.bar) && hold.fill > 0.1 && hold.fill < 0.95, '방장 화면: 크로스헤어 아래 살리기 막대가 찬다', hold);
       t.check(/🩹 손님 살리는 중…/.test(hold.hint), '안내 줄: 🩹 손님 살리는 중…', hold.hint);
       t.check(hold.downs.length === 1 && hold.downs[0].by === hid && hold.downs[0].progress > 0.1, '쓰러진 자리 표식에 살리는 사람과 진행이 실린다(이름표 %)', hold.downs);
@@ -392,9 +392,9 @@ export default {
       await t.shot('revive-guest');
       t.page = host;
       await host.waitFor(`${PL(gid)}.alive`, 5000, { intervalMs: 50, label: '손님이 일어남(방장)' }).then(
-        () => t.check(true, 'F를 3초 누르고 있으면 손님이 일어난다'), (err) => t.check(false, 'F를 3초 누르고 있으면 손님이 일어난다', err.message));
+        () => t.check(true, 'E를 3초 누르고 있으면 손님이 일어난다'), (err) => t.check(false, 'E를 3초 누르고 있으면 손님이 일어난다', err.message));
       const took = Date.now() - t0;
-      await host.key('KeyF', 'up');
+      await host.key('KeyE', 'up');
       t.check(took >= HORDE.reviveHoldMs - 300 && took < HORDE.reviveHoldMs + 2500, `살리는 데 걸린 시간이 ${HORDE.reviveHoldMs / 1000}초쯤`, took);
       const up = await host.eval(`({ hp: ${PL(gid)}.hp, inv: ${PL(gid)}.invulnUntil - ${DIRECTOR}.internals.S.clock, downPos: ${PL(gid)}.downPos, revives: ${DIRECTOR}.internals.revives.size })`);
       t.check(up.hp === HORDE.reviveHp && up.inv > 0 && up.inv <= HORDE.reviveInvulnMs && !up.downPos && up.revives === 0, `살아난 손님: 체력 ${HORDE.reviveHp} · ${HORDE.reviveInvulnMs / 1000}초 무적(방장)`, up);

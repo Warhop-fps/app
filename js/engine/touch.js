@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 휴대폰용 터치 조작. 왼쪽 화면 조이스틱, 오른쪽 화면 시점, 발사·조준·점프·앉기·장전·이모트·채팅·점수판·일시정지 버튼을 만들어 input.touch로 넘긴다.
+ * Purpose: 휴대폰용 터치 조작. 왼쪽 화면 조이스틱, 오른쪽 화면 시점, 발사·조준·점프·앉기·장전·뒤로 돌기(↻)·이모트·채팅·점수판·일시정지 버튼을 만들어 input.touch로 넘긴다.
  *          키보드·마우스와 같은 입력 상태와 이벤트로 바꾸므로 게임 코드는 터치를 몰라도 된다. 화면 규칙은 css/touch.css에 있다.
  *          라이플을 들면 조준 버튼이 '조준 사격'이 된다(누르는 동안 조준하며 쏜다, 판단은 game/world.js의 touch:aimFire).
  *          이모트 버튼은 누른 채 끌어 고르거나, 짧게 눌러 휠을 열어 두고 칸을 눌러 고른다. 채팅 버튼은 멀티플레이 경기에서만 보인다(session의 chat:available).
@@ -22,6 +22,7 @@ const BUTTONS = [
   ['jump', tr('engine.touch.jump'), 'act'],
   ['reload', tr('engine.touch.reload'), 'act'],
   ['crouch', tr('engine.touch.crouch'), 'act'],
+  ['turn', tr('engine.touch.turn'), 'act'],
   ['use', tr('engine.touch.use'), 'act'],
   ['chat', tr('engine.touch.chat'), 'top'],
   ['emote', tr('engine.touch.emote'), 'top'],
@@ -63,6 +64,7 @@ export function createTouchControls({ input, bus, canvas, root, gameScreens }) {
     b.dataset.act = act;
     buttons.set(act, b);
   }
+  buttons.get('turn').setAttribute('aria-label', tr('engine.touch.turnLabel'));   // 글자는 ↻ 하나라 읽을 이름을 따로 단다
   buttons.get('chat').hidden = true;   // 멀티플레이 경기에서만 쓴다
   buttons.get('use').hidden = true;    // 폭파 미션에서 구역 안이나 폭탄 근처일 때만(touch:use)
 
@@ -162,6 +164,7 @@ export function createTouchControls({ input, bus, canvas, root, gameScreens }) {
       case 'zoom': t.zoom(true); break;
       case 'jump': t.jump(true); break;
       case 'reload': t.reload(); break;
+      case 'turn': t.quickTurn(); break;
       case 'crouch': buttons.get('crouch').classList.toggle('is-on', t.crouchToggle()); break;
       case 'use': t.use(true); break;
       case 'score': t.scoreboard(true); break;

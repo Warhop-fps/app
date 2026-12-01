@@ -13,6 +13,7 @@ import { barMeters, createChoiceRow, makeScreen, normWeapon, summaryChips, weapo
 import { weaponGlyph } from './icons.js';
 import { pickableWeapons, rulesetOf } from '../game/modes.js';
 import { t, loc } from '../core/i18n.js';
+import { actionOf } from '../core/keybinds.js';
 
 const EXTRA_SLOTS = [['secondary', 2, t('weapons.lo.slotSecondary')], ['melee', 3, t('weapons.lo.slotMelee')], ['grenade', 4, t('weapons.lo.slotGrenade')]];
 const NUMBER_KEYS = 9;
@@ -281,11 +282,12 @@ export function createLoadout(ctx) {
   // 같은 키를 무기 슬롯 전환으로 한 번 더 처리하지 않는다. 예: 2로 RX-4를 골랐는데 P-9를 드는 문제.
   ctx.listen(window, 'keydown', (e) => {
     if (!screen.visible || isTextField(e.target)) return;
-    // 교체 창: N이나 Esc로 고르지 않고 닫는다. 엔진까지 가면 N은 창을 다시 열고 Esc는 일시정지 메뉴를 연다
-    if (p.swap && (e.code === 'KeyN' || e.code === 'Escape')) {
+    // 교체 창: 무기 교체 키(N)나 Esc로 고르지 않고 닫는다. 엔진까지 가면 N은 창을 다시 열고 Esc는 일시정지 메뉴를 연다
+    const swapKey = actionOf(e.code) === 'swap';   // 무기 교체 키(기본 N, core/keybinds.js)
+    if (p.swap && (swapKey || e.code === 'Escape')) {
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) closeSwap('key', e.code === 'KeyN');
+      if (!e.repeat) closeSwap('key', swapKey);
       return;
     }
     const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || '');

@@ -143,12 +143,12 @@ describe('무기 고르기 창(준비 시간)', () => {
 });
 
 describe('멀티 살리기', () => {
-  test('쓰러진 동료 옆에서 F를 누르면 바로 on, 누르는 동안 0.3초마다 다시, 떼면 off를 한 번 보낸다', (t) => {
+  test('쓰러진 동료 옆에서 E(state.interact)를 누르면 바로 on, 누르는 동안 0.3초마다 다시, 떼면 off를 한 번 보낸다', (t) => {
     const env = rig(t);
     env.apply([player('me'), downed('b', [1, 0, 0])]);
     env.frame();
     assert.deepEqual(env.sent, [], '누르기 전에는 보내지 않는다');
-    assert.deepEqual(env.world.last('setHordeInteract'), { hint: 'F 길게 눌러 🩹 구름 살리기 (3초)', touch: false }, '가까이 가면 안내 줄');
+    assert.deepEqual(env.world.last('setHordeInteract'), { hint: 'E 길게 눌러 🩹 구름 살리기 (3초)', touch: false }, '가까이 가면 안내 줄');
     env.input.state.interact = true;
     env.frame();
     assert.deepEqual(env.sent, [['b', true]], '누른 순간 바로 on');
@@ -166,10 +166,10 @@ describe('멀티 살리기', () => {
     const n = env.sent.length;
     for (let i = 0; i < 10; i++) env.frame(100);
     assert.equal(env.sent.length, n, 'off는 한 번만');
-    assert.deepEqual(env.world.last('setHordeInteract'), { hint: 'F 길게 눌러 🩹 구름 살리기 (3초)', touch: false }, '떼면 다시 안내');
+    assert.deepEqual(env.world.last('setHordeInteract'), { hint: 'E 길게 눌러 🩹 구름 살리기 (3초)', touch: false }, '떼면 다시 안내');
   });
 
-  test('E(휴대폰 살리기 버튼, state.use)로도 살리고, 멀어지면 off를 한 번 보내고 안내를 거둔다', (t) => {
+  test('휴대폰 살리기 버튼(state.use)으로도 살리고, 멀어지면 off를 한 번 보내고 안내를 거둔다', (t) => {
     const env = rig(t);
     env.apply([player('me'), downed('b', [1.2, 0.2, 0.4])]);
     env.input.state.use = true;
@@ -316,11 +316,11 @@ describe('살리기·쓰러짐 소식', () => {
     assert.equal(env.feed.at(-1), '🩹 바다님이 구름님을 살렸어요');
   });
 
-  test("'down': 멀티는 F로 살릴 수 있다고, 혼자는 예전 안내", (t) => {
+  test("'down': 멀티는 E로 살릴 수 있다고, 혼자는 예전 안내", (t) => {
     const multi = rig(t);
     multi.apply([player('me'), player('b')]);
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me' }]);
-    assert.equal(multi.ui.hud.centers.at(-1).sub, '동료가 F를 3초 누르면 일어나요 · 아니면 다음 스테이지에');
+    assert.equal(multi.ui.hud.centers.at(-1).sub, '동료가 E 키를 3초 누르면 일어나요 · 아니면 다음 스테이지에');
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me', stage: 30 }], { stage: 30 });
     assert.match(multi.ui.hud.centers.at(-1).sub, /라운드 자동 부활 없음/);
     assert.equal(multi.world.calls('killLocal').length, 1);
@@ -420,7 +420,7 @@ describe('증강 값', () => {
   });
 });
 
-/* ---------- input.js: F를 누르고 있는 동안 state.interact(가짜 DOM, tests/movement.test.mjs와 같은 방식) ---------- */
+/* ---------- input.js: 상호작용 키(기본 E)를 누르고 있는 동안 state.interact(가짜 DOM, tests/movement.test.mjs와 같은 방식) ---------- */
 function fakeTarget() {
   const handlers = new Map();
   return {
@@ -457,17 +457,18 @@ async function withFakeDom(fn) {
   }
 }
 
-describe('input: F 누르고 있기(살리기)', () => {
-  test('누르는 동안 state.interact, input:interact는 누를 때와 뗄 때 한 번씩. 살펴보기(input:inspect)도 그대로 낸다', async () => {
+describe('input: E 누르고 있기(살리기)', () => {
+  test('누르는 동안 state.interact, input:interact는 누를 때와 뗄 때 한 번씩. 같은 키로 input:use도 낸다(설치·부활과 같은 키)', async () => {
     await withFakeDom(({ input, key, events }) => {
-      key('keydown', 'KeyF');
+      key('keydown', 'KeyE');
       assert.equal(input.state.interact, true);
-      key('keydown', 'KeyF', { repeat: true });
-      key('keyup', 'KeyF');
+      key('keydown', 'KeyE', { repeat: true });
+      key('keyup', 'KeyE');
       assert.equal(input.state.interact, false);
       assert.deepEqual(events.filter((e) => e.name === 'input:interact').map((e) => e.data.down), [true, false]);
-      assert.equal(events.filter((e) => e.name === 'input:inspect').length, 1);
-      key('keyup', 'KeyF');
+      assert.deepEqual(events.filter((e) => e.name === 'input:use').map((e) => e.data.down), [true, false]);
+      assert.equal(events.filter((e) => e.name === 'input:inspect').length, 0, '살펴보기는 다른 키(V)다');
+      key('keyup', 'KeyE');
       assert.equal(events.filter((e) => e.name === 'input:interact').length, 2, '눌려 있지 않으면 뗌을 내지 않는다');
     });
   });
@@ -475,14 +476,14 @@ describe('input: F 누르고 있기(살리기)', () => {
   test('입력이 꺼져 있으면 눌리지 않고, 창 포커스를 잃거나 끄면(releaseAll) 떼어진다', async () => {
     await withFakeDom(({ input, win, key, events }) => {
       input.setEnabled(false);
-      key('keydown', 'KeyF');
+      key('keydown', 'KeyE');
       assert.equal(input.state.interact, false);
       input.setEnabled(true);
-      key('keydown', 'KeyF');
+      key('keydown', 'KeyE');
       assert.equal(input.state.interact, true);
       win.fire('blur');
       assert.equal(input.state.interact, false, '포커스를 잃으면 뗀다');
-      key('keydown', 'KeyF');
+      key('keydown', 'KeyE');
       input.setEnabled(false);
       assert.equal(input.state.interact, false, '입력을 끄면 뗀다');
       assert.deepEqual(events.filter((e) => e.name === 'input:interact').map((e) => e.data.down), [true, false, true, false]);
