@@ -13,7 +13,6 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { verifyEnvelope } from '../../../server/api/src/result-sign.js';
-import { createFakeClient } from '../../../server/tools/fake-client.js';
 import { join } from 'node:path';
 import { startFakeSupabase } from '../fake-supabase.mjs';
 import { LOW_QUALITY, qaInit, readyGame, sleep } from '../kit.mjs';
@@ -131,6 +130,8 @@ export default {
   title: '서버 판정 개인전: 화면 둘 + 서버 봇, 고친 방장 화면이 결과를 바꾸지 못한다',
   timeoutMs: 6 * 60 * 1000,
   async run(t) {
+    // 서버 의존성(ws)은 이 시나리오에서만 쓴다. 맨 위에서 불러오면 npm --prefix server ci를 안 한 PC에서 다른 QA까지 못 돈다
+    const { createFakeClient } = await import('../../../server/tools/fake-client.js');
     const fake = await startFakeSupabase({});
     const relay = await startRelay({ port: 0 });
     const posted = [];
