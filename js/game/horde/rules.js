@@ -139,7 +139,7 @@ export const ZOMBIE_TYPES = Object.freeze({
   runner: Object.freeze({
     id: 'runner', code: 2, name: t('horde.zombie.runner'), hp: 65, speed: 5.0, damage: 9, attackMs: 800, windupMs: 260, range: 1.2,
     radius: 0.33, scale: 0.92, from: 3, weight: 6, color: 0xa3b85c, cloth: 0x6b3a3a,
-    // 뛰어오르기: 노리는 사람이 걸어서 못 닿는 높은 곳(방음벽·생울타리 위 등)에 있으면 그 자리로 뛰어오른다.
+    // 뛰어오르기: 노리는 사람이 걸어서 못 닿는 높은 곳(방음벽·관광버스 지붕 위 등, 1.3 m 위부터)에 있으면 그 자리로 뛰어오른다.
     // up = 오를 수 있는 높이(m), range = 그 사람과의 수평 거리(m), stallMs = 이만큼 더 다가가지 못하면 뛴다, every = 다시 뛰기까지, flightMs = 체공 시간
     leap: Object.freeze({ up: 5, range: 6, stallMs: 900, every: 3500, flightMs: 650 })
   }),
