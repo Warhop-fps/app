@@ -9,7 +9,8 @@
  *   environment: 'local'(localhost·?useLocalSdk=true, 광고 대신 안내 글자) | 'crazygames' | 'disabled'(다른 도메인, 모든 호출이 오류).
  *   game.loadingStart/Stop, game.gameplayStart/Stop, game.settings { disableChat, muteAudio } + addSettingsChangeListener,
  *   ad.requestAd('midgame'|'rewarded', { adStarted, adFinished, adError }), ad.hasAdblock(),
- *   game.inviteLink(params), game.getInviteParam(name), game.updateRoom(...), game.leftRoom(), game.addJoinRoomListener(fn).
+ *   game.inviteLink(params), game.getInviteParam(name), game.updateRoom(...), game.leftRoom(), game.addJoinRoomListener(fn),
+ *   game.happytime()(큰 성취에만, 드물게), user.systemInfo { locale, countryCode, device: { type }, os, browser, applicationType }.
  */
 
 export const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
@@ -127,6 +128,8 @@ export function createCrazyGamesPlatform(opt = {}) {
     /** local 환경은 광고 대신 SDK가 안내 글자를 띄우므로 연습용으로 켠다 */
     get adsEnabled() { return ready && (environment === 'local' || !!opt.adsEnabled); },
     get adblock() { return adblock; },
+    /** SDK가 알려 주는 기기·언어 정보(user.systemInfo). 준비 전이거나 없으면 null. locale 'en-US', device.type 'desktop'|'tablet'|'mobile' */
+    get systemInfo() { return call((S) => (S.user && S.user.systemInfo) || null, null); },
     loadingStart: () => call((S) => S.game.loadingStart()),
     loadingStop: () => call((S) => S.game.loadingStop()),
     gameplayStart: () => call((S) => S.game.gameplayStart()),

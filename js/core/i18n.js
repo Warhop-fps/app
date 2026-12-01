@@ -16,7 +16,7 @@
  *   키는 '영역.이름' 모양이고, 두 말의 {자리} 이름이 같아야 한다(tests/i18n.test.mjs가 확인).
  *
  * 언어: 설정 'lang'('ko' | 'en' | '' = 자동). 자동이면 브라우저 첫 언어가 한국어일 때만 한국어, 나머지는 영어.
- *   CrazyGames 안에서도 같은 규칙이다(브라우저가 한국어가 아니면 영어).
+ *   CrazyGames 안에서는 SDK의 systemInfo.locale을 브라우저 언어 대신 쓴다(adoptLocale, main.js 부팅. 없으면 영어).
  *   모듈을 불러오는 순간 저장된 설정을 읽어 언어를 정하므로, 다른 모듈이 불러올 때 만든 글자도 맞는 언어다.
  *   언어를 바꾸면 페이지를 다시 연다(ui/settings.js). 이미 그린 화면을 모두 다시 그리지 않기 위해서다.
  */
@@ -79,6 +79,18 @@ export function setLang(next) {
   lang = next === 'en' ? 'en' : 'ko';
   applyDocumentLang();
   return lang;
+}
+
+/**
+ * 포털 SDK가 알려 준 언어(user.systemInfo.locale, 예: 'en-US')를 따른다. 설정에서 직접 고른 언어가 있으면 그것이 앞선다.
+ * 부팅 중 화면을 그리기 전에 부른다(platform.init 뒤). 바뀐 언어를 돌려준다
+ * @param {string} locale
+ */
+export function adoptLocale(locale) {
+  if (typeof locale !== 'string' || !locale) return lang;
+  const saved = typeof localStorage === 'undefined' ? '' : savedLang();
+  if (saved === 'ko' || saved === 'en') return lang;
+  return setLang(detectLang({ languages: [locale] }));
 }
 
 const warned = new Set();

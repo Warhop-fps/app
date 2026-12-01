@@ -15,6 +15,9 @@
  *   await platform.midgameAd()   판과 판 사이에서만. 게임 중이면 부르지 않고 false. 마지막 광고 뒤 3분 안이면 false
  *   await platform.rewardedAd()  보상 광고를 끝까지 봤으면 true(adFinished). 오류·없음·차단이면 false
  *   platform.rewardedAvailable   보상 광고 단추를 보여 줘도 되는가 · platform.rewardedBlocked 광고 차단기 때문에 못 쓰는가
+ *   platform.happytime()         큰 성취(경기 승리·좀비 최고 기록)에만. 5분에 한 번까지, 광고 중에는 보내지 않는다
+ *   platform.locale              SDK가 알려 준 언어('en-US' 등) | ''(우리 도메인·SDK 없음)
+ *   platform.deviceType          SDK가 알려 준 기기 'desktop'|'tablet'|'mobile' | ''
  *   platform.inviteLink(roomId)  CrazyGames 초대 링크 | null
  *   platform.setAdHooks({ pause, resume })   광고가 실제로 시작·끝날 때 부를 함수(소리·입력)
  *   platform.onChange(fn)        채팅·음소거 설정이나 초기화 결과가 바뀌면
@@ -29,6 +32,8 @@ import { t } from '../core/i18n.js';
 
 /** 중간 광고 최소 간격(ms). SDK도 3분 간격을 지키지만 화면을 막는 깜빡임을 줄이려고 여기서도 거른다 */
 export const MIDGAME_GAP_MS = 180000;
+/** happytime 최소 간격(ms). 문서: 드물게 써야 특별하다(보스 처치·최고 기록 같은 큰 성취만) */
+export const HAPPYTIME_GAP_MS = 300000;
 
 /**
  * @param {{hostname?:string, search?:string, config?:object}} where
@@ -81,7 +86,9 @@ export function createPlatform(impl, opt = {}) {
   const now = opt.now || (() => Date.now());
   const blocker = opt.blocker || createAdBlocker();
   let playing = false, loading = false, adBusy = false;
+  let sentLoading = false;   // SDK에 loadingStart를 실제로 보냈는가(준비 전에 부른 것은 init 뒤에 보낸다)
   let lastAdAt = -Infinity;
+  let lastHappyAt = -Infinity;
   let lastAdError = null;
   let hooks = { pause() {}, resume() {} };
   const changeFns = new Set();
@@ -122,13 +129,31 @@ export function createPlatform(impl, opt = {}) {
     get rewardedAvailable() { return impl.adsEnabled && !impl.adblock; },
     /** 광고 차단기 때문에 보상 광고를 못 쓴다(단추 대신 안내를 보여 준다) */
     get rewardedBlocked() { return impl.adsEnabled && impl.adblock; },
+    /** SDK가 알려 준 언어(예: 'en-US'). 없으면 '' */
+    get locale() { const s = impl.systemInfo; return s && typeof s.locale === 'string' ? s.locale : ''; },
+    /** SDK가 알려 준 기기 종류. 없으면 '' */
+    get deviceType() { const s = impl.systemInfo; const d = s && s.device && s.device.type; return d === 'desktop' || d === 'tablet' || d === 'mobile' ? d : ''; },
     async init() {
       const ok = await impl.init().catch(() => false);
+      // 준비되기 전에 바뀐 상태를 이제 보낸다(부팅이 SDK를 3초까지만 기다리므로 늦게 준비될 수 있다)
+      if (ok && impl.ready) {
+        if (loading && !sentLoading) { sentLoading = true; impl.loadingStart(); }
+        if (playing) impl.gameplayStart();
+      }
       notify();
       return ok;
     },
-    loadingStart() { if (!loading) { loading = true; impl.loadingStart(); } },
-    loadingStop() { if (loading) { loading = false; impl.loadingStop(); } },
+    loadingStart() {
+      if (loading) return;
+      loading = true;
+      if (impl.ready) { sentLoading = true; impl.loadingStart(); }
+    },
+    /** 보낸 적 없는 loadingStart의 짝은 보내지 않는다 */
+    loadingStop() {
+      if (!loading) return;
+      loading = false;
+      if (sentLoading) { sentLoading = false; impl.loadingStop(); }
+    },
     gameplayStart() { if (!playing) { playing = true; impl.gameplayStart(); } },
     gameplayStop() { if (playing) { playing = false; impl.gameplayStop(); } },
     /** 판 사이 중간 광고. 보여 줬으면 true */
@@ -145,7 +170,13 @@ export function createPlatform(impl, opt = {}) {
       lastAdAt = now();
       return r.ok;
     },
-    happytime() { impl.happytime(); },
+    /** 큰 성취 축하. 보냈으면 true. 5분 안에 또 부르거나 광고 중이면 보내지 않는다 */
+    happytime() {
+      if (adBusy || now() - lastHappyAt < HAPPYTIME_GAP_MS) return false;
+      lastHappyAt = now();
+      impl.happytime();
+      return true;
+    },
     inviteLink(roomId) { return roomId ? impl.inviteLink({ roomId: String(roomId) }) : null; },
     /** 초대 링크로 들어왔으면 그 방 id */
     inviteRoomId() { return impl.inviteParam('roomId'); },
@@ -177,5 +208,6 @@ export const platform = createPlatform(pickImpl());
  * @property {boolean} muted
  * @property {boolean} adsEnabled
  * @property {boolean} adblock
+ * @property {{locale?:string, device?:{type?:string}}|null} [systemInfo]
  * @property {(type:'midgame'|'rewarded', hooks:{start?:Function, end?:Function}) => Promise<{ok:boolean, code?:string}>} requestAd
  */
