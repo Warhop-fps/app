@@ -55,12 +55,13 @@
 | 2.1 | three.js·cannon-es를 CDN 없이 | ✅ | `package.json` devDependencies에 버전 고정(three 0.170.0, cannon-es 0.20.0). 묶기 전에 `index.html` importmap의 sha384 integrity와 같은지 확인한다(5개 파일 일치). 묶은 `index.html`에는 importmap·jsDelivr·importmap 해시가 없다 | `tools/bundle.mjs` |
 | 2.2 | 약 170개 모듈 → 몇 개 조각, 동적 import는 따로 | ✅ | esbuild(devDependency)로 `js/main.js`를 묶고 splitting. 조각 64개(맵 하나하나가 필요할 때 받는 조각), 처음 받는 조각 30개 2.1 MB(gzip 약 0.9 MB 전체 중) | `npm run build:crazygames`가 언제나 묶는다(`--no-bundle`로 끔) |
 | 2.3 | 우리 도메인 배포에도 선택 적용 | ✅ | `node tools/build-site.mjs --bundle`. 기본 배포(`deploy-pages.yml`)는 그대로 묶지 않는다(CI에 `npm ci`가 없어서) | — |
-| 2.4 | 부팅 시간(느린 4G: 왕복 150 ms, 1.6 Mbps, 캐시 없음, 두 쪽 모두 gzip) | ✅ | 아래 표. 메뉴까지 44~64% 줄었다. 첫 `gameplayStart`는 무기·대원 모델(GLB 약 1.9 MB)이 대부분이라 덜 줄었다 | — |
+| 2.4 | 부팅 시간(느린 4G: 왕복 150 ms, 1.6 Mbps, 캐시 없음, 두 쪽 모두 gzip) | ✅ | 아래 표. 메뉴까지 44~64% 줄었고(세 번), 첫 `gameplayStart`는 5~44% 줄었다. 남은 시간은 무기·대원 모델(GLB 약 1.9 MB)이 대부분이다 | — |
 
 | QA 실행 | 묶기 전 메뉴 | 묶은 뒤 메뉴 | 묶기 전 첫 gameplayStart | 묶은 뒤 첫 gameplayStart | JS 요청 | 받은 양 |
 |---|---|---|---|---|---|---|
 | 1회차 | 13.4초 | 7.5초 | 16.2초 | 15.4초 | 169 → 59 | 2.44 → 2.23 MB |
 | 2회차(다른 QA와 CPU를 나눠 씀) | 31.3초 | 11.4초 | 39.1초 | 21.7초 | 171 → 59 | 4.12 → 3.35 MB |
+| 3회차 | 21.2초 | 10.9초 | 27.1초 | 16.6초 | 170 → 58 | 2.99 → 1.80 MB |
 
 재는 법: `npm run qa:hidden -- --only crazygames --filter timing`. "묶기 전"은 저장소 그대로(`?portal=crazygames`, three.js는 jsDelivr), "묶은 뒤"는 제출본. 같은 PC에서 다른 에이전트의 QA가 같이 돌아 회차마다 차이가 크다. 큰 파일 순서: `operators.glb` 654 KB, `ar_std.glb` 630 KB, `pt_std.glb` 339 KB, `arms.glb` 290 KB, 그다음이 묶음 조각(173 KB·164 KB).
 
