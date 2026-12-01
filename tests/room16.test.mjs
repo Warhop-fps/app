@@ -6,7 +6,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CROWD, buildCollision, crowdSpots, missionCrowd } from '../js/maps/collision.js';
+import { CROWD, buildCollision, crowdSpots, missionCrowd, isJumpMap } from '../js/maps/collision.js';
 import { MAP_IDS, MAPS } from '../js/maps/index.js';
 import { createMatch } from '../js/game/match.js';
 import { normalizeMission, placeMission, hasMission } from '../js/game/mission.js';
@@ -103,7 +103,7 @@ describe('경기: 보조 자리는 스폰을 다 쓴 뒤에만', () => {
 describe('실제 맵: 16명이 겹치지 않게 선다', () => {
   for (const id of MAP_IDS) {
     const data = MAPS[id];
-    if (!data || data.test) continue;
+    if (!data || data.test || isJumpMap(data)) continue;   // 점프맵은 혼자 달린다(16인방이 없다)
     test(`${id}: 팀전 8:8 · 개인전 16명${hasMission(data) ? ' · 폭파 미션 8:8' : ''}`, () => {
       const col = buildCollision(data);
       const { spawns } = col;

@@ -70,7 +70,7 @@ export function ruleBadge(ruleset, mode, killTarget) {
 export function mapsForRule(maps, ruleset) {
   const id = normalizeRuleset(ruleset);
   // 좀비 물량 막기 전용 맵 · 배틀로얄 전용 맵(brOnly, 연습장에서만 한다)은 다른 모드에서 고르지 않는다. 점검 중인 맵은 어디서도 고르지 않는다
-  const pool = maps.filter((m) => !(m && (m.zombie === true || m.brOnly === true || m.maintenance === true)));
+  const pool = maps.filter((m) => !(m && (m.zombie === true || m.brOnly === true || m.jump === true || m.maintenance === true)));
   const valid = pool.filter((m) => (Array.isArray(m.rulesets) ? m.rulesets : DEFAULT_MAP_RULESETS).includes(id));
   return valid.length ? valid : pool.length ? pool : maps;
 }

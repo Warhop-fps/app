@@ -232,7 +232,7 @@ export async function install(ctx) {
     if (e.from === 'sandbox') gate.leftSandbox();
     showMenu();
   }
-  /** opts.mode: 'zombie'면 좀비 물량 막기를 고른 채로 연다(메뉴의 좀비 물량 막기 버튼) */
+  /** opts.mode: 'zombie'면 좀비 물량 막기를, 'jump'면 점프맵을 고른 채로 연다(메뉴의 좀비 물량 막기 버튼 · menu:jump) */
   function openPracticeSetup(opts) {
     multi.close();
     setup.open(opts && opts.mode ? { mode: opts.mode } : undefined);
@@ -288,6 +288,8 @@ export async function install(ctx) {
     bus.on('screen:unavailable', (e) => toast.notify(t('common.screenNotReady', { screen: SCREEN_LABEL[e && e.name] || (e && e.name) || '' }))),
     ui.on('menu:sandbox', () => openPracticeSetup()),
     ui.on('menu:zombie', () => openPracticeSetup({ mode: 'zombie' })),
+    // 점프맵을 고른 채로 작전 브리핑을 연다(메뉴에 전용 버튼을 두면 이 이벤트를 내면 된다. 지금은 브리핑의 모드에서 고른다)
+    ui.on('menu:jump', () => openPracticeSetup({ mode: 'jump' })),
     // 메뉴 좀비 '같이 하기': 로비를 열고 곧바로 공개 좀비 방을 만들어 대기실로 간다
     ui.on('menu:zombieRoom', () => multi.open({ create: { mode: 'zombie' } })),
     ui.on('menu:multi', () => multi.open()),

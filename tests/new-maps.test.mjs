@@ -149,7 +149,7 @@ test('맵 목록: 좁은 맵은 항구 골목 뒤, 폭파 맵은 중계 기지 �
     assert.equal(entry.fallback, false);
     assert.equal(entry.mission, id === 'railyard' || id === 'observatory');
   }
-  assert.deepEqual(mapsForMode('bomb', 'classic').map((m) => m.id), ['relay', 'railyard', 'observatory'], '폭파 미션의 기본 맵은 중계 기지');
+  assert.deepEqual(mapsForMode('bomb', 'classic').map((m) => m.id), ['relay', 'railyard', 'observatory', 'fishmarket', 'terminal'], '폭파 미션의 기본 맵은 중계 기지');
   const ids = (r) => mapsForRuleset(r).map((m) => m.id);
   assert.deepEqual(ids('classic').slice(0, 3), ['alley', 'cqb', 'sorthub']);
   assert.deepEqual(ids('knife').slice(0, 5), ['rooftop', 'glasshouse', 'alley', 'cqb', 'sorthub']);

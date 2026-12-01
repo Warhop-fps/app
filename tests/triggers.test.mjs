@@ -451,7 +451,8 @@ test('map index lists every map with rulesets and filters by ruleset', async () 
   const { MAP_IDS, MAPS, MAP_LIST, TEST_MAP, getMap, mapsForRuleset } = index;
   assert.deepEqual([...MAP_IDS], [
     'rooftop', 'glasshouse', 'alley', 'cqb', 'sorthub', 'lot', 'schoolyard', 'karaoke', 'hanok',
-    'longshot', 'dojo', 'nexus', 'jetty', 'tankfarm', 'vlcc', 'relay', 'railyard', 'observatory', 'restarea', 'subway', 'harbortown'
+    'longshot', 'dojo', 'nexus', 'jetty', 'tankfarm', 'vlcc', 'relay', 'railyard', 'observatory', 'fishmarket', 'terminal', 'restarea', 'subway', 'harbortown',
+    'hopdock', 'hopsteel', 'hopneon'
   ]);
   assert.deepEqual(Object.keys(MAPS), [...MAP_IDS]);
   const entry = (id) => MAP_LIST.find((m) => m.id === id);
