@@ -146,8 +146,14 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "tris": 872
   },
   "ml_katana": {
-    "thumb": "ml_katana-88992428.webp",
-    "shopOnly": true
+    "file": "ml_katana-a23d2bac.glb",
+    "thumb": "ml_katana-dd9346b0.webp",
+    "parts": [
+      "blade",
+      "saya"
+    ],
+    "bytes": 288064,
+    "tris": 5860
   },
   "ml_knife": {
     "file": "ml_knife-4dde6f87.glb",
@@ -176,6 +182,16 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 116064,
     "tris": 1668
+  },
+  "ml_yasuo": {
+    "file": "ml_yasuo-12cb8220.glb",
+    "thumb": "ml_yasuo-7555448f.webp",
+    "parts": [
+      "blade",
+      "saya"
+    ],
+    "bytes": 296980,
+    "tris": 6236
   },
   "pn_air": {
     "file": "pn_air-a0486fe2.glb",

@@ -10,20 +10,21 @@
  *   import { WEAPON_MODELS, loadWeaponModel, weaponModelReady } from './models.js';
  *   loadWeaponModel('ar_std').then((scene) => ...)   // 한 번만 받는다. 실패하면 null로 끝난다(던지지 않음)
  *   weaponModelReady('ar_std')                        // 받아 둔 장면 | null
- *   weaponThumbUrl('ar_std')                          // 상점 그림 주소 | null (three.js를 부르지 않는다)
+ *   weaponThumbUrl('ar_std')                          // 무기 그림 주소(상점 카드·무기 선택·마이페이지) | null (three.js를 부르지 않는다)
  *
  * 파일 규칙(tools/models/weapons/README.md)
  *  - assets/models/weapons/<id>-<해시>.glb, 좌표는 viewmodel.js 빌더와 같은 모형 좌표(원점 = 손잡이 근처, -z = 총구).
  *  - 노드 이름: body(움직이지 않는 몸통), parts에 적은 부품(빌더의 parts 이름과 같다), 표시점 muzzle(총구)·sight(조준점)·hand_r·hand_l(손 자리, 선택).
  *  - 재질은 무기마다 하나(밑색·금속성/거칠기·법선·홈 그늘 텍스처). 유리·빛나는 점만 따로.
+ *  - 이름이 fx_unlit_·fx_add_로 시작하는 재질은 viewmodel.js가 조명 없는 재질·가산 혼합 재질로 바꿔 그린다(번개의 심·빛 껍질).
  */
 import { WEAPON_ART } from './weapon-art-manifest.js';
 
-/** id → { file, thumb(상점 그림), parts: 빌더의 parts 중 glb 노드로 바꾸는 이름들, bytes, tris } | { thumb, shopOnly: true }(상점 그림만, 1인칭은 코드 도형) */
+/** id → { file, thumb(상점 그림), parts: 빌더의 parts 중 glb 노드로 바꾸는 이름들, bytes, tris } | { thumb, shopOnly: true }(상점 그림만, 1인칭은 코드 도형. 지금은 그런 무기가 없다) */
 export const WEAPON_MODELS = WEAPON_ART;
 
 export const weaponModelUrl = (id) => new URL(`../../assets/models/weapons/${WEAPON_MODELS[id].file}`, import.meta.url).href;
-/** 상점 카드에 넣는 옆모습 그림(투명 배경 WebP, 10 KB 안팎). 모형이 없는 무기는 null → 선 아이콘을 쓴다 */
+/** 상점 카드·무기 선택·마이페이지에 넣는 옆모습 그림(투명 배경 WebP, 10 KB 안팎). 그림이 없는 무기는 null → 선 아이콘을 쓴다 */
 export const weaponThumbUrl = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(WEAPON_MODELS, id) && WEAPON_MODELS[id].thumb
   ? new URL(`../../assets/models/weapons/${WEAPON_MODELS[id].thumb}`, import.meta.url).href : null);
 

@@ -1,7 +1,8 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 1인칭 무기 모형(뷰모델). 17종 무기와 수류탄(+ 좀비 전용 기관총)을 도형·캔버스 텍스처로 만들고 사격·재장전·베기·점검 동작을 재생한다.
+ * Purpose: 1인칭 무기 모형(뷰모델). 무기 정의의 39종마다 빌더가 손 자리·움직이는 부품·자세와 대체용 도형을 만들고, 받아 둔 Blender 모형(glb)이 있으면 그 도형을 모형으로 바꾼다.
+ *          사격·재장전·베기·점검 동작을 재생하고, 긴 칼의 날 빛·칼집 뽑기와 빛나는 면 같은 효과는 모형 위에 그대로 입힌다.
  */
 
 /*
@@ -14,7 +15,8 @@
  *   vm.update(dt, arsenal.getViewState())
  *   vm.dispose()
  *
- * 모형은 전부 오리지널 설계다. 외부 파일 없이 도형(Box·Cylinder·Extrude·직접 만든 로프트)과 캔버스 텍스처만 쓴다.
+ * 모형은 전부 오리지널 설계다. 빌더는 도형(Box·Cylinder·Extrude·직접 만든 로프트)과 캔버스 텍스처로 대체용 모양을 만들고,
+ * 화면에 그리는 모양은 Blender로 만든 glb(assets/models/weapons, models.js)다. glb를 받지 못한 무기만 대체용 도형으로 그린다.
  *
  * 붙이는 위치
  *  - camera.parent가 Scene이면(core의 viewScene·viewCamera 포함) 그 씬에 넣고 매 프레임 카메라를 따라간다.
@@ -835,6 +837,11 @@ export function createViewmodel(camera, opts = {}) {
   }
 
   // ── 카타나 / 질풍의 검 ────────────────────────────────────────
+  /**
+   * Blender 모형의 칼날 UV: u = 길이(0 밑동 .. 1 칼끝) 그대로, v = 텍스처 맨 위 띠(v0에서 h만큼) 안의 폭(날 → 등).
+   * tools/models/weapons/blade.py의 BLADE_V1·BLADE_VH와 같은 값이다(glTF의 v는 위아래가 뒤집혀 v0 = 1 - BLADE_V1)
+   */
+  const BLADE_UV = { v0: 0.005, h: 0.1 };
   function buildMlKatana(gale = false) {
     const g = new THREE.Group();
     const parts = {};
@@ -873,6 +880,31 @@ export function createViewmodel(camera, opts = {}) {
     }
     blade.userData.noBake = true;
     edge.userData.noBake = true;
+    // Blender 모형으로 바꿀 때도 남는 효과 메시: 날끝 빛 띠는 코드 도형 그대로, 빛줄기는 모형의 칼날 도형으로 갈아 끼운다(onGlb)
+    edge.userData.keepGlb = true;
+    if (gleam) gleam.mesh.userData.keepGlb = true;
+    /**
+     * Blender 모형이 들어온 뒤(useGlb) 부른다. 모형의 칼날(blade 노드)에 코드 도형과 같은 빛 무늬(T.glow)를 입히고 스치는 빛줄기가 그 도형을 쓰게 한다.
+     * 빛의 세기·시간은 update가 m.blade·m.edge·m.gleam으로 그대로 움직인다(코드 도형일 때와 같은 값). 칼집은 parts.saya 묶음 밑으로 들어와 같은 동작으로 미끄러진다
+     */
+    const onGlb = (glb, model) => {
+      const node = glb.getObjectByName('blade');
+      if (!node || !node.isMesh) return;
+      for (const tex of [T.glow, T.gleam]) {
+        if (!tex) continue;
+        tex.repeat.y = 1 / BLADE_UV.h;
+        tex.offset.y = -BLADE_UV.v0 / BLADE_UV.h;
+      }
+      const mat = node.material.clone();
+      mat.emissive.copy(bladeMat.emissive);
+      mat.emissiveMap = T.glow || null;
+      mat.emissiveIntensity = bladeMat.emissiveIntensity;
+      mat.envMapIntensity = bladeMat.envMapIntensity;
+      owned.mats.add(mat);
+      node.material = mat;
+      model.blade = mat;
+      if (gleam) { gleam.mesh.geometry = node.geometry; node.add(gleam.mesh); }
+    };
 
     // 칼날 옷(금색 고리)·와셔·코등이
     const f0 = B.secAt(0);
@@ -1003,6 +1035,7 @@ export function createViewmodel(camera, opts = {}) {
     // 칼집(꺼낼 때만 보인다). 호의 중심을 축으로 돌리면 칼날과 같은 곡선으로 미끄러진다
     const Rc = B.Rc === Infinity ? 1e6 : B.Rc;
     const sayaPivot = new THREE.Group();
+    sayaPivot.name = 'saya';
     sayaPivot.position.set(0, Rc, 0);
     sword.add(sayaPivot);
     const sayaBody = new THREE.Group();
@@ -1105,6 +1138,7 @@ export function createViewmodel(camera, opts = {}) {
       elbowR: new THREE.Vector3(0.62, -0.62, -0.1), elbowL: new THREE.Vector3(0.0, -0.8, 0.0),
       melee, tipP, midP, mouthP, trailColor: gale ? 0x72ffe2 : 0xa9eaff, trailGain: 1,
       blade: bladeMat, edge: edgeMat, gleam, sayaRc: Rc, sayaLen: B.L + 0.06, swordZ: -GRIP,
+      onGlb,
     };
   }
 
@@ -3086,7 +3120,7 @@ export function createViewmodel(camera, opts = {}) {
     const spec = WEAPON_MODELS[key];
     const parts = new Set(Object.values(m.parts));
     const drop = [];
-    m.g.traverse((o) => { if (o.isMesh && !parts.has(o)) drop.push(o); });
+    m.g.traverse((o) => { if (o.isMesh && !parts.has(o) && !o.userData.keepGlb) drop.push(o); });
     for (const o of drop) { o.removeFromParent(); if (owned.geos.delete(o.geometry)) o.geometry.dispose(); }
     // 부품 자체가 메시인 것(칼날 등)은 동작이 그 객체를 움직이므로 남기고 도형만 비운다. 모형의 같은 이름 노드가 그 밑으로 들어온다
     for (const p of parts) {
@@ -3136,6 +3170,7 @@ export function createViewmodel(camera, opts = {}) {
     }
     const sight = copy.getObjectByName('sight');
     if (sight && Array.isArray(m.ads)) m.ads = [m.ads[0], -sight.position.y, m.ads[2]];
+    if (typeof m.onGlb === 'function') m.onGlb(copy, m);       // 모형에 코드 효과를 다시 입히는 무기(긴 칼의 날 빛)
     m.glb = true;
     return true;
   }
@@ -4250,7 +4285,7 @@ export function createViewmodel(camera, opts = {}) {
     /** 최상위 그룹(디버그용) */
     group: root,
     setWeapon,
-    /** 장비(주무기·보조·칼·투척)를 정했을 때 그 무기들의 Blender 모형만 미리 받는다(36종을 한꺼번에 받지 않게) */
+    /** 장비(주무기·보조·칼·투척)를 정했을 때 그 무기들의 Blender 모형만 미리 받는다(39종을 한꺼번에 받지 않게) */
     requestArt: (ids) => { for (const id of ids || []) if (typeof id === 'string') requestGlb(builderIdFor(id)); },
     play,
     update,
