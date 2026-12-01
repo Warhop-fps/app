@@ -21,8 +21,10 @@
 | 무엇 | 어디 |
 |---|---|
 | Blender | 이 PC: scoop으로 설치됨(`blender` 명령, 5.3.0). 다른 PC는 2절 |
-| 모양 스크립트 | `tools/models/weapons/<무기 id>.py` |
+| 무기 실행 스크립트 | `tools/models/weapons/<무기 id>.py`(계열 생성기를 부르는 몇 줄) |
 | 만든 모형 | `assets/models/weapons/<무기 id>-<해시>.glb` |
+| 상점 카드 그림 | `assets/models/weapons/<무기 id>-<해시>.webp`(모형과 함께 자동으로 만들어짐) |
+| 계열 생성기(모양·색을 고치는 곳) | `tools/models/weapons/rifle.py`·`sniper.py`·`smg.py`·`handgun.py`·`shotgun.py`·`heavy.py`·`special.py`·`blade.py`·`thrown.py` |
 | 게임이 읽는 목록 | `js/weapons/weapon-art-manifest.js`(자동으로 써짐) |
 | 아트 방향·이유 | `docs/art/WEAPON_ART.md` |
 | 무기 id와 화면 이름 | `docs/art/WEAPON_ART.md` 3절 표 |
@@ -34,7 +36,7 @@
    - scoop이 없으면: https://www.blender.org/download/ 에서 Windows **Portable(.zip)**을 받아 풀고, 그 폴더를 PATH에 넣는다.
 3. 확인: `blender -b --version` → `Blender 5.3.0`이 나오면 된다.
 
-## 3. 모형 다시 만들기 (무기 하나 1~2분)
+## 3. 모형 다시 만들기 (무기 하나 1~2분, 전부 40분쯤)
 
 ```powershell
 cd E:\jobFolder\skala-data\team-project\fps
@@ -43,7 +45,7 @@ node tools/models/weapons/build.mjs ar_std     # 하나만
 npm test                                       # 끝에 fail 0
 ```
 
-성공하면 `ar_std: ar_std-xxxxxxxx.glb 684 KB, 삼각형 11905개` 같은 줄이 나온다.
+성공하면 `ar_std: ar_std-xxxxxxxx.glb 630 KB, 삼각형 8180개, 그림 10 KB, 47초` 같은 줄이 나온다. 상점 카드 그림도 함께 새로 만들어진다.
 
 ## 4. 눈으로 보기
 
@@ -58,7 +60,7 @@ explorer $env:TEMP\preview
 2. 화면 위 오른쪽의 동그란 단추 넷 중 셋째(재질 미리보기)를 누르면 텍스처가 보인다.
 3. 고치고 싶은 곳은 **Blender에서 직접 고치지 말고** 화면을 캡처해 보내 준다. 모양은 스크립트가 정본이라, 창에서 고친 것은 다음 빌드에서 사라진다.
 
-**게임 화면**: 그래픽 카드 문제(블루스크린) 때문에 이 PC에서 게임을 브라우저로 띄우지 않는다. 화면 확인은 헤드리스 QA 사진으로 받는다.
+**게임 화면**: 그래픽 카드 문제(블루스크린) 때문에 이 PC에서 게임을 브라우저로 띄우지 않는다. 화면 확인은 헤드리스 QA 사진으로 한다: `npm run qa:hidden -- --only weapon-art`를 돌리면 끝에 사진 폴더가 찍힌다(`shop-art-*.png` = 상점 카드, `vm-<무기 id>.png` = 1인칭, `-ads` = 조준).
 
 ## 5. 콘셉트 그림 만들어 넘기기 (선택, 계열당 5분)
 
