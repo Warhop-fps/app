@@ -2506,9 +2506,7 @@ export function zombieHitDamage(c = {}, k = {}, z = {}, o = {}) {
   const dist = Math.max(0, num(c.dist));
   const count = clamp(num(c.count, 1) | 0, 1, Math.max(1, def.pellets || 1));
   const stab = c.kind === 'stab' || c.kind === 'waveStab';
-  let base = computeDamage(def.id, part, dist, stab ? 'stab' : 'slash', count);
-  // 보스 머리는 몸 피해의 2.2배까지만(라이플 머리 110이 보스를 몇 초 만에 녹이지 않게)
-  if (z.boss && part === 'head' && !melee) base = Math.min(base, computeDamage(def.id, 'body', dist, undefined, count) * 2.2);
+  const base = computeDamage(def.id, part, dist, stab ? 'stab' : 'slash', count);
   let mul = 1 + (k.dmg || 0);
   const head = part === 'head' && !melee;
   if (head) mul *= 1 + (k.head || 0);
