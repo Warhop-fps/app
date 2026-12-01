@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 물량 막기의 C4 수류탄과 검기 시험. C4는 손으로 던진 수류탄과 같은 중력으로 날고(NaN 없음) 유탄·로켓은 그대로이며,
+ * Purpose: 좀비 물량 막기의 C4 수류탄과 검기 시험. C4는 손으로 던진 수류탄 중력의 2배로 날고(NaN 없음) 폭발 반경 배율이 0.2이며, 유탄·로켓은 그대로이고,
  *          붙이면 멈춘 채 신관이 계속 가 제시간에 터지고, 옮기기·떼어 내기가 된다. 검기가 좀비 몸에 닿는 거리·자리, 벽까지의 거리,
  *          C4가 붙는 자리를 검사하고, three.js 대역 위의 horde/view.js에서 검기 판정·쓰러진 동료 표시·좀비 찾기를 확인한다.
  */
@@ -36,9 +36,8 @@ function run(sys, seconds, clock = { t: 0 }) {
 /* ================================================================== C4 물리 */
 
 describe('C4 수류탄 물리(grenade.js)', () => {
-  test('종류 표: c4는 번호 3, 중력을 덮어쓰지 않고 붙는 발사체다. 유탄·로켓은 그대로', () => {
-    assert.deepEqual({ ...PROJECTILES.c4 }, { code: 3, impact: false, sticky: true });
-    assert.equal(PROJECTILES.c4.gravity, undefined);
+  test('종류 표: c4는 번호 3, 손 수류탄 중력의 2배·폭발 반경 0.2배로 붙는 발사체다. 유탄·로켓은 그대로', () => {
+    assert.deepEqual({ ...PROJECTILES.c4 }, { code: 3, gravity: GRENADE_PHYSICS.gravity * 2, impact: false, sticky: true, radiusMul: 0.2 });
     assert.ok(Object.isFrozen(PROJECTILES.c4));
     assert.deepEqual({ ...PROJECTILES.gl }, { code: 1, gravity: -9, impact: true });
     assert.deepEqual({ ...PROJECTILES.rocket }, { code: 2, gravity: 0, impact: true });
@@ -51,19 +50,19 @@ describe('C4 수류탄 물리(grenade.js)', () => {
     assert.equal(createGrenade({ kind: 'nope' }).kind, null);
   });
 
-  test('c4는 손으로 던진 수류탄과 같은 중력으로 같은 궤적을 그리고 NaN이 생기지 않는다', () => {
+  test('c4는 손으로 던진 수류탄 중력의 2배로 떨어지고 NaN이 생기지 않는다', () => {
     const a = createGrenade({ pos: [0, 2, 0], vel: [3, 4, -5], kind: 'c4', fuse: 9 });
-    const b = createGrenade({ pos: [0, 2, 0], vel: [3, 4, -5], fuse: 9 });
     for (let i = 0; i < 180; i++) {
       stepGrenade(a, 1 / 60, null, { floorY: 0 });
-      stepGrenade(b, 1 / 60, null, { floorY: 0 });
       assert.ok(finite3(a.pos) && finite3(a.vel), `step ${i}`);
-      assert.ok(close3(a.pos, b.pos, 1e-12), `같은 궤적 ${i}`);
     }
-    // 공중 0.25초: 손 수류탄 중력(-12)만큼 속도가 줄었다
-    const c = createGrenade({ pos: [0, 50, 0], vel: [0, 4, 0], kind: 'c4', fuse: 9 });
-    stepGrenade(c, 0.25, null, { floorY: 0 });
-    assert.ok(near(c.vel[1], 4 + GRENADE_PHYSICS.gravity * 0.25, 1e-9), String(c.vel[1]));
+    // 같은 투척이면 C4가 더 빨리 떨어진다: 공중 0.25초 뒤 C4 높이가 손 수류탄보다 낮다
+    const hi = (kind) => { const g = createGrenade({ pos: [0, 50, 0], vel: [5, 4, 0], kind, fuse: 9 }); stepGrenade(g, 0.25, null, { floorY: 0 }); return g; };
+    const c = hi('c4'), n = hi(null);
+    assert.ok(near(c.vel[1], 4 + GRENADE_PHYSICS.gravity * 2 * 0.25, 1e-9), String(c.vel[1]));
+    assert.ok(near(n.vel[1], 4 + GRENADE_PHYSICS.gravity * 0.25, 1e-9), String(n.vel[1]));
+    assert.ok(c.pos[1] < n.pos[1], `${c.pos[1]} < ${n.pos[1]}`);
+    assert.ok(near(c.pos[0], n.pos[0], 1e-9), '옆으로 가는 속도는 같다');
   });
 
   test('c4는 바닥에 닿아도 터지지 않고 튀다가 신관에 맞춰 터진다(유탄은 닿자마자)', () => {
@@ -434,13 +433,23 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.equal(v.autoAim(eye, forward, 30), null);
   });
 
+  test('칼(meleeHits): 사거리·원뿔 안의 좀비는 모두 맞고(광역), 조준선에 닿은 좀비가 맨 앞이며, 뒤·사거리 밖·벽 너머는 빠진다', () => {
+    const { v } = setup([zombie(1, 0, -1.4), zombie(2, 0.7, -1.2), zombie(3, -0.6, -1.3), zombie(4, 0, 1.2), zombie(5, 0, -6)]);
+    const eye = [0, 1.6, 0], fwd = [0, 0, -1];
+    const hits = v.meleeHits(eye, fwd, 1.8, 0.6);
+    assert.deepEqual(hits.map((h) => h.id).sort(), ['z1', 'z2', 'z3'], '앞쪽 셋 모두, 뒤(z4)와 6 m 밖(z5)은 빠진다');
+    assert.equal(hits[0].id, 'z1', '조준선에 곧장 닿은 좀비가 맨 앞');
+    assert.deepEqual(v.meleeHits(eye, fwd, 1.8, 0.6, (a, b) => b[0] > 0.3).map((h) => h.id), ['z2'], '벽(los false) 너머는 맞지 않는다');
+    assert.deepEqual(v.meleeHits(eye, [0, 0, 1], 0.2, 0.6), [], '아무도 없으면 빈 목록');
+  });
+
   test('내 검기: 지나가는 좀비 중 가장 가까운 한 마리만(exclude는 건너뛴다) 맞힌다', () => {
     const zs = [];
     for (let i = 1; i <= 8; i++) zs.push(zombie(i, 0, -(1 + 2 * i)));   // 3, 5, …, 17 m
     zs.push(zombie(20, 3, -6));                                         // 옆으로 비켜 선 좀비
     const { v, frame } = setup(zs);
     const hits = [];
-    assert.equal(v.wave({ origin: [0, 1.6, 0], dir: [0, 0, -2], range: 30, local: true, kind: 'wave', exclude: 'z1', onHit: (h) => hits.push(h) }), true);
+    assert.equal(v.wave({ origin: [0, 1.6, 0], dir: [0, 0, -2], range: 30, local: true, kind: 'wave', exclude: ['z1'], onHit: (h) => hits.push(h) }), true);
     assert.equal(v.stats.waves, 1);
     frame(90);
     assert.deepEqual(hits.map((h) => h.id), ['z2']);

@@ -6,7 +6,7 @@
  *          좀비 전용 기관총 MG-100(목록 맨 끝 · 탄창 100 · 예비 600 · 이동 70%/조준 42% · HUD 이름 · 연사 · 조준 · 재장전, 스크린샷 mg-*), 1스테이지 → 좀비가 좀비 문에서
  *          나와 다가오는지, 내 사격이 방장 시뮬레이션에 피해로 들어가는지, 팀 경험치로 레벨이 오르면 증강 3장(혼자는 게임이 멈춤 · 카드 입력 잠금 ·
  *          R 길게 다시 뽑기 · 카드를 누르고 [확인] · 고른 뒤 3초 무적), 40초가 지나면 남은 좀비를 둔 채 다음 스테이지, C4 수류탄(좀비에 붙어 따라가다 터짐),
- *          검기(칼을 휘두르면 초승달이 날아가 4~8 m 좀비에게 칼 피해), 좀비에게 맞으면 밀려남(부동자세면 버팀), 바닥 보급품(탄창은 예비 탄과 수류탄을
+ *          검기(칼을 휘두르면 초승달이 날아가 4~8 m 좀비에게 칼 피해), 좀비에게 맞으면 밀려남(부동자세면 10%만), 바닥 보급품(탄창은 예비 탄과 수류탄을
  *          채움 · 구급 상자 +10), 다 잡으면 쉬지 않고 다음 스테이지, 3스테이지 보스 체력 막대·스킬 예고·보물 상자, 전멸 뒤 결과 화면과 계정 기록을 본다.
  */
 import { LOW_QUALITY, lockPointer, openGame, richProfile, sleep, waitRun, waitTicks, waitIdle, clickFire } from '../kit.mjs';
@@ -689,7 +689,7 @@ export default {
     t.check([0, 1, 2].every((i) => stabWant[i].includes(zs1[i].hp - ws.zs[i].hp)), `찌르기 검기는 찌르기 피해(${WEAPONS[melee].melee.stab.damage} · 칼 증강 포함)`, { before: zs1, after: ws.zs, want: stabWant });
     t.errorsOk('검기');
 
-    t.setSection('밀려남: 좀비에게 맞으면 그 반대쪽으로 밀려난다 · 부동자세면 버틴다');
+    t.setSection('밀려남: 좀비에게 맞으면 그 반대쪽으로 밀려난다 · 부동자세면 90% 덜 밀린다');
     const KNOCK = async (label) => {
       await page.eval(FREEZE);
       await page.fn(standOnLane, lane);
@@ -719,9 +719,11 @@ export default {
     t.check(kn.moved > 0.5 && kn.along > 0.85 * kn.moved, '내 화면의 몸이 좀비 반대쪽으로 밀려난다', { moved: kn.moved, along: kn.along });
     await t.shot('knock');
     const ga = await page.fn(giveCard, 'anchor');
-    t.check(ga.ok && ga.perks.noKnock === 1, '부동자세 증강(방장 능력치)', ga);
+    t.check(ga.ok && ga.perks.knockResist === 0.9, '부동자세 증강(방장 능력치)', ga);
     const an = await KNOCK('부동자세');
-    t.check(an.k1.hp < an.k0.hp && an.k1.seq === an.k0.seq && an.moved < 0.15, '부동자세면 맞아도(체력은 준다) 밀려나지 않는다', { moved: an.moved, seq: [an.k0.seq, an.k1.seq], hp: [an.k0.hp, an.k1.hp] });
+    const anSpeed = an.k1.v ? Math.hypot(an.k1.v[0], an.k1.v[2]) : 0;
+    t.check(an.k1.hp < an.k0.hp && an.k1.seq === an.k0.seq + 1 && Math.abs(anSpeed - HORDE.knockSpeed * 0.1 * Math.min(1.8, Math.max(0.8, an.k0.scale))) < 0.05 && an.moved < kn.moved * 0.5,
+      '부동자세면 맞아도(체력은 준다) 10%만 밀려난다', { moved: an.moved, plain: kn.moved, v: an.k1.v, seq: [an.k0.seq, an.k1.seq], hp: [an.k0.hp, an.k1.hp] });
     t.errorsOk('밀려남');
 
     t.setSection('바닥 보급품: 탄창(예비 탄 · 수류탄 채움) · 구급 상자');

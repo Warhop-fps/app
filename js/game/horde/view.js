@@ -53,8 +53,8 @@ const HIT_FLASH_MS = 90;
 const GROAN_MIN = 3500, GROAN_SPREAD = 6000;
 const SKILL_CODE = Object.freeze(Object.fromEntries(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k])));
 const HAZ_COLOR = Object.freeze({ [HAZARD_KINDS.acid]: 0x7dff3a, [HAZARD_KINDS.fire]: 0xff7a1a, [HAZARD_KINDS.web]: 0xe8e2d0, [HAZARD_KINDS.frost]: 0x8fdcff, [HAZARD_KINDS.shock]: 0x6ff0ff });
-const PROJ_COLOR = Object.freeze({ [PROJECTILE_KINDS.spit]: 0x9dff4a, [PROJECTILE_KINDS.acid]: 0x6dff2a, [PROJECTILE_KINDS.barrel]: 0x8a4b1c, [PROJECTILE_KINDS.web]: 0xf2ecdc, [PROJECTILE_KINDS.shard]: 0xbfeaff, [PROJECTILE_KINDS.hook]: 0xffd34a, [PROJECTILE_KINDS.curse]: 0xb04cff, [PROJECTILE_KINDS.ice]: 0x8fdcff, [PROJECTILE_KINDS.bolt]: 0x9ff8ff, [PROJECTILE_KINDS.orb]: 0x8fa8ff });
-const PROJ_SIZE = Object.freeze({ [PROJECTILE_KINDS.barrel]: 0.34, [PROJECTILE_KINDS.shard]: 0.14, [PROJECTILE_KINDS.hook]: 0.3, [PROJECTILE_KINDS.curse]: 0.24, [PROJECTILE_KINDS.ice]: 0.36, [PROJECTILE_KINDS.bolt]: 0.3, [PROJECTILE_KINDS.orb]: 0.4 });
+const PROJ_COLOR = Object.freeze({ [PROJECTILE_KINDS.spit]: 0x9dff4a, [PROJECTILE_KINDS.acid]: 0x6dff2a, [PROJECTILE_KINDS.barrel]: 0x8a4b1c, [PROJECTILE_KINDS.web]: 0xf2ecdc, [PROJECTILE_KINDS.shard]: 0xbfeaff, [PROJECTILE_KINDS.hook]: 0xffd34a, [PROJECTILE_KINDS.curse]: 0xb04cff, [PROJECTILE_KINDS.ice]: 0x8fdcff, [PROJECTILE_KINDS.bolt]: 0x9ff8ff, [PROJECTILE_KINDS.orb]: 0x8fa8ff, [PROJECTILE_KINDS.missile]: 0xff7a2a });
+const PROJ_SIZE = Object.freeze({ [PROJECTILE_KINDS.barrel]: 0.34, [PROJECTILE_KINDS.shard]: 0.14, [PROJECTILE_KINDS.hook]: 0.3, [PROJECTILE_KINDS.curse]: 0.24, [PROJECTILE_KINDS.ice]: 0.36, [PROJECTILE_KINDS.bolt]: 0.3, [PROJECTILE_KINDS.orb]: 0.4, [PROJECTILE_KINDS.missile]: 0.3 });
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -645,6 +645,15 @@ export function createHordeView(o) {
         }
         break;
       }
+      case 'harpy': {    // 부리와 머리 깃 셋, 양 어깨의 미사일 통(쏘기 예고면 통 끝이 빨갛게 빛난다)
+        gear('pad', HM, 0, -0.04, -0.24, -HALF_PI, 0, 0, 0.12, 0.24, 0.12, 0xf2b630);
+        for (let k = -1; k <= 1; k++) gear('pad', HM, k * 0.08, 0.26, 0.06, -0.5, 0, -k * 0.35, 0.08, 0.28, 0.08, e.boss.accent);
+        for (const sx of [-1, 1]) {
+          gear('rod', TM, sx * 0.36, 0.3, 0, HALF_PI, 0, 0, 0.16, 0.56, 0.16, 0x5a5f66);
+          if (lit) gear('eye', TM, sx * 0.36, 0.3, -0.29, 0, 0, 0, 0.1, 0.1, 0.04, wind ? 0xff2a1a : 0xff9a4a);
+        }
+        break;
+      }
       case 'arcanist': { // 오른손에 빛나는 수정 지팡이, 머리 둘레를 도는 비전 구슬
         gear('rod', RA, 0, 0.15, -0.31, 0, 0, 0, 0.05, 1.6, 0.05, 0x2a2440);
         if (lit) {
@@ -717,7 +726,31 @@ export function createHordeView(o) {
       drawGear(e, now, dead, wind);
       return;
     }
-    if (type && type.flying) {
+    if (type && type.kamikaze) {
+      // 자폭 새: 누운 몸통 위로 고개를 든 머리와 노란 부리, 빠르게 퍼덕이는 두 날개와 꼬리, 배에 묶은 빨간 폭탄(도화선 불이 깜박인다).
+      // 몸통과 머리는 서 있는 좀비 몸통·머리 히트박스 높이에 둔다(크기 배율 그대로라 판정과 맞는다)
+      const flap = dead ? 0 : Math.sin(now * 0.032 + e.walk) * 0.75;
+      put('torso', TM.copy(partM(M, 0, 1.22, 0.02, -HALF_PI, 0, 0)).multiply(S.makeScale(0.72, 1.15, 0.85)), skinC);
+      put('head', HM.copy(partM(M, 0, 1.5, -0.3, 0, 0, 0)).multiply(S.makeScale(0.8, 0.8, 0.85)), skinC);
+      C.setHex(0xf2b630);
+      if (flash) C.lerp(C2.setHex(0xffffff), 0.6);
+      put('pad', partM(M, 0, 1.47, -0.52, -HALF_PI, 0, 0).multiply(S.makeScale(0.7, 0.75, 0.7)), C);
+      put('arm', partM(M, -0.18, 1.3, 0.02, flap, -HALF_PI, 0, 0, 0.36).multiply(S.makeScale(3.2, 0.3, 1.15)), clothC);
+      put('arm', partM(M, 0.18, 1.3, 0.02, flap, HALF_PI, 0, 0, 0.36).multiply(S.makeScale(3.2, 0.3, 1.15)), clothC);
+      put('arm', partM(M, 0, 1.24, 0.5, 0.25, 0, 0).multiply(S.makeScale(1.9, 0.25, 0.55)), clothC);
+      C.setHex(0xc8352c);
+      if (flash) C.lerp(C2.setHex(0xffffff), 0.6);
+      put('rod', partM(M, 0, 0.98, 0.04, HALF_PI, 0, 0).multiply(S.makeScale(0.24, 0.42, 0.24)), C);
+      if (!dead) {
+        C.setHex(Math.sin(now / 70) > 0 ? 0xfff27a : 0xff3a1a);
+        put('eye', partM(M, 0, 1.0, -0.2, 0, 0, 0).multiply(S.makeScale(1.4, 2, 2)), C);
+        C.setHex(0xff2a2a);
+        put('eye', partM(M, -0.1, 1.55, -0.44, 0, 0, 0), C);
+        put('eye', partM(M, 0.1, 1.55, -0.44, 0, 0, 0), C);
+      }
+      return;
+    }
+    if (boss ? boss.flying : type && type.flying) {
       // Airborne feet are already in the snapshot position. Keep the torso and head
       // on the standing hitboxes, while the legs fold back and the arms form wings.
       put('torso', TM.copy(partM(M, 0, 1.2, 0, -0.12, 0, 0)), clothC);
@@ -730,7 +763,7 @@ export function createHordeView(o) {
       put('arm', P.multiply(S.makeScale(1.4, 1.5, 2.2)), clothC);
       RA.copy(partM(M, 0.35, 1.43, -0.04, wind ? 0.4 : 0, -1.35, 0.18 + flap, 0, -0.65));
       put('arm', P.multiply(S.makeScale(1.4, 1.5, 2.2)), clothC);
-      C.setHex(wind ? 0xff2a2a : 0xfff27a);
+      C.setHex(boss ? ((f & ZF.rage) ? 0xff1a1a : boss.accent) : wind ? 0xff2a2a : 0xfff27a);
       put('eye', partM(M, -0.075, 1.71, -0.25, 0, 0, 0), C);
       put('eye', partM(M, 0.075, 1.71, -0.25, 0, 0, 0), C);
       drawGear(e, now, dead, wind);
@@ -795,8 +828,8 @@ export function createHordeView(o) {
           const top = (e.low ? 0.95 : 2.08) * e.s + (e.boss ? 0.2 : 0);
           bars.push({ x: smp.pos[0], y: smp.pos[1] + top, z: smp.pos[2], w: (e.boss ? 1.5 : 0.78) * Math.min(1.5, e.s), frac: e.hp, color: e.boss ? 0xff3c6e : e.hp > 0.6 ? 0x6be36b : e.hp > 0.3 ? 0xffd23a : 0xff4a3a });
         }
-        if (now >= e.groanAt) { e.groanAt = now + GROAN_MIN + Math.random() * GROAN_SPREAD; play('zombie_groan', { pos: [smp.pos[0], smp.pos[1] + 1.5 * e.s, smp.pos[2]], gain: e.boss ? 1 : 0.7 }); }
-        if (e.boss) {
+        if (now >= e.groanAt && !(e.type && e.type.kamikaze)) { e.groanAt = now + GROAN_MIN + Math.random() * GROAN_SPREAD; play('zombie_groan', { pos: [smp.pos[0], smp.pos[1] + 1.5 * e.s, smp.pos[2]], gain: e.boss ? 1 : 0.7 }); }
+        if (e.boss && !e.boss.flying) {   // 날아다니는 보스는 발밑이 공중이라 고리를 그리지 않는다
           const r = bossRings.take();
           if (r) {
             r.position.set(smp.pos[0], smp.pos[1] + 0.04, smp.pos[2]);
@@ -1285,7 +1318,7 @@ export function createHordeView(o) {
       const mesh = new THREE.Mesh(waveGeo, mat);
       mesh.name = 'horde:wave'; mesh.visible = false; mesh.renderOrder = 5;
       scene.add(mesh);
-      const w = { mesh, mat, on: false, local: false, stab: false, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1, range: 0, stop: 0, dist: 0, wait: 0, age: 0, fade: -1, hits: 0, hit: [], exclude: -1, onHit: null, seed: 0 };
+      const w = { mesh, mat, on: false, local: false, stab: false, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1, range: 0, stop: 0, dist: 0, wait: 0, age: 0, fade: -1, hits: 0, hit: [], exclude: [], onHit: null, seed: 0 };
       waves.push(w);
       return w;
     }
@@ -1301,7 +1334,7 @@ export function createHordeView(o) {
   }
 
   /**
-   * 검기 하나를 날린다. o = { origin:[x,y,z], dir:[x,y,z], range, local, kind:'wave'|'waveStab', exclude:'z12'|null, los(a,b), onHit(hit), delayMs? }
+   * 검기 하나를 날린다. o = { origin:[x,y,z], dir:[x,y,z], range, local, kind:'wave'|'waveStab', exclude:['z12', …]|null, los(a,b), onHit(hit), delayMs? }
    * HORDE.waveSpeed로 날아가 range나 벽(los가 false인 곳)에서 멈춘다. local이면 이번 프레임에 그린 좀비를 한 번씩, HORDE.waveMaxHits마리까지 맞히고
    * onHit({ id:'z12', dist(출발점에서 날아간 거리), point, boss })를 부른다(exclude는 건너뛴다). 남의 검기(local:false)는 보이기만 한다
    * → 날렸으면 true
@@ -1325,7 +1358,7 @@ export function createHordeView(o) {
     w.stop = w.los ? losReach(w.los, [ox, oy, oz], [dx, dy, dz], range) : range;
     w.dist = 0; w.age = 0; w.fade = -1; w.hits = 0; w.hit.length = 0;
     w.wait = Math.max(0, Number(o.delayMs) || 0);
-    w.exclude = o.exclude == null || o.exclude === '' ? -1 : zombieNumber(o.exclude);
+    w.exclude = Array.isArray(o.exclude) ? o.exclude.map(zombieNumber) : [];
     w.onHit = w.local && typeof o.onHit === 'function' ? o.onHit : null;
     w.seed = Math.random() * 100;
     // 방향: 모형의 -z를 진행 방향으로, x를 수평 오른쪽으로. 찌르기는 진행 방향을 축으로 90° 돌려 세운다
@@ -1346,7 +1379,7 @@ export function createHordeView(o) {
     const hl = Math.hypot(w.dx, w.dz);
     for (const z of rendered) {
       if (n >= candZ.length) break;
-      if (z.id === w.exclude || w.hit.includes(z.id)) continue;
+      if (w.exclude.includes(z.id) || w.hit.includes(z.id)) continue;
       // 검기는 앞으로만 날아간다: 출발점보다 뒤(옆 포함)에 선 좀비는 처음 겹쳐 있어도 맞지 않는다
       if (hl > 0.2 && ((z.x - w.ox) * w.dx + (z.z - w.oz) * w.dz) / hl <= 0) continue;
       const t = waveHitT(w.ox, w.oy, w.oz, w.dx, w.dy, w.dz, d0, d1, z, WAVE_R);
@@ -1468,15 +1501,20 @@ export function createHordeView(o) {
     return best;
   }
 
-  /** 칼: 눈 앞 사거리·원뿔 안에서 가장 가까운 좀비 → { id, part, dist, point } | null (벽 가림은 World가 본다) */
-  function melee(eye, fwd, range, arc, los) {
-    if (!active) return null;
+  /**
+   * 칼: 눈 앞 사거리·원뿔 안의 좀비 모두(광역) → [{ id, part, dist, point, boss }] 가까운·정면에 가까운 순. 없으면 [].
+   * 조준선이 곧장 닿은 좀비가 맨 앞이고(머리 판정 포함), 나머지는 원뿔 안 몸 판정이다(벽 가림은 los로 본다)
+   */
+  function meleeHits(eye, fwd, range, arc, los) {
+    if (!active) return [];
     const fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1;
     const fx0 = fwd[0] / fl, fy0 = fwd[1] / fl, fz0 = fwd[2] / fl;
-    const hit = ray(eye, [fx0, fy0, fz0], range + 0.5, 1)[0];
-    if (hit && hit.dist <= range + 0.3 && (!los || los(eye, hit.point))) return hit;
-    let best = null, bestScore = Infinity;
+    const out = [];
+    const ray0 = ray(eye, [fx0, fy0, fz0], range + 0.5, 1)[0];
+    const first = ray0 && ray0.dist <= range + 0.3 && (!los || los(eye, ray0.point)) ? ray0 : null;
+    const scored = [];
     for (const z of rendered) {
+      if (first && first.id === 'z' + z.id) continue;
       const r = (z.low ? 0.45 : 0.32) * z.s;
       const top = z.y + (z.low ? 0.7 : 1.5) * z.s, bot = z.y + (z.low ? 0.1 : 0.5) * z.s;
       const cy = clamp(eye[1], bot, top);
@@ -1489,10 +1527,12 @@ export function createHordeView(o) {
       if (ang > arc + Math.atan2(r, Math.max(r, dist))) continue;
       const pt = [z.x, cy, z.z];
       if (los && !los(eye, pt)) continue;
-      const score = ang * 2 + surf;
-      if (score < bestScore) { bestScore = score; best = { id: 'z' + z.id, part: 'body', dist: Math.round(surf * 100) / 100, point: pt, boss: z.boss }; }
+      scored.push([ang * 2 + surf, { id: 'z' + z.id, part: 'body', dist: Math.round(surf * 100) / 100, point: pt, boss: z.boss }]);
     }
-    return best;
+    scored.sort((a, b) => a[0] - b[0]);
+    if (first) out.push(first);
+    for (const [, h] of scored) out.push(h);
+    return out;
   }
 
   /** 수류탄 피해 대상(발 위치·키). World의 수류탄 시스템이 엄폐와 거리로 피해를 정한다 */
@@ -1615,7 +1655,7 @@ export function createHordeView(o) {
   }
 
   return {
-    setActive, push, event, frame, ray, autoAim, melee, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    setActive, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
     get active() { return active; },
     get count() { return rendered.length; },
     get delay() { return delay; },

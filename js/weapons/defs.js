@@ -575,6 +575,7 @@ const WEAPON_TABLE = {
   // ───────────────────────────── 슬롯 1 · 저격 ─────────────────────────────
   // 손·발만 맞으면 50(반샷)이라 1발 킬에 조준 실력의 여지를 남긴다. 머리·몸은 1발 킬이다.
   // 밸런스 패치(2026-11-12): 기본 지급 저격총이 다리까지 1발이라 아무 데나 맞혀도 끝났다. 다리는 85로 한 발이 더 필요하다.
+  // 요청(2026-12-01): 저격총 4종의 머리 피해를 예전 값의 1000%(10배)로 올렸다. 좀비 보스 머리는 director.js에서 몸 피해 2.2배로 그대로 잘린다.
   sr_bolt: gun({
     id: 'sr_bolt', slot: 1, kind: 'sniper', category: 'sniper', fire: 'bolt', price: 0,
     name: 'SR-7 볼트', nameEn: 'SR-7 Bolt', short: 'SR-7', role: '저격', roleEn: 'Sniper',
@@ -583,7 +584,7 @@ const WEAPON_TABLE = {
     desc: '기본 저격총이다. 머리·몸은 1발 킬이고 다리는 85, 손끝이나 발에 맞으면 반샷이 된다.', descEn: 'The standard sniper rifle. One-shots to the head and body, 85 to the legs, and a limb shot on hands or feet.',
     bars: { power: 92, rate: 12, accuracy: 95, mobility: 52 },
 
-    damage: { head: 200, body: 120, legs: 85, hand: 50, foot: 50 },
+    damage: { head: 2000, body: 120, legs: 85, hand: 50, foot: 50 },
     falloff: null,
     maxRange: 400,
 
@@ -611,7 +612,7 @@ const WEAPON_TABLE = {
     desc: '우클릭할 때마다 4배, 9배, 해제 순서로 바뀌는 2단 조준경을 달았다. 사격하면 줌이 풀린다.', descEn: 'Fitted with a dual-zoom scope that cycles 4x, 9x, off with each right-click. Firing unscopes you.',
     bars: { power: 92, rate: 10, accuracy: 98, mobility: 45 },
 
-    damage: { head: 200, body: 120, legs: 85, hand: 50, foot: 50 },
+    damage: { head: 2000, body: 120, legs: 85, hand: 50, foot: 50 },
     falloff: null,
     maxRange: 500,
 
@@ -640,7 +641,7 @@ const WEAPON_TABLE = {
     desc: '가볍고 볼트가 빠른 3배 저격총이다. 머리가 아니면 한 발에 쓰러지지 않으니 두 번째 탄까지 생각해야 한다.', descEn: 'A light 3x sniper with a fast bolt. It won\'t one-shot unless you hit the head, so plan for a follow-up.',
     bars: { power: 72, rate: 20, accuracy: 90, mobility: 72 },
 
-    damage: { head: 150, body: 85, legs: 60, hand: 40, foot: 40 },
+    damage: { head: 1500, body: 85, legs: 60, hand: 40, foot: 40 },
     falloff: null,
     maxRange: 300,
 
@@ -668,7 +669,7 @@ const WEAPON_TABLE = {
     desc: '가장 무거운 5배 대물 저격총이다. 손·발에 맞아도 크게 깎이지만 빗나가면 다음 탄까지 오래 걸린다.', descEn: 'The heaviest 5x anti-materiel rifle. Even hands and feet take big damage, but a miss means a long wait for the next round.',
     bars: { power: 100, rate: 6, accuracy: 94, mobility: 30 },
 
-    damage: { head: 300, body: 200, legs: 150, hand: 70, foot: 70 },
+    damage: { head: 3000, body: 200, legs: 150, hand: 70, foot: 70 },
     falloff: null,
     maxRange: 500,
 
