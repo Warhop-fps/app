@@ -56,7 +56,7 @@ async function monkey(t, page, rng, { width, height }) {
       await sleep(30 + rng() * 400);
       await page.mouseUp(2, x, y);
     } else if (r < 0.85) {
-      await page.press(pick(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyR', 'KeyF']));
+      await page.press(pick(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyR', 'KeyF', 'KeyV']));
     } else if (r < 0.89) {
       await page.wheel(rng() < 0.5 ? 120 : -120, x, y);
     } else if (r < 0.92) {

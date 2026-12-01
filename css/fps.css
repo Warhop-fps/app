@@ -389,6 +389,18 @@
 .sk-set-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .sk-set-label { font-size: 14.5px; font-weight: 800; }
 .sk-set-val { min-width: 56px; text-align: right; font: 800 15px/1 var(--sk-mono); color: var(--sk-accent-hi); }
+/* 키 배치(ui/keys.js): 접어 두는 칸. 넓은 시트의 두 칸 격자에서도 한 줄을 다 쓴다 */
+.sk-keys-set { grid-column: 1 / -1; }
+.sk-keys-set > summary { cursor: pointer; }
+.sk-keys-body { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.sk-keys-group-title { margin: 4px 0 2px; font-size: 12px; font-weight: 800; color: var(--sk-dim); }
+.sk-keys-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 14px; }
+.sk-keys-group-title { grid-column: 1 / -1; }
+.sk-keys-bind { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.sk-keys-bind-name { font-size: 13px; }
+.sk-keybind { min-width: 64px; font-family: var(--sk-mono); }
+.sk-keybind.is-listening { color: var(--sk-on-accent); background: var(--sk-accent); }
+.sk-keys-reset { align-self: flex-start; }
 
 .sk-controls { width: min(760px, 100%); }
 .sk-keys { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }

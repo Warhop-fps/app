@@ -583,8 +583,8 @@ function buildWorld(ctx, opts) {
   }));
   offs.push(bus.on('player:secret', (e) => onSecret(e)));
   // 재장전·꺼내기·줌 중이면 뷰모델이 알아서 무시한다. 여기서는 조작할 수 있는 상태인지만 본다.
-  // 좀비 물량 막기에서 F에 다른 일(쓰러진 동료 살리기)이 걸려 있으면 무기 살펴보기를 하지 않는다
-  offs.push(bus.on('input:inspect', () => { if (active && localCanAct() && !hordeHint) vm.play({ type: 'inspect' }); }));
+  // 살펴보기(기본 V)와 상호작용(기본 E, 동료 살리기)은 키 배치가 겹치지 않으므로 좀비 물량 막기에서도 그대로 살펴본다
+  offs.push(bus.on('input:inspect', () => { if (active && localCanAct()) vm.play({ type: 'inspect' }); }));
 
   /* ---------- UI: 커서 · 일시정지 · 로드아웃 · 점수판 ---------- */
   /* ---------- 무기 교체(라운드가 시작되기 전 대기 시간) ----------
@@ -1020,7 +1020,7 @@ function buildWorld(ctx, opts) {
 
   /**
    * 좀비 물량 막기 상호작용 안내: o = { hint, touch } | null. hint는 HUD 안내 줄(잠금 안내 다음으로 먼저 보인다),
-   * touch가 켜지면 휴대폰 설치/해체 버튼을 '살리기'로 보인다(누르는 동안 input:use). 안내가 있는 동안 F는 무기 살펴보기를 하지 않는다.
+   * touch가 켜지면 휴대폰 설치/해체 버튼을 '살리기'로 보인다(누르는 동안 input:use).
    * loadMap·unloadMap이 지운다
    */
   function setHordeInteract(o) {

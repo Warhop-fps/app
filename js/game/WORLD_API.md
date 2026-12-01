@@ -89,7 +89,7 @@ const world = await createWorld({ root, ui, settings, ctx });
   - 이동속도 `player.setSpeedScale(arsenal.getMoveMul())`.
   - 사격: `ev.pellets`를 모두 트레이스한다. 예광탄은 3줄까지, 탄착과 판정은 펠릿 전부. 소리·이펙트는 `def.sound`, `def.fxKind`.
   - 칼: 판정 순간(`melee` 이벤트) 눈 앞 사거리(`ev.range`)·원뿔(`ev.arc`) 안 + 시선이 통하는 가장 가까운 액터. 무기는 `ev.weaponId`, 휘두를 때 `def.sound`(강타·찌르기는 `def.heavySound`), 맞으면 `def.hitSound`와 `fx.slashSpark`.
-  - F 키(`input:inspect`): 조작할 수 있을 때 `vm.play({ type: 'inspect' })`. 재장전·교체·줌 중이면 뷰모델이 무시한다.
+  - 살펴보기 키(기본 V, `input:inspect`): 조작할 수 있을 때 `vm.play({ type: 'inspect' })`. 재장전·교체·줌 중이면 뷰모델이 무시한다.
   - 1인칭 섬광은 뷰모델 것만, 원격 섬광은 `fx.muzzleFlash`.
 - **규칙**: `setRuleset` → `arsenal.setAllowedSlots(rulesetOf(id).slots)`. 칼전은 뷰모델이 처음부터 칼이고 1·2·4번 키는 아무 일도 하지 않는다. 스나전의 주무기는 항상 저격총이다. `loadout:pick`은 `setLocalLoadout`과 같은 규칙으로 거른다.
 - **이동 연출**: core player가 발판·포털·비밀 스팟을 판정한다(스폰할 때 상태도 거기서 비운다). World는 연출과 보상을 맡는다.

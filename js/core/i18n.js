@@ -9,6 +9,7 @@
  *   import { t, loc, getLang } from '../core/i18n.js';
  *   t('menu.deploy')                    // '출격' | 'Deploy'
  *   t('hud.killedBy', { name: 'Kim' })  // 표의 '{name}' 자리를 채운다
+ *   t('hud.pressReload')                // 표의 '{key_reload}'는 지금 키 배치의 키 이름('R')으로 채운다
  *   loc(weapon, 'name')                 // 영어면 weapon.nameEn, 없거나 한국어면 weapon.name
  *
  * 표: js/core/lang/<영역>.js 가 `export default { 'key': ['한국어', 'English'], ... }`를 내보낸다.
@@ -21,6 +22,7 @@
  *   언어를 바꾸면 페이지를 다시 연다(ui/settings.js). 이미 그린 화면을 모두 다시 그리지 않기 위해서다.
  */
 import { SETTINGS_KEY } from './settings.js';
+import { actionKey } from './keybinds.js';
 import { BRAND } from './brand.js';
 import common from './lang/common.js';
 import menu from './lang/menu.js';
@@ -82,7 +84,16 @@ export function setLang(next) {
 }
 
 const warned = new Set();
-const fill = (text, vars) => (vars ? text.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined || vars[k] === null ? m : String(vars[k]))) : text);
+/**
+ * {자리}를 채운다. {key_동작}(예: {key_interact})은 vars에 없으면 지금 키 배치의 키 이름으로 채운다(core/keybinds.js).
+ * 그래서 키 이름이 든 안내 글자는 사용자가 키를 바꾸면 다음에 그릴 때 저절로 바뀐다
+ */
+const fill = (text, vars) => (vars || text.includes('{key_') ? text.replace(/\{(\w+)\}/g, (m, k) => {
+  const v = vars ? vars[k] : undefined;
+  if (v !== undefined && v !== null) return String(v);
+  if (k.startsWith('key_')) return actionKey(k.slice(4)) || m;
+  return m;
+}) : text);
 
 /**
  * 표의 글자. 없는 키는 키 그대로 돌려주고 콘솔에 한 번 알린다.

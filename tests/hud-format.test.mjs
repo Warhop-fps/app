@@ -79,15 +79,15 @@ describe('bannerSpec', () => {
 
 describe('swapPromptSpec: 라운드 시작 전 무기 교체 안내', () => {
   test('PC는 N 키 안내, 지금 든 무기와 남은 시간을 아래 줄에 보여 준다', () => {
-    assert.deepEqual(swapPromptSpec({ seconds: 3.2, weaponName: 'RX-4' }), { key: 'N', main: '을 눌러 무기 교체!', sub: '지금 RX-4 · 4초 뒤 시작' });
-    assert.deepEqual(swapPromptSpec({ seconds: 0.2 }), { key: 'N', main: '을 눌러 무기 교체!', sub: '1초 뒤 시작' });
+    assert.deepEqual(swapPromptSpec({ seconds: 3.2, weaponName: 'RX-4' }), { key: 'N', main: ' 키를 눌러 무기 교체!', sub: '지금 RX-4 · 4초 뒤 시작' });
+    assert.deepEqual(swapPromptSpec({ seconds: 0.2 }), { key: 'N', main: ' 키를 눌러 무기 교체!', sub: '1초 뒤 시작' });
     assert.equal(swapPromptSpec({ seconds: 0, weaponName: ' ' }).sub, '');
   });
   test('목록이 열려 있으면 고르라는 안내로 바뀌고 키 표시는 없다', () => {
     const s = swapPromptSpec({ seconds: 2, weaponName: 'SR-7', open: true });
     assert.equal(s.key, '');
     assert.match(s.main, /바꿀 무기를 누르세요/);
-    assert.match(s.main, /N으로 닫기/);
+    assert.match(s.main, /N 키로 닫기/);
   });
   test('휴대폰은 키 대신 눌러서 연다', () => {
     assert.deepEqual(swapPromptSpec({ seconds: 5 }, true), { key: '', main: '눌러서 무기 교체!', sub: '5초 뒤 시작' });
@@ -97,7 +97,7 @@ describe('swapPromptSpec: 라운드 시작 전 무기 교체 안내', () => {
     for (const bad of [null, undefined, 0, 'x']) assert.equal(swapPromptSpec(bad), null);
   });
   test('좀비 물량 막기(기한 없음): 남은 시간 대신 덧말을 붙인다', () => {
-    assert.deepEqual(swapPromptSpec({ seconds: 0, weaponName: 'RX-4', note: '모든 무기 · 언제든' }), { key: 'N', main: '을 눌러 무기 교체!', sub: '지금 RX-4 · 모든 무기 · 언제든' });
+    assert.deepEqual(swapPromptSpec({ seconds: 0, weaponName: 'RX-4', note: '모든 무기 · 언제든' }), { key: 'N', main: ' 키를 눌러 무기 교체!', sub: '지금 RX-4 · 모든 무기 · 언제든' });
     assert.equal(swapPromptSpec({ seconds: 0, note: '  ' }).sub, '');
   });
 });

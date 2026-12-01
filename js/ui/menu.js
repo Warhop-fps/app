@@ -187,7 +187,7 @@ export function createMenu(ctx) {
     settingsPanel.refresh();
     modal.open(settingsPanel.el);
   }, 'sk-menu-btn--sub sk-menu-btn--setup');
-  const controlsBtn = menuBtn('keys', t('menu.controls'), document.documentElement.classList.contains('pc-touch') ? t('menu.controlsSubTouch') : t('menu.controlsSub'), () => modal.open(controlsPanel.el), 'sk-menu-btn--sub sk-menu-btn--keys');
+  const controlsBtn = menuBtn('keys', t('menu.controls'), document.documentElement.classList.contains('pc-touch') ? t('menu.controlsSubTouch') : t('menu.controlsSub'), () => { controlsPanel.refresh(); modal.open(controlsPanel.el); }, 'sk-menu-btn--sub sk-menu-btn--keys');
   controlsBtn.iconBox.append(svg('svg', { viewBox: '0 0 24 24', class: 'sk-keys-lit', 'aria-hidden': 'true', focusable: 'false' },
     ...KEYS_LIT.map(([x, y, width, height]) => svg('rect', { x, y, width, height, rx: 0.4,
       style: `--t:${(0.8 + Math.random() * 0.9).toFixed(2)}s;--d:${(-Math.random() * 1.5).toFixed(2)}s` }))));

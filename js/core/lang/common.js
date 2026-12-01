@@ -15,7 +15,7 @@ export default {
   'common.screenNotReady': ['{screen} 화면은 아직 준비 중이에요.', '{screen} is not available yet.'],
   'common.multiUnavailable': ['멀티플레이를 열 수 없어요. 잠시 뒤 다시 시도해 주세요.', 'Multiplayer is unavailable. Please try again shortly.'],
   'common.error': ['오류가 났어요', 'Something went wrong'],
-  'common.fullscreenDenied': ['이 브라우저 화면에서는 전체 화면을 켤 수 없어요. 앉은 채 앞으로 갈 때는 C 키를 쓰세요.', 'Fullscreen isn\'t available here. Use C to crouch-walk.'],
+  'common.fullscreenDenied': ['이 브라우저 화면에서는 전체 화면을 켤 수 없어요. 앉은 채 앞으로 갈 때는 {key_crouch} 키를 쓰세요.', 'Fullscreen isn\'t available here. Use {key_crouch} to crouch-walk.'],
   'common.screenOpenFailed': ['{screen} 화면을 열지 못했어요: {detail}', 'Couldn\'t open {screen}: {detail}'],
   'common.mapLoadFailed': ['맵을 불러오지 못했어요: {detail}', 'Couldn\'t load the map: {detail}']
 };

@@ -2,7 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 플레이어 이동(moveQuake)을 고정 틱으로 시뮬레이션해 조작감 수치를 검증하고,
- *          player.js의 점프·앉기·이모트·발판·포털 규칙과 input.js의 KeyF·잠금 해제 동작을 확인한다.
+ *          player.js의 점프·앉기·이모트·발판·포털·뒤로 돌기 규칙과 input.js의 살펴보기(V)·뒤로 돌기(F)·키 배치·잠금 해제 동작을 확인한다.
  */
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -1058,21 +1058,67 @@ async function withFakeDom(fn) {
 }
 
 describe('input', () => {
-  test('KeyF는 input:inspect를 한 번 내고 키 반복으로 다시 내지 않는다', async () => {
+  test('KeyV는 input:inspect를 한 번 내고 키 반복으로 다시 내지 않는다', async () => {
     await withFakeDom(({ key, events }) => {
-      key('keydown', 'KeyF');
-      key('keydown', 'KeyF', { repeat: true });
-      key('keyup', 'KeyF');
+      key('keydown', 'KeyV');
+      key('keydown', 'KeyV', { repeat: true });
+      key('keyup', 'KeyV');
       assert.equal(events.filter((e) => e.name === 'input:inspect').length, 1);
     });
   });
 
-  test('입력을 끄면 KeyF는 아무것도 하지 않는다', async () => {
+  test('KeyF는 input:quickTurn을 한 번 내고(키 반복 제외) 살펴보기·상호작용은 하지 않는다', async () => {
+    await withFakeDom(({ input, key, events }) => {
+      key('keydown', 'KeyF');
+      key('keydown', 'KeyF', { repeat: true });
+      key('keyup', 'KeyF');
+      assert.equal(events.filter((e) => e.name === 'input:quickTurn').length, 1);
+      assert.equal(events.filter((e) => e.name === 'input:inspect' || e.name === 'input:interact').length, 0);
+      assert.equal(input.state.interact, false);
+    });
+  });
+
+  test('입력을 끄면 KeyV·KeyF는 아무것도 하지 않는다', async () => {
     await withFakeDom(({ input, key, events }) => {
       input.setEnabled(false);
+      key('keydown', 'KeyV');
       key('keydown', 'KeyF');
-      assert.equal(events.filter((e) => e.name === 'input:inspect').length, 0);
+      assert.equal(events.filter((e) => e.name === 'input:inspect' || e.name === 'input:quickTurn').length, 0);
     });
+  });
+
+  test('키 배치를 바꾸면 새 키로 동작하고 옛 키는 맞바꾼 동작이 된다', async () => {
+    const kb = await import('../js/core/keybinds.js');
+    try {
+      await withFakeDom(({ key, events }) => {
+        kb.setActiveBindings({ quickTurn: 'KeyQ', reload: 'KeyF' });
+        key('keydown', 'KeyQ');
+        key('keyup', 'KeyQ');
+        key('keydown', 'KeyF');
+        key('keyup', 'KeyF');
+        key('keydown', 'KeyR');
+        key('keyup', 'KeyR');
+        assert.equal(events.filter((e) => e.name === 'input:quickTurn').length, 1, 'Q = 뒤로 돌기');
+        assert.equal(events.filter((e) => e.name === 'input:reload').length, 1, 'F = 재장전, R은 이제 빈 키다');
+      });
+    } finally { kb.setActiveBindings(null); }
+  });
+
+  test('앞으로 키를 바꿔도 보조 키(화살표)는 그대로 앞으로다', async () => {
+    const kb = await import('../js/core/keybinds.js');
+    try {
+      await withFakeDom(({ input, key }) => {
+        kb.setActiveBindings({ forward: 'KeyI' });
+        key('keydown', 'KeyI');
+        assert.equal(input.state.forward, true);
+        key('keyup', 'KeyI');
+        key('keydown', 'ArrowUp');
+        assert.equal(input.state.forward, true);
+        key('keyup', 'ArrowUp');
+        key('keydown', 'KeyW');
+        assert.equal(input.state.forward, false, 'W는 이제 아무 동작도 아니다');
+      });
+    } finally { kb.setActiveBindings(null); }
   });
 
   test('Space: 누르는 동안 state.jump, 잠금을 잃으면 풀리고 키 반복으로는 다시 켜지지 않는다', async () => {
@@ -1108,13 +1154,89 @@ describe('input', () => {
     });
   });
 
-  test('전체 화면 키 잠금 목록에 KeyF가 들어 있다', async () => {
+  test('전체 화면 키 잠금 목록에 KeyF·KeyV가 들어 있다', async () => {
     await withFakeDom(({ doc, lockCalls }) => {
       doc.fullscreenElement = {};
       doc.fire('fullscreenchange');
       assert.equal(lockCalls.length, 1);
       assert.ok(lockCalls[0].includes('KeyF'));
+      assert.ok(lockCalls[0].includes('KeyV'));
       assert.ok(lockCalls[0].includes('Space'));
     });
+  });
+
+  test('바꾼 키도 전체 화면 키 잠금 목록에 들어가고, 전체 화면 중에 바꾸면 다시 잠근다', async () => {
+    const kb = await import('../js/core/keybinds.js');
+    try {
+      await withFakeDom(async ({ doc, lockCalls }) => {
+        doc.fullscreenElement = {};
+        doc.fire('fullscreenchange');
+        await new Promise((r) => setTimeout(r, 0));   // 잠금 약속이 풀려야 '잠겨 있음'이 된다
+        assert.ok(!lockCalls[0].includes('KeyO'));
+        kb.setActiveBindings({ quickTurn: 'KeyO' });
+        assert.ok(lockCalls.some((l) => l.includes('KeyO')), lockCalls.map((l) => l.length).join());
+      });
+    } finally { kb.setActiveBindings(null); }
+  });
+});
+
+describe('player: 뒤로 돌기', () => {
+  const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  test('input:quickTurn이면 0.12초에 걸쳐 180° 돌고 위아래 시점은 그대로다', async () => {
+    const { QUICK_TURN_S } = await import('../js/engine/player.js');
+    const g = makePlayer(flatWorld());
+    g.state.yaw = 0.4; g.state.pitch = -0.25;
+    g.bus.emit('input:quickTurn', {});
+    assert.equal(g.player.turning, true);
+    g.player.frame(QUICK_TURN_S / 2);
+    const mid = wrapPi(g.state.yaw - 0.4);
+    assert.ok(mid > 0.3 && mid < Math.PI - 0.3, `절반쯤 돌았다 ${mid}`);
+    g.player.frame(QUICK_TURN_S);
+    assert.equal(g.player.turning, false);
+    assert.ok(Math.abs(Math.abs(wrapPi(g.state.yaw - 0.4)) - Math.PI) < 1e-9, '다 돌면 정확히 180°');
+    assert.equal(g.state.pitch, -0.25);
+    assert.deepEqual(g.list('player:quickTurn'), [{ instant: false }]);
+  });
+  test('도는 중에 다시 눌러도 한 번만 돈다', () => {
+    const g = makePlayer(flatWorld());
+    g.state.yaw = 0;
+    assert.equal(g.player.quickTurn(), true);
+    assert.equal(g.player.quickTurn(), false);
+    for (let i = 0; i < 20; i++) g.player.frame(1 / 60);
+    assert.ok(Math.abs(Math.abs(wrapPi(g.state.yaw)) - Math.PI) < 1e-9);
+  });
+  test('죽었거나 이모트 중이면 돌지 않는다', () => {
+    const g = makePlayer(flatWorld());
+    g.state.yaw = 1;
+    g.state.emote = 3;
+    assert.equal(g.player.quickTurn(), false);
+    g.state.emote = 0;
+    g.player.kill({});
+    assert.equal(g.player.quickTurn(), false);
+    g.bus.emit('input:quickTurn', {});
+    g.player.frame(0.5);
+    assert.equal(g.state.yaw, 1);
+    assert.equal(g.count('player:quickTurn'), 0);
+  });
+  test('움직임 줄이기(prefers-reduced-motion)면 한 번에 돈다', () => {
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+    Object.defineProperty(globalThis, 'matchMedia', { configurable: true, writable: true, value: (q) => ({ matches: /reduce/.test(q) }) });
+    try {
+      const g = makePlayer(flatWorld());
+      g.state.yaw = 0;
+      assert.equal(g.player.quickTurn(), true);
+      assert.equal(g.player.turning, false);
+      assert.ok(Math.abs(g.state.yaw - Math.PI) < 1e-12);
+      assert.deepEqual(g.list('player:quickTurn'), [{ instant: true }]);
+    } finally {
+      if (saved) Object.defineProperty(globalThis, 'matchMedia', saved); else delete globalThis.matchMedia;
+    }
+  });
+  test('도는 중에 다시 스폰하면 멈춘다', () => {
+    const g = makePlayer(flatWorld());
+    g.player.quickTurn();
+    g.player.spawn({ x: 0, y: 0, z: 0, rotY: 0.2 });
+    g.player.frame(0.5);
+    assert.equal(g.state.yaw, 0.2);
   });
 });

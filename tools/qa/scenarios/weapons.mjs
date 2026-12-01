@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 시나리오 4. 살아 있는 페이지에서 모든 무기를 로드아웃 경로로 쥐고 진짜 키·마우스로 사격, 재장전, 교체, 줌, 점사, 산탄, 칼 베기·강타, 수류탄, F 살펴보기를 검사한다.
+ * Purpose: 시나리오 4. 살아 있는 페이지에서 모든 무기를 로드아웃 경로로 쥐고 진짜 키·마우스로 사격, 재장전, 교체, 줌, 점사, 산탄, 칼 베기·강타, 수류탄, V 살펴보기를 검사한다.
  *          칼전과 스나전이 다른 슬롯을 정말 막는지도 본다.
  */
 import { MELEE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, zoomFov } from '../../../js/weapons/defs.js';
@@ -170,8 +170,8 @@ async function zoomCheck(t, page, id) {
 async function inspectCheck(t, page, id) {
   await waitIdle(page);
   await sleep(150);
-  await page.press('KeyF');
-  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: F로 살펴보기가 시작된다`));
+  await page.press('KeyV');
+  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: V로 살펴보기가 시작된다`));
   await t.shot(`${id}-inspect`);
   await page.press('Digit3');
   await waitTicks(page, 3);
@@ -202,8 +202,8 @@ async function meleeCheck(t, page, id) {
     await waitIdle(page);
   }
   await sleep(100);
-  await page.press('KeyF');
-  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: F로 칼을 살펴본다`));
+  await page.press('KeyV');
+  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: V로 칼을 살펴본다`));
   await t.shot(`${id}-inspect`);
   await clickFire(page, 2);
   await waitTicks(page, 2);

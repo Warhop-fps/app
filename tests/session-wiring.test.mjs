@@ -497,7 +497,7 @@ describe('세션 연결', () => {
     assert.equal(a.session.match.rules.ruleset, 'classic');
     assert.equal(b.account.retries, 1, '멀티 입장 때 닉네임을 다시 등록한다');
 
-    // 대기 시간: 무기 선택 화면을 띄우지 않고 "N 을 눌러 무기 교체!" 안내(world.openSwap)만 켠다. 목록은 가진 무기만, 계정 장비가 기본 선택
+    // 대기 시간: 무기 선택 화면을 띄우지 않고 "N 키를 눌러 무기 교체!" 안내(world.openSwap)만 켠다. 목록은 가진 무기만, 계정 장비가 기본 선택
     assert.equal(b.ui.shown('loadout').length, 0, '라운드가 시작될 때 무기 선택 화면이 저절로 뜨지 않는다');
     assert.equal(b.world.calls('openSwap').length, 1);
     const screen = b.world.last('openSwap')[0];
@@ -1496,7 +1496,7 @@ describe('좀비 물량 막기 방', () => {
     env.dispose();
   });
 
-  test('zrev: 손님이 쓰러진 동료 옆에서 F를 누르면 방장에게 on, 떼면 off. 방장은 같은 경기·글자 id만 reviveAction에 넘기고, 방장 자신은 메시지 없이 바로', async (t) => {
+  test('zrev: 손님이 쓰러진 동료 옆에서 E를 누르면 방장에게 on, 떼면 off. 방장은 같은 경기·글자 id만 reviveAction에 넘기고, 방장 자신은 메시지 없이 바로', async (t) => {
     const env = stage(t);
     const inputA = { state: { interact: false, use: false }, touchMode: false };
     const inputB = { state: { interact: false, use: false }, touchMode: false };

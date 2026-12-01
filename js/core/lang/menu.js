@@ -108,7 +108,7 @@ export default {
   'menu.retry': ['다시 시도', 'Retry'],
   'menu.roomListLoading': ['방 목록을 불러오는 중…', 'Loading rooms…'],
   'menu.sbTitle': ['점수판', 'Scoreboard'],
-  'menu.sbFoot': ['Tab에서 손을 떼면 닫혀요', 'Release Tab to close'],
+  'menu.sbFoot': ['{key_scoreboard} 키에서 손을 떼면 닫혀요', 'Release {key_scoreboard} to close'],
   'menu.sbBomb': ['폭탄 소지', 'Carrying the bomb'],
   'menu.sbMe': ['나', 'You'],
   'menu.sbAlive': ['생존', 'Alive'],

@@ -12,6 +12,7 @@ import { multiKillArt, multiKillPalette, MULTI_KILL_ART } from './multikill.js';
 import { createStatusRow } from './status.js';
 import { PLAYER, MOVE } from '../core/consts.js';
 import { t as tr, isEnglish } from '../core/i18n.js';
+import { actionKey } from '../core/keybinds.js';
 
 const KILLFEED_MAX = 5;
 const KILLFEED_MS = 5000;
@@ -85,7 +86,7 @@ export function swapPromptSpec(swap, touch = false) {
     : (touch ? tr('hud.swapTap') : tr('hud.swapKey'));
   const note = swap.note == null ? '' : String(swap.note).trim();
   const sub = [name ? tr('hud.swapNow', { name }) : '', secs > 0 ? tr('hud.swapIn', { n: secs }) : '', note].filter(Boolean).join(' · ');
-  return { key: touch || swap.open ? '' : 'N', main, sub };
+  return { key: touch || swap.open ? '' : actionKey('swap'), main, sub };
 }
 
 /**
@@ -99,7 +100,7 @@ export function quickRespawnSpec(quick) {
   if (quick.ok === false) return { key: '', text: tr('hud.quickPoor', { cost }), ok: false };
   return quick.touch
     ? { key: '', text: tr('hud.quickTouch', { cost }), ok: true }   // 휴대폰 한 줄 패널이 넓어지지 않게 짧게(버튼 글자가 '부활'이다)
-    : { key: 'E', text: tr('hud.quickKey', { cost }), ok: true };
+    : { key: actionKey('interact'), text: tr('hud.quickKey', { cost }), ok: true };
 }
 
 export function bannerSpec(o) {
@@ -808,6 +809,7 @@ export function createHud(ctx) {
     rspQuick.hidden = !quick;
     if (quick) {
       rspQuickKey.hidden = !quick.key;
+      if (quick.key) setText(rspQuickKey, quick.key);
       setText(rspQuickTxt, quick.text);
       rspQuick.classList.toggle('is-off', !quick.ok);
     }
@@ -933,6 +935,7 @@ export function createHud(ctx) {
     swapEl.hidden = !s;
     if (!s) return;
     swapKey.hidden = !s.key;
+    if (s.key) setText(swapKey, s.key);
     setText(swapMain, s.main);
     setText(swapSub, s.sub);
     swapSub.hidden = !s.sub;
