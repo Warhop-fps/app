@@ -2217,3 +2217,21 @@ describe('가시 철조망(horde.wire)', () => {
     assert.equal(a.hp, hp);
   });
 });
+
+describe('보호막이 다 막은 피격', () => {
+  test("체력은 그대로이고 맞은 사람 화면이 맞은 표시를 하도록 'shielded'(막은 양)를 알린다", () => {
+    const { d, pos, P } = makeFlat();
+    const a = P('p1');
+    a.shield = 100;
+    spitAt(d, pos.p1, 30);
+    const ev = step(d);
+    assert.equal(a.hp, 100);
+    assert.deepEqual(ev.filter((e) => e.type === 'shielded'), [{ type: 'shielded', id: 'p1', amount: 30 }]);
+    // 보호막을 넘은 피해는 체력이 깎이므로(setLocalHp가 효과를 낸다) 따로 알리지 않는다
+    a.shield = 5; a.hitUntil = 0;
+    spitAt(d, pos.p1, 30);
+    const ev2 = step(d);
+    assert.ok(a.hp < 100);
+    assert.ok(!ev2.some((e) => e.type === 'shielded'));
+  });
+});

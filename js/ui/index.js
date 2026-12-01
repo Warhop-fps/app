@@ -280,6 +280,8 @@ export function createUI(rootEl, options = {}) {
         hud.minimapFrame(position, yaw, actors, avatars, team, mode, hordeView),
       hitmarker: (head, kill, opts) => hud.hitmarker(head, kill, opts),
       damageFrom: (angle) => hud.damageFrom(angle),
+      /** 피격 표시(화면 가장자리 빨간 번쩍임). k = 세기 0~1 */
+      hurt: (k) => hud.hurt(k),
       center: (text, ms, opts) => hud.center(text, ms, opts),
       callout: (text, tone) => hud.callout(text, tone),
       banner: (opts) => hud.banner(opts),

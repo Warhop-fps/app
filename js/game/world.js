@@ -1205,10 +1205,22 @@ function buildWorld(ctx, opts) {
     return true;
   }
 
+  /**
+   * 내가 맞았을 때의 화면 효과: 살짝 흔들리고(최소 트라우마 0.3) 화면 가장자리가 빨갛게 번쩍인다. 피해가 클수록 조금 더 세다.
+   * 체력이 깎일 때(setLocalHp) 부르고, 방패가 다 막아 체력이 그대로인 피격은 모드 쪽이 직접 부른다
+   */
+  function hurtLocal(amount) {
+    if (!local.alive) return;
+    const a = Math.max(0, num(amount, 0));
+    player.addShake(Math.min(0.55, 0.3 + a / 200));
+    if (ui) ui.hud.hurt(Math.min(1, 0.55 + a / 60));
+    cancelLocalEmote('damage');
+  }
+
   function setLocalHp(hp) {
     const v = Math.max(0, Math.round(num(hp, player.state.hp)));
     const before = player.state.hp;
-    if (v < before && local.alive) { player.addShake(Math.min(0.4, (before - v) / 150)); cancelLocalEmote('damage'); }
+    if (v < before) hurtLocal(before - v);
     player.state.hp = v;
   }
 
@@ -2499,7 +2511,7 @@ function buildWorld(ctx, opts) {
     reset,
     spawnLocal,
     setLocalLoadout,
-    setLocalHp,
+    setLocalHp, hurtLocal,
     killLocal,
     addActor,
     removeActor,

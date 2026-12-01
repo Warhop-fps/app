@@ -720,12 +720,13 @@ export function createHorde(o = {}) {
     if (opt.knock > 0) pushPlayer(P, from && from.body ? from.body.pos : opt.at, opt.knock * knockMul(P));
     if ((from || opt.zombie) && P.perks.reactive > 0) reactiveBlast(P, ev);
     // 보호막이 먼저 원래 피해를 막는다(보호막에는 받는 피해 감소가 붙지 않는다). 남은 피해에만 감소(방탄복·벙커·불굴 + 방패 칼, 합쳐 90%까지)
-    let dmg = amount;
-    if (P.shield > 0) { const a = Math.min(P.shield, dmg); P.shield -= a; dmg -= a; }
+    let dmg = amount, absorbed = 0;
+    if (P.shield > 0) { absorbed = Math.min(P.shield, dmg); P.shield -= absorbed; dmg -= absorbed; }
     let keep = 1 - clamp(P.perks.armor || 0, 0, REDUCE_CAP);
     if (guarded(P, from, opt)) keep *= 1 - clamp(P.perks.guard, 0, REDUCE_CAP);
     dmg = Math.round(dmg * Math.max(1 - REDUCE_CAP, keep));
-    if (dmg <= 0) return 0;
+    // 보호막이 다 막았으면 체력은 그대로지만 맞은 사람 화면은 맞은 표시를 한다(client.js 'shielded')
+    if (dmg <= 0) { if (absorbed > 0) ev.push({ type: 'shielded', id: P.id, amount: Math.round(absorbed) }); return 0; }
     applyHpLoss(P, dmg, ev);
     P.hurtAt = S.clock;
     P.hurtFrom = from && from.body ? [from.body.pos[0], from.body.pos[1] + 1.2, from.body.pos[2]] : opt.at || null;

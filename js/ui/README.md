@@ -53,6 +53,7 @@ ui.hud.callout(text, tone)        // 크로스헤어 아래 짧은 글자. tone:
 ui.hud.banner({ icon, title, sub }) // 상단 배너. 비밀 스팟 발견 등
 ui.hud.multiKill({ id, title, sub }) // 연속 킬 그림+글자. id: 'double'~'hexa'|'legend'. 줄 세우지 않고 바로 바꾼다(2.2초, 전설 2.9초). 휴대폰은 hud.center와 같이 뜨면 크로스헤어 아래로(.is-below)
 ui.hud.damageFrom(angle)          // rad. 0 = 정면, +π/2 = 오른쪽, ±π = 뒤
+ui.hud.hurt(k)                    // 피격 번쩍임(화면 가장자리 빨강), k = 세기 0~1
 ui.hud.center(text, ms?, opts?)   // opts: { sub, tone: 'owner'|'charterer'|'warn' }
 ui.hud.reset()                    // 킬피드·피격표시·중앙메시지·배너·연속 킬 비우기(라운드/매치 전환 시)
 ui.killfeed.push({ killer, victim, weaponId, head, killerTeam, victimTeam })
@@ -289,7 +290,8 @@ props에 `title`(레벨 업·보물 상자), `sub`(덧붙일 안내), `seconds`(
 - `setMinimapMap(mapData | null)`: 맵을 불러올 때 지형을 미리 그린다. 맵을 내릴 때 `null`로 지운다. `minimapFrame(position, yaw, actors, avatars, localTeam, mode, hordeView)`: 매 프레임 우측 상단에 내 위치·방향과 살아 있는 동료를 그리며, 좀비 모드에서는 동기화된 좀비도 표시한다. 개인전·적 플레이어 위치는 공개하지 않는다. 라운드 `reset()`은 맵을 유지한다.
 
 - `hitmarker(head, kill)`: 헤드샷은 핑크, 킬은 빨강으로 표시합니다.
-- `damageFrom(angle)`: 화면 중앙을 도는 붉은 호가 1.3초 동안 보이고 가장자리가 번쩍입니다. 동시에 최대 6개까지 표시합니다.
+- `damageFrom(angle)`: 화면 중앙을 도는 붉은 호가 1.3초 동안 보입니다. 동시에 최대 6개까지 표시합니다.
+- `hurt(k)`: 화면 가장자리를 0.45초 동안 빨갛게 번쩍입니다(가운데는 비움). 방향과 상관없이 맞을 때마다 World(`hurtLocal`)가 부릅니다.
 - `center(text, ms = 2000, { sub, tone })`: `ms`가 0, 음수, Infinity이면 다음 호출 때까지 유지합니다. `''`이면 지웁니다. `tone`을 생략하면 문구에 '블루'/'레드'/'매치 포인트'가 있는지 보고 색을 정합니다.
 - `killfeed.push({ killer, victim, weaponId, head, killerTeam, victimTeam, mode?, mine? })`: `[죽인 사람] [아이콘 무기] [헤드샷] [죽은 사람]` 형식이고, 최근 5개를 5초 동안 보여 줍니다.
   - `killer`가 없거나 `victim`과 같으면 자폭으로 표시합니다.

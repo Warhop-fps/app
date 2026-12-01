@@ -906,7 +906,8 @@
 }
 .sk-vignette::after { content: ""; position: absolute; inset: 0; background: inherit; opacity: 0; }
 .sk-vignette.is-pulse::after { animation: sk-vpulse 1s ease-in-out infinite; }
-.sk-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 40, 30, 0) 45%, rgba(255, 40, 30, .55) 100%); }
+/* 피격 번쩍임(hud.hurt): 화면 가장자리만 빨갛게, 가운데는 비운다 */
+.sk-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 30, 20, 0) 42%, rgba(230, 24, 16, .38) 70%, rgba(200, 10, 6, .8) 100%); }
 
 /* 크로스헤어: --gap(px)이 탄퍼짐 */
 .sk-xhair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --gap: 6px; --len: 9px; opacity: calc(1 - var(--sk-scope, 0) * 2.5); }

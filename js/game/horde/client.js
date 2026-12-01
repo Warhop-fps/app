@@ -300,6 +300,7 @@ export function createHordeClient(o) {
       }
       case 'knock': if (String(ev.id) === meId) W('pushLocal', ev.v); break;
       case 'slow': if (String(ev.id) === meId) { W('slowLocal', 1 - (Number(ev.mul) || 0), ev.ms); if (H) H.callout(t('horde.c.slowed')); } break;
+      case 'shielded': if (String(ev.id) === meId) W('hurtLocal', ev.amount); break;
       case 'stun': if (String(ev.id) === meId) { stunAt = performance.now(); W('stunLocal', ev.ms); if (H) H.callout(t('horde.c.stunned')); } break;
       case 'grabbed': if (String(ev.id) === meId) { grabbedAt = performance.now(); if (H) H.callout(t('horde.c.grabbed')); } break;
       case 'noHeal': if (String(ev.id) === meId && H) H.callout(t('horde.c.cursed', { secs: Math.round((Number(ev.ms) || 0) / 1000) })); break;
