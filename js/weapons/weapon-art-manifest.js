@@ -51,6 +51,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 702588,
     "tris": 9644
   },
+  "fl_horde": {
+    "file": "fl_horde-9f8a2920.glb",
+    "thumb": "fl_horde-a959a003.webp",
+    "parts": [
+      "mag"
+    ],
+    "bytes": 590580,
+    "tris": 7516
+  },
   "mg_m249": {
     "file": "mg_m249-d936b073.glb",
     "thumb": "mg_m249-af473b98.webp",
@@ -71,6 +80,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 529796,
     "tris": 6524
   },
+  "pn_air": {
+    "file": "pn_air-a0486fe2.glb",
+    "thumb": "pn_air-be90770e.webp",
+    "parts": [
+      "mag"
+    ],
+    "bytes": 291552,
+    "tris": 3180
+  },
   "pt_magnum": {
     "file": "pt_magnum-a7e74787.glb",
     "thumb": "pt_magnum-4eb3b096.webp",
@@ -90,6 +108,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 346768,
     "tris": 5174
+  },
+  "rg_horde": {
+    "file": "rg_horde-a452b124.glb",
+    "thumb": "rg_horde-c232396c.webp",
+    "parts": [
+      "mag"
+    ],
+    "bytes": 460628,
+    "tris": 6784
   },
   "sg_auto": {
     "file": "sg_auto-519229dd.glb",
@@ -139,6 +166,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 295012,
     "tris": 3092
+  },
+  "sk_stake": {
+    "file": "sk_stake-299ed3dd.glb",
+    "thumb": "sk_stake-f7ea2cc3.webp",
+    "parts": [
+      "stake"
+    ],
+    "bytes": 344168,
+    "tris": 5016
   },
   "sm_uzi_dual": {
     "file": "sm_uzi_dual-5b78d8e3.glb",
