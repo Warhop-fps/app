@@ -26,6 +26,7 @@
 | 상점 카드 그림 | `assets/models/weapons/<무기 id>-<해시>.webp`(모형과 함께 자동으로 만들어짐) |
 | 계열 생성기(모양·색을 고치는 곳) | `tools/models/weapons/rifle.py`·`sniper.py`·`smg.py`·`handgun.py`·`shotgun.py`·`heavy.py`·`special.py`·`launcher.py`·`blade.py`·`thrown.py` |
 | 게임이 읽는 목록 | `js/weapons/weapon-art-manifest.js`(자동으로 써짐) |
+| 1인칭 팔(장갑·소매) | 스크립트 `tools/models/weapons/arms.py`, 만든 모형 `assets/models/arms/arms-<해시>.glb`, 목록 `js/weapons/arms-art-manifest.js`. 무기마다가 아니라 하나다 |
 | 아트 방향·이유 | `docs/art/WEAPON_ART.md` |
 | 무기 id와 화면 이름 | `docs/art/WEAPON_ART.md` 3절 표 |
 | 그림이 쓰이는 화면 | 상점 카드, 무기 선택 화면(카드·부활 대기 패널·빠른 교체 줄), 마이페이지 장비 칸. 그림이 없으면 선 아이콘 |
@@ -43,6 +44,7 @@
 cd E:\jobFolder\skala-data\team-project\fps
 node tools/models/weapons/build.mjs            # 전부
 node tools/models/weapons/build.mjs ar_std     # 하나만
+node tools/models/weapons/build-arms.mjs       # 팔(장갑·소매)만
 npm test                                       # 끝에 fail 0
 ```
 
@@ -61,7 +63,7 @@ explorer $env:TEMP\preview
 2. 화면 위 오른쪽의 동그란 단추 넷 중 셋째(재질 미리보기)를 누르면 텍스처가 보인다.
 3. 고치고 싶은 곳은 **Blender에서 직접 고치지 말고** 화면을 캡처해 보내 준다. 모양은 스크립트가 정본이라, 창에서 고친 것은 다음 빌드에서 사라진다.
 
-**게임 화면**: 그래픽 카드 문제(블루스크린) 때문에 이 PC에서 게임을 브라우저로 띄우지 않는다. 화면 확인은 헤드리스 QA 사진으로 한다: `npm run qa:hidden -- --only weapon-art`를 돌리면 끝에 사진 폴더가 찍힌다(`shop-art-*.png` = 상점 카드, `vm-<무기 id>.png` = 1인칭, `-ads` = 조준, `-reload` = 재장전 중, `-draw30`·`-draw70` = 긴 칼을 꺼내는 중, `-code…` = 같은 칼을 코드 도형으로 그린 비교 사진). 무기 선택·마이페이지의 그림은 `npm run qa:hidden -- --only menus`의 `menus-quick-start-loadout.png`·`menus-mypage-gear.png`.
+**게임 화면**: 그래픽 카드 문제(블루스크린) 때문에 이 PC에서 게임을 브라우저로 띄우지 않는다. 화면 확인은 헤드리스 QA 사진으로 한다: `npm run qa:hidden -- --only weapon-art`를 돌리면 끝에 사진 폴더가 찍힌다(`shop-art-*.png` = 상점 카드, `vm-<무기 id>.png` = 1인칭, `-ads` = 조준, `-reload` = 재장전 중, `-draw30`·`-draw70` = 긴 칼을 꺼내는 중, `-code…` = 같은 칼을 코드 도형으로 그린 비교 사진). 무기 선택·마이페이지의 그림은 `npm run qa:hidden -- --only menus`의 `menus-quick-start-loadout.png`·`menus-mypage-gear.png`. 팔은 `npm run qa:hidden -- --only weapon-art --filter arms`의 `arms-<무기 id>.png`(HUD를 숨기고 찍는다).
 
 ## 5. 콘셉트 그림 만들어 넘기기 (선택, 계열당 5분)
 

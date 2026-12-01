@@ -16,6 +16,7 @@ Blender를 화면 없이 돌려 무기 1인칭 모형(glb)과 상점 카드 그�
 | `rifle.py` `sniper.py` `smg.py` `handgun.py` `shotgun.py` `heavy.py` `special.py` `launcher.py` `blade.py` `thrown.py` | 계열 생성기. 무기별 값(`SPECS` 표나 무기별 함수)만 다르다 |
 | `<id>.py` | 무기 하나의 실행 스크립트(계열 생성기를 부르는 몇 줄). 이름이 무기 id 모양(`ar_std.py`)인 파일만 무기로 본다 |
 | `build.mjs` | 스크립트를 돌려 `assets/models/weapons/<id>-<해시>.glb`·`<id>-<해시>.webp`와 `js/weapons/weapon-art-manifest.js`를 만든다 |
+| `arms.py` · `build-arms.mjs` | 1인칭 팔(장갑 낀 손 + 아래팔 소매 + 팀 색 띠). 무기가 아니라서 따로 만든다: `assets/models/arms/arms-<해시>.glb`와 `js/weapons/arms-art-manifest.js` |
 | `preview.py` | 만든 glb의 옆모습·3/4 확인 그림(CPU 렌더) |
 
 ## 명령
@@ -27,7 +28,8 @@ KIT_DRAFT=/tmp/draft blender -b --factory-startup -P tools/models/weapons/ar_std
 KIT_KEEP=/tmp/bake blender -b --factory-startup -P tools/models/weapons/ar_std.py -- /tmp/out      # 구운 텍스처를 남겨 보기
 blender -b --factory-startup -P tools/models/weapons/preview.py -- assets/models/weapons/<파일>.glb /tmp/preview
 npm test                                             # tests/weapon-art.test.mjs가 목록·파일·예산·그림을 본다
-npm run check:art                                    # 무기 정의의 id마다 모형·그림이 있는지 표로 본다(빠진 무기가 있으면 실패)
+npm run check:art                                    # 무기 정의의 id마다 모형·그림이 있는지 표로 본다(빠진 무기가 있으면 실패). 마지막 줄이 팔 모형
+node tools/models/weapons/build-arms.mjs             # 팔 모형(30~50초). 모양 확인만: KIT_DRAFT=/tmp/draft ARMS_DRAFT_R=0.03 blender -b --factory-startup -P tools/models/weapons/arms.py -- /tmp/out
 npm run qa:hidden -- --only weapon-art               # 상점 카드 그림과 1인칭 사진(헤드리스)
 ```
 
@@ -42,6 +44,8 @@ npm run qa:hidden -- --only weapon-art               # 상점 카드 그림과 1
 - **빛나는 면의 재질 이름**: `fx_unlit_…`은 게임이 조명을 받지 않는 재질로(번개의 흰 심), `fx_add_…`은 가산 혼합 재질로(빛 껍질, 불투명도 = `alpha`) 바꿔 그린다. 색은 `plain`의 색 그대로다. 상점 그림에서는 반투명한 덩어리로 보이므로 가릴 것은 `hidden`에 적는다.
 - **게임이 UV로 효과를 입히는 부품**(긴 칼의 칼날): 메시에 사용자 속성 `uv_fixed`를 달고 UV를 직접 펼친 뒤 `bake_and_export(uv_band=…)`로 텍스처 위쪽에 그 부품만의 띠를 비워 둔다. 띠의 값은 게임 코드와 같아야 한다(`blade.py`의 `BLADE_V1`·`BLADE_VH` = `viewmodel.js`의 `BLADE_UV`).
 - **다른 부품을 감싸는 부품**(칼집): 굽는 동안 그늘을 드리우므로 `bake_and_export(apart={'saya': (0, 0.4, 0)})`로 치워 두고 굽는다.
+- **모양 변형**(팔의 손): 같은 도형을 같은 순서로 두 번 짓고(`arms.py`의 `_hand(r, …)`), 두 번째 모양의 정점 좌표를 `bake_and_export(morph={'hand': ('wide', 좌표)})`로 넘긴다. 정점 수가 다르면 멈춘다: 굵기에 따라 면 수가 바뀌는 도형(`hull`, 깎기)은 쓰지 않는다.
+- **팔의 좌표**: 손(`hand`)은 빌더의 손 좌표(감싸는 축 = z, 손등 = +x, 원점 = 잡는 막대의 중심), 아래팔(`forearm`)·띠(`team_band`)는 손목이 원점이고 +z가 팔꿈치다. 상점 그림은 없다(`thumb=False`).
 - **속이 보이는 관**(조준경 통, 총구): `lathe`·`pipe`로 속이 빈 회전체를 만든다. 조준하면 통 안을 들여다보는 조준경(LN-3, DM-4, 점 조준기)은 꼭 속을 비운다.
 - **재질 마감**: `kit.FINISH` 표의 이름만 쓴다. 새 마감은 표에 한 줄 더한다. 포인트 색은 `finish('accent', (r, g, b))`로 무기마다 작은 부품 하나에만.
 - **상점 그림**: `bake_and_export`가 구운 뒤 옆모습(640×256, 투명 배경)을 그린다. 평소 숨는 부품은 `hidden=(...)`, 옆에서 보면 겹치는 무기는 `thumb_dir`로 카메라 방향을 바꾸고, 가로로 긴 칼은 `thumb_roll`(도)로 비스듬히 놓는다. `shop_only=True`는 그림만 만든다(지금은 쓰는 무기가 없다: 모든 무기에 1인칭 모형이 있다).
