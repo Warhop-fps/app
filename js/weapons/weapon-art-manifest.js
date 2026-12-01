@@ -60,6 +60,36 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 590580,
     "tris": 7516
   },
+  "gr_flash": {
+    "file": "gr_flash-8c00bd08.glb",
+    "thumb": "gr_flash-294f9dad.webp",
+    "parts": [
+      "nade",
+      "pin"
+    ],
+    "bytes": 131636,
+    "tris": 1316
+  },
+  "gr_frag": {
+    "file": "gr_frag-245d62ae.glb",
+    "thumb": "gr_frag-59db5d51.webp",
+    "parts": [
+      "nade",
+      "pin"
+    ],
+    "bytes": 122148,
+    "tris": 1388
+  },
+  "gr_smoke": {
+    "file": "gr_smoke-00b672b5.glb",
+    "thumb": "gr_smoke-ae6991bc.webp",
+    "parts": [
+      "nade",
+      "pin"
+    ],
+    "bytes": 105016,
+    "tris": 1108
+  },
   "mg_m249": {
     "file": "mg_m249-d936b073.glb",
     "thumb": "mg_m249-af473b98.webp",
@@ -79,6 +109,54 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 529796,
     "tris": 6524
+  },
+  "ml_case": {
+    "file": "ml_case-f217e926.glb",
+    "thumb": "ml_case-dd1591d2.webp",
+    "parts": [],
+    "bytes": 205384,
+    "tris": 3724
+  },
+  "ml_gurkha": {
+    "file": "ml_gurkha-bbdc793c.glb",
+    "thumb": "ml_gurkha-cf0bedaf.webp",
+    "parts": [
+      "blade"
+    ],
+    "bytes": 68404,
+    "tris": 872
+  },
+  "ml_katana": {
+    "thumb": "ml_katana-88992428.webp",
+    "shopOnly": true
+  },
+  "ml_knife": {
+    "file": "ml_knife-4dde6f87.glb",
+    "thumb": "ml_knife-ece03359.webp",
+    "parts": [
+      "blade"
+    ],
+    "bytes": 87092,
+    "tris": 1098
+  },
+  "ml_saw": {
+    "file": "ml_saw-f690ab8c.glb",
+    "thumb": "ml_saw-7c75b698.webp",
+    "parts": [
+      "chainTop",
+      "chainBot"
+    ],
+    "bytes": 343676,
+    "tris": 2916
+  },
+  "ml_tanto": {
+    "file": "ml_tanto-9504b894.glb",
+    "thumb": "ml_tanto-73aecf7a.webp",
+    "parts": [
+      "blade"
+    ],
+    "bytes": 116064,
+    "tris": 1668
   },
   "pn_air": {
     "file": "pn_air-a0486fe2.glb",
@@ -237,5 +315,14 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 686380,
     "tris": 9132
+  },
+  "th_axe": {
+    "file": "th_axe-f38cda6f.glb",
+    "thumb": "th_axe-cb69a4bb.webp",
+    "parts": [
+      "axe"
+    ],
+    "bytes": 64348,
+    "tris": 716
   }
 }/* END */)));
