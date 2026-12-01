@@ -16,6 +16,7 @@ import { createControlsPanel } from './controls.js';
 import { createFeedbackPanel, readFeedbackLocal } from './feedback.js';
 import { latestReplyAt } from '../account/feedback.js';
 import { BRAND } from '../core/brand.js';
+import { VERSION } from '../core/consts.js';
 import { DEFAULT_AVATAR, avatarById } from '../core/avatar-defs.js';
 import { t, loc } from '../core/i18n.js';
 
@@ -230,7 +231,8 @@ export function createMenu(ctx) {
           sandboxBtn.el, zombieBtn.el,
           shopBtn.el, settingsBtn.el, controlsBtn.el, recordBtn.el, feedbackBtn.el)),
       stage,
-      multiNote),
+      multiNote,
+      h('p', { class: 'sk-menu-ver', text: 'v' + VERSION })),
     modal.el);
 
 

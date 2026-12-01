@@ -508,6 +508,9 @@
 .sk-deploy.is-locked { color: var(--sk-muted); background: var(--sk-bg2); box-shadow: inset 0 0 0 1px var(--sk-line-hi); opacity: 1; }
 .sk-deploy.is-locked .sk-menu-sub { opacity: 1; }
 .sk-menu-note { grid-area: note; margin: 0; font-size: max(11px, calc(14 * var(--u))); line-height: 1.35; color: var(--sk-warn); text-shadow: 0 2px 8px rgba(0, 0, 0, .8); }
+/* 게임 버전: 화면 왼쪽 아래 모서리(레일 아래 여백). 누를 수 없고 읽기만 한다 */
+.sk-menu-ver { position: absolute; z-index: 1; left: var(--pad-x); bottom: max(1px, calc(4 * var(--u))); margin: 0; pointer-events: none;
+  font: 600 max(10px, calc(13 * var(--u))) / 1 var(--sk-mono); letter-spacing: .06em; color: rgba(231, 227, 218, .55); text-shadow: 0 1px 4px rgba(0, 0, 0, .8); }
 
 /* 레일(6칸 격자)
  *   좀비 물량 막기
