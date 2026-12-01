@@ -459,7 +459,7 @@ export function checkBrMap(data, col, nav, out) {
 }
 
 /**
- * 점프맵 코스(docs/MAP_GUIDE.md 14절, 형식은 maps/collision.js validateMap): 출발 자리·체크포인트로 되돌아오는 자리·도착 상자 가운데에 사람이 설 수 있고,
+ * 점프맵 코스(docs/MAP_GUIDE.md 15절, 형식은 maps/collision.js validateMap): 출발 자리·체크포인트로 되돌아오는 자리·도착 상자 가운데에 사람이 설 수 있고,
  * 길(route)이 출발 자리에서 시작해 모든 체크포인트를 차례로 지나 도착 상자에서 끝나며, 길의 모든 점이 그 구간의 낙하 높이보다 위다.
  * 그리고 자동 주행(game/jump/autopilot.js)이 실제 플레이어 이동 코드로 한 번도 떨어지지 않고 완주한다 — 점프맵에서 드는 칼의 속도와, 여유를 보려고 배율 1.0 두 가지로 달린다.
  * → { difficulty, checkpoints, route, seconds, slowSeconds, jumps, mantles, pads, longest, highest, reach, par }
