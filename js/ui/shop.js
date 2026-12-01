@@ -68,7 +68,6 @@ export function createShop(ctx) {
       h('header', { class: 'sk-bar' },
         backBtn,
         h('div', { class: 'sk-bar-title' },
-          h('p', { class: 'sk-kicker', text: 'ARMORY // SUPPLY', 'aria-hidden': 'true' }),
           h('h1', { class: 'sk-h1 sk-stencil', text: t('shop.title') }),
           h('p', { class: 'sk-bar-sub', text: t('shop.sub', { price: fmtPoints(PREMIUM_PRICE) }) })),
         points.el),

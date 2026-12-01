@@ -5,7 +5,7 @@
  *          전체 화면에서는 Keyboard Lock으로 브라우저 단축키(Ctrl+W·Ctrl+T·Tab·Esc)를 게임이 받게 한다.
  */
 /**
- * SKALA 작전 — 입력 (Pointer Lock · 키보드 · 마우스 · 휠)
+ * Warhop — 입력 (Pointer Lock · 키보드 · 마우스 · 휠)
  *
  *   const input = createInput({ element: canvas, bus, settings, touch });   // touch = 휴대폰 조작(engine/touch.js가 input.touch로 넣는다)
  *   input.state.forward / back / left / right / jump / walk / crouch / fire / aim / scoreboard / use / interact   (boolean, 폴링용)

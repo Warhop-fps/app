@@ -273,7 +273,7 @@ export function createRoom(ctx) {
     setText(gearSheetNote, g.key === 'grenade' ? t('room.grenadeNote') : t('room.gearSheetNote'));
     gearRows = slotWeapons(g.slot).map((d) => gearRow(g, d));
     modal.open(sheet({
-      title: t('room.pickSlot', { slot: g.label }), kicker: 'LOADOUT', onClose: () => modal.close(), cls: 'sk-rgear-sheet',
+      title: t('room.pickSlot', { slot: g.label }), onClose: () => modal.close(), cls: 'sk-rgear-sheet',
       body: [gearSheetNote, h('div', { class: 'sk-rgear-list' }, gearRows.map((r) => r.el))],
     }), () => { gearOpen = null; gearRows = []; });
     paintGearRows();
@@ -357,7 +357,6 @@ export function createRoom(ctx) {
       h('header', { class: 'sk-bar' },
         btn([uiIcon('back'), h('span', { text: t('room.leave') })], () => ctx.emit('room:leave', { roomId: p.roomId }), 'sk-btn--ghost'),
         h('div', { class: 'sk-bar-title' },
-          h('p', { class: 'sk-kicker', text: 'DEPLOYMENT // STANDBY', 'aria-hidden': 'true' }),
           title, h('p', { class: 'sk-bar-sub sk-chips' }, ruleChip.el, modeChip.el, mapChip.el, countChip.el, idChip, inviteBtn)),
         modePick),
       idleBar,

@@ -1,9 +1,9 @@
 <!--
   Date: 06NOV2026
   Author: Minkyu Jung
-  Purpose: WarHop 빠른 출시 순서(SOP). CrazyGames 기본 출시와 우리 도메인의 AWS(CloudFront+S3) 이전을 먼저 하고, 3-tier 마이그레이션은 출시 뒤 단계별로 한다. 단계마다 시간, 클릭·명령, 성공 확인, 실패 표, 되돌리기.
+  Purpose: Warhop 빠른 출시 순서(SOP). CrazyGames 기본 출시와 우리 도메인의 AWS(CloudFront+S3) 이전을 먼저 하고, 3-tier 마이그레이션은 출시 뒤 단계별로 한다. 단계마다 시간, 클릭·명령, 성공 확인, 실패 표, 되돌리기.
 -->
-# WarHop 빠른 출시 → 단계별 마이그레이션 (SOP)
+# Warhop 빠른 출시 → 단계별 마이그레이션 (SOP)
 
 위에서 아래로 따라 한다. ☐는 소유자가 하는 일, ⚙는 개발 쪽이 하는 일이다.
 
@@ -15,14 +15,14 @@
 | 게임 주소 | ✅ `https://warhop.minkyulabs.com/` (Cloudflare Pages) |
 | API·중계 | ✅ `warhop-api.minkyulabs.com`, `warhop-relay.minkyulabs.com`. CrazyGames 주소(`*.game-files.crazygames.com`) 허용 확인됨 |
 | CrazyGames 연동 코드 | ✅ main에 있음 (SDK, 광고 규칙, 외부 로그인·결제 숨김, 영어). 자세한 규칙은 `docs/PORTAL.md` |
-| 이름 | ⚙ `WarHop`으로 바꿈, 시험 통과, **PR 전** |
+| 이름 | ⚙ `Warhop`으로 바꿈, 시험 통과, **PR 전** |
 
 ## 1. 전체 순서와 시간
 
 | # | 할 일 | 누가 | 시간 |
 |---|---|---|---|
 | 1 | AWS 크레딧·MFA 확인, 예산 경보 | ☐ | 15분 |
-| 2 | PR 머지: `chore/warhop-org` → `feature/minkyulabs-domain`(WarHop 이름 포함) | ⚙ PR / ☐ 머지 | 20분 |
+| 2 | PR 머지: `chore/warhop-org` → `feature/minkyulabs-domain`(Warhop 이름 포함) | ⚙ PR / ☐ 머지 | 20분 |
 | 3 | CrazyGames 가입, zip 올리기, 미리보기 한 판 | ☐ (⚙ zip 빌드) | 1시간 |
 | 4 | 표지 3장, 영상 2개, 영어 설명 | ☐ (⚙ 스크린샷 후보) | 반나절~하루 |
 | 5 | 기본 출시(Basic Launch) 제출 | ☐ | 10분 |
@@ -68,7 +68,7 @@ $env:AWS_PROFILE = 'minkyu'; aws sts get-caller-identity
 3. **Merge pull request** → **Confirm merge**. "Delete branch"는 누르지 않는다.
 4. 앞의 것이 머지된 뒤에 다음 링크를 받는다(**한 번에 하나**).
 
-순서: `chore/warhop-org`(저장소 주소 정리) → `feature/minkyulabs-domain`(새 주소 + WarHop 이름 + 이 SOP).
+순서: `chore/warhop-org`(저장소 주소 정리) → `feature/minkyulabs-domain`(새 주소 + Warhop 이름 + 이 SOP).
 
 **우리 도메인에 새 이름 반영(선택, 5분)**: 머지 뒤 터미널에서
 
@@ -88,7 +88,7 @@ node tools/build-site.mjs
 npx wrangler pages deploy dist --project-name warhop --branch main
 ```
 
-성공: 마지막 줄에 `https://xxxx.warhop.pages.dev`. `https://warhop.minkyulabs.com/` 탭 제목이 `WarHop`이면 끝. (8단계에서 AWS로 옮기면 이 일은 GitHub Actions가 대신한다.)
+성공: 마지막 줄에 `https://xxxx.warhop.pages.dev`. `https://warhop.minkyulabs.com/` 탭 제목이 `Warhop`이면 끝. (8단계에서 AWS로 옮기면 이 일은 GitHub Actions가 대신한다.)
 
 ## 5. ☐ 3단계: CrazyGames에 올리기 (1시간)
 
@@ -103,7 +103,7 @@ npm run build:crazygames
 **B. 개발자 포털**
 
 1. `https://developer.crazygames.com/` → 가입(구글 계정 가능) → 개발자 약관 동의. 정산 정보는 수익이 생긴 뒤 넣어도 된다.
-2. 새 게임 추가(**Add game** / **Submit a game**) → 이름 `WarHop`.
+2. 새 게임 추가(**Add game** / **Submit a game**) → 이름 `Warhop`.
 3. 파일 방식은 **HTML5 → zip 업로드**를 고르고 `dist-crazygames.zip`을 올린다. (iframe 방식은 쓰지 않는다.)
 4. **Preview**(미리보기)를 연다. 메뉴 이름이 정확히 다르면 그 화면에서 Ctrl+F로 "Preview"·"Upload"를 찾는다.
 
@@ -111,7 +111,7 @@ npm run build:crazygames
 
 | 확인 | 성공 기준 |
 |---|---|
-| 첫 화면 | 영어로 뜬다. 이름 `WarHop` |
+| 첫 화면 | 영어로 뜬다. 이름 `Warhop` |
 | 연습장 한 판 | 조작, 소리, 일시정지(Esc) 정상 |
 | 멀티 | 방 만들기 → 다른 기기(휴대폰)에서 같은 방 입장 → 채팅 한 줄 |
 | 없어야 하는 것 | 구글·카카오 로그인, 코인 충전(토스), 게임 안 전체 화면 단추, 다른 사이트 링크 |
@@ -133,7 +133,7 @@ npm run build:crazygames
 
 **영어 설명 (그대로 붙여 넣고 다듬는다)**
 
-> WarHop is a fast browser FPS with no download. Jump into 16-player team deathmatch, free-for-all, bomb defusal or co-op zombie holdout across 21 original maps. Unlock weapons, operators and emotes with points earned in every match.
+> Warhop is a fast browser FPS with no download. Jump into 16-player team deathmatch, free-for-all, bomb defusal or co-op zombie holdout across 21 original maps. Unlock weapons, operators and emotes with points earned in every match.
 >
 > Controls: WASD move · Mouse look · Left click shoot · Right click zoom · Space jump · Ctrl/C crouch · Shift walk · R reload · 1–4 / wheel switch weapons (4 = grenade) · E plant/defuse · G drop weapon · B emotes · Tab scoreboard · Enter chat · Esc pause. Mobile: drag left to move, drag right to look, on-screen buttons.
 

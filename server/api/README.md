@@ -4,7 +4,7 @@
   Purpose: 로그인 연결·테스트 결제 API(server/api) 안내. 구조와 흐름, 무엇을 서버가 확인하는지, 설정·배포 순서(Supabase·구글·카카오·토스·Worker·게임 설정),
            도메인 붙이기, 문제 해결, 요금·한도.
 -->
-# SKALA 작전 로그인 연결·테스트 결제 API (Cloudflare Worker)
+# Warhop 로그인 연결·테스트 결제 API (Cloudflare Worker)
 
 게임에 두 가지를 더한다.
 

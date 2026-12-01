@@ -171,7 +171,7 @@ export function createLobby(ctx) {
     h('div', { class: 'sk-form-actions' },
       btn(t('menu.cancel'), () => modal.close(), 'sk-btn--ghost'),
       h('button', { type: 'submit', class: 'sk-btn sk-btn--primary' }, uiIcon('plus'), t('menu.createRoom'))));
-  const createSheet = sheet({ title: t('menu.createRoom'), kicker: 'NEW OPERATION', onClose: () => modal.close(), body: form, cls: 'sk-create-sheet' });
+  const createSheet = sheet({ title: t('menu.createRoom'), onClose: () => modal.close(), body: form, cls: 'sk-create-sheet' });
 
   const roomMax = () => (formMode === 'zombie' ? Math.min(ZOMBIE_MAX, clamp(Math.round(num(p.maxPlayers, ROOM_MAX)), 2, ROOM_CAP)) : clamp(Math.round(num(p.maxPlayers, ROOM_MAX)), 2, ROOM_CAP));
   function setMax(n) {
@@ -277,7 +277,7 @@ export function createLobby(ctx) {
     h('div', { class: 'sk-form-actions' },
       btn(t('menu.cancel'), () => modal.close(), 'sk-btn--ghost'),
       h('button', { type: 'submit', class: 'sk-btn sk-btn--primary' }, t('menu.enter'))));
-    modal.open(sheet({ title: t('menu.passwordRoom'), kicker: 'CLEARANCE', onClose: () => modal.close(), body: form, cls: 'sk-pw-sheet' }));
+    modal.open(sheet({ title: t('menu.passwordRoom'), onClose: () => modal.close(), body: form, cls: 'sk-pw-sheet' }));
   }
 
   // ---------- 방 목록(표) ----------
@@ -366,7 +366,6 @@ export function createLobby(ctx) {
       h('header', { class: 'sk-bar' },
         btn([uiIcon('back'), h('span', { text: t('menu.menu') })], () => ctx.emit('lobby:back', {}), 'sk-btn--ghost', { 'aria-label': t('menu.toMenu') }),
         h('div', { class: 'sk-bar-title' },
-          h('p', { class: 'sk-kicker', text: 'THEATER // MULTIPLAYER', 'aria-hidden': 'true' }),
           h('h1', { class: 'sk-h1 sk-stencil', text: t('menu.theater') }),
           h('p', { class: 'sk-bar-sub' }, h('span', { text: t('menu.roomListSep') }), countText)),
         h('div', { class: 'sk-bar-actions' }, meChip, refreshBtn, btn([uiIcon('plus'), h('span', { text: t('menu.createRoom') })], openCreate, 'sk-btn--primary'))),

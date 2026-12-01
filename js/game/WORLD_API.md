@@ -1,4 +1,4 @@
-# SKALA 작전 — WORLD API (게임 화면 공용 무대)
+# Warhop — WORLD API (게임 화면 공용 무대)
 
 > 파일: `js/game/world.js` · 싱글(연습장 `practice.js`)과 멀티(`session.js`)가 **같은 World**를 쓴다.
 > World는 "그리고, 듣고, 쏘는" 쪽만 맡는다. **누가 맞았고 몇 점인지는 match(방장)가 정한다.**

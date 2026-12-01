@@ -1,11 +1,11 @@
 <!--
   Date: 06NOV2026
   Author: Minkyu Jung
-  Purpose: SKALA 작전의 보안·치트 대비 설계. 무엇을 어디서(서버 DB 함수 / API Worker / 방장 브라우저 / 각자 브라우저) 검사하는지, 남은 한계와 다음 단계.
+  Purpose: Warhop의 보안·치트 대비 설계. 무엇을 어디서(서버 DB 함수 / API Worker / 방장 브라우저 / 각자 브라우저) 검사하는지, 남은 한계와 다음 단계.
 -->
 # 보안과 치트 대비
 
-SKALA 작전에는 게임 서버가 없다. 정적 사이트(GitHub Pages)와 Supabase(Realtime 메시지 중계, Postgres 함수)만 쓴다.
+Warhop에는 게임 서버가 없다. 정적 사이트(GitHub Pages)와 Supabase(Realtime 메시지 중계, Postgres 함수)만 쓴다.
 그래서 "클라이언트가 보낸 값을 누가 다시 확인하는가"가 설계의 중심이다. 확인하는 곳은 네 군데다(API Worker는 로그인 연결·테스트 결제를 켰을 때만).
 
 | 확인하는 곳 | 믿을 수 있는 정도 | 맡는 것 |

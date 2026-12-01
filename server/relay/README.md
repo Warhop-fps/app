@@ -3,7 +3,7 @@
   Author: Minkyu Jung
   Purpose: 중계 서버(server/relay) 안내. 왜 만들었는지, 구조, 주고받는 규약, 서버가 검사하는 것, 로컬 실행과 QA, 배포 방법, 요금·한도, 권위 서버로 가는 다음 단계.
 -->
-# SKALA 작전 중계 서버 (Cloudflare Workers + Durable Objects, 시제품)
+# Warhop 중계 서버 (Cloudflare Workers + Durable Objects, 시제품)
 
 멀티플레이 메시지를 Supabase Realtime 대신 Cloudflare에서 중계한다. 판정은 지금처럼 방장 브라우저가 한다(`js/game/match.js`, 방장 권위 P2P). 이 서버는 메시지를 검사해서 받을 사람에게 나눠 줄 뿐이다. 닉네임·포인트·구매는 어느 쪽이든 Supabase DB 함수(`supabase/schema.sql`)를 쓴다.
 

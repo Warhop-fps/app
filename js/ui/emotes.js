@@ -3,7 +3,7 @@
  * Author: Minkyu Jung
  * Purpose: 이모트 휠 화면. B를 누르는 동안(휴대폰은 버튼을 누르는 동안이나 짧게 눌러 열어 둔 동안) 8칸 원형 휠을 표시하고, 입력은 World에서 넘겨받는다.
  */
-// SKALA 작전 UI — 이모트 휠(MODES.md 4.2). B를 누르고 있는 동안 화면 가운데 8칸 원형 휠.
+// Warhop UI — 이모트 휠(MODES.md 4.2). B를 누르고 있는 동안 화면 가운데 8칸 원형 휠.
 //   - 표시 전용: 입력(B·마우스·클릭·터치)은 엔진(World)이 받아 props로 넘긴다. 커서를 요구하지 않는다(포인터 잠금 유지).
 //   - props: { items:[{ id, n, name, icon }], selected: index|null, cursor?: { x, y } (화면 중앙 기준 px), tap?: boolean }
 //     tap = 휴대폰에서 짧게 눌러 열어 둔 휠. 커서 점을 숨기고 "칸을 누르세요" 안내를 띄운다(칸 누르기 판정은 engine/touch.js).

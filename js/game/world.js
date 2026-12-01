@@ -5,7 +5,7 @@
  *          규칙(클래식·칼전·스나전)에 맞는 무기만 쥐어 주고, 발판·포털·비밀 스팟 연출과 표시 전용 물리 소품도 여기서 붙인다.
  */
 /**
- * SKALA 작전 — World: 게임 화면의 공용 무대 (연습장·멀티 공통). 계약: ./WORLD_API.md
+ * Warhop — World: 게임 화면의 공용 무대 (연습장·멀티 공통). 계약: ./WORLD_API.md
  *
  * core(renderer·input·loop·player·avatars)는 그대로 쓰고, 여기서는 그 위에
  *   오디오(fx/audio) · 이펙트(fx/effects) · 1인칭 뷰모델 · 로컬 arsenal · 수류탄 시스템 · HUD/스코프/일시정지 연결

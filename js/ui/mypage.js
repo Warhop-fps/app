@@ -251,7 +251,6 @@ export function createMyPage(ctx) {
       h('header', { class: 'sk-bar' },
         backBtn,
         h('div', { class: 'sk-bar-title' },
-          h('p', { class: 'sk-kicker', text: 'OPERATOR FILE', 'aria-hidden': 'true' }),
           h('h1', { class: 'sk-h1 sk-stencil', text: t('account.title') }),
           h('p', { class: 'sk-bar-sub' }, h('span', { text: t('account.currentName') }), nameNow)),
         points.el),
