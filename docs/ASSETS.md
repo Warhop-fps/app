@@ -29,10 +29,11 @@
 | 종류 | 위치 | 만드는 방법 | 권리 |
 |---|---|---|---|
 | 효과음(총성, 발소리, 폭발, UI 소리 등) | `js/fx/audio.js` `DEFS` | WebAudio로 잡음·음정·금속 울림을 쌓아 합성 | 직접 만듦 |
-| 이모트 음악 11종 | `js/fx/audio.js` `EMOTE_DEFS` | 직접 쓴 음표·리듬 표를 합성 루프로 렌더(docs/EMOTE_BGM.md) | 직접 만듦. 기존 곡의 선율·리듬을 옮기지 않음 |
-| 이모트 동작 11종 | `js/engine/emoteanim.js` `DEFS` | 직접 설계한 관절 키프레임과 작은 IK | 직접 만듦(2026-11-21에 8종을 새로 설계, 4절) |
+| 이모트 음악 15종 | `js/fx/audio.js` `EMOTE_DEFS` | 직접 쓴 음표·리듬 표를 합성 루프로 렌더(docs/EMOTE_BGM.md) | 직접 만듦. 기존 곡의 선율·리듬을 옮기지 않음(2026-12-01에 4종 추가) |
+| 이모트 동작 15종 | `js/engine/emoteanim.js` `DEFS` | 직접 설계한 관절 키프레임(흐름 곡선·손 모양 포함)과 작은 IK | 직접 만듦(2026-11-21에 8종을 새로 설계(4절), 2026-12-01에 하트 날리기·잠깐 휴식·에어 기타·승전 스텝 4종 추가) |
 | 시각 효과(총구 섬광, 입자, 탄흔, 속도 줄기 등) | `js/fx/effects.js` | three.js 도형·셰이더·캔버스 텍스처 | 직접 만듦 |
-| 무기·소품 모델, 대원 장비(머리 장비·완장·조끼판 등), 1인칭 소매·장갑의 천·가죽 결 | `js/weapons/viewmodel.js`, `js/engine/decor.js`, `js/engine/operator-gear.js` 등 | three.js 기본 도형을 코드로 조립, 결은 캔버스에 잡음으로 그린 텍스처(`grainTexture`). Blender로 만든 무기 모형이 있으면 그것을 쓰고(3절), 없으면 이 도형으로 그린다 | 직접 만듦. 대원 몸 자체는 파일 자산(3절 `operators.glb`) |
+| 무기·소품 모델, 3인칭에서 손에 드는 무기 모형, 1인칭 소매·장갑의 천·가죽 결(대원 장비는 아래 줄) | `js/weapons/viewmodel.js`, `js/engine/decor.js`, `js/engine/operator-gear.js` 등 | three.js 기본 도형을 코드로 조립, 결은 캔버스에 잡음으로 그린 텍스처(`grainTexture`). Blender로 만든 무기 모형이 있으면 그것을 쓰고(3절), 없으면 이 도형으로 그린다 | 직접 만듦. 대원 몸 자체는 파일 자산(3절 `operators.glb`) |
+| 대원 14명의 장비 묶음(머리 장비·완장·조끼판·배낭·망토 등), 머리카락·얼굴 꾸밈, 체형 보정(여성·기계), 대원 재질의 천 결·얼룩 무늬·하이라이트·발광, 이모트 소품(깃발·쌍안경), 이모트 효과 입자(하트·반짝임·색종이·음표·먼지) | `js/engine/operator-prims.js`(도형 도우미), `operator-gear.js`·`operator-kits.js`(장비 묶음·소품), `operator-hair.js`(머리 모양), `operator-build.js`(체형), `operator-model.js`(재질), `emote-fx.js`(입자) | 모서리를 깎은 정점색 도형을 코드로 조립. 그림 파일 없이 셰이더가 표면 종류별로 결·무늬·빛을 그린다. 체형은 3절 `operators.glb`의 몸을 코드로 밀고 당긴 것이라 새 모델 파일이 없다(docs/art/CHARACTER_ART.md) | 직접 만듦(2026-12-01). 실존 부대 휘장·상표·실존 위장 무늬, 다른 작품의 캐릭터를 옮기지 않음 |
 | 맵 | `js/maps/*.js` | 데이터 표(상자·원통·경사로)와 캔버스 글자 표지판 | 직접 설계. 실제 시설·상용 게임 맵을 옮기지 않음 |
 | 연속 킬 그림 | `js/ui/multikill.js` | SVG 도형 | 직접 만듦 |
 | 화면 아이콘(무기·이모트·버프의 그림 글자) | `js/weapons/defs.js`, `js/core/consts.js` 등의 `icon` | 유니코드 이모지 글자. 그림은 플레이어 기기의 글꼴이 그린다 | 글자 코드만 씀. 그림 파일을 배포하지 않음 |
@@ -101,6 +102,7 @@
 - 무기: `sm_uzi_dual`, `ml_yasuo`, `ml_case`, `sg_shorty`, `mg_m249`, `gl_m32`
 - 통신·상태: `yasuoSwing`, `yasuoSword`, 안내 음성 파일 id `quadra`·`penta`·`hexa`
 - id에서 따온 코드 안 이름(화면에 안 나옴): `SM_UZI_DUAL_PATTERN`, `uziGun`·`UZI_DX`(`js/weapons/viewmodel.js`), `yasuoHits` 같은 질풍검 상태 이름
+- 2026-12-01에 새로 지은 id(예전 이름에서 온 것이 아니고 화면 이름과 뜻이 같다)도 같은 것들에 묶여 있어 고정이다. 이모트 `heartPop`·`sitDown`·`airGuitar`·`shuffle`(전송 번호 12~15), 캐릭터 `av_medic`·`av_marksman`·`av_pilot`·`av_specter`·`av_mech`·`av_nova`·`av_baekho`. 캐릭터 id는 처음 7명(`av_trooper`~`av_heavy`)도 마찬가지이고, 서버가 `av_` 머리글자로 장비 칸을 검사한다
 
 id를 바꾸려면 가격표, 저장 데이터 이전, 테스트를 한 번에 바꿔야 한다(POINTS_SOP 사고 참고). 지금은 하지 않는다.
 

@@ -240,7 +240,10 @@ account.avatarShop             // 캐릭터 구매 'open' | 'checking' | 'closed
 account.hasNickname()
 await account.checkNickname(name) → { ok, reason?:'format'|'reserved'|'taken'|'network', offline:boolean }
 await account.setNickname(name)   → { ok, name, reason?, offline }
-account.buy(id)                → { ok, reason?:'owned'|'points'|'unknown', points }
+account.buy(id)                → { ok, reason?:'owned'|'points'|'unknown'|'closed'|'coinOnly', points }   // closed: 서버 가격표에 아직 없음, coinOnly: 코인으로만 사는 캐릭터
+account.canSell(id)            → boolean   // 지금 포인트로 팔아도 되는가(코인 전용은 늘 false)
+account.isCoinOnly(id)         → boolean   // 코인으로만 사는 물건인가
+account.canSellForCoins(id)    → boolean   // 코인으로 팔아도 되는가(코인 값이 있는 꾸미기이고 서버 가격표에 있다)
 account.equip(slotKey, id)     → { ok, reason? }   // slotKey: 'primary'|'secondary'|'melee'
 account.isOwned(id)
 account.recordMatch(summary)   → { gained, breakdown:[{label,points}], points }
@@ -259,18 +262,29 @@ account.remoteEnabled
 - 시작 포인트 500. 기본 지급: `price===0`인 무기·이모트·캐릭터.
 
 ### 캐릭터 (`js/core/avatar-defs.js`)
-사람마다 기본 캐릭터 하나를 입고 시작하고, 포인트로 다른 캐릭터를 사서 입는다. 모두 직접 설계한 역할형 대원이다(1절).
-| id | 이름 | 가격 | 모습 |
-|---|---|---|---|
-| `av_trooper` | 보병 | 기본 | 전술 헬멧, 방탄 조끼 |
-| `av_scout` | 정찰병 | 300 P | 앞이 트인 후드, 이마에 올린 고글, 가벼운 가슴 조끼, 쌍안경 |
-| `av_sapper` | 공병 | 600 P | 흰 안전모·귀마개·헤드램프, 반사띠 작업 조끼, 공구 벨트, 무릎 보호대 |
-| `av_signal` | 통신병 | 800 P | 정찰모·헤드셋, 등에 멘 무전기와 긴 안테나 |
-| `av_ranger` | 사막 레인저 | 1,000 P | 챙 넓은 모자(팀 색 띠)·선글라스, 스카프, 모래색 조끼, 수통, 걷어 올린 소매 |
-| `av_night` | 야간 작전병 | 1,400 P | 검은 복면, 올려 둔 야간 투시경, 검은 판 조끼 |
-| `av_heavy` | 중장갑병 | 2,000 P | 머리를 감싼 헬멧(가리개·팀 색 볏), 판 갑옷(팀 색이 섞인 회색), 어깨·팔·무릎 보호대 |
+사람마다 기본 캐릭터 하나를 입고 시작하고, 포인트(코인 전용 둘은 코인)로 다른 캐릭터를 사서 입는다. 모두 직접 설계한 역할형 대원이다(1절).
+| id | 이름 | 등급 (`tier`) | 가격 | 코인 가격 | 전투 분석 장비 | 모습 |
+|---|---|---|---|---|---|---|
+| `av_trooper` | 보병 | 기본 `standard` | 기본 | 없음 | 없음 | 전술 헬멧, 방탄 조끼 |
+| `av_scout` | 정찰병 | 기본 | 300 P | 30 | 없음 | 앞이 트인 후드, 이마에 올린 고글, 가벼운 가슴 조끼, 쌍안경 |
+| `av_sapper` | 공병 | 기본 | 600 P | 60 | 없음 | 흰 안전모·귀마개·헤드램프, 반사띠 작업 조끼, 공구 벨트, 무릎 보호대 |
+| `av_signal` | 통신병 | 기본 | 800 P | 80 | 없음 | 정찰모·헤드셋, 등에 멘 무전기와 긴 안테나 |
+| `av_ranger` | 사막 레인저 | 기본 | 1,000 P | 100 | 없음 | 챙 넓은 모자(팀 색 띠)·선글라스, 스카프, 모래색 조끼, 수통, 걷어 올린 소매 |
+| `av_night` | 야간 작전병 | 기본 | 1,400 P | 140 | 없음 | 검은 복면, 올려 둔 야간 투시경, 검은 판 조끼 |
+| `av_heavy` | 중장갑병 | 기본 | 2,000 P | 200 | 없음 | 머리를 감싼 헬멧(가리개·팀 색 볏), 판 갑옷(팀 색이 섞인 회색), 어깨·팔·무릎 보호대 |
+| `av_medic` | 의무병 | 정예 `elite` | 2,400 P | 240 | 있음 | 베레모와 낮게 묶은 머리, 등에 멘 구급 배낭, 허벅지 구급 주머니 |
+| `av_marksman` | 저격수 | 정예 | 2,800 P | 280 | 있음 | 야구 모자 뒤로 뺀 긴 포니테일, 어깨에 두른 위장 망토, 거리 측정기 |
+| `av_pilot` | 파일럿 | 정예 | 3,200 P | 320 | 있음 | 바이저를 올린 비행 헬멧과 마이크, 털 깃 재킷, 가슴 하네스 |
+| `av_specter` | 스펙터 | 특수 `special` | 4,000 P | 400 | 있음 | 빛나는 한 줄 바이저의 매끈한 가면과 후드, 몸을 따라 흐르는 발광 선 |
+| `av_mech` | 기계병 | 특수 | 4,500 P | 450 | 있음 | 외눈 센서 머리와 안테나, 장갑판 몸통, 드러난 관절 |
+| `av_nova` | 노바 | 코인 전용 `premium` | **포인트로 못 삼** (표 값 4,900) | **490** | 있음 | 빛나는 가닥이 섞인 비대칭 단발, 한쪽 눈 홀로 바이저, 발광 테두리 슈트 |
+| `av_baekho` | 백호 | 코인 전용 | **포인트로 못 삼** (표 값 5,900) | **590** | 있음 | 호랑이 귀 투구, 줄무늬 흰 갑옷, 금빛 테두리와 허리 망토 |
 
-- 모양만 다르다. 몸 치수와 히트박스(2절)는 모두 같고, 머리 장비는 히트박스 머리 구 둘레를 크게 벗어나거나 머리를 가리지 않는다.
+- **등급**(`tier`): 상점 카드와 마이페이지에 `정예` · `특수` · `코인 전용` 표시가 붙는다(기본 등급은 표시 없음). 상점 순서는 이 표 그대로다.
+- **전투 분석 장비**(`intel: true`, 기본 등급이 아닌 7종): 맞힌 적의 남은 체력과 입힌 피해가 크로스헤어 아래에 보인다. 표시만 하고 판정·수치는 바꾸지 않는다. 좀비 물량 막기에서는 꺼진다. 무엇이 보이는지는 `docs/BALANCE.md` 8절, 연결은 `js/game/WORLD_API.md` 6.1절.
+- **코인 전용**(`coinOnly: true`, `av_nova`·`av_baekho`): 코인으로만 산다. `account.buy`는 포인트가 넉넉해도 `{ ok:false, reason:'coinOnly' }`이고(`account.canSell`도 false), 서버 `fps_save_profile`도 포인트로 사는 길에서 모르는 물건처럼 버린다(`fps_coin_only`). 코인 가격은 다른 꾸미기와 같은 식(표 값 ÷ 10, 올림)이라 표에 값이 남아 있고, 서버의 장착 검사도 그 값을 본다. 상점 카드는 포인트 값·포인트 구매 버튼 대신 코인 값과 "코인으로 사기"만 보이고, 코인을 쓸 수 없으면(오프라인·닉네임 미등록·코인 꺼짐·서버가 아직 모름) 버튼 대신 이유 한 줄이 보인다.
+- 새 캐릭터 7종과 새 이모트 4종은 소유자가 실서버에서 `supabase/schema.sql`을 다시 실행해야 상점에서 열린다. 절차는 `docs/CHARACTER_SOP.md`.
+- 키와 히트박스(2절)는 모두 같다(여성·기계 체형은 겉면만 안쪽으로 다듬는다, docs/art/CHARACTER_ART.md 5절). 정예·특수·코인 전용 캐릭터는 전투 분석 장비를 쓴다(docs/BALANCE.md 8절). 그 밖에는 모양만 다르고, 머리 장비는 히트박스 머리 구 둘레를 크게 벗어나거나 머리를 가리지 않는다.
 - 전투복은 팀 `color`, 가슴 표식·완장·띠는 팀 `light`라 어느 캐릭터든 팀이 잘 보인다. 개인전은 다른 사람을 모두 한 팀 색으로 그린다(적은 한 가지 색).
 - 장비 칸 `loadout.avatar`. 모르거나 가지지 않은 id면 기본 캐릭터로 정규화한다. 가격표는 이 표가 정본이고 `fps_item_price`와 같아야 한다(`tests/account.test.mjs`).
 - 서버(`fps_save_profile`)는 `loadout.avatar`가 가격표에 있는 `av_` 캐릭터이고 기본이거나 가진 것인지 확인하고, 아니면 `av_trooper`로 저장한다. 칸이 없는 옛 클라이언트의 장비는 그대로 둔다.
