@@ -457,6 +457,8 @@ FINISH = {
     'copper':    ((0.560, 0.250, 0.120), 1.0, 0.38, (0.80, 0.50, 0.32), 1.0, 0.25, 0.4, 0.06, 1200),
     'white':     ((0.620, 0.640, 0.660), 0.10, 0.45, (0.50, 0.51, 0.52), 0.8, 0.32, 0.6, 0.12, 900),
     'lacquer':   ((0.012, 0.012, 0.014), 0.0, 0.24, (0.10, 0.10, 0.11), 0.0, 0.40, 0.3, 0.04, 1400),
+    'glove':     ((0.086, 0.088, 0.092), 0.0, 0.84, (0.20, 0.205, 0.21), 0.0, 0.74, 0.5, 1.1, 620),
+    'cloth':     ((0.044, 0.051, 0.061), 0.0, 0.94, (0.10, 0.11, 0.12), 0.0, 0.90, 0.3, 1.5, 480),
 }
 # 결이 있는 마감(나무): 긴 방향으로 늘인 잡음을 밑색에 곱한다
 GRAIN = {'wood', 'darkwood'}
@@ -684,7 +686,7 @@ SIDE = (-1.0, 0.0, 0.0)          # Blender -x = 게임 왼쪽 면(총구가 그�
 QUARTER = (-0.8, 0.55, 0.35)
 
 
-def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidden=(), thumb_dir=SIDE, thumb_ortho=True, shop_only=False, thumb_roll=0.0, uv_band=0.0, apart=None):
+def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidden=(), thumb_dir=SIDE, thumb_ortho=True, shop_only=False, thumb_roll=0.0, uv_band=0.0, apart=None, morph=None, thumb=True):
     """
     모든 메시를 굽고 glb로 내보낸 뒤 상점 그림(<wid>.webp, 투명 배경 옆모습)을 그린다.
     parts: 따로 움직이는 부품 이름(탄창·노리쇠 등). 그 밖의 굽는 메시는 'body' 하나로 합친다.
@@ -695,6 +697,9 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     uv_band: 텍스처 위쪽에 비워 두는 띠의 높이(0..1). 사용자 속성 uv_fixed를 단 메시는 스스로 펼친 UV(그 띠 안)를 그대로 쓰고,
              나머지 메시의 UV는 띠 아래(0 .. 1 - uv_band)에 펼친다. 칼날처럼 게임이 UV로 효과를 입히는 부품에 쓴다(blade.py).
     apart: {부품 이름: (dx, dy, dz)}. 굽는 동안만 그 부품을 옆으로 치워 둔다(칼집처럼 다른 부품을 감싸는 부품이 홈 그늘을 드리우지 않게).
+    morph: {부품 이름: (변형 이름, [정점 좌표, ...])}. 굽고 난 뒤 그 부품에 모양 변형(glTF morph target) 하나를 단다. 좌표는 같은 순서로 지은
+           다른 모양의 정점(Blender 좌표)이다(팔의 손: 잡는 굵기에 따라 손가락이 벌어진다). 변형이 있으면 내보낼 때 수정자 적용을 끈다(이미 적용돼 있다).
+    thumb: False면 상점 그림을 그리지 않는다(무기가 아닌 모형).
     환경 변수 KIT_DRAFT=<폴더>를 주면 굽지 않고 모양 확인 그림(옆·3/4)만 그 폴더에 그리고 끝낸다(10초 안팎).
     """
     sc = bpy.context.scene
@@ -845,6 +850,16 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     for o in bakeable:
         o.data.materials.clear()
         o.data.materials.append(fin)
+    for nm, (key_name, coords) in (morph or {}).items():
+        ob = bpy.data.objects[nm]
+        if len(coords) != len(ob.data.vertices):
+            raise RuntimeError(f'{nm}: 변형 {key_name}의 정점 수 {len(coords)}가 본 모양 {len(ob.data.vertices)}와 다르다(두 모양을 같은 순서·같은 도형으로 지어야 한다)')
+        ob.shape_key_add(name='Basis')
+        key = ob.shape_key_add(name=key_name)
+        key.value = 0.0                    # 내보낸 모형의 기본 모양은 본 모양이다(변형 값은 게임이 정한다)
+        for i, co in enumerate(coords):
+            key.data[i].co = co
+        print(f'[morph] {nm} {key_name} {len(coords)}', flush=True)
 
     for ch in ('color', 'orm', 'normal'):
         im = imgs[ch]
@@ -856,12 +871,13 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     for o in bpy.context.selected_objects:
         o.select_set(False)
     bpy.ops.export_scene.gltf(
-        filepath=path, export_format='GLB', use_selection=False, export_apply=True, export_yup=True,
+        filepath=path, export_format='GLB', use_selection=False, export_apply=not morph, export_yup=True, export_morph=bool(morph), export_morph_normal=bool(morph),
         export_image_format=image_format, export_image_quality=65, export_texcoords=True, export_normals=True, export_tangents=False,
         export_materials='EXPORT', export_animations=False, export_extras=False, export_cameras=False, export_lights=False,
     )
     # 상점 그림: 구운 재질 그대로 옆에서 본 모습(투명 배경). 구운 그림 파일을 지우기 전에 그린다
-    render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=40, transparent=True, hidden=hidden, fmt='WEBP', quality=84, roll=thumb_roll)
+    if thumb:
+        render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=40, transparent=True, hidden=hidden, fmt='WEBP', quality=84, roll=thumb_roll)
     keep = os.environ.get('KIT_KEEP')      # 굽은 텍스처를 확인하고 싶을 때 남길 폴더
     for ch in ('color', 'orm', 'normal'):
         src = os.path.join(out_dir, f'_{wid}_{ch}.png')

@@ -3,6 +3,7 @@
  * Author: Minkyu Jung
  * Purpose: 1인칭 무기 모형(뷰모델). 무기 정의의 39종마다 빌더가 손 자리·움직이는 부품·자세와 대체용 도형을 만들고, 받아 둔 Blender 모형(glb)이 있으면 그 도형을 모형으로 바꾼다.
  *          사격·재장전·베기·점검 동작을 재생하고, 긴 칼의 날 빛·칼집 뽑기와 빛나는 면 같은 효과는 모형 위에 그대로 입힌다.
+ *          팔(장갑 낀 손·소매)도 한 번만 받는 Blender 모형으로 그린다. 손 자리와 잡는 자세는 빌더의 makeArm이 정한다.
  */
 
 /*
@@ -30,7 +31,7 @@
  */
 import * as THREE from 'three';
 import { getDef } from './defs.js';
-import { WEAPON_MODELS, hasWeaponModel, loadWeaponModel, weaponModelReady } from './models.js';
+import { ARMS_MODEL, WEAPON_MODELS, armsModelReady, hasArmsModel, hasWeaponModel, loadArmsModel, loadWeaponModel, weaponModelReady } from './models.js';
 
 export const VIEWMODEL_LAYER = 30;
 /** 모형을 가진 무기 id(DESIGN 3.2 표 순서) */
@@ -531,20 +532,105 @@ export function createViewmodel(camera, opts = {}) {
     const hand = new THREE.Group();
     hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
     g.add(hand);
-    const G = handGeos(side, r);
-    add(G.glove, M.glove, hand);
-    add(G.plate, M.black, hand);
     const fore = new THREE.Group();
     fore.position.set(s * (r + 0.014), -0.002, 0.016).applyQuaternion(hand.quaternion);
     g.add(fore);
-    cyl(0.0285, 0.0305, 0.05, M.cuff, fore, 'z', 0, 0, 0.022);          // 장갑 목(고무 밴드)
-    lathe(SLEEVE_PROFILE, M.sleeve, fore, 0, 0, 0.034, 18);              // 소매: 손목 쪽이 주름져 뭉친다
-    lathe([[0.0348, 0], [0.0348, 0.009], [0.0332, 0.009], [0.0332, 0], [0.0348, 0]], M.band, fore, 0, 0, 0.03, 18);   // 팀 색 소맷부리 띠
     g.userData.base = g.position.clone();
     g.userData.fore = fore;
     g.userData.side = side;
+    g.userData.hand = hand;
+    g.userData.grip = r;
+    // 받아 둔 Blender 팔 모형이 있으면 그것으로, 없으면 코드 도형으로 그린다(모형이 나중에 오면 applyArmSwaps가 바꾼다)
+    if (!dressArm(g)) {
+      const G = handGeos(side, r);
+      const shared = [add(G.glove, M.glove, hand), add(G.plate, M.black, hand)];
+      const own = [
+        cyl(0.0285, 0.0305, 0.05, M.cuff, fore, 'z', 0, 0, 0.022),          // 장갑 목(고무 밴드)
+        lathe(SLEEVE_PROFILE, M.sleeve, fore, 0, 0, 0.034, 18),              // 소매: 손목 쪽이 주름져 뭉친다
+        lathe([[0.0348, 0], [0.0348, 0.009], [0.0332, 0.009], [0.0332, 0], [0.0348, 0]], M.band, fore, 0, 0, 0.03, 18),   // 팀 색 소맷부리 띠
+      ];
+      g.userData.code = { shared, own };
+    }
     return g;
   }
+
+  // ── Blender 팔 모형(glb) ───────────────────────────────────
+  // 손과 소매의 도형만 모형으로 바꾼다. 손 자리·감싸는 축·손등 방향·팔꿈치를 향해 도는 아래팔 묶음(makeArm)은 그대로라
+  // 무기마다의 잡는 자세(두 손 발사기·쌍발·칼·투척 모두)와 모형의 hand_r·hand_l 표시점으로 옮기는 자리가 바뀌지 않는다.
+  // 모형은 한 번만 받아(models.js loadArmsModel) 모든 무기의 팔이 도형·재질을 나눠 쓴다. 받지 못하면 코드 도형 팔을 그대로 그린다.
+  let armsMat = null;
+  let armsDirty = false;       // 모형이 도착했는데 아직 코드 도형인 팔이 남아 있다
+  /** 팔 하나(makeArm 묶음)의 도형을 받아 둔 모형으로 바꾼다. 바꿨거나 이미 모형이면 true, 모형이 아직 없으면 false */
+  function dressArm(a) {
+    const u = a && a.userData;
+    if (!u) return false;
+    if (u.glbArm) return true;
+    const src = armsModelReady();
+    if (!src) return false;
+    const handSrc = src.getObjectByName('hand'), foreSrc = src.getObjectByName('forearm'), bandSrc = src.getObjectByName(ARMS_MODEL.band);
+    if (u.code) {
+      for (const o of u.code.shared) o.removeFromParent();        // 손 도형은 팔끼리 나눠 쓴다(handCache): 버리지 않는다
+      for (const o of u.code.own) { o.removeFromParent(); if (owned.geos.delete(o.geometry)) o.geometry.dispose(); }
+      u.code = null;
+    }
+    if (!armsMat) {
+      armsMat = handSrc.material.clone();
+      armsMat.transparent = true;
+      armsMat.depthWrite = true;
+      armsMat.fog = false;
+      // 환경 빛을 무기 모형보다 약하게 넣는다: 없으면 해 질 녘 맵에서 손만 갈색으로 뜨고, 무기만큼 세면 장갑·천이 금속처럼 푸르게 뜬다
+      if (envTex && armsMat.isMeshStandardMaterial) { armsMat.envMap = envTex; armsMat.envMapIntensity = 0.55; }
+      owned.mats.add(armsMat);
+    }
+    const put = (name, geo, mat, parent) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name;
+      mesh.layers.set(VIEWMODEL_LAYER);
+      mesh.renderOrder = RO;
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.userData.noBake = true;
+      parent.add(mesh);
+      return mesh;
+    };
+    // 왼손은 오른손 모형을 좌우로 뒤집어 쓴다(코드 도형의 mirrorGeoX와 같은 일)
+    let holder = u.hand;
+    if (u.side === 'L') {
+      holder = new THREE.Group();
+      holder.scale.x = -1;
+      holder.layers.set(VIEWMODEL_LAYER);
+      u.hand.add(holder);
+    }
+    // 잡는 굵기: 모형은 grip[0] 굵기이고 변형 값 1이 grip[1] 굵기다. 손가락·손등 자리가 굵기에 비례하므로 그 사이는 변형 값으로 정확히 맞는다
+    const [r0, r1] = ARMS_MODEL.grip;
+    const hm = put('arm_hand', handSrc.geometry, armsMat, holder);
+    hm.morphTargetInfluences[handSrc.morphTargetDictionary[ARMS_MODEL.morph]] = clamp((u.grip - r0) / (r1 - r0), 0, 1);
+    put('arm_fore', foreSrc.geometry, armsMat, u.fore);
+    put('arm_band', bandSrc.geometry, M.band, u.fore);            // 팀 색 소맷부리 띠: 코드 도형과 같은 재질(setTeam이 색을 바꾼다)
+    u.glbArm = true;
+    return true;
+  }
+  /**
+   * 팔 모형이 도착한 뒤, 코드 도형으로 만들어 둔 팔을 모형으로 바꾼다. 무기 모형과 같은 규칙: 들고 화면에 보이는 무기의 팔은
+   * 싸우는 중에 바꾸지 않고, 꺼내는 동작 중이거나 숨었을 때(사망·관전·스코프) 바꾼다.
+   */
+  function applyArmSwaps() {
+    if (!armsDirty) return;
+    let left = false, done = 0;
+    for (const key of Object.keys(models)) {
+      const m = models[key];
+      const todo = [m.arms.R, m.arms.L].filter((a) => a && !a.userData.glbArm);
+      if (!todo.length) continue;
+      if (m === cur && visible && root.visible && drawT >= 1) { left = true; continue; }
+      for (const a of todo) if (dressArm(a)) done++;
+    }
+    armsDirty = left;
+    // 바꾼 팔이 있으면 바로 셰이더를 준비한다. 든 무기의 팔만 남았을 때도 해 두어야 다음 무기를 꺼내는 첫 프레임이 끊기지 않는다
+    if (done && warmRenderer) { try { warmRenderer.compile(root, camera, mountScene || undefined); } catch (e) { /* 첫 사용 때 준비된다 */ } }
+  }
+  // 도착하는 대로 바꾼다(보통 로딩 화면·대기 중). 다음 프레임을 기다리지 않아야 경기 첫 프레임에 일이 몰리지 않는다
+  if (hasDOM && hasArmsModel() && !armsModelReady()) loadArmsModel().then((scene) => { if (scene) { armsDirty = true; applyArmSwaps(); } });
 
   // ── 칼날 로프트 ─────────────────────────────────────────────
   /**
@@ -3974,6 +4060,7 @@ export function createViewmodel(camera, opts = {}) {
     dt = clamp(num(dt, 0), 0, 0.1);
     s = s || {};
     applyGlbSwaps();
+    applyArmSwaps();
     if (s.weaponId && s.weaponId !== curId) setWeapon(s.weaponId);
     if (!cur) setWeapon('ar_std');
     const m = cur;
@@ -4275,6 +4362,7 @@ export function createViewmodel(camera, opts = {}) {
     for (const t of owned.texs) t.dispose();
     owned.geos.clear(); owned.mats.clear(); owned.texs.clear();
     handCache.clear();
+    armsMat = null;
     paintCache.clear();
     for (const k of Object.keys(models)) delete models[k];
     trailNow = null;
@@ -4293,7 +4381,7 @@ export function createViewmodel(camera, opts = {}) {
     getMuzzleWorld,
     /** 사망·관전 때 숨기기 */
     // 숨을 때와 다시 보이기 직전에 받아 둔 모형으로 바꾼다(보이는 동안 든 무기는 바꾸지 않으므로)
-    setVisible: (v) => { const nv = !!v; if (nv !== visible) { visible = false; applyGlbSwaps(); } visible = nv; root.visible = visible; syncShield(); },
+    setVisible: (v) => { const nv = !!v; if (nv !== visible) { visible = false; applyGlbSwaps(); applyArmSwaps(); } visible = nv; root.visible = visible; syncShield(); },
     /** 방패 칼 증강: 칼을 들고 있을 때만 왼손에 방패를 그린다 */
     setShield: (on) => { shieldOn = !!on; syncShield(); },
     isShieldShown: () => !!(shieldG && shieldG.visible),
@@ -4304,6 +4392,11 @@ export function createViewmodel(camera, opts = {}) {
       const key = builderIdFor(id);
       if (models[key] && models[key].glb) return 'glb';
       return hasWeaponModel(key) && !weaponModelReady(key) ? 'loading' : 'code';
+    },
+    /** 지금 든 무기의 팔을 무엇으로 그리나: 'glb'(Blender 팔 모형) | 'loading'(받는 중) | 'code'(코드 도형). 시험·QA용 */
+    getArmsState: () => {
+      if (!armsModelReady()) return hasArmsModel() ? 'loading' : 'code';
+      return cur && [cur.arms.R, cur.arms.L].some((a) => a && !a.userData.glbArm) ? 'code' : 'glb';
     },
     /** 배틀로얄 부착물 모형: { optic, grip, mag, muzzle } | null(떼기) */
     setAttachments,
