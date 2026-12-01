@@ -71,6 +71,27 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 346768,
     "tris": 5174
   },
+  "sm_uzi_dual": {
+    "file": "sm_uzi_dual-5b78d8e3.glb",
+    "thumb": "sm_uzi_dual-60905bbc.webp",
+    "parts": [
+      "right",
+      "left",
+      "mag",
+      "magL"
+    ],
+    "bytes": 556796,
+    "tris": 6664
+  },
+  "sm_vx3": {
+    "file": "sm_vx3-f8a921ab.glb",
+    "thumb": "sm_vx3-6a779389.webp",
+    "parts": [
+      "mag"
+    ],
+    "bytes": 476936,
+    "tris": 5882
+  },
   "sr_bolt": {
     "file": "sr_bolt-836761cd.glb",
     "thumb": "sr_bolt-3aac8521.webp",
