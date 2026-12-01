@@ -5,7 +5,7 @@
  */
 /**
  * Warhop — 장식(decor) 모형: 충돌 없음, 총알 통과.
- *   pipe · sign · light · loadingArm · flare · buoy · tree · bamboo · lantern · banner · rope · vent · crateStack
+ *   pipe · sign · light · loadingArm · flare · buoy · tree · bamboo · lantern · banner · rope · vent · crateStack · razorWire
  *
  * 정적인 부품은 builder가 넘겨준 재질별 GeoBatch에 합쳐 드로우콜을 줄이고,
  * 움직이는 부품(불꽃·부표·나무·대나무·현수막)과 개별 텍스처(표지판·현수막)만 따로 메시로 만든다.
@@ -19,6 +19,7 @@
  *   rope       { from, to, sag=길이×0.06, r=0.022, mat='wood' }          늘어진 줄
  *   vent       { x, y, z, rotY, w=1.2, h=0.8, d=0.16, mat='metal_dark' } y = 중심. 벽에 붙이면 +z로 튀어나온다
  *   crateStack { x, y, z, rotY, size=1.1, levels=2, mat='wood' }         y = 바닥. 보기만 하는 상자 더미
+ *   razorWire  { from, to, r=0.3, pitch=0.22, mat='steel' }              from·to = 고리 중심선. 둥글게 감긴 가시 철조망(고리마다 가시)
  */
 import * as THREE from 'three';
 import { GeoBatch, pipeMatrix } from './geom.js';
@@ -384,7 +385,7 @@ function addBannerSheet(b, T, nx, nz, w, h, back, phase) {
  */
 export function buildDecor(list, env) {
   const disposables = [];
-  const counts = { pipe: 0, sign: 0, light: 0, loadingArm: 0, flare: 0, buoy: 0, tree: 0, bamboo: 0, lantern: 0, banner: 0, rope: 0, vent: 0, crateStack: 0, skipped: 0 };
+  const counts = { pipe: 0, sign: 0, light: 0, loadingArm: 0, flare: 0, buoy: 0, tree: 0, bamboo: 0, lantern: 0, banner: 0, rope: 0, vent: 0, crateStack: 0, razorWire: 0, skipped: 0 };
   const pipes = new Map(); // mat → [matrix]
   const bulbs = [];        // { pos, color, intensity, dist }
   const buoys = [];
@@ -646,6 +647,38 @@ export function buildDecor(list, env) {
             }
           }
           counts.crateStack++;
+          break;
+        }
+        case 'razorWire': {
+          if (!Array.isArray(d.from) || !Array.isArray(d.to)) throw new Error('razorWire needs from/to');
+          const a = d.from.map(Number), b = d.to.map(Number);
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+          if (!(len > 0.05)) throw new Error('razorWire is too short');
+          const r = +d.r > 0 ? +d.r : 0.3, pitch = +d.pitch > 0 ? +d.pitch : 0.22, mat = d.mat || 'steel';
+          // 중심선 방향 u, 옆 v(수평), 위 w = u × v
+          const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len, (b[2] - a[2]) / len];
+          const hl = Math.hypot(u[0], u[2]) || 1;
+          const v = hl > 1e-3 ? [-u[2] / hl, 0, u[0] / hl] : [1, 0, 0];
+          const w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+          const SEG = 10, loops = Math.max(1, Math.round(len / pitch)), rnd = seededRand(a[0] + b[0], a[2] + b[2], 7);
+          const at = (k) => {
+            const f = k / (loops * SEG), th = (k / SEG) * TAU, rr = r * (0.9 + rnd() * 0.2);
+            const c = Math.cos(th) * rr, s = Math.sin(th) * rr;
+            return [a[0] + (b[0] - a[0]) * f + v[0] * c + w[0] * s, a[1] + (b[1] - a[1]) * f + v[1] * c + w[1] * s, a[2] + (b[2] - a[2]) * f + v[2] * c + w[2] * s];
+          };
+          let prev = at(0);
+          for (let k = 1; k <= loops * SEG; k++) {
+            const p = at(k);
+            addPipe(mat, prev, p, 0.012);
+            // 가시: 두 마디마다 철사에서 바깥쪽으로 짧게 튀어나온다
+            if (k % 2 === 0) {
+              const cx = a[0] + (b[0] - a[0]) * (k / (loops * SEG)), cy = a[1] + (b[1] - a[1]) * (k / (loops * SEG)), cz = a[2] + (b[2] - a[2]) * (k / (loops * SEG));
+              const ox = p[0] - cx, oy = p[1] - cy, oz = p[2] - cz, ol = Math.hypot(ox, oy, oz) || 1;
+              addPipe(mat, p, [p[0] + (ox / ol) * 0.07 + u[0] * 0.03, p[1] + (oy / ol) * 0.07 + u[1] * 0.03, p[2] + (oz / ol) * 0.07 + u[2] * 0.03], 0.008);
+            }
+            prev = p;
+          }
+          counts.razorWire++;
           break;
         }
         default:

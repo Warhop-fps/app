@@ -178,17 +178,12 @@ const noiseWall = NOISE_SPANS.flatMap(([x0, x1]) => {
   return out;
 });
 /**
- * 방음벽 안쪽 점검 통로(요청 2026-12-01): 가운데 구간(x −24~24) 벽 바로 안쪽에 방음벽 윗면과 같은 높이(4.5 m)의 철판 통로(폭 1.6 m)를 대고,
- * 서쪽 끝에 바닥에서 올라오는 계단(폭 1.9 m, x −24 → −17)과 계단참을 둔다. 좀비도 길찾기로 계단을 올라 통로를 따라 벽 위의 사람에게 온다.
- * 통로는 벽 쪽 받침 기둥(6 m마다)에 얹혀 있어 아래 뒷골목(높이 4.3 m)은 그대로 지나간다
+ * 방음벽 위 원형 가시 철조망(요청 2026-12-01): 세 구간 모두 덮개 위에 둥글게 감긴 철조망(지름 0.6 m)을 얹는다.
+ * 막는 벽이 아니라 올라설 수는 있지만, 그 위(horde.wire 상자)에 있는 동안 계속 피해를 받는다(director.js wireTick)
  */
-const CATWALK = { x0: -24, x1: 24, z0: NOISE_Z + 0.2, z1: NOISE_Z + 1.8, y: NOISE_H };
-const catwalk = [
-  rect(CATWALK.x0, CATWALK.z0, CATWALK.x1, CATWALK.z1, CATWALK.y - 0.2, CATWALK.y, 'metal_dark'),
-  ...Array.from({ length: 9 }, (_, i) => -24 + i * 6).map((x) => rect(Math.max(CATWALK.x0, x - 0.1), CATWALK.z0, Math.min(CATWALK.x1, x + 0.1), CATWALK.z0 + 0.2, 0, CATWALK.y - 0.2, 'steel')),
-  ...stairs(-20.5, 0, CATWALK.z1 + 0.95, 7, CATWALK.y, 1.9, '+x', 'steel'),
-  rect(-17, CATWALK.z1, -15, CATWALK.z1 + 1.9, 0, CATWALK.y, 'concrete')
-].flat();
+const WIRE_R = 0.3;
+const razorWire = NOISE_SPANS.map(([x0, x1]) => ({ type: 'razorWire', from: [x0 + 0.1, NOISE_H + WIRE_R, NOISE_Z], to: [x1 - 0.1, NOISE_H + WIRE_R, NOISE_Z], r: WIRE_R }));
+const WIRE = NOISE_SPANS.map(([x0, x1]) => ({ x0, x1, z0: NOISE_Z - 0.6, z1: NOISE_Z + 0.6, y0: NOISE_H - 0.2, y1: NOISE_H + 2.4, dps: 12 }));
 const shoulder = [
   // 갓길에 버려진 승용차(동서로 섬, 앉으면 가려진다)
   sedan(-14.9, -22, 'container_red', 'x'),
@@ -528,7 +523,7 @@ export default {
   size: { x: HALF_X * 2, z: HALF_Z * 2 },
   rulesets: ['classic'],
   modes: ['zombie'],
-  horde: { gates: GATES },
+  horde: { gates: GATES, wire: WIRE },
   theme: {
     sky: '#2a3354', skyTop: '#090e1f', fog: [26, 100], sunDir: [-0.3, 0.78, -0.42],
     sunColor: '#a7b9ee', sunIntensity: 0.5, ambient: 0.82, ground: 'asphalt'
@@ -539,10 +534,10 @@ export default {
     ffa: []
   },
   solids: [
-    ...store, ...roofStairs, ...restroom, ...noiseWall, ...catwalk, ...shoulder,
+    ...store, ...roofStairs, ...restroom, ...noiseWall, ...shoulder,
     ...northEast, ...yard, ...station, ...parking, ...front, ...hedge, ...scenery
   ],
-  decor,
+  decor: [...decor, ...razorWire],
   pads: [],
   portals: [],
   secrets: [],
