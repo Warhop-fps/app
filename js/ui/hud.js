@@ -1109,7 +1109,16 @@ export function createHud(ctx) {
       d.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: 1300, easing: 'ease-in' })
         .onfinish = () => d.remove();
     } else ctx.later(() => d.remove(), 1300);
-    if (flash.animate) flash.animate([{ opacity: 0.65 }, { opacity: 0 }], { duration: 380, easing: 'ease-out' });
+  }
+
+  /**
+   * 피격 표시: 화면 가장자리를 빨갛게 번쩍인다(0.45초). k(0~1) = 세기. 어떤 피해든(방향을 모르는 철조망·화상·방패로 막은 것 포함) 한 번 부른다.
+   * 피해 방향 표시는 damageFrom이 따로 한다
+   */
+  function hurt(k = 1) {
+    if (!flash.animate) return;
+    const a = Math.max(0.35, Math.min(1, num(k, 1)));
+    flash.animate([{ opacity: a }, { opacity: a * 0.7, offset: 0.25 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
   }
 
   function center(text, ms, opts) {
@@ -1194,7 +1203,7 @@ export function createHud(ctx) {
 
   const screen = makeScreen(el, { render: (_props, { patch }) => set(patch) });
   return Object.assign(screen, {
-    set, hitmarker, damageFrom, center, callout, banner, multiKill, reset, setMinimapMap, setMinimapZone, minimapFrame,
+    set, hitmarker, damageFrom, hurt, center, callout, banner, multiKill, reset, setMinimapMap, setMinimapZone, minimapFrame,
     killfeed: { push: pushKill, clear: () => feed.replaceChildren() },
   });
 }

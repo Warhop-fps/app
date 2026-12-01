@@ -330,6 +330,7 @@ function takeHit() {
   const self = { x: 0, z: 0 };
   const from = { x: Math.cos(Math.random() * 6.28) * 10, z: Math.sin(Math.random() * 6.28) * 10 };
   ui.hud.damageFrom(relativeAngle(self, 0, from));
+  ui.hud.hurt(0.75);
   if (game.hp === 0 && game.mode === 'ffa') {
     ui.killfeed.push({ killer: '호랑이', victim: myName(), weaponId: 'ar_std', head: false, mode: 'ffa' });
     ffaDie();

@@ -35,7 +35,8 @@ const world = await createWorld({ root, ui, settings, ctx });
 | `addDrop({ id, weaponId, pos, mag, reserve })` | 다른 사람이 버린 주무기를 바닥에 놓는다. 이 규칙에서 못 쓰는 총이나 깨진 값이면 `null`(좀비 전용 무기 `zombieOnly`는 좀비 모드에서만 받는다) |
 | `removeDrop(id)` | 바닥의 총을 지운다(누가 주웠다). 라운드 전환과 맵 정리 때는 World가 알아서 비운다 |
 | `setLocalLoadout(id)` → bool | 무기 하나를 슬롯에 넣는다(주무기·보조·칼 모두. live 시작 때 `phase.loadouts[myId]` 확정값 반영). 이 규칙에서 못 쓰는 무기는 `false`이고 아무 일도 없다(좀비 전용 기관총·발사기는 `mode === 'zombie'`일 때만 받는다). `pickSlot` 무기면 다음 스폰의 기본값으로도 기억한다 |
-| `setLocalHp(hp)` | 체력 표시·상태 갱신(방장 확정값). 줄면 화면이 살짝 흔들린다. 0이어도 죽이지는 않는다 → `killLocal` |
+| `setLocalHp(hp)` | 체력 표시·상태 갱신(방장 확정값). 줄면 `hurtLocal`의 피격 효과가 난다. 0이어도 죽이지는 않는다 → `killLocal` |
+| `hurtLocal(amount)` | 피격 효과: 화면이 살짝 흔들리고(트라우마 0.3~0.55) 가장자리가 빨갛게 번쩍인다(`hud.hurt`), 이모트 취소. 체력이 그대로인 피격(좀비 보호막이 다 막음)은 모드가 직접 부른다 |
 | `killLocal(info?)` | 쓰러지는 카메라 → 1.6초 뒤 같은 팀 생존 액터 3인칭 관전(좌클릭으로 대상 바꾸기). `info = { killerId?, dir?:[x,z] }`. `localDeath` 발생 |
 | `addActor({ id, name, team, kind:'remote'\|'bot', avatar? })` / `removeActor(id)` / `clearActors()` | 원격 플레이어·봇 아바타. `avatar` = 캐릭터 id(`core/avatar-defs.js`, 모르는 값은 기본 캐릭터). `setActorState(id, { avatar })`로 바꿔도 된다 |
 | `setActorState(id, state)` | 매 프레임(또는 틱) **보간이 끝난 상태를 그대로** 그린다(World는 다시 보간하지 않는다 → avatars 지연 0). `state = { pos:[x,y,z], yaw, pitch, alive, moving?, walking?, onGround?, hp?, slot?, weaponId? }`. `slot`·`weaponId`는 아바타의 든 무기 표시로 간다(슬롯 3이면 칼 모형). 안 주면 마지막으로 안 값(`actorFire` 포함)을 쓴다. 죽어 있던 액터가 `alive:true`로 오면 그 자리로 순간이동하며 일어선다. 걷는 액터는 3D 발소리가 난다(Shift 걷기는 조용) |
