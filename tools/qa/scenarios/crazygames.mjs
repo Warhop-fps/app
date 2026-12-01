@@ -6,7 +6,7 @@
  *          외부로 나가는 요청·이동·새 창이 없는지, 언어가 SDK locale을 따르는지, WebGL이 없을 때의 안내, 느린 4G에서 부팅 시간(묶음 전·후)도 잰다.
  */
 /**
- * 구역(--filter로 고른다. 없으면 모두): locale · lifecycle · nowebgl · timing
+ * 구역(--filter로 고른다. 없으면 모두): locale · lifecycle · mobile · nowebgl · timing
  * 가짜 SDK: window.__cg.calls = [{ n, at, a }] (n = init|loadingStart|loadingStop|gameplayStart|gameplayStop|happytime|requestAd|adStarted|adFinished)
  *   environment는 'crazygames'(실제 SDK가 CrazyGames 안에서 내는 값), systemInfo.locale·device.type은 window.__cgOpts로 정한다.
  * 부팅 시간: 캐시를 끄고 느린 4G(왕복 150 ms, 받기 1.6 Mbps, 올리기 750 kbps)로 같은 주소를 연다.
@@ -296,6 +296,30 @@ export default {
         t.errorsOk('메뉴');
       }
 
+      if (want('mobile')) {
+        t.setSection('mobile: 터치 조작은 SDK device.type을 따르고, 세로로 들면 가로 안내');
+        const page = await t.newPage();
+        await instrument(page);
+        const init = `${qaInit({ profile: richProfile() })}\n(${pageWatch.toString()})(${JSON.stringify({ locale: 'en-US', device: 'mobile' })});`;
+        // 마우스 화면(터치 흉내 없음)인데 SDK가 휴대폰이라고 하면 터치 조작을 켠다(문서: 터치 감지 대신 systemInfo)
+        await page.open(`${base}?sandbox=testyard&autoplay=1&debug=1`, { width: 844, height: 390, clean: true, initScript: init, timeoutMs: 90000 });
+        await page.waitFor('window.__qa && __qa.ctx && __qa.ctx.screen === "sandbox" && !!__qa.run', 90000, { label: '휴대폰 연습장' });
+        t.check(await page.eval('document.documentElement.classList.contains("pc-touch") && __qa.ctx.flags.touch'), 'SDK device.type=mobile이면 터치 조작이 켜진다');
+        t.check(await page.eval('__qa.ctx.renderer.quality === "low"'), '휴대폰은 저사양으로 시작한다', await page.eval('__qa.ctx.renderer.quality'));
+        const fireLabel = await page.eval('(document.querySelector(".pc-tb--fire") || {}).textContent || ""');
+        t.check(fireLabel === 'Fire', '터치 단추 글자도 영어다(모듈을 불러올 때 만든 글자)', fireLabel);
+        await page.waitFor('__cg.calls.some((c) => c.n === "gameplayStart")', 20000, { label: '휴대폰 gameplayStart' });
+        await t.shot('mobile-landscape');
+        await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 540, deviceScaleFactor: 1, mobile: true });
+        await sleep(400);
+        t.check(await page.eval(`(() => { const e = document.querySelector('.pc-rotate'); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0; })()`), '세로로 들면 가로로 돌리라는 안내가 보인다');
+        await t.shot('mobile-portrait');
+        await page.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+        await sleep(300);
+        t.check(!(await page.eval(`(() => { const e = document.querySelector('.pc-rotate'); return !!e && getComputedStyle(e).display !== 'none'; })()`)), '다시 가로로 돌리면 안내가 사라진다');
+        t.errorsOk('휴대폰');
+      }
+
       if (want('nowebgl')) {
         t.setSection('nowebgl: WebGL이 없으면 안내와 다시 시도');
         const { page } = await openPortal('nowebgl=1', { locale: 'en-US' });
@@ -305,6 +329,7 @@ export default {
         t.check(!view.boot, '로딩 화면이 걷힌다');
         const calls = await callNames(page);
         t.check(calls.includes('loadingStart') && calls.indexOf('loadingStop') > calls.indexOf('loadingStart') && !calls.includes('gameplayStart'), 'loadingStart/Stop은 짝이 맞고 게임은 시작하지 않는다', calls);
+        await sleep(500);   // 로딩 화면이 흐려지며 사라질 때까지
         await t.shot('nowebgl');
         t.errorsOk('WebGL 없음');
       }
