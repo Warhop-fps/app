@@ -190,10 +190,11 @@ async function meleeCheck(t, page, id) {
     const swing = evs.find((e) => e.type === 'swing');
     const hit = evs.find((e) => e.type === 'melee');
     const m = def.melee[kind];
-    // 누르고 있는 동안 계속 베는 칼(전기톱 갈기, 쿨다운이 틱 두세 개보다 짧다)은 2틱 누름에 여러 번 벤다. 나머지는 한 번이다
+    // 누르고 있으면 쿨다운마다 다시 벤다(전기톱 갈기는 0.04초마다라 2틱 누름에 여러 번). 칼도 바쁜 PC에서 손을 늦게 떼면 한 번 더 벨 수 있다.
+    // 그래서 '한 번'이 아니라 '한 번 이상이고, 연달아 벤 간격이 쿨다운보다 짧지 않다'를 본다
     const swings = evs.filter((e) => e.type === 'swing');
-    const repeats = m.cooldown < 0.1;
-    t.check((repeats ? swings.length >= 1 : swings.length === 1) && swings.every((e) => e.kind === kind && e.weaponId === id), `${id}: ${label} 동작`, evs);
+    const spaced = swings.every((e, i) => i === 0 || e.t - swings[i - 1].t >= m.cooldown - 1e-3);
+    t.check(swings.length >= 1 && spaced && swings.every((e) => e.kind === kind && e.weaponId === id), `${id}: ${label} 동작`, evs);
     t.check(near(swing.duration, m.cooldown, 0.001) && near(swing.windup, m.windup, 0.001), `${id}: ${label} 쿨다운과 선딜`, swing);
     t.check(hit.at >= swing.at && hit.kind === kind && hit.damage === m.damage && near(hit.range, m.range, 0.001), `${id}: ${label} 판정 값`, hit);
     const shown = await page.eval(`__qa.worldEvents.filter((e) => e.evt === 'fire').map((e) => [e.weaponId, e.kind])`);
