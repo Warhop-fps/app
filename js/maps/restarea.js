@@ -4,7 +4,7 @@
  * Purpose: 좀비 물량 막기 전용 맵 '고속도로 휴게소'(Highway Rest Stop). 문 닫은 밤 휴게소의 편의점 앞에서 시작해,
  *          고속도로 갓길·화장실·정비 마당·숲길 여섯 곳에서 몰려오는 좀비를 막는다. 편의점 옥상은 바깥 계단 하나로, 화장실 옥상은 동쪽 벽 사다리로 오른다.
  */
-import { box, cyl, wall, stairs, doorwayWall, clipAbove } from './kit.js';
+import { box, cyl, wall, stairs, doorwayWall } from './kit.js';
 
 // 방위: 북 = -z(고속도로), 남 = +z(숲). 사람은 편의점 앞(z -2)에서 남쪽을 보고 시작한다.
 //
@@ -158,9 +158,8 @@ const restroom = [
 
 /* ---------------- 방음벽(북) · 갓길 · 좀비 문 G1·G2 ---------------- */
 
-// 방음벽 구간(사이 두 틈으로 갓길에 드나든다). 위로 넘지 못하게 막는 clip은 이 구간 그대로 덮는다
+// 방음벽 구간(사이 두 틈으로 갓길에 드나든다). 위에 막이(clip)를 두지 않아, 벽 위에 올라서면 반대편 갓길로 뛰어넘을 수 있다(요청 2026-12-01)
 const NOISE_SPANS = [[-HALF_X, -27], [-24, 24], [27, HALF_X]];
-const noiseSpans = NOISE_SPANS.map(([x0, x1]) => rect(x0, NOISE_Z - 0.15, x1, NOISE_Z + 0.15, 0, NOISE_H, 'concrete'));
 /**
  * 고속도로 방음벽: 두꺼운 콘크리트 아랫단(1 m) 위에 철판 패널(4.3 m까지), 맨 위 콘크리트 덮개, 4 m마다 H형 철 기둥.
  * 바깥 크기(높이 4.5, 두께 0.3)는 예전과 같아 갓길이 보이지 않는다
@@ -522,7 +521,7 @@ export default {
     ffa: []
   },
   solids: [
-    ...store, ...roofStairs, ...restroom, ...noiseWall, ...clipAbove(noiseSpans, 6), ...shoulder,
+    ...store, ...roofStairs, ...restroom, ...noiseWall, ...shoulder,
     ...northEast, ...yard, ...station, ...parking, ...front, ...hedge, ...scenery
   ],
   decor,
