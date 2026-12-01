@@ -49,6 +49,13 @@ export function wirePlatform({ ctx, ui, world }) {
       adPlaying = false;
       applyVolume();
       syncGameplay();
+      // iOS는 광고 뒤 AudioContext를 멈춰 둘 수 있다. 다음 입력 한 번에서 다시 켠다(사용자 입력 안에서만 켜진다)
+      const once = () => {
+        for (const type of ['pointerdown', 'keydown', 'touchend']) window.removeEventListener(type, once, true);
+        const a = audio();
+        if (a && typeof a.resume === 'function') a.resume().catch(() => {});
+      };
+      for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(type, once, true);
     }
   });
 

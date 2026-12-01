@@ -16,6 +16,7 @@ export function createWebPlatform() {
     get muted() { return false; },
     get adsEnabled() { return false; },
     get adblock() { return false; },
+    get systemInfo() { return null; },
     loadingStart() {},
     loadingStop() {},
     gameplayStart() {},

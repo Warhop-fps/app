@@ -499,6 +499,24 @@ function buildWorld(ctx, opts) {
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
   window.addEventListener('touchend', unlock, true);   // iOS Safari는 손을 뗄 때만 소리를 켜 준다
+  // iOS는 탭 전환·전화·광고 뒤 AudioContext를 멈추고, 화면이 다시 보이는 것만으로는 켜지 않는다(CrazyGames 기술 요건).
+  // 다시 보이면 다음 입력 한 번에서만 resume()을 부른다(입력마다 듣지 않는다)
+  const resumeOnce = () => {
+    disarmResume();
+    if (typeof audio.resume === 'function') audio.resume().catch(() => {});
+  };
+  const disarmResume = () => {
+    window.removeEventListener('pointerdown', resumeOnce, true);
+    window.removeEventListener('keydown', resumeOnce, true);
+    window.removeEventListener('touchend', resumeOnce, true);
+  };
+  const armResume = () => {
+    if (!unlocked || document.visibilityState !== 'visible') return;
+    window.addEventListener('pointerdown', resumeOnce, true);
+    window.addEventListener('keydown', resumeOnce, true);
+    window.addEventListener('touchend', resumeOnce, true);
+  };
+  document.addEventListener('visibilitychange', armResume);
 
   /* ---------- 입력 래치 ---------- */
   const onMouseDown = (e) => { if (e.button === 2 && input.locked && input.enabled && !emoteBusy()) { rmbDown = true; latch.rmb = true; } };
@@ -2490,6 +2508,8 @@ function buildWorld(ctx, opts) {
     offs.forEach((o) => { try { o(); } catch (e) { /* ignore */ } });
     offs.length = 0;
     removeUnlock();
+    disarmResume();
+    document.removeEventListener('visibilitychange', armResume);
     try { props.dispose(); } catch (e) { /* ignore */ }
     try { bombView.dispose(); } catch (e) { /* ignore */ }
     try { royaleView.dispose(); } catch (e) { /* ignore */ }

@@ -112,8 +112,12 @@
     .core-shell-rail i.is-main { height: clamp(40px, 10.5vh, 110px); }
     .core-shell-rail i.is-half { grid-column: span 3; }
     .core-shell-rail i.is-third { grid-column: span 2; }
-    .core-shell-status { position: absolute; right: 2vw; bottom: 3vh; display: flex; align-items: center; gap: 10px; }
+    .core-shell-status { position: absolute; right: 2vw; bottom: 3vh; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
     .core-shell-status .core-spinner { width: 18px; height: 18px; border-width: 2px; }
+    .core-boot-line { display: flex; align-items: center; gap: 10px; }
+    .core-boot-pct { font: 700 12px/1 var(--sk-mono, ui-monospace, monospace); color: var(--sk-text, #d8e1ea); min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+    .core-boot-bar { width: clamp(160px, 22vw, 320px); height: 4px; background: rgba(216,225,234,.14); overflow: hidden; }
+    .core-boot-fill { display: block; height: 100%; background: var(--sk-accent, #e8a33d); transform: scaleX(0); transform-origin: left center; transition: transform .12s linear; }
     @keyframes core-shimmer { to { background-position: -200% 0; } }
     @media (max-width: 767px), (max-height: 420px) { .core-shell-rail { display: none; } .core-shell-title { top: 30%; } }
     @media (prefers-reduced-motion: reduce) { .core-shell-rail i { animation: none; } }
@@ -187,9 +191,14 @@
     <div id="pc-boot" class="core-boot core-shell" role="status" aria-label="Loading">
       <img class="core-shell-title" src="assets/brand/wordmark.png" alt="Warhop" width="719" height="143" fetchpriority="high">
       <div class="core-shell-rail" aria-hidden="true"><i class="is-main"></i><i></i><i class="is-half"></i><i class="is-half"></i><i class="is-third"></i><i class="is-third"></i><i class="is-third"></i></div>
-      <div class="core-shell-status"><i class="core-spinner"></i><span class="core-boot-text" aria-hidden="true">LOADING</span></div>
+      <div class="core-shell-status">
+        <div class="core-boot-line"><i class="core-spinner"></i><span class="core-boot-text" aria-hidden="true">LOADING</span><span class="core-boot-pct" aria-hidden="true">0%</span></div>
+        <div class="core-boot-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="core-boot-fill"></i></div>
+      </div>
     </div>
   </div>
+  <!-- 로딩 진행 막대(일반 스크립트라 게임 모듈보다 먼저 돈다) -->
+  <script src="js/boot.js"></script>
   <noscript><style>.core-boot { display: none; }</style><p style="padding:24px">Warhop을 실행하려면 JavaScript와 WebGL이 필요해요. / Warhop needs JavaScript and WebGL.</p></noscript>
   <!-- 큰 스타일은 첫 화면(앱 셸) 뒤에 둔다: 셸은 위 <style>만으로 먼저 그려지고, 아래 스크립트는 이 스타일이 다 온 뒤에 실행된다 -->
   <link rel="stylesheet" href="css/fps.css">
