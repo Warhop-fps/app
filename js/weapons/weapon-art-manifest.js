@@ -71,6 +71,55 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 346768,
     "tris": 5174
   },
+  "sg_auto": {
+    "file": "sg_auto-519229dd.glb",
+    "thumb": "sg_auto-a168e383.webp",
+    "parts": [
+      "mag"
+    ],
+    "bytes": 553416,
+    "tris": 6528
+  },
+  "sg_bx12": {
+    "file": "sg_bx12-96fe7822.glb",
+    "thumb": "sg_bx12-e4759eda.webp",
+    "parts": [
+      "pump",
+      "shell"
+    ],
+    "bytes": 420044,
+    "tris": 6388
+  },
+  "sg_double": {
+    "file": "sg_double-8a0acbc4.glb",
+    "thumb": "sg_double-a7e43933.webp",
+    "parts": [
+      "barrels",
+      "shell"
+    ],
+    "bytes": 281108,
+    "tris": 3184
+  },
+  "sg_pump": {
+    "file": "sg_pump-44209848.glb",
+    "thumb": "sg_pump-d2fe9c16.webp",
+    "parts": [
+      "pump",
+      "shell"
+    ],
+    "bytes": 395312,
+    "tris": 5976
+  },
+  "sg_shorty": {
+    "file": "sg_shorty-d6f74319.glb",
+    "thumb": "sg_shorty-bff5a2d8.webp",
+    "parts": [
+      "barrels",
+      "shell"
+    ],
+    "bytes": 295012,
+    "tris": 3092
+  },
   "sm_uzi_dual": {
     "file": "sm_uzi_dual-5b78d8e3.glb",
     "thumb": "sm_uzi_dual-60905bbc.webp",
