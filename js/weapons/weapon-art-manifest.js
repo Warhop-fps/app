@@ -70,5 +70,46 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 346768,
     "tris": 5174
+  },
+  "sr_bolt": {
+    "file": "sr_bolt-836761cd.glb",
+    "thumb": "sr_bolt-3aac8521.webp",
+    "parts": [
+      "mag",
+      "bolt"
+    ],
+    "bytes": 665656,
+    "tris": 8572
+  },
+  "sr_heavy": {
+    "file": "sr_heavy-16a1558c.glb",
+    "thumb": "sr_heavy-584929ac.webp",
+    "parts": [
+      "mag",
+      "bolt"
+    ],
+    "bytes": 656528,
+    "tris": 8756
+  },
+  "sr_swift": {
+    "file": "sr_swift-313a596c.glb",
+    "thumb": "sr_swift-faab6e71.webp",
+    "parts": [
+      "mag",
+      "bolt"
+    ],
+    "bytes": 590288,
+    "tris": 7052
+  },
+  "sr_twin": {
+    "file": "sr_twin-060db028.glb",
+    "thumb": "sr_twin-f68cb2e1.webp",
+    "parts": [
+      "mag",
+      "bolt",
+      "stage"
+    ],
+    "bytes": 686380,
+    "tris": 9132
   }
 }/* END */)));
