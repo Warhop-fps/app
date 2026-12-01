@@ -7,7 +7,7 @@
  */
 import { EMOTES } from '../core/consts.js';
 
-// createAudio() → { unlock, setVolume, setListener, play, stopAll, setQuality, getStats, dispose }
+// createAudio() → { unlock, resume, setVolume, setListener, play, stopAll, setQuality, getStats, dispose }
 // 그래프: [보이스 풀: Gain → LowPass → Panner(HRTF)] → mix → Compressor → makeup → Limiter → SoftClip → Volume → out
 //                                          └→ reverb send → Convolver(합성 IR) → mix
 
@@ -1416,6 +1416,14 @@ export function createAudio(opts = {}) {
       loadVoices();                                      // 안내 음성 — 받은 것을 디코드(비동기)
       if (ctx.state === 'suspended') return ctx.resume().then(() => ctx?.state === 'running', () => false);
       return Promise.resolve(ctx.state === 'running');
+    },
+    /**
+     * 멈춘 소리를 다시 켠다(사용자 입력 핸들러 안에서). iOS는 광고·탭 전환·전화 뒤 AudioContext를 멈추고(suspended·interrupted),
+     * 화면이 보이는 것만으로는 다시 켜지지 않는다(CrazyGames 기술 요건). 이미 돌고 있으면 아무것도 하지 않는다
+     */
+    resume() {
+      if (disposed || !ctx || ctx.state === 'running' || ctx.state === 'closed') return Promise.resolve(!!ctx && ctx.state === 'running');
+      return ctx.resume().then(() => ctx?.state === 'running', () => false);
     },
     /** 0..1 마스터 볼륨(리미터 뒤 → 볼륨을 올려도 클리핑 없음) */
     setVolume(v) {

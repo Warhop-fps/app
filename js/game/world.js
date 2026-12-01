@@ -487,9 +487,10 @@ function buildWorld(ctx, opts) {
   }
   // 첫 사용자 입력에서 AudioContext 언락(메뉴에서 미리 풀리면 게임 중 끊김이 없다)
   let unlocked = false;
+  // 언락 뒤에도 입력마다 멈춘 소리를 다시 켠다(iOS는 광고·탭 전환 뒤 AudioContext를 멈춘다). 돌고 있으면 바로 끝난다
   const unlock = () => {
-    if (unlocked) return;
-    audio.unlock().then((ok) => { if (ok) { unlocked = true; removeUnlock(); } }, () => {});
+    if (unlocked) { if (typeof audio.resume === 'function') audio.resume().catch(() => {}); return; }
+    audio.unlock().then((ok) => { if (ok) unlocked = true; }, () => {});
   };
   const removeUnlock = () => {
     window.removeEventListener('pointerdown', unlock, true);
