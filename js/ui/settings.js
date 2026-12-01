@@ -162,7 +162,6 @@ export function createSettingsPanel(ctx, { onClose, inGame = false }) {
   const done = btn(t('settings.done'), onClose, 'sk-btn--primary', { 'data-autofocus': '' });
   const el = sheet({
     title: t('settings.title'),
-    kicker: 'SYSTEM SETUP',
     onClose,
     cls: 'sk-settings',
     body: [rows.map((r) => r.row), h('p', { class: 'sk-note', text: t('settings.savedNote') })],

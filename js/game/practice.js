@@ -5,7 +5,7 @@
  *          경기가 끝나면 계정에 전적을 한 번 기록한다. 시작 설정 시트와 저장된 설정도 여기 있다. 배틀로얄 규칙은 br/solo.js가 얹는다.
  */
 /**
- * SKALA 작전 — 연습장 봇전 (싱글플레이): 팀전(5판 3선승) · 개인전(FFA) · 규칙(클래식 · 칼전 · 스나전)
+ * Warhop — 연습장 봇전 (싱글플레이): 팀전(5판 3선승) · 개인전(FFA) · 규칙(클래식 · 칼전 · 스나전)
  *
  *   const practice = createPractice({ ctx, world, ui });
  *   ctx.registerScreen('sandbox', { enter: (p) => practice.enter(p), exit: () => practice.exit() });
@@ -1314,7 +1314,6 @@ export function createPracticeSetup({ ui, maps, onStart }) {
     const intelEn = h('span', { class: 'sk-brief-mapen' });
     const intelRows = h('dl', { class: 'sk-brief-rows' });
     const intel = h('aside', { class: 'sk-brief-intel', 'aria-label': t('game.brief.summary') },
-      h('p', { class: 'sk-kicker', text: 'AREA OF OPERATIONS', 'aria-hidden': 'true' }),
       intelMap, h('div', { class: 'sk-brief-mapline' }, intelName, intelEn), intelRows);
     let intelMapId = null;
     const drawIntel = () => {
@@ -1403,7 +1402,6 @@ export function createPracticeSetup({ ui, maps, onStart }) {
     }, 'sk-btn--primary', { 'data-autofocus': '' });
     return sheet({
       title: t('game.brief.title'),
-      kicker: 'MISSION BRIEFING',
       cls: 'sk-brief-sheet',
       body: h('div', { class: 'sk-brief' },
         intel,

@@ -110,7 +110,7 @@ CrazyGames에 파일을 올리면 게임의 Origin이 `https://<게임>.game-fil
 - [ ] 미리보기 영상 2개: 가로 1080p(16:9), 세로 1080p(2:3). 15~20초, 50MB 이하, 소리 없음, 검은 화면·로고 전환·마우스 커서·홍보 문구 금지, 첫 장면은 표지와 같게.
 
 ### 영어 설명(예시, 다듬어서 쓴다)
-> SKALA OPS is a fast browser FPS with no download. Jump into 16-player team deathmatch, free-for-all, bomb defusal or co-op zombie holdout across 20 original maps. Unlock weapons, operators and emotes with points earned in every match.
+> Warhop is a fast browser FPS with no download. Jump into 16-player team deathmatch, free-for-all, bomb defusal or co-op zombie holdout across 20 original maps. Unlock weapons, operators and emotes with points earned in every match.
 >
 > Controls: WASD move · Mouse look · Left click shoot · Right click zoom · Space jump · Ctrl/C crouch · Shift walk · R reload · 1–4 / wheel switch weapons (4 = grenade) · E plant/defuse · G drop weapon · B emotes · Tab scoreboard · Enter chat · Esc pause. Mobile: drag left to move, drag right to look, on-screen buttons.
 
@@ -140,7 +140,7 @@ CrazyGames에 파일을 올리면 게임의 Origin이 `https://<게임>.game-fil
 - [ ] Developer Portal 가입, 게임 등록, 미리보기 도구로 zip 시험.
 - [ ] 4절 서버 배포(wrangler deploy 두 번)와 Pages 배포.
 - [ ] 표지 3장·영상 2개 만들기, 영어 설명·조작법 다듬기.
-- [ ] 게임 이름 확정(지금 `SKALA OPS`), 다른 상표와 겹치지 않는지 확인.
+- [ ] 게임 이름 확정(지금 `Warhop`), 다른 상표와 겹치지 않는지 확인.
 - [ ] PEGI 12 점검: 피 표현·좀비 표현 수위, 닉네임 금지어(지금은 채팅만 거른다).
 - [ ] 연속 킬 안내 음성이 한국어뿐이다. 영어 음성을 만들지, 영어에서는 끌지 정한다.
 - [ ] 정산 정보(€100 이상부터 월 정산).

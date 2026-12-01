@@ -32,7 +32,7 @@ export async function publicKeyOf(privateKeyText) {
 /** 비밀 열쇠 파일에 쓸 글자. 열쇠는 마지막 줄 하나다 */
 export function keyFileText({ publicKey, privateKey, date }) {
   return [
-    'SKALA 작전 운영자 열쇠 (전체 공지 서명용)',
+    'Warhop 운영자 열쇠 (전체 공지 서명용)',
     '이 파일은 운영자만 가집니다. 남에게 보내거나 저장소에 올리지 마세요.',
     `만든 날: ${date}`,
     `공개 열쇠(js/config.js의 notice.key에 들어 있는 값): ${publicKey}`,

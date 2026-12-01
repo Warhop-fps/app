@@ -455,6 +455,8 @@
   width: max-content; pointer-events: none; }
 .sk-brand-kicker { display: flex; align-items: center; gap: calc(12 * var(--u)); font: 700 max(9px, calc(12 * var(--u)))/1 var(--sk-mono); letter-spacing: .38em; color: var(--sk-text); opacity: .85; text-shadow: 0 2px 8px rgba(0, 0, 0, .9); white-space: nowrap; }
 .sk-brand-kicker::before, .sk-brand-kicker::after { content: ''; width: calc(44 * var(--u)); height: 2px; background: var(--sk-accent); box-shadow: 0 0 8px rgba(232, 163, 61, .6); }
+.sk-brand-row { display: flex; align-items: center; gap: calc(22 * var(--u)); }
+.sk-brand-mark { flex: none; width: calc(132 * var(--u)); height: calc(132 * var(--u)); min-width: 40px; min-height: 40px; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .7)); }
 .sk-brand-title { display: flex; flex-direction: column; align-items: flex-start; gap: calc(6 * var(--u)); font-family: var(--sk-display); white-space: nowrap; transform: skewX(-8deg); transform-origin: left bottom; }
 .sk-brand-word { position: relative; font-size: calc(148 * var(--u)); font-weight: 900; line-height: .82; letter-spacing: -.04em;
   background: linear-gradient(180deg, #ffffff 0%, #eef3f7 38%, #8796a6 50%, #c9d4de 62%, #ffffff 78%, #9aa9b8 100%); -webkit-background-clip: text; background-clip: text; color: transparent;

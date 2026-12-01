@@ -69,12 +69,11 @@ function botName(x) {
 
 export function createResults(ctx) {
   const banner = h('div', { class: 'sk-res-banner' });
-  const aar = h('p', { class: 'sk-kicker sk-res-aar', text: 'AFTER ACTION REPORT', 'aria-hidden': 'true' });
   const kicker = h('p', { class: 'sk-res-kicker sk-stencil', text: 'MATCH RESULT' });
   const titleEl = h('h1', { class: 'sk-res-title sk-stencil' });
   const scoreEl = h('p', { class: 'sk-res-score' });
   const verdict = h('p', { class: 'sk-res-verdict' });
-  banner.append(aar, kicker, titleEl, scoreEl, verdict);
+  banner.append(kicker, titleEl, scoreEl, verdict);
 
   // ---------- 내 작전 요약: 처치 · 전사 · K/D · 헤드샷 비율 ----------
   const summary = h('dl', { class: 'sk-res-summary', hidden: true, 'aria-label': t('results.summary') });

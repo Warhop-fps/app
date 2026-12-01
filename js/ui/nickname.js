@@ -6,7 +6,7 @@
  *          게이트 아래에는 다른 기기에서 쓰던 닉네임을 구글·카카오 로그인으로 불러오는 버튼이 있다(account.online, 서버가 켜져 있을 때만).
  */
 import { h, setText } from './dom.js';
-import { t, isEnglish } from '../core/i18n.js';
+import { t, loc } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
 import { makeScreen } from './parts.js';
 import { createProviderRow, onlineState, paintNote } from './online.js';
@@ -172,8 +172,7 @@ export function createNicknameGate(ctx) {
     h('div', { class: 'sk-nick-card sk-steel' },
       h('div', { class: 'sk-hazard', 'aria-hidden': 'true' }),
       h('div', { class: 'sk-nick-body' },
-        h('p', { class: 'sk-nick-kicker', text: `${BRAND.nameEn} // ENLISTMENT` }),
-        isEnglish() ? null : h('p', { class: 'sk-nick-brand', text: BRAND.name }),   // 영어에서는 위 줄의 영어 이름이 브랜드다
+        h('p', { class: 'sk-nick-brand', text: loc(BRAND, 'name') }),
         titleEl, leadEl, explain, form, loginBox)));
 
   function renderLogin() {

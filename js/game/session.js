@@ -4,7 +4,7 @@
  * Purpose: 멀티플레이 세션. 로비, 대기실, 경기, 결과 흐름을 묶고 방장이 경기 규칙을 돌린다.
  */
 /**
- * SKALA 작전 — 멀티플레이 세션: 로비 → 방(대기실) → 경기(팀전·개인전 × 클래식·칼전·스나전, 폭파 미션) → 결과
+ * Warhop — 멀티플레이 세션: 로비 → 방(대기실) → 경기(팀전·개인전 × 클래식·칼전·스나전, 폭파 미션) → 결과
  *
  *   import { createSession } from './game/session.js';
  *   const mp = createSession({ ctx, world, ui, settings, bus, playerName });  // net을 생략하면 open() 때 직접 연결

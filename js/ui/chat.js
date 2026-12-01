@@ -5,7 +5,7 @@
  *          팀 경기에서는 입력칸 위의 전체·팀 탭이나 Tab 키로 보낼 범위를 바꾼다. 휴대폰에는 누르면 바로 보내는 빠른 문장이 있다.
  *          보내기와 받기는 game/session.js가 맡는다.
  */
-// SKALA 작전 UI — 경기 채팅('chat'). 멀티플레이 경기에서만 session이 띄운다(연습장에는 없다).
+// Warhop UI — 경기 채팅('chat'). 멀티플레이 경기에서만 session이 띄운다(연습장에는 없다).
 //   ui.show('chat', { teamChat })                       teamChat = 팀 채팅을 고를 수 있는 경기인가(팀전·폭파 미션). ui.update로 바꿀 수 있다
 //   ui.chat.push({ name, text, team?, system?, me?, scope? })  새 줄. scope 'team'이면 [팀] 표시. 닫혀 있으면 CHAT_UI.fadeMs 동안 보였다가 사라진다
 //   ui.chat.open() · close() · isOpen() · clear() · scope() · setScope('all' | 'team')

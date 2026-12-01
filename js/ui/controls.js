@@ -93,7 +93,6 @@ export function createControlsPanel({ onClose }) {
     h('span', { text: t('hud.controls.warnBody') }));
   const el = sheet({
     title: t('hud.controls.title'),
-    kicker: 'CONTROLS',
     onClose,
     cls: 'sk-controls',
     body: [

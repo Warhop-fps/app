@@ -100,7 +100,6 @@ export function createFeedbackPanel(ctx, { onClose, where = 'menu', onSeen } = {
 
   const el = sheet({
     title: t('menu.feedback'),
-    kicker: 'COMMS // FEEDBACK',
     onClose: () => onClose && onClose(),
     cls: 'sk-feedback',
     body: [

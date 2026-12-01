@@ -5,7 +5,7 @@
  *          틱마다 충돌체를 그 시각의 자리로 옮기며, 위에 선 몸을 함께 실어 나른다. 가까이 오면 열리는 문도 여기서 다룬다.
  */
 /**
- * SKALA 작전 — 움직이는 지형 (docs/MAP_GUIDE.md 11절)
+ * Warhop — 움직이는 지형 (docs/MAP_GUIDE.md 11절)
  *
  *   맵 데이터: movers: [{ id, x, y, z, w, h, d, mat, axis: 'x'|'y'|'z', dist, period, hold, phase }]
  *     x·y·z·w·h·d = 쉬는 자리의 상자(solids의 box와 같은 규약). axis 방향으로 dist만큼 갔다가 돌아온다.
