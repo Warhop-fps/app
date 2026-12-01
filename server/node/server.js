@@ -23,6 +23,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { RULESET_IDS } from '../../js/game/modes.js';
 import { TokenBucket, createStrikes } from '../core/limits.js';
 import { MAP_CHOICES } from '../core/maps.js';
+import { originAllowed } from '../core/origins.js';
 import { CLOSE, PROTOCOL, decodeClient, encodeError, encodeVersionError, roomIdFromPath } from '../core/protocol.js';
 import { createRoom } from '../core/room.js';
 import { createHordeServerRoom } from '../core/horde-room.js';
@@ -221,7 +222,7 @@ export async function startServer(options = {}) {
     if (!roomId) return refuse(socket, 404, 'Not Found', 'path');
     // Origin은 다른 사이트의 페이지가 붙는 것을 막는다. 값이 없는 요청(봇·부하 시험 같은 브라우저 밖 프로그램)은 어차피 값을 꾸밀 수 있어 막지 않는다
     const origin = req.headers.origin;
-    if (cfg.allowedOrigins.length && origin && !cfg.allowedOrigins.includes(origin)) return refuse(socket, 403, 'Forbidden', 'origin');
+    if (!originAllowed(origin, cfg.allowedOrigins)) return refuse(socket, 403, 'Forbidden', 'origin');
     if (conns.size >= cfg.maxConnections) return refuse(socket, 503, 'Service Unavailable', 'capacity');
     const ip = clientIp(req);
     if ((perIp.get(ip) || 0) >= cfg.maxPerIp) return refuse(socket, 429, 'Too Many Requests', 'per_ip');

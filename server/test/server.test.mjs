@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { connect } from 'node:net';
 import WebSocket from 'ws';
 
+import { parseOrigins } from '../core/origins.js';
 import { CLOSE, PROTOCOL, RELOAD_MESSAGE, ROW } from '../core/protocol.js';
 import { createLogger, memoryStream } from '../node/log.js';
 import { createFakeClient } from '../tools/fake-client.js';
@@ -255,6 +256,20 @@ describe('접속 제한 설정', () => {
       const good = await open(server.roomUrl('o'), { origin: 'https://good.example' });
       const bot = await open(server.roomUrl('o'));   // 봇·부하 시험(값을 꾸밀 수 있어 막아도 소용없다)
       good.close(); bot.close();
+    } finally { await server.close(); }
+  });
+
+  test('CrazyGames 하위 도메인(게임 파일 iframe)은 붙고, 꼬리만 같은 가짜 도메인·http·다른 포트는 403', async () => {
+    const server = await startTestServer({ allowedOrigins: parseOrigins('https://warhop.example,crazygames') });
+    try {
+      for (const ok of ['https://warhop.example', 'https://warhop-fps.game-files.crazygames.com', 'https://a.b.game-files.crazygames.com', 'https://www.crazygames.com']) {
+        const ws = await open(server.roomUrl('cg'), { origin: ok });
+        ws.close();
+      }
+      for (const bad of ['https://evilgame-files.crazygames.com', 'https://game-files.crazygames.com.evil.example', 'http://warhop-fps.game-files.crazygames.com',
+        'https://warhop-fps.game-files.crazygames.com:8443', 'https://warhop.example.evil', 'null']) {
+        await assert.rejects(open(server.roomUrl('cg'), { origin: bad }), (e) => e.status === 403, bad);
+      }
     } finally { await server.close(); }
   });
 

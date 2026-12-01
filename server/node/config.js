@@ -5,6 +5,7 @@
  */
 import { parseArgs } from 'node:util';
 import { MAP_CHOICES } from '../core/maps.js';
+import { parseOrigins } from '../core/origins.js';
 
 export const DEFAULTS = Object.freeze({
   host: '0.0.0.0',
@@ -65,6 +66,7 @@ const USAGE = `사용법: node server/node.js [옵션]   방 주소: ws://<호�
   --mode <team|ffa>     새 방의 기본 모드
   --ruleset <id>        새 방의 기본 규칙 (classic, knife, sniper)
   --origins <a,b>       허용할 Origin (환경 변수 ALLOWED_ORIGINS). 비우면 검사하지 않음, Origin이 없는 요청은 통과
+                        정확한 주소, 'https://*.도메인'(하위 도메인), 'crazygames'(CrazyGames 주소 묶음)
   --trust-proxy         X-Forwarded-For를 믿는다 (프록시 뒤에서만)
   --log-level <lv>      trace, debug, info, warn, error, silent (환경 변수 LOG_LEVEL)
   --stats-sec <n>       통계 로그(서버 한 줄 + 방마다 한 줄) 간격 (기본 ${DEFAULTS.statsIntervalMs / 1000})
@@ -132,7 +134,7 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
   if (values['horde-start-stage'] !== undefined) c.hordeStartStage = int('--horde-start-stage', values['horde-start-stage'], 1, 200);
   if (values['horde-prep-sec'] !== undefined) c.hordeRules = { ...(c.hordeRules || {}), prepMs: seconds('--horde-prep-sec', values['horde-prep-sec'], 0, 60) };
   const origins = values.origins ?? env.ALLOWED_ORIGINS;
-  if (origins) c.allowedOrigins = origins.split(',').map((s) => s.trim()).filter(Boolean);
+  if (origins) c.allowedOrigins = Object.freeze(parseOrigins(origins));   // 'crazygames'는 CrazyGames 주소 묶음으로 펼친다(server/core/origins.js)
   if (values['trust-proxy']) c.trustProxy = true;
   const level = values['log-level'] ?? env.LOG_LEVEL;
   if (level) {

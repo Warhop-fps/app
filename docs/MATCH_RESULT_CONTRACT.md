@@ -82,7 +82,7 @@ Worker는 `kid`가 지금 값 또는 이전 값의 번호와 같은 것을 골�
 
 | 규칙 | 값 |
 |---|---|
-| 주소 | `POST https://skala-api.skala-fps.workers.dev/v1/match-result`, `content-type: application/json` |
+| 주소 | `POST https://warhop-api.minkyulabs.com/v1/match-result`, `content-type: application/json` |
 | 브라우저 금지 | `Origin` 헤더가 있으면 403(서버끼리만 부른다). CORS 헤더를 주지 않는다 |
 | 꺼짐 | Worker에 `GAME_RESULT_SECRET`(32글자 이상)이 없으면 404(주소가 없는 것처럼) |
 | 본문 크기 | 16 KB 이하(32명이어도 8 KB 안쪽) |

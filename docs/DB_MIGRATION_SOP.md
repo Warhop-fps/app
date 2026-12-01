@@ -31,10 +31,10 @@
 | 실서버 Supabase 주소 | `js/config.js`의 `supabase.url` (`https://tvsoacvbjvggqdgnzijc.supabase.co`) |
 | 실행할 파일 | `supabase/migrations/0001_baseline.sql`, `0002_events.sql`, `0003_match_results.sql` (이 순서) |
 | 확인 SQL | `select max(version) from public.fps_schema_migrations;` → `3` |
-| 경기 결과 받는 주소 | `https://skala-api.skala-fps.workers.dev/v1/match-result` (게임 서버만. 서명 값 `GAME_RESULT_SECRET`이 없으면 404) |
+| 경기 결과 받는 주소 | `https://warhop-api.minkyulabs.com/v1/match-result` (게임 서버만. 서명 값 `GAME_RESULT_SECRET`이 없으면 404) |
 | API Worker 이름·주소 | `skala-api`, `https://skala-api.skala-fps.workers.dev` (`js/config.js`의 `api.url`) |
 | Worker 코드 자리 | `server/api` (배포 명령은 이 폴더에서) |
-| 사용 기록 받는 주소 | `https://skala-api.skala-fps.workers.dev/v1/events` |
+| 사용 기록 받는 주소 | `https://warhop-api.minkyulabs.com/v1/events` |
 | Worker가 받는 게임 주소 목록 | `server/api/wrangler.toml`의 `ALLOWED_ORIGINS` |
 | 사용 기록이 꺼지는 때 | `localhost`·`127.0.0.1`에서 연 게임, 주소 끝 `?telemetry=0`, 브라우저 추적 거부, 자동 시험 브라우저 |
 

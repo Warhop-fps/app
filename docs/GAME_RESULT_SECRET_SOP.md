@@ -29,7 +29,7 @@
 | Worker 비밀 값 이름 | `GAME_RESULT_SECRET`, 교체 중에만 `GAME_RESULT_SECRET_PREV` |
 | SSM 매개변수 이름 | `/skala-fps/game/GAME_RESULT_SECRET` (게임 서버 쪽, `SecureString`) |
 | AWS 지역(region) | `ap-northeast-2` (서울, `infra/aws/main.tf`와 같다) |
-| 받는 주소 | `https://skala-api.skala-fps.workers.dev/v1/match-result` |
+| 받는 주소 | `https://warhop-api.minkyulabs.com/v1/match-result` |
 | 값이 없을 때 | 그 주소가 404(닫힘). 게임 서버는 결과를 쌓아 두고 다시 보낸다 |
 | 값 만드는 명령 | `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` (43글자) |
 
@@ -70,7 +70,7 @@ PowerShell 기록에 값이 남는 것이 싫으면 AWS 콘솔 → Systems Manag
 ### 3-4. 확인
 
 ```powershell
-curl.exe -s -X POST https://skala-api.skala-fps.workers.dev/v1/match-result -H "content-type: application/json" -d "{}"
+curl.exe -s -X POST https://warhop-api.minkyulabs.com/v1/match-result -H "content-type: application/json" -d "{}"
 ```
 
 성공 모습: `{"ok":false,"error":"BAD_REQUEST"}` (주소가 열렸다는 뜻. 404 `not_found`면 값이 안 들어갔다).

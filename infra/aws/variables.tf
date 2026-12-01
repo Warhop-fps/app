@@ -108,16 +108,16 @@ variable "worker_count" {
 variable "allowed_origins" {
   type        = string
   default     = ""
-  description = "게임 서버가 받을 브라우저 Origin(쉼표 구분). 비우면 https://<domain>,https://www.<domain>"
+  description = "게임 서버가 받을 브라우저 Origin(쉼표 구분). 비우면 https://<domain>,https://www.<domain>,crazygames. 'https://*.도메인'은 하위 도메인, 'crazygames'는 CrazyGames 주소 묶음(server/core/origins.js)"
   validation {
-    condition     = can(regex("^[A-Za-z0-9.:/,_-]*$", var.allowed_origins))
-    error_message = "allowed_origins는 쉼표로 구분한 https 주소 목록입니다."
+    condition     = can(regex("^[A-Za-z0-9.:/,_*-]*$", var.allowed_origins)) && !contains(split(",", var.allowed_origins), "*")
+    error_message = "allowed_origins는 쉼표로 구분한 주소 목록입니다. '*' 하나만 쓰는 칸은 안 됩니다(https://*.도메인 꼴만)."
   }
 }
 
 variable "game_result_url" {
   type        = string
-  default     = "https://skala-api.skala-fps.workers.dev/v1/match-result"
+  default     = "https://warhop-api.minkyulabs.com/v1/match-result"
   description = "게임 서버가 서명한 경기 결과를 보낼 API 주소(docs/MATCH_RESULT_CONTRACT.md). 도메인을 옮기면 https://api.<domain>/v1/match-result"
   validation {
     condition     = can(regex("^https://[A-Za-z0-9.-]+/v1/match-result$", var.game_result_url))
@@ -167,7 +167,7 @@ variable "secret_names" {
 
 variable "github_repository" {
   type        = string
-  default     = "JungMK0720/skala-fps"
+  default     = "Warhop-fps/app"
   description = "배포 역할을 맡을 수 있는 GitHub 저장소(소유자/이름). 이 저장소의 game-server-v* 태그 작업만 허용"
   validation {
     condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
