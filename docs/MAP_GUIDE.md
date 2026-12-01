@@ -125,6 +125,7 @@ export default {
 ```js
 portals: [{ x, y, z, w, h, d, to: { x, y, z, rotY }, color }]
 secrets: [{ id, name, x, y, z, w, h, d, points: 100, reach: 'jump' }]
+secrets: [{ id, egg: true, points: 0, name, nameEn, say, sayEn, sound: 'egg_plop', icon: '🪙', x, y, z, w, h, d }]   // 이스터 에그
 ```
 
 - 둘 다 x, z는 바닥 중심, y는 바닥 높이다. 몸 중심이 사각형 안이고 몸이 상자 높이와 겹치면 발동한다.
@@ -133,6 +134,9 @@ secrets: [{ id, name, x, y, z, w, h, d, points: 100, reach: 'jump' }]
 - 비밀 `id`는 맵 안에서 겹치지 않아야 한다. 계정 보상이 이 값으로 묶이므로 출시 뒤에는 바꾸지 않는다.
 - 비밀 상자는 사람이 서는 자리를 덮게 놓는다. 지붕이면 `y`를 지붕 높이로, `h`를 2.5 정도로 한다.
 - 검사기는 스폰에서 걷기와 점프로 닿는지, 닿을 수 있는 발판의 착지나 포털 도착이 2 m 안인지 본다. 달리기 점프로만 가는 곳은 `reach: 'jump'`를 적는다. 그러면 점프 시뮬레이션으로 실제 도달을 확인한다.
+- 앉아야만 들어가는 곳(안 높이 1.3~1.7 m)은 `reach: 'crouch'`를 적는다. 검사기가 키를 앉은키(1.25 m)로 낮춘 내비로 걸어 들어갈 수 있는지 본다. 안 폭은 1.2 m 이상으로 한다(내비 칸 0.5 m가 걸리는 폭). 봇은 들어가지 않는다.
+- `egg: true`면 이스터 에그다. 포인트와 기록 없이 배너에 `say`(영어는 `sayEn`)를 띄우고 `sound`(`js/fx/audio.js`의 소리 이름)를 낸다. `points`는 0으로 적는다.
+- 숨긴 것은 모두 `docs/MAP_SECRETS.md`에 적는다(`npm test`가 빠진 id를 잡는다). 폭파 미션 맵의 높은 자리는 구역이 보이지 않아야 한다.
 
 ## 7. 검사기
 
@@ -176,6 +180,7 @@ node tools/check-maps.mjs --file 경로.js # MAP_IDS에 없는 작업 파일
 - `sign`은 하나마다 드로우콜 하나다. `banner`는 같은 그림끼리 합쳐진다.
 - 나무는 한 그루에 약 600삼각형, 대나무는 줄기 하나에 약 250삼각형이다. 합쳐서 인스턴싱되지만 삼각형 수는 그대로 늘어난다.
 - 시야가 짧은 맵은 `theme.fog`를 당겨 먼 곳을 가린다.
+- 꾸밈(14절)은 맵마다 메시 다섯 안팎을 더한다. `npm run qa:hidden -- --only maplook`이 꾸밈을 끈 것과 켠 것의 그리기 호출·삼각형·텍스처 메모리를 잰다.
 
 ## 9. 직접 설계 원칙
 
@@ -404,3 +409,66 @@ spawns: { owner, charterer, ffa: [] }  // 검사기·16인방 보조 자리용. 
 | 출력 | `br: 격자 8x8 · 칸 31 m · 전리품 117(희귀 29, 25%) · 시작 30, 가장 가까운 두 시작 자리 22.2 m · 내비 69978칸 345 ms` |
 
 메뉴는 `js/maps/index.js`의 `MAP_LIST` 항목 `br`(배틀로얄 칸이 있음)·`brOnly`(배틀로얄 전용)와 `mapsForMode('br')`로 배틀로얄 맵을 거르고, `mapsForRuleset`은 배틀로얄 전용 맵을 뺀다.
+
+## 14. 꾸밈 (보기만 하는 것)
+
+맵이 상자를 쌓아 놓은 것처럼 보이지 않게 하는 층이다. 충돌 도형(`solids`)을 읽어 그 위에 **보기만 하는 것**을 저절로 얹는다. 충돌, 내비, 스폰, 폭파 구역은 건드리지 않는다.
+코드는 `js/engine/dress.js`(만들기), `js/engine/surface.js`(재질 셰이더 보정), `js/engine/dress-atlas.js`(그림), `js/engine/dress-props.js`(소품 모양)이고,
+맵마다의 설정은 `js/maps/dress/index.js`에 있다. 그림은 모두 캔버스로 그려 내려받는 파일이 없다(브랜드 글자 `assets/brand/wordmark.png`만 읽는다).
+
+| 무엇 | 어떻게 | 그리기 호출 |
+|---|---|---|
+| 표면 보정 | 재질 셰이더에서 넓은 얼룩, 세로 물때, 벽 밑동의 때와 그늘, 하늘로 열린 벽의 빗물 자국, 처마 밑 그늘을 섞는다(텍스처 읽기 2번) | 0 |
+| 닿는 그늘 | 도형이 바닥과 만나는 변마다 바닥에 흐린 그늘 띠를 깐다. 바닥이 없거나 다른 도형이 막은 구간은 건너뛴다 | 데칼과 합쳐 1 |
+| 데칼 | 바닥의 얼룩·균열·웅덩이·맨홀·낙엽, 벽의 물때·이끼·벗겨진 회벽·벽보·낙서·탄흔. 한 장(1024², 저사양 512²)에 모아 그린다 | 위와 같은 1 |
+| 테두리 | 나무 상자(`wood`)의 모서리 각재, 얇은 담의 갓돌. 이미 있는 재질 배치에 합친다 | 0 |
+| 소품 | 벽 설비(실외기·분전함·계량기·카메라·벽등), 벽 밑 잡동사니(자루·종이 상자·팰릿·타이어), 맵 밖 건물 창·나무·전봇대·차·컨테이너. 정점색으로 한 메시에 합친다 | 1 |
+| 먼 경치 | 맵 둘레 170~400 m에 실루엣 띠(도시·항구·산·사막·숲·공장). 하늘빛에 섞어 멀어 보이게 한다 | 1 |
+| 구름·별 | 카메라를 따라다니는 구름 판. 밤 맵은 별을 찍는다 | 1 |
+| 맵 끝 표시 | 빗금 벽을 2~7 m 안에서만 보이게 한다(멀리서는 사라진다) | 0 |
+
+규칙
+
+- **충돌이 없으므로 몸을 가릴 만한 것은 사람이 다니는 자리에 두지 않는다.** 저절로 놓이는 것은 바닥 데칼, 높이 0.4 m 이하의 잡동사니, 바닥에서 2.45 m 위의 벽 설비, 벽에 납작하게 붙는 분전함·계량기, 맵 밖 경치뿐이다.
+- 담 갓돌은 충돌 높이 안에 그린다(윗선이 달라지면 낮은 담 너머 시야가 바뀐다). 상자 각재는 1.4 cm만 튀어나온다.
+- 무작위 자리는 맵 id로 씨앗을 정해 누구 화면에서나 같다. 표지판·현수막·환기구 둘레와 스폰 둘레 1.8 m는 비운다.
+- 안개 끝 거리(`theme.fog[1]`)는 꾸밈에서 바꾸지 못한다. 봇 시야가 그 값에 묶여 있다.
+- 품질: `high`는 전부, `medium`(자동 품질이 한 단계 내려간 상태)은 표면 보정만 끔, `low`는 표면 보정·구름·벽 설비·잡동사니·상자 각재·맵 밖 건물의 창을 끄고, 데칼을 절반으로, 맵 밖 나무·차를 몇 개로 줄이며, 그림 크기를 반으로 한다.
+- `?dress=0`을 주소에 붙이면 꾸밈 없는 옛 모습으로 열린다(전후 비교, 성능 측정).
+
+### 맵에 설정 적기
+
+새 맵은 아무것도 적지 않아도 기본 꾸밈(`urban`)을 받는다. 분위기를 맞추려면 `js/maps/dress/index.js`의 `DRESS`에 한 줄을 더하거나, 맵 파일에 `dress: { ... }`를 적는다(맵 파일 쪽이 나중에 덮는다). `dress: false`면 그 맵은 꾸미지 않는다.
+
+```js
+// js/maps/dress/index.js
+mymap: {
+  style: 'industrial',                                   // urban | harbor | industrial | desert | garden | indoor
+  night: true,                                           // 먼 건물 창에 불
+  backdrop: { kind: 'plant', dark: '#3a4046', dist: 200 },   // city | harbor | hills | mesa | forest | plant | none
+  clouds: { cover: 0.6, stars: false },                  // false면 구름 없음
+  outskirts: { sides: { n: 'city', s: 'lot', e: 'trees', w: 'yard' }, gap: 5 },   // 북 = -z. 바다 쪽은 'none'
+  walls: { density: 8, leaks: 1.5, posters: 0 },         // 벽 데칼 비중(0이면 그 종류 없음)
+  ground: { density: 5, puddles: 0.2, tires: 0.4 },
+  fixtures: { density: 1.6, ac: 0.2, junction: 0.8 },
+  skin: { sand: 'sandstone' },                           // 그 재질 상자의 옆면에만 다른 재질(충돌 재질과 윗면은 그대로)
+  theme: { ambient: 0.5, sunIntensity: 1.1 },            // 분위기 색 고침(sky, skyTop, sunColor, sunDir, fogNear도 된다)
+  props: [{ type: 'car', x: 30, y: 0, z: 4, rotY: 1.57, color: '#7c8894' }],      // 손으로 놓는 소품(충돌 없음)
+  decals: [{ kind: 'warhop', face: '+x', x: -15, y: 1.5, z: 15.7, w: 1.9, h: 0.48 }]   // 손으로 붙이는 데칼
+}
+```
+
+- 소품 종류(`PROP_TYPES`): `acUnit junction meter camera lamp`(벽에 붙는다. 뒷면이 원점, +z로 튀어나온다), `pallet bags cardboard tire`(낮은 잡동사니),
+  `car truck pole streetlight antenna dish tank stack tree bush drum container fence billboard boat`(맵 밖이나 사람이 못 가는 지붕에만 둔다).
+- 데칼 종류: `stain1 stain2 puddle manhole crack1 crack2 moss peel leak1 leak2 rustleak poster1 poster2 poster3 litter tag1 tag2 grate arrow stripe holes tire warhop`.
+  `face: 'up'`이면 바닥(`rotY`로 돌린다), `'+x'`·`'-x'`·`'+z'`·`'-z'`면 그쪽을 보는 벽면이다. `x·y·z`는 데칼 중심, `w·h`는 크기(m)다.
+- `skin`에 쓸 수 있는 꾸밈 전용 재질은 `sandstone`(사암 지층)이다. 맵 데이터의 `mat`로는 쓰지 못한다.
+
+### 확인
+
+```bash
+npm run qa:hidden -- --only maplook --filter alley          # 꾸밈 끔·켬·저사양을 같은 자리에서 찍고 수치를 잰다
+npm run qa:hidden -- --only maplook --filter alley/square   # 한 자리만
+```
+
+사진과 `maplook-stats.txt`(그리기 호출, 삼각형, 텍스처 메모리)가 스크린샷 폴더에 남는다. 꾸밈이 더한 그리기 호출이 12, 장면 삼각형이 6만, 텍스처가 16 MB를 넘으면 실패한다.

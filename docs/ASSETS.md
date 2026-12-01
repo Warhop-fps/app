@@ -34,6 +34,7 @@
 | 시각 효과(총구 섬광, 입자, 탄흔, 속도 줄기 등) | `js/fx/effects.js` | three.js 도형·셰이더·캔버스 텍스처 | 직접 만듦 |
 | 무기·소품 모델, 대원 장비(머리 장비·완장·조끼판 등), 1인칭 소매·장갑의 천·가죽 결 | `js/weapons/viewmodel.js`, `js/engine/decor.js`, `js/engine/operator-gear.js` 등 | three.js 기본 도형을 코드로 조립, 결은 캔버스에 잡음으로 그린 텍스처(`grainTexture`). Blender로 만든 무기 모형이 있으면 그것을 쓰고(3절), 없으면 이 도형으로 그린다 | 직접 만듦. 대원 몸 자체는 파일 자산(3절 `operators.glb`) |
 | 맵 | `js/maps/*.js` | 데이터 표(상자·원통·경사로)와 캔버스 글자 표지판 | 직접 설계. 실제 시설·상용 게임 맵을 옮기지 않음 |
+| 맵 꾸밈(얼룩·균열·맨홀·벽보 데칼, 먼 경치 실루엣, 구름·별, 사암 지층, 벽 설비·차·나무 같은 낮은 폴리곤 소품) | `js/engine/dress-atlas.js`, `js/engine/dress-props.js`, `js/engine/surface.js`, `js/engine/materials.js` | 캔버스에 직접 그린 텍스처와 three.js 기본 도형 조립. 내려받는 그림 파일 없음. 벽보에는 실제 글자·상표를 넣지 않고, 숨은 스텐실만 브랜드 글자 파일(`assets/brand/wordmark.png`)을 읽어 물들임 | 직접 만듦 |
 | 연속 킬 그림 | `js/ui/multikill.js` | SVG 도형 | 직접 만듦 |
 | 화면 아이콘(무기·이모트·버프의 그림 글자) | `js/weapons/defs.js`, `js/core/consts.js` 등의 `icon` | 유니코드 이모지 글자. 그림은 플레이어 기기의 글꼴이 그린다 | 글자 코드만 씀. 그림 파일을 배포하지 않음 |
 

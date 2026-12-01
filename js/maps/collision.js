@@ -196,7 +196,7 @@ function checkSecrets(secrets, size, warnings) {
     for (const k of ['x', 'y', 'z']) if (!isNum(s[k])) warnings.push(`${tag} ${k} must be a number`);
     for (const k of ['w', 'h', 'd']) if (!isPos(s[k])) warnings.push(`${tag} ${k} must be > 0`);
     if (s.points !== undefined && !(isNum(s.points) && +s.points >= 0)) warnings.push(`${tag} points must be >= 0`);
-    if (s.reach !== undefined && s.reach !== 'jump') warnings.push(`${tag} reach "${s.reach}" unknown (only 'jump')`);
+    if (s.reach !== undefined && s.reach !== 'jump' && s.reach !== 'crouch') warnings.push(`${tag} reach "${s.reach}" unknown (only 'jump' or 'crouch')`);
     if (outOfBounds(size, s.x, s.z)) warnings.push(`${tag} is outside size`);
   });
 }

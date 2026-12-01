@@ -34,5 +34,7 @@ import online from './online.mjs';
 import weaponArt from './weapon-art.mjs';
 import serverMatch from './server-match.mjs';
 import crazygames from './crazygames.mjs';
+import maplook from './maplook.mjs';
+import mapload from './mapload.mjs';
 
-export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames];
+export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames, maplook, mapload];

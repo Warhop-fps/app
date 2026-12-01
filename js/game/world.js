@@ -2189,6 +2189,12 @@ function buildWorld(ctx, opts) {
   function onSecret(e) {
     if (!active || !local.alive || !map || !e || !e.secret) return;
     const secret = e.secret;
+    // 이스터 에그(secret.egg): 보상도 기록도 없이 한마디와 소리만 낸다(목숨마다 한 번)
+    if (secret.egg) {
+      if (ui) ui.hud.banner({ icon: secret.icon || '🥚', title: loc(secret, 'name'), sub: loc(secret, 'say') || t('game.world.eggFound'), ms: 2600 });
+      play(typeof secret.sound === 'string' ? secret.sound : 'egg_chime');
+      return;
+    }
     let res;
     if (ctx.account && typeof ctx.account.findSecret === 'function') res = ctx.account.findSecret(map.id, secret);
     else {

@@ -219,13 +219,13 @@ function explore(nav, seeds, links) {
 }
 
 /** 내비 노드가 비밀 상자 안에 있나 (칸 간격만큼 여유) */
-function walkableInto(reach, s) {
+function walkableInto(reach, s, height = H) {
   const { seen, debug: d } = reach;
   const m = d.cell / 2;
   for (let n = 0; n < seen.length; n++) {
     if (!seen[n]) continue;
     const x = d.x[n], y = d.y[n], z = d.z[n];
-    if (x >= s.minX - m && x <= s.maxX + m && z >= s.minZ - m && z <= s.maxZ + m && y < s.maxY && y + H > s.minY) return true;
+    if (x >= s.minX - m && x <= s.maxX + m && z >= s.minZ - m && z <= s.maxZ + m && y < s.maxY && y + height > s.minY) return true;
   }
   return false;
 }
@@ -771,9 +771,20 @@ export function checkMap(id, data) {
   for (const { pad } of padSims) if (!reach.reached.has(`pad:${pad.index}`)) out.warnings.push(`pads[${pad.src}] at ${fmt(pad.x, pad.y, pad.z)} cannot be reached from any spawn`);
   for (const { portal } of portalRests) if (!reach.reached.has(`portal:${portal.index}`)) out.warnings.push(`portals[${portal.src}] at ${fmt(portal.x, portal.y, portal.z)} cannot be reached from any spawn`);
 
+  let crouchReach = null;
   for (const s of triggers.secrets) {
     let via = walkableInto(reach, s) ? 'walk' : triggerInto(s, reach, padSims, portalRests);
-    if (!via && s.reach === 'jump') {
+    if (!via && s.reach === 'crouch') {
+      // 앉아서만 들어가는 곳: 키를 앉은키로 낮춘 내비에서 걸어 들어갈 수 있는지 본다
+      if (!crouchReach) {
+        const low = buildNavGrid(data, { cell: FINE_CELL, maxDrop: 60, strategicSpacing: 0, agentHeight: PLAYER.CROUCH_HEIGHT + 0.03 });
+        const from = [];
+        for (const team of [...TEAM_IDS, 'ffa']) for (const p of col.spawns[team] || []) from.push(low.nodeAt(p, false));
+        crouchReach = explore(low, from, []);
+      }
+      if (walkableInto(crouchReach, s, PLAYER.CROUCH_HEIGHT)) via = 'crouch';
+      else out.errors.push(`secrets[${s.src}] "${s.id}" has reach:'crouch' but no crouch-height route from any spawn enters its box`);
+    } else if (!via && s.reach === 'jump') {
       const probe = jumpProbe(world, reach, s);
       if (probe.ok) via = `jump x${probe.jumps}`;
       else out.errors.push(`secrets[${s.src}] "${s.id}" has reach:'jump' but ${probe.sims} simulated running jumps never entered its box`);
