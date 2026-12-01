@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 시나리오 21. 라운드가 시작되기 전 대기 시간의 무기 교체를 검사한다. "N 을 눌러 무기 교체!" 안내, N으로 목록 열고 닫기,
+ * Purpose: 시나리오 21. 라운드가 시작되기 전 대기 시간의 무기 교체를 검사한다. "N 키를 눌러 무기 교체!" 안내, N으로 목록 열고 닫기,
  *          무기를 누르면 바로 바뀌고 목록이 닫히는지, 몇 번이든 다시 바꿀 수 있는지, 시작하면 안내와 N이 꺼지는지,
  *          개인전은 예전처럼 무기 선택 화면이 바로 뜨는지, 휴대폰에서는 안내를 눌러 바꾸는지 본다.
  */
@@ -33,7 +33,7 @@ export default {
     await waitTicks(page, 5);
     let s = await page.eval(state);
     t.check(!s.list, '라운드가 시작될 때 무기 선택 화면이 저절로 뜨지 않는다', s);
-    t.check(s.prompt && /을 눌러 무기 교체!/.test(s.promptText), '"N 을 눌러 무기 교체!" 안내가 뜬다', s);
+    t.check(s.prompt && /N 키를 눌러 무기 교체!/.test(s.promptText), '"N 키를 눌러 무기 교체!" 안내가 뜬다(키 이름은 키 배치를 따른다)', s);
     t.check(/지금 .+ · \d+초 뒤 시작/.test(s.promptText), '지금 든 무기와 남은 시간을 보여 준다', s.promptText);
     const first = s.held;
     await lockPointer(page);

@@ -338,8 +338,8 @@ export default {
       const down = await host.eval(`({ pos: ${PL(gid)}.downPos, phase: ${DIRECTOR}.phase })`);
       t.check(Array.isArray(down.pos) && down.phase === 'wave', '좀비에게 쓰러진 자리(downPos)를 방장이 기억하고 경기는 이어진다', down);
       await guest.waitFor(`!__qa.world.localAlive`, 8000, { label: '손님 쓰러짐' }).then(() => t.check(true, '손님 화면도 쓰러진다'), (err) => t.check(false, '손님 화면도 쓰러진다', err.message));
-      const gsub = await guest.waitFor(`/동료가 E를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
-      t.check(/동료가 E를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 E를 3초 누르면 · 아니면 다음 스테이지', gsub);
+      const gsub = await guest.waitFor(`/동료가 E 키를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
+      t.check(/동료가 E 키를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 E 키를 3초 누르면 · 아니면 다음 스테이지', gsub);
       await host.waitFor(`__qa.world.horde.downs.length === 1`, 4000, { label: '방장 화면의 쓰러진 동료 표시' });
       const mark = await host.eval(`({ downs: __qa.world.horde.downs, stats: __qa.world.horde.stats, team: [...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent) })`);
       const md = mark.downs[0];
