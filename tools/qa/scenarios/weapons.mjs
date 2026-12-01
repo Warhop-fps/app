@@ -436,7 +436,8 @@ export default {
     if (t.filter) return;
 
     page = await startMatch(t, 'sandbox=alley&mode=ffa&ruleset=classic&bots=1&killtarget=50');
-    for (const id of MELEE_IDS) {
+    // 좀비 카드 전용 칼(GL-1)은 무기 선택 화면에 없으므로 뺀다(좀비 시나리오가 따로 본다)
+    for (const id of MELEE_IDS.filter((x) => !WEAPONS[x].zombieOnly)) {
       t.setSection(id);
       await pickThroughLoadout(t, page, id);
       await t.shot(`${id}-held`);
