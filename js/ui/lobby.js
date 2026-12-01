@@ -69,28 +69,36 @@ export function ruleBadge(ruleset, mode, killTarget) {
 /** 맵 목록에서 이 규칙으로 고를 수 있는 맵만 남긴다. 하나도 없으면 그대로 둔다(고를 맵이 없어 막히지 않게) */
 export function mapsForRule(maps, ruleset) {
   const id = normalizeRuleset(ruleset);
-  // 좀비 물량 막기 전용 맵 · 배틀로얄 전용 맵(brOnly, 연습장에서만 한다)은 다른 모드에서 고르지 않는다
-  const pool = maps.filter((m) => !(m && (m.zombie === true || m.brOnly === true)));
+  // 좀비 물량 막기 전용 맵 · 배틀로얄 전용 맵(brOnly, 연습장에서만 한다)은 다른 모드에서 고르지 않는다. 점검 중인 맵은 어디서도 고르지 않는다
+  const pool = maps.filter((m) => !(m && (m.zombie === true || m.brOnly === true || m.maintenance === true)));
   const valid = pool.filter((m) => (Array.isArray(m.rulesets) ? m.rulesets : DEFAULT_MAP_RULESETS).includes(id));
   return valid.length ? valid : pool.length ? pool : maps;
 }
 
-/** 좀비 물량 막기 전용 맵(MAP_LIST 항목의 zombie가 true) */
+/** 좀비 물량 막기 전용 맵(MAP_LIST 항목의 zombie가 true, 점검 중인 맵 제외) */
 export function zombieMaps(maps) {
-  return maps.filter((m) => !!m && m.zombie === true);
+  return maps.filter((m) => !!m && m.zombie === true && m.maintenance !== true);
 }
 
-/** 폭파 미션을 할 수 있는 맵(MAP_LIST 항목의 mission이 true이고 클래식을 고를 수 있음). 없으면 빈 목록이고, 그때는 폭파 미션을 고를 수 없다 */
+/** 폭파 미션을 할 수 있는 맵(MAP_LIST 항목의 mission이 true이고 클래식을 고를 수 있음, 점검 중인 맵 제외). 없으면 빈 목록이고, 그때는 폭파 미션을 고를 수 없다 */
 export function missionMaps(maps) {
-  return maps.filter((m) => !!m && m.mission === true && (Array.isArray(m.rulesets) ? m.rulesets : DEFAULT_MAP_RULESETS).includes(BOMB_RULESET));
+  return maps.filter((m) => !!m && m.mission === true && m.maintenance !== true && (Array.isArray(m.rulesets) ? m.rulesets : DEFAULT_MAP_RULESETS).includes(BOMB_RULESET));
 }
 
-/** 모드·규칙으로 고를 수 있는 맵. 폭파 미션은 미션 맵만, 좀비 물량 막기는 좀비 전용 맵(없으면 클래식 맵), 나머지는 mapsForRule */
+/** 모드·규칙으로 고를 수 있는 맵. 폭파 미션은 미션 맵만, 좀비 물량 막기는 좀비 전용 맵(없으면 클래식 맵), 나머지는 mapsForRule. 점검 중인 맵은 빠진다 */
 export function mapsForMode(maps, mode, ruleset) {
   const m = modeKey(mode);
   if (m === 'bomb') return missionMaps(maps);
   if (m === 'zombie') { const z = zombieMaps(maps); return z.length ? z : mapsForRule(maps, BOMB_RULESET); }
   return mapsForRule(maps, ruleset);
+}
+
+/** 점검 중이 아니었다면 이 모드·규칙에서 고를 수 있었을 맵. 맵 고르기 목록 끝에 자물쇠 카드로 보여 준다(고를 수는 없다) */
+export function lockedMapsForMode(maps, mode, ruleset) {
+  const locked = maps.filter((m) => !!m && m.maintenance === true);
+  if (!locked.length) return locked;
+  const ids = new Set(mapsForMode(maps.map((m) => (m && m.maintenance === true ? { ...m, maintenance: false } : m)), mode, ruleset).map((m) => m.id));
+  return locked.filter((m) => ids.has(m.id));
 }
 
 export function createLobby(ctx) {
@@ -224,7 +232,7 @@ export function createLobby(ctx) {
     mapBox.replaceChildren(...maps.map((m) => mapCard(m, {
       selected: m.id === formMap,
       onPick: (id) => { formMap = id; setText(formErr, ''); renderMapCards(); },
-    })));
+    })), ...lockedMapsForMode(allMaps(), formMode, formRule).map((m) => mapCard(m)));
   }
   function openCreate() {
     setText(formErr, '');

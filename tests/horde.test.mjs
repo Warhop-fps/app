@@ -14,7 +14,8 @@ import { getGroundY, createWorld, makeBox, moveCharacter } from '../js/engine/ph
 import { CARDS, CARD_COUNT, TIERS, computePerks, perkMaxHp, perkSummary, makeOffer, encodeCards, decodeCards, cardById, cardAvailable } from '../js/game/horde/cards.js';
 import { BOSSES, pickBosses, SKILL_KINDS, PROJECTILE_KINDS } from '../js/game/horde/bosses.js';
 import {
-  HORDE, bossCount, zombieCount, hpMul, dmgMul, hordeAmmo, makeRng, zombieMix, LOOT_TYPES, rollDrop, lootByCode, xpNeed, timeBonusXp, zombieXp, ZOMBIE_IDS, ZOMBIE_TYPES
+  HORDE, bossCount, zombieCount, hpMul, dmgMul, hordeAmmo, makeRng, zombieMix, LOOT_TYPES, rollDrop, lootByCode, xpNeed, timeBonusXp, zombieXp, ZOMBIE_IDS, ZOMBIE_TYPES,
+  birdsPerPlayer, birdTimes
 } from '../js/game/horde/rules.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf, zombieHitDamage, nadeDamage } from '../js/game/horde/director.js';
 import { createHordeClient, modsFromPerks } from '../js/game/horde/client.js';
@@ -246,18 +247,18 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
     assert.match(cardById('reflex1').desc, /맞은 뒤 무적 시간 \+0\.2초/);
     assert.match(cardById('wave4').desc, /우클릭 찌르기를 할 때 검기가 10 m/);
     const anchor = cardById('anchor'), c4 = cardById('c4');
-    assert.deepEqual([anchor.tier, anchor.max, anchor.fx.noKnock, anchor.icon], ['epic', 1, 1, '⚓']);
+    assert.deepEqual([anchor.tier, anchor.max, anchor.fx.knockResist, anchor.icon], ['epic', 1, 0.9, '⚓']);
     assert.deepEqual([c4.tier, c4.max, c4.fx.stickyNade, c4.nade, c4.icon], ['epic', 1, 1, true, '🧲']);
     assert.ok(!cardAvailable(anchor, ['anchor']) && !cardAvailable(c4, ['c4']), '한 장뿐');
     const base = computePerks([]);
-    for (const k of ['iframe', 'noKnock', 'stickyNade', 'wave']) assert.equal(base[k], 0, k);
+    for (const k of ['iframe', 'knockResist', 'stickyNade', 'wave']) assert.equal(base[k], 0, k);
     const k = computePerks(['reflex4', 'reflex4', 'wave4']);
     assert.ok(Math.abs(k.iframe - 1) < 1e-9, '반사 신경은 상한 없이 겹친다');
     assert.equal(k.wave, 10, '검기 10 m');
     assert.ok(!cardAvailable(cardById('wave4'), ['wave4']), '검기는 한 번만');
     const rows = perkSummary(computePerks(['reflex1', 'anchor', 'c4', 'wave4']));
     const row = (label) => (rows.find((r) => r.label === label) || {}).value;
-    assert.deepEqual([row('맞은 뒤 무적'), row('밀려남'), row('C4'), row('검기')], ['+0.2초', '없음', '붙음', '10 m']);
+    assert.deepEqual([row('맞은 뒤 무적'), row('밀려남'), row('C4'), row('검기')], ['+0.2초', '−90%', '붙음', '10 m']);
     assert.equal(perkSummary(base).length, 0, '증강이 없으면 요약도 없다');
   });
 
@@ -342,10 +343,11 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
 });
 
 describe('보스 · 스테이지 규칙', () => {
-  test('보스 11종, 번호가 겹치지 않고 스킬이 있다(비전 포격수만 포격 하나, 나머지는 2개 이상)', () => {
-    assert.equal(BOSSES.length, 11);
-    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 11);
+  test('보스 12종, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
+    assert.equal(BOSSES.length, 12);
+    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 12);
     for (const b of BOSSES) {
+      if (b.id === 'harpy') { assert.ok(b.flying && b.ranged && b.ranged.blast && !b.skills.length, b.id); continue; }
       assert.ok(b.skills.length >= (b.id === 'arcanist' ? 1 : 2), b.id);
       for (const s of b.skills) assert.ok(SKILL_KINDS[s.kind], `${b.id}:${s.kind}`);
     }
@@ -1471,21 +1473,21 @@ describe('밀려남', () => {
     assert.ok(near(q.knockV[0], -HORDE.knockSpeed * 1.5) && near(q.knockV[1], HORDE.knockUp) && near(q.knockV[2], 0), `${q.knockV}`);
   });
 
-  test('부동자세 증강이 있으면 맞아도 밀려나지 않는다(피해는 그대로)', () => {
+  test('부동자세 증강이 있으면 맞아 밀려나는 속도가 90% 줄어든다(피해는 그대로)', () => {
     const { d, pos, P } = makeFlat();
     runUntil(d, () => alive(d).length >= 1, 5000);
     const p = P('p1');
     p.cards = ['anchor'];
     p.perks = computePerks(p.cards);
-    assert.equal(p.perks.noKnock, 1);
+    assert.equal(p.perks.knockResist, 0.9);
     swing(d, alive(d)[0], [pos.p1[0] + 1, 0, pos.p1[2]]);
     step(d);
     assert.ok(p.hp < 100, '피해는 받는다');
-    assert.equal(p.knockSeq, 0);
-    assert.equal(applyHordeSnapshot(d.snapshot()).players[0].knock, null);
+    assert.equal(p.knockSeq, 1);
+    assert.ok(near(p.knockV[0], -HORDE.knockSpeed * 0.1) && near(p.knockV[1], HORDE.knockUp * 0.1) && near(p.knockV[2], 0), `${p.knockV}`);
   });
 
-  test('보스의 밀치기(내려찍기)는 부동자세 증강이 있거나 무적이면 없다', () => {
+  test('보스의 밀치기(내려찍기)는 무적이면 없고, 부동자세 증강이 있으면 10%만 민다', () => {
     const run = (setup) => {
       const { d, pos, P } = makeFlat();
       const p = P('p1');
@@ -1500,9 +1502,127 @@ describe('밀려남', () => {
     assert.ok(plain.knock && plain.hurt, '보통은 맞고 밀려난다');
     assert.ok(plain.knock.v[0] < 0, '보스 반대쪽으로');
     const anchored = run((p) => { p.cards = ['anchor']; p.perks = computePerks(p.cards); });
-    assert.ok(!anchored.knock && anchored.hurt, '부동자세: 맞지만 밀리지 않는다');
+    assert.ok(anchored.knock && anchored.hurt, '부동자세: 맞고 조금 밀린다');
+    assert.ok(near(anchored.knock.v[0], plain.knock.v[0] * 0.1, 0.02) && near(anchored.knock.v[1], plain.knock.v[1] * 0.1, 0.02), `${anchored.knock.v} vs ${plain.knock.v}`);
     const shielded = run((p, d) => { p.invulnUntil = d.internals.S.clock + 60000; });
     assert.ok(!shielded.knock && !shielded.hurt, '무적: 맞지도 밀리지도 않는다');
+  });
+});
+
+describe('공중 자폭 새', () => {
+  test('10스테이지부터 사람 한 명당 10스테이지마다 한 마리씩 늘고, 스테이지 안에 간격을 두고 나온다. 섞어 뽑지 않는다', () => {
+    assert.deepEqual([9, 10, 19, 20, 35, 100].map((s) => birdsPerPlayer(s)), [0, 1, 1, 2, 3, 10]);
+    assert.deepEqual(birdTimes(10), [HORDE.birdFirstMs]);
+    assert.deepEqual(birdTimes(20), [HORDE.birdFirstMs, HORDE.birdFirstMs + HORDE.birdGapMs]);
+    const many = birdTimes(100);
+    assert.equal(many.length, 10);
+    assert.ok(many.every((t, i) => !i || t - many[i - 1] >= HORDE.birdGapMinMs), '간격을 둔다');
+    assert.ok(many[9] <= HORDE.stageMs - HORDE.birdEndMs + 1e-6, `스테이지가 끝나기 전에 다 나온다 ${many[9]}`);
+    for (const s of [10, 20, 50]) assert.ok(!zombieMix(s).some((m) => m.type.id === 'bird'), `${s}: 섞어 뽑지 않는다`);
+  });
+
+  test('나올 시각에 살아 있는 사람마다 한 마리가 그 사람만 노리고(쓰러진 사람 몫은 없다), 닿으면 터져 크게 날려 보낸다(부동자세는 90% 덜)', () => {
+    const { d, P } = makeFlat({ ids: ['p1', 'p2'], startStage: 10 });
+    const S = d.internals.S;
+    P('p2').alive = false;
+    const birds = () => [...d.internals.zombies.values()].filter((z) => z.t?.id === 'bird');
+    runUntil(d, () => birds().length > 0, HORDE.birdFirstMs + 1000);
+    assert.equal(birds().length, 1, '살아 있는 p1 몫 한 마리');
+    const B = birds()[0];
+    assert.equal(B.prey, 'p1');
+    assert.equal(B.state, 'move', '땅에서 솟지 않고 바로 난다');
+    // 사람 가까이 위쪽에 옮겨 둔다(시험장의 좀비 문은 400 m 밖)
+    B.body.pos[0] = 10; B.body.pos[1] = 5; B.body.pos[2] = 0;
+    const p = P('p1');
+    const hp = p.hp;
+    runUntil(d, () => B.state === 'dead', 5000);
+    assert.equal(B.state, 'dead', '닿아서 터졌다');
+    assert.ok(d.internals.fxList.some((f) => f.kind === 'blast'), '폭발');
+    const k = ZOMBIE_TYPES.bird.kamikaze;
+    assert.ok(p.hp < hp && hp - p.hp <= Math.ceil(k.dmg * dmgMul(10)), `작은 피해 ${hp - p.hp}`);
+    assert.ok(near(Math.hypot(p.knockV[0], p.knockV[2]), k.push, 1e-6) && near(p.knockV[1], k.up), `크게 날아간다 ${p.knockV}`);
+    assert.equal(S.killedStage, 0, '스스로 터진 새는 처치로 세지 않는다');
+
+    // 부동자세: 같은 폭발에 10%만 날아간다
+    const { d: d2, P: P2 } = makeFlat({ startStage: 10 });
+    const q = P2('p1');
+    q.cards = ['anchor']; q.perks = computePerks(q.cards);
+    runUntil(d2, () => [...d2.internals.zombies.values()].some((z) => z.t?.id === 'bird'), HORDE.birdFirstMs + 1000);
+    const B2 = [...d2.internals.zombies.values()].find((z) => z.t?.id === 'bird');
+    B2.body.pos[0] = 10; B2.body.pos[1] = 5; B2.body.pos[2] = 0;
+    runUntil(d2, () => B2.state === 'dead', 5000);
+    assert.ok(near(Math.hypot(q.knockV[0], q.knockV[2]), k.push * 0.1, 1e-6) && near(q.knockV[1], k.up * 0.1), `${q.knockV}`);
+  });
+
+  test('새는 남은 좀비 수·클리어에 들지 않는다: 다른 좀비를 다 잡으면 새가 살아 있어도 클리어하고 새는 사라진다. 노리던 사람이 쓰러지면 사라진다', () => {
+    const { d } = makeFlat({ startStage: 10 });
+    const S = d.internals.S;
+    runUntil(d, () => [...d.internals.zombies.values()].some((z) => z.t?.id === 'bird'), HORDE.birdFirstMs + 1000);
+    const B = [...d.internals.zombies.values()].find((z) => z.t?.id === 'bird');
+    assert.equal(d.snapshot().left, S.queue.length + alive(d).filter((z) => z !== B).length, '남은 좀비 수에 새가 없다');
+    S.queue.length = 0;
+    for (const Z of alive(d)) if (Z !== B) { Z.hp = 0; Z.state = 'dead'; Z.deadAt = S.clock; }   // 새를 빼고 모두 쓰러진 상태로
+    const ev = step(d);
+    assert.ok(ev.some((e) => e.type === 'clear' && e.stage === 10), '새가 살아 있어도 클리어');
+    assert.equal(B.state, 'dead', '스테이지가 넘어가면 새는 사라진다');
+    assert.equal(S.stage, 11);
+
+    // 노리던 사람이 쓰러지면 터지지 않고 사라진다
+    const { d: d2, P: P2 } = makeFlat({ startStage: 10 });
+    runUntil(d2, () => [...d2.internals.zombies.values()].some((z) => z.t?.id === 'bird'), HORDE.birdFirstMs + 1000);
+    const B2 = [...d2.internals.zombies.values()].find((z) => z.t?.id === 'bird');
+    P2('p1').alive = false;
+    step(d2);
+    assert.equal(B2.state, 'dead');
+    assert.ok(!d2.internals.fxList.some((f) => f.kind === 'blast'), '터지지 않는다');
+  });
+});
+
+describe('원거리 적: 한 발 쏘고 무작위 방향으로 돌아다니다 쿨타임이 끝나면 다시 쏜다', () => {
+  test('산성 좀비는 쏜 뒤 쿨타임 동안 다시 쏘지 않고 돌아다니며, 쿨타임이 끝나면 다시 쏜다', () => {
+    const { d } = makeFlat({ startStage: 11 });
+    const S = d.internals.S;
+    S.queue.length = 0; S.queue.push({ type: 'spitter' }); S.spawnAt = 0;
+    step(d);
+    S.spawnAt = Infinity;
+    const Z = alive(d).find((z) => z.t?.id === 'spitter');
+    Z.state = 'move'; Z.body.pos[0] = 10; Z.body.pos[2] = 0; Z.rangedAt = 0;
+    const spits = () => d.internals.projectiles.filter((q) => q.kind === PROJECTILE_KINDS.spit).length;
+    let shots = 0, firstAt = null, from = null, moved = 0, second = null;
+    for (let i = 0; i < Math.ceil(12000 / STEP) && second == null; i++) {
+      const before = spits();
+      step(d);
+      if (spits() > before) {
+        shots++;
+        if (shots === 1) { firstAt = S.clock; from = Z.body.pos.slice(); } else second = S.clock;
+      }
+      if (from && shots === 1) moved = Math.max(moved, Math.hypot(Z.body.pos[0] - from[0], Z.body.pos[2] - from[2]));
+    }
+    assert.ok(firstAt != null && second != null, '두 번 쏜다');
+    assert.ok(second - firstAt >= ZOMBIE_TYPES.spitter.ranged.every * 0.8 - STEP, `쿨타임 동안은 쏘지 않는다 ${second - firstAt} ms`);
+    assert.ok(moved > 2, `쏜 뒤 돌아다닌다 ${moved.toFixed(2)} m`);
+  });
+});
+
+describe('폭격 하피(날아다니는 보스)', () => {
+  test('공중에 떠서 날고, 닿은 자리에서 터지는 미사일을 쏜다', () => {
+    const { d, P } = makeFlat({ startStage: 3 });
+    const S = d.internals.S;
+    S.queue.length = 0; S.spawnAt = Infinity;
+    const p = P('p1');
+    p.hp = p.maxHp = 1e6;
+    const Z = bossAt(d, 'harpy', [0, 0, 20], null);
+    assert.ok(Z.fly, '날아다니는 보스');
+    Z.rangedAt = Infinity;
+    step(d, 60);
+    assert.ok(Z.body.pos[1] > 3, `공중에 뜬다 ${Z.body.pos[1].toFixed(2)}`);
+    Z.rangedAt = 0;
+    let missile = null;
+    for (let i = 0; i < 60 && !missile; i++) { step(d); missile = d.internals.projectiles.find((q) => q.kind === PROJECTILE_KINDS.missile); }
+    assert.ok(missile && missile.blast && missile.blast.r === 3.2 && missile.boss && !missile.arc, '곧게 나는 폭발 미사일');
+    const hp = p.hp;
+    runUntil(d, () => !d.internals.projectiles.includes(missile), 4000);
+    assert.ok(p.hp < hp, '미사일 폭발에 맞았다');
   });
 });
 
@@ -1829,7 +1949,8 @@ describe('좀비 전용 맵', () => {
       assert.deepEqual(data.modes, ['zombie']);
       assert.equal(data.horde.gates.length, data.spawns.charterer.length);
     }
-    assert.deepEqual(maps.mapsForMode('zombie').map((m) => m.id), ZOMBIE_MAP_IDS, '좀비 모드는 좀비 전용 맵만');
+    const openZombieMaps = ZOMBIE_MAP_IDS.filter((id) => !maps.MAINTENANCE_MAP_IDS.includes(id));
+    assert.deepEqual(maps.mapsForMode('zombie').map((m) => m.id), openZombieMaps, '좀비 모드는 점검 중이 아닌 좀비 전용 맵만');
     for (const rs of ['classic', 'knife', 'sniper']) {
       assert.ok(!maps.mapsForRuleset(rs).some((m) => m.zombie), `${rs}: 다른 모드에는 좀비 전용 맵이 없다`);
     }

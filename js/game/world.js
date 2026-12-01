@@ -1596,10 +1596,12 @@ function buildWorld(ctx, opts) {
     const eye = player.getEye();
     const fwd = player.getAimDir();
     const zombie = mode === 'zombie';
-    // 좀비 모드: 사람은 모두 아군이라 좀비만 벤다(보스는 몸이 커서 사거리를 몸 크기만큼 더 본다)
-    const hit = zombie
-      ? horde.melee(eye, fwd, num(ev.range, 1.8), num(ev.arc, 0.6), worldLos)
-      : meleeTrace(map.world, eye, fwd, num(ev.range, 1.8), num(ev.arc, 0.6), targets(), local.id);
+    // 좀비 모드: 사람은 모두 아군이라 좀비만 벤다. 사거리·원뿔 안의 좀비는 모두 맞는다(광역, 보스는 몸이 커서 사거리를 몸 크기만큼 더 본다).
+    // 다른 모드는 가장 가까운 상대 하나만
+    const range = num(ev.range, 1.8), arc = num(ev.arc, 0.6);
+    const hits = zombie
+      ? horde.meleeHits(eye, fwd, range, arc, worldLos)
+      : [meleeTrace(map.world, eye, fwd, range, arc, targets(), local.id)].filter(Boolean);
     const def = getDef(ev.weaponId);
     const yasuo = zombie && ev.weaponId === 'ml_yasuo';
     const shotId = ++shotSeq;
@@ -1607,18 +1609,21 @@ function buildWorld(ctx, opts) {
       victimId: 'z0', part: ev.kind === 'stab' ? 'stab' : 'slash', weaponId: ev.weaponId,
       dist: 0, kind: 'yasuoSwing', t: performance.now(), shotId
     });
-    if (hit) {
-      if (zombie) horde.noteHit(hit.id);
+    if (hits.length) {
       if (def) play(def.hitSound);
-      fx.slashSpark(hit.point, [-fwd[0], -fwd[1], -fwd[2]]);
       protectUntil = 0;
+    }
+    const back = [-fwd[0], -fwd[1], -fwd[2]];
+    for (const hit of hits) {
+      if (zombie) horde.noteHit(hit.id);
+      fx.slashSpark(hit.point, back);
       emit('hitClaim', {
         victimId: hit.id, part: hit.part, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind === 'stab' ? 'stab' : 'slash',
         t: performance.now(), point: hit.point, origin: r3(eye), count: 1, shotId
       });
     }
-    // 좀비 물량 막기 '검기': 우클릭 찌르기에만 검기가 나간다. 좌클릭 베기는 칼 타격만 한다.
-    if (zombie && !yasuo && ev.kind === 'stab' && hordePerk.waveRange > 0) launchWave(ev, eye, fwd, hit ? hit.id : null, def);
+    // 좀비 물량 막기 '검기': 우클릭 찌르기에만 검기가 나간다. 좌클릭 베기는 칼 타격만 한다. 칼에 이미 맞은 좀비는 검기가 건너뛴다
+    if (zombie && !yasuo && ev.kind === 'stab' && hordePerk.waveRange > 0) launchWave(ev, eye, fwd, hits.map((h) => h.id), def);
   }
 
   /**
@@ -1681,11 +1686,14 @@ function buildWorld(ctx, opts) {
     if (e.kind === 'smoke') { smokeBurst(e); return; }
     if (e.kind === 'flash') { flashBurst(e); return; }
     const c = arr3(e.pos);
-    // 좀비 물량 막기 '폭발 반경' 증강: 던진 사람의 배율만큼 넓게 터진다(방장 화면은 남의 수류탄도 그 사람 배율로 잰다)
+    // 좀비 물량 막기 '폭발 반경' 증강: 던진 사람의 배율만큼 넓게 터진다(방장 화면은 남의 수류탄도 그 사람 배율로 잰다).
+    // C4는 손 수류탄 폭발에 C4 배율(PROJECTILES.c4.radiusMul, −80%)을 더 곱한다
     const pdef = e.kind ? PROJ_DEF[e.kind] : null;
     const ex = pdef ? pdef.explosion : WEAPONS.gr_frag.explosion;
     let rk = 1;
     if (!pdef && mode === 'zombie' && hordePerk.nadeRadiusOf) { try { rk = clamp(num(hordePerk.nadeRadiusOf(e.owner), 1), 1, 3); } catch (err) { rk = 1; } }
+    const pj = e.kind ? PROJECTILES[e.kind] : null;
+    if (pj && pj.radiusMul > 0) rk *= pj.radiusMul;
     // 제우스의 번개: 떨어진 자리 옆 좀비를 맞히고 다른 좀비로 다섯 번 튄다(zeusChain). 폭발 반경 피해는 없다
     if (e.kind === 'bolt') {
       const victims = mode === 'zombie' ? zeusChain(c) : [];
@@ -1707,7 +1715,7 @@ function buildWorld(ctx, opts) {
     if (local.spawned && local.alive) targets.push({ id: local.id, pos: player.state.pos, height: player.state.crouch ? CROUCH_H : PLAYER.HEIGHT });
     for (const a of actors.values()) if (a.alive && a.state) targets.push({ id: a.id, pos: a.state.pos, height: a.state.crouch ? CROUCH_H : PLAYER.HEIGHT });
     if (mode === 'zombie') for (const z of horde.blastTargets()) targets.push(z);   // 좀비도 같은 엄폐·거리 규칙으로 맞는다
-    const res = nades ? nades.explosionDamage(c, targets, rk > 1 || pdef ? { radius: ex.radius * rk, inner: ex.inner * rk, max: ex.max } : undefined) : [];
+    const res = nades ? nades.explosionDamage(c, targets, rk !== 1 || pdef ? { radius: ex.radius * rk, inner: ex.inner * rk, max: ex.max } : undefined) : [];
     const victims = [];
     for (const r of res) if (r.damage > 0) victims.push({ id: r.id, dmg: r.damage, dist: round2(r.dist) });
     if (e.owner === local.id) protectUntil = 0;   // 수류탄 피해 주장도 '먼저 공격' → 보호 끝(match 규칙과 같게)

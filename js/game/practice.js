@@ -45,6 +45,7 @@ import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
 import { startHordeSolo } from './horde/solo.js';
 import { h, btn } from '../ui/dom.js';
 import { sheet, createModal, mapCard } from '../ui/parts.js';
+import { lockedMapsForMode } from '../ui/lobby.js';
 import { mapIcon } from '../ui/icons.js';
 import { t, loc, isEnglish } from '../core/i18n.js';
 import { createRoyaleRun } from './br/solo.js';
@@ -119,26 +120,31 @@ function savePrefs(p) {
   } catch (e) { /* ignore */ }
 }
 
-/** 이 규칙(과 모드)을 고를 수 있는 맵 목록. 폭파 미션은 미션 칸이 있는 클래식 맵만, 배틀로얄은 br 칸이 있는 맵만. maps 도우미가 없으면 MAP_LIST에서 거른다 */
+/** 이 규칙(과 모드)을 고를 수 있는 맵 목록(점검 중인 맵 제외). 폭파 미션은 미션 칸이 있는 클래식 맵만, 배틀로얄은 br 칸이 있는 맵만. maps 도우미가 없으면 MAP_LIST에서 거른다 */
 function mapsFor(maps, ruleset, mode) {
   const rulesOf = (m) => (Array.isArray(m.rulesets) ? m.rulesets : DEFAULT_MAP_RULESETS);
+  const open = (m) => !m.test && !m.maintenance;
   if (mode === 'bomb') {
     if (maps && typeof maps.mapsForMode === 'function') return maps.mapsForMode('bomb', 'classic');
-    return ((maps && maps.MAP_LIST) || []).filter((m) => !m.test && m.mission && rulesOf(m).includes('classic'));
+    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && m.mission && rulesOf(m).includes('classic'));
   }
   // 좀비 물량 막기는 좀비 전용 맵에서만 한다(maps/index.js mapsForMode). 다른 모드의 목록에는 좀비 전용 맵이 없다
   if (mode === 'zombie') {
     if (maps && typeof maps.mapsForMode === 'function') return maps.mapsForMode('zombie', 'classic');
-    return ((maps && maps.MAP_LIST) || []).filter((m) => !m.test && m.zombie);
+    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && m.zombie);
   }
   // 배틀로얄: 맵 데이터의 br 칸(격자·보급 지점·출발 지점)을 엔진이 직접 읽어 고른다(br/rules.js brMapData)
   if (mode === 'br') {
     const get = (id) => (maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null);
-    return ((maps && maps.MAP_LIST) || []).filter((m) => !m.test && !!brMapData(get(m.id)));
+    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && !!brMapData(get(m.id)));
   }
   if (maps && typeof maps.mapsForRuleset === 'function') return maps.mapsForRuleset(ruleset);
   const list = (maps && maps.MAP_LIST) || [];
-  return list.filter((m) => !m.test && !m.zombie && !m.brOnly && rulesOf(m).includes(ruleset));
+  return list.filter((m) => open(m) && !m.zombie && !m.brOnly && rulesOf(m).includes(ruleset));
+}
+/** 점검 중이라 고를 수 없지만 이 모드에서 자물쇠 카드로 보여 줄 맵. 배틀로얄은 맵 데이터로 고르므로 MAP_LIST 표시만으로는 가리지 못해 보여 주지 않는다 */
+function lockedMapsFor(maps, ruleset, mode) {
+  return mode === 'br' ? [] : lockedMapsForMode((maps && maps.MAP_LIST) || [], mode, ruleset);
 }
 /** wanted가 이 규칙(모드)에서 고를 수 있으면 그대로, 아니면 규칙의 대표 맵, 그것도 없으면 목록의 첫 맵 */
 function validMapFor(maps, ruleset, wanted, mode) {
@@ -1322,7 +1328,11 @@ export function createPracticeSetup({ ui, maps, onStart }) {
       intelRows.replaceChildren(...[['goal', BRIEF_GOAL[sel.mode] || BRIEF_GOAL.team], ['threat', THREAT_LABEL[threat]], ['crew', crew], ['rule', loc(rulesetOf(sel.ruleset), 'name')]]
         .map(([k, v]) => h('div', { class: 'sk-brief-row' + (k === 'threat' ? ` is-${threat}` : '') }, h('dt', { text: t(`game.brief.${k}`) }), h('dd', { text: v }))));
     };
-    const drawMaps = () => { mapBox.replaceChildren(...mapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { selected: m.id === sel.mapId, onPick: (id) => { sel.mapId = id; drawMaps(); } }))); drawIntel(); };
+    const drawMaps = () => {
+      mapBox.replaceChildren(...mapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { selected: m.id === sel.mapId, onPick: (id) => { sel.mapId = id; drawMaps(); } })),
+        ...lockedMapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m)));
+      drawIntel();
+    };
     sel.mapId = validMapFor(maps, sel.ruleset, sel.mapId, sel.mode);
     drawMaps();
     // 규칙을 바꾸면 그 규칙의 대표 맵으로 옮긴다

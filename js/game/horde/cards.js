@@ -76,7 +76,7 @@ export const PERK_BASE = Object.freeze({
   nadeRadius: 0,   // HC 수류탄 폭발 반경 +%
   nadeMulti: 0,    // C  한 번에 더 던지는 수류탄 수
   iframe: 0,       // H  맞은 뒤 무적 시간 +초
-  noKnock: 0,      // H  1이면 맞아도 밀려나지 않는다(보스의 밀치기도)
+  knockResist: 0,  // H  맞아 밀려나는 속도 −비율(부동자세 0.9. HORDE.knockResistCap까지, 보스의 밀치기·자폭 새도)
   stickyNade: 0,   // C  1이면 내 수류탄이 좀비에 닿으면 붙는 C4가 된다
   wave: 0,         // HC 칼 우클릭 찌르기에만 검기가 이 거리(m)까지 날아간다
   reloadCut: 0,    // C  재장전 시간 −비율(0.5 = 절반, 1 = 거의 즉시. 탄은 그대로 줄어든다)
@@ -202,7 +202,7 @@ const ADDED = [
   { key: 'reflex', name: t('horde.card.reflex'), icon: '✨', stat: 'iframe', vals: [0.2, 0.3, 0.4, 0.5], text: (v) => t('horde.cardDesc.reflex', { v: fx(v) }) },
   // 검기: 전설 한 장(IV)만 제안에 나온다. I~III은 번호만 남긴다(예전 기록·전송을 읽게). 우클릭 찌르기만 · 10 m · 좀비 한 마리
   { key: 'wave', name: t('horde.card.wave'), icon: '🌙', stat: 'wave', vals: [10, 10, 10, 10], only: true, max: 1, retire: [0, 1, 2], text: (v) => t('horde.cardDesc.wave', { v: v }) },
-  { key: 'anchor', name: t('horde.card.anchor'), icon: '⚓', tier: 'epic', max: 1, fx: { noKnock: 1 }, desc: t('horde.cardDesc.anchor') },
+  { key: 'anchor', name: t('horde.card.anchor'), icon: '⚓', tier: 'epic', max: 1, fx: { knockResist: 0.9 }, desc: t('horde.cardDesc.anchor') },
   { key: 'c4', name: t('horde.card.c4'), icon: '🧲', tier: 'epic', max: 1, fx: { stickyNade: 1 }, nade: true, desc: t('horde.cardDesc.c4') },
   { key: 'shieldKnife', name: t('horde.card.shieldKnife'), icon: '🛡️', tier: 'epic', max: 1, fx: { guard: 0.45 }, desc: t('horde.cardDesc.shieldKnife') },
   { key: 'airStrike', name: t('horde.card.airStrike'), icon: '🦅', tier: 'epic', max: 1, fx: { airDmg: 5 }, desc: t('horde.cardDesc.airStrike') },
@@ -391,7 +391,7 @@ export function perkSummary(stats) {
   add(t('horde.perk.nadeFire'), s.nadeFire, (v) => t('horde.perkVal.level', { v })); add(t('horde.perk.nadeFreeze'), s.nadeFreeze, (v) => t('horde.perkVal.level', { v })); add(t('horde.perk.nadeDecoy'), s.nadeDecoy, (v) => t('horde.perkVal.level', { v }));
   add(t('horde.perk.medDrop'), s.medDrop, plus); add(t('horde.perk.medHeal'), s.medHeal, (v) => `+${v}`);
   add(t('horde.perk.ammoDrop'), s.ammoDrop, plus); add(t('horde.perk.ammoMags'), s.ammoMags, (v) => t('horde.perkVal.loads', { v: fx(v) }));
-  add(t('horde.perk.iframe'), s.iframe, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.noKnock'), s.noKnock, () => t('horde.perkVal.none'));
+  add(t('horde.perk.iframe'), s.iframe, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.knockResist'), s.knockResist, (v) => `−${Math.round(v * 100)}%`);
   add('C4', s.stickyNade, () => t('horde.perkVal.sticky')); add(t('horde.perk.wave'), s.wave, (v) => `${fx(v)} m`); add(t('horde.perk.autoAim'), s.autoAim, () => t('horde.perkVal.autoAim'));
   add(t('horde.perk.reloadCut'), s.reloadCut, (v) => (v >= 1 ? t('horde.perkVal.instant') : `−${Math.round(v * 100)}%`)); add(t('horde.perk.guard'), s.guard, (v) => `−${Math.round(v * 100)}%`);
   add(t('horde.perk.airDmg'), s.airDmg, (v) => `+${Math.round(v * 100)}%`);

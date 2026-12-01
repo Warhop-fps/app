@@ -63,6 +63,12 @@ export const HORDE = Object.freeze({
   knockSpeed: 4.2,        // 좀비에게 맞으면 밀려나는 수평 속도(m/s). 좀비 크기 배율(0.8~1.8)을 곱한다
   knockUp: 2.0,           // 밀려날 때 살짝 뜨는 속도(m/s)
   knockKeepMs: 400,       // 화면은 이보다 오래된 밀려남을 적용하지 않는다(스냅샷에 이 시간 동안 실린다)
+  knockResistCap: 0.9,    // 밀려남 감소(증강 '부동자세') 상한
+  birdFrom: 10,           // 공중 자폭 새: 이 스테이지부터 10스테이지마다 사람 한 명당 한 마리씩 는다(10~19 1마리, 20~29 2마리 …)
+  birdFirstMs: 8000,      // 스테이지가 시작하고 첫 새가 나오기까지
+  birdGapMs: 8000,        // 한 사람에게 두 마리 넘게 나올 때 사이 간격(스테이지 안에 다 나오도록 birdGapMinMs까지 줄인다)
+  birdGapMinMs: 2500,
+  birdEndMs: 4000,        // 스테이지가 끝나기 이만큼 전까지만 내보낸다
   reviveHoldMs: 3000,     // 동료가 F를 이만큼 누르고 있으면 쓰러진 사람이 일어난다(멀티)
   reviveTouchM: 1.8,      // 화면이 '살리기' 안내를 띄우는 거리(쓰러진 자리와 내 발의 수평 거리)
   reviveRangeM: 2.8,      // 방장이 받아 주는 거리(지연 여유 포함)
@@ -100,7 +106,7 @@ export function rollDrop(rng, medP = HORDE.medChance, magP = HORDE.magChance) {
 }
 
 /** 좀비 종류별 경험치(강한 특수 좀비일수록 많다). 보스는 HORDE.bossXp, 보스가 불러낸 좀비는 1 */
-export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4 });
+export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3 });
 export const zombieXp = (typeId) => ZOMBIE_XP[typeId] || 1;
 
 /** 이 레벨에서 다음 레벨까지 필요한 경험치: 1레벨 10, 2레벨 20, 3레벨 30, … */
@@ -122,6 +128,8 @@ export function frostSlowMs(slow, rules = HORDE) {
  * 일반 좀비. hp·damage는 1스테이지 값이고 hpMul·dmgMul을 곱한다.
  * speed(m/s), attackMs = 공격 간격, windupMs = 휘두르기 시작부터 맞는 순간까지, range = 공격이 닿는 거리(몸 중심끼리, m).
  * from = 처음 나오는 스테이지, weight = 그 뒤 섞이는 비율. scale은 화면 크기와 히트박스 크기의 배율이다.
+ * ranged = 원거리 공격(every = 쿨타임). 쏘고 나면 쿨타임이 끝날 때까지 무작위 방향으로 돌아다니다가 다시 다가가 쏜다.
+ * scheduled = 섞어 뽑지 않고 방장이 따로 시간에 맞춰 내보낸다(공중 자폭 새)
  */
 export const ZOMBIE_TYPES = Object.freeze({
   walker: Object.freeze({
@@ -139,7 +147,7 @@ export const ZOMBIE_TYPES = Object.freeze({
   spitter: Object.freeze({
     id: 'spitter', code: 4, name: t('horde.zombie.spitter'), hp: 85, speed: 2.4, damage: 8, attackMs: 1200, windupMs: 400, range: 1.3,
     radius: 0.35, scale: 1, from: 11, weight: 2, color: 0x8fc23a, cloth: 0x2f5d50,
-    ranged: Object.freeze({ every: 3200, speed: 15, dmg: 13, keep: 8, range: 24, windupMs: 500 })
+    ranged: Object.freeze({ every: 3200, speed: 15, dmg: 13, range: 24, windupMs: 500 })
   }),
   bomber: Object.freeze({
     id: 'bomber', code: 5, name: t('horde.zombie.bomber'), hp: 70, speed: 4.1, damage: 0, attackMs: 1000, windupMs: 450, range: 1.5,
@@ -153,7 +161,7 @@ export const ZOMBIE_TYPES = Object.freeze({
   flyer: Object.freeze({
     id: 'flyer', code: 7, name: t('horde.zombie.flyer'), hp: 85, speed: 4.5, damage: 10, attackMs: 1000, windupMs: 300, range: 1.4,
     radius: 0.3, scale: 0.72, from: 20, weight: 2, color: 0x9aabd2, cloth: 0x41476c, flying: true,
-    ranged: Object.freeze({ every: 3300, speed: 17, dmg: 12, keep: 7, range: 20, windupMs: 450 })
+    ranged: Object.freeze({ every: 3300, speed: 17, dmg: 12, range: 20, windupMs: 450 })
   }),
   // 사슬꾼: 30스테이지부터 가끔. 20초마다 그랩(맞으면 사슬꾼 앞으로 끌려간다), 평타에 맞으면 기절하며 공중에 뜬다
   grabber: Object.freeze({
@@ -168,7 +176,15 @@ export const ZOMBIE_TYPES = Object.freeze({
   witch: Object.freeze({
     id: 'witch', code: 9, name: t('horde.zombie.witch'), hp: 160, speed: 2.6, damage: 9, attackMs: 1200, windupMs: 400, range: 1.3,
     radius: 0.34, scale: 0.95, from: 40, weight: 1.2, color: 0x7b4f9e, cloth: 0x2a1b3a,
-    ranged: Object.freeze({ every: 4500, speed: 12, dmg: 6, keep: 9, range: 22, windupMs: 600, kind: 'curse', arc: true, noHealMs: 10000 })
+    ranged: Object.freeze({ every: 4500, speed: 12, dmg: 6, range: 22, windupMs: 600, kind: 'curse', arc: true, noHealMs: 10000 })
+  }),
+  // 공중 자폭 새: 10스테이지부터 사람마다 따로 날아와 그 사람에게 곧장 내리꽂혀 터진다. 맞으면 피해는 작지만 크게 날아간다(높은 곳에서 떨어뜨린다).
+  // 섞어 뽑지 않는다(scheduled, director birdTick). kamikaze: trigger = 터지는 거리(몸 중심과 가슴), dive = 이 수평 거리 안이면 곧장 내리꽂는다,
+  // push·up = 날려 보내는 수평·위 속도(m/s), lifeMs = 이만큼 지나도 못 닿으면 그 자리에서 터진다
+  bird: Object.freeze({
+    id: 'bird', code: 10, name: t('horde.zombie.bird'), hp: 45, speed: 9, damage: 0, attackMs: 1000, windupMs: 0, range: 1,
+    radius: 0.3, scale: 0.6, from: 10, weight: 0, color: 0x2b2b30, cloth: 0x4a4a55, flying: true, scheduled: true,
+    kamikaze: Object.freeze({ radius: 2.6, dmg: 10, trigger: 1.3, dive: 7, push: 7.5, up: 7, lifeMs: 25000 })
   })
 });
 
@@ -227,16 +243,34 @@ export function bossHpMul(stage) {
   return 0.6 + 0.08 * s + 0.0012 * s * s;
 }
 
+/** 이 스테이지에 사람 한 명에게 날아오는 공중 자폭 새 수: 10~19 1마리, 20~29 2마리, 30~39 3마리 … (10스테이지 전은 0) */
+export function birdsPerPlayer(stage, rules = HORDE) {
+  const s = stageOf(stage);
+  return s < rules.birdFrom ? 0 : Math.floor(s / 10);
+}
+
+/**
+ * 이 스테이지에 공중 자폭 새가 나오는 시각들(스테이지 시작부터 ms). 첫 새는 birdFirstMs, 그 뒤는 birdGapMs 간격이고
+ * 스테이지가 끝나기 birdEndMs 전까지 다 나오도록 간격을 birdGapMinMs까지 줄인다
+ */
+export function birdTimes(stage, rules = HORDE) {
+  const n = birdsPerPlayer(stage, rules);
+  if (!n) return [];
+  const room = rules.stageMs - rules.birdEndMs - rules.birdFirstMs;
+  const gap = n > 1 ? Math.max(rules.birdGapMinMs, Math.min(rules.birdGapMs, room / (n - 1))) : 0;
+  return Array.from({ length: n }, (_, i) => rules.birdFirstMs + i * gap);
+}
+
 /**
  * 이 스테이지에 나올 수 있는 좀비 종류와 비율. 새로 열린 종류는 처음 몇 스테이지 동안 비율을 조금 낮게 둔다.
- * → [{ type, weight }]
+ * 따로 내보내는 종류(scheduled, 공중 자폭 새)는 넣지 않는다. → [{ type, weight }]
  */
 export function zombieMix(stage) {
   const s = stageOf(stage);
   const out = [];
   for (const id of ZOMBIE_IDS) {
     const t = ZOMBIE_TYPES[id];
-    if (s < t.from) continue;
+    if (s < t.from || t.scheduled) continue;
     const ramp = Math.min(1, 0.4 + (s - t.from) * 0.15);
     // 워커는 뒤로 갈수록 덜 나온다(빠르고 단단한 종류가 늘어난다)
     const w = id === 'walker' ? Math.max(3, t.weight - (s - 1) * 0.12) : t.weight * ramp;

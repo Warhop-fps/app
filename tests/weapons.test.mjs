@@ -36,10 +36,10 @@ const TABLE = {
   sg_auto: { name: 'AS-12 템페스트', kind: 'shotgun', fire: 'auto', rpm: 200, head: 14, body: 9, legs: 6, limb: 4, falloff: [7, 20, 0.35], mag: 12, reserve: 60, move: 0.93, price: 1500 },
   sm_uzi_dual: { name: 'TW-2 쌍발 기관단총', kind: 'smg', fire: 'auto', rpm: 1000, head: 56, body: 15, legs: 11, limb: 7, falloff: [10, 32, 0.45], mag: 50, reserve: 100, move: 1.05, price: 1100 },
   mg_minigun: { name: 'MN-6 미니건', kind: 'lmg', fire: 'auto', rpm: 1200, head: 44, body: 12, legs: 9, limb: 5, falloff: [20, 60, 0.6], mag: 200, reserve: 200, move: 0.58, price: 2800 },
-  sr_bolt: { name: 'SR-7 볼트', kind: 'sniper', fire: 'bolt', interval: 1.2, head: 200, body: 120, legs: 85, limb: 50, falloff: null, mag: 5, reserve: 10, move: 0.85, price: 0 },
-  sr_twin: { name: 'T-2 트윈옵틱', kind: 'sniper', fire: 'bolt', interval: 1.35, head: 200, body: 120, legs: 85, limb: 50, falloff: null, mag: 5, reserve: 20, move: 0.82, price: 1500 },
-  sr_swift: { name: 'S-3 스위프트', kind: 'sniper', fire: 'bolt', interval: 0.85, head: 150, body: 85, legs: 60, limb: 40, falloff: null, mag: 7, reserve: 14, move: 0.95, price: 1000 },
-  sr_heavy: { name: 'H-50 타이탄', kind: 'sniper', fire: 'bolt', interval: 1.9, head: 300, body: 200, legs: 150, limb: 70, falloff: null, mag: 4, reserve: 20, move: 0.75, price: 2500 },
+  sr_bolt: { name: 'SR-7 볼트', kind: 'sniper', fire: 'bolt', interval: 1.2, head: 2000, body: 120, legs: 85, limb: 50, falloff: null, mag: 5, reserve: 10, move: 0.85, price: 0 },
+  sr_twin: { name: 'T-2 트윈옵틱', kind: 'sniper', fire: 'bolt', interval: 1.35, head: 2000, body: 120, legs: 85, limb: 50, falloff: null, mag: 5, reserve: 20, move: 0.82, price: 1500 },
+  sr_swift: { name: 'S-3 스위프트', kind: 'sniper', fire: 'bolt', interval: 0.85, head: 1500, body: 85, legs: 60, limb: 40, falloff: null, mag: 7, reserve: 14, move: 0.95, price: 1000 },
+  sr_heavy: { name: 'H-50 타이탄', kind: 'sniper', fire: 'bolt', interval: 1.9, head: 3000, body: 200, legs: 150, limb: 70, falloff: null, mag: 4, reserve: 20, move: 0.75, price: 2500 },
   pt_std: { name: 'P-9 권총', kind: 'pistol', fire: 'semi', interval: 0.16, head: 70, body: 28, legs: 20, limb: 14, falloff: [15, 45, 0.6], mag: 12, reserve: 24, move: 1.0, price: 0 },
   pt_magnum: { name: 'M-44 매그넘', kind: 'pistol', fire: 'semi', interval: 0.55, head: 110, body: 55, legs: 38, limb: 25, falloff: [25, 60, 0.7], mag: 6, reserve: 12, move: 0.97, price: 500 },
   sg_shorty: { name: 'SH-2 단축 산탄총', kind: 'shotgun', fire: 'semi', interval: 0.25, head: 10, body: 7, legs: 5, limb: 3, falloff: [5, 15, 0.3], mag: 2, reserve: 4, move: 1.0, price: 400 },
@@ -540,7 +540,7 @@ describe('computeDamage', () => {
   test('부위 별칭은 데미지에도 그대로 적용된다', () => {
     assert.equal(computeDamage('sr_bolt', 'fingers', 0), 50);
     assert.equal(computeDamage('sr_bolt', 'boot', 0), 50);
-    assert.equal(computeDamage('sr_bolt', 'neck', 0), 200);
+    assert.equal(computeDamage('sr_bolt', 'neck', 0), 2000);
     assert.equal(computeDamage('sr_bolt', 'arm', 0), 120);
     assert.equal(computeDamage('sr_bolt', 'constructor', 0), 120);
   });

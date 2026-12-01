@@ -30,7 +30,7 @@ import { moveCharacter, lineOfSight, getGroundY, raycastWorld } from '../../engi
 import { PLAYER } from '../../core/consts.js';
 import { computeDamage, getDef, explosionFalloff } from '../../weapons/defs.js';
 import {
-  HORDE, ZOMBIE_TYPES, zombieByCode, zombieCount, hpMul, dmgMul, speedMul, spawnGapMs, spawnBurst, bossCount, bossHpMul,
+  HORDE, ZOMBIE_TYPES, zombieByCode, zombieCount, hpMul, dmgMul, speedMul, spawnGapMs, spawnBurst, bossCount, bossHpMul, birdTimes,
   zombieMix, makeRng, hashSeed, pickWeighted, LOOT_TYPES, lootByCode, rollDrop, zombieXp, xpNeed, timeBonusXp, frostSlowMs
 } from './rules.js';
 import { computePerks, perkMaxHp, makeOffer, encodeCards, decodeCards, cardById } from './cards.js';
@@ -74,6 +74,8 @@ const FLY_CRUISE = 5;           // 비행 좀비는 노리는 사람의 발보�
 const FLY_CLIMB = 3.5;          // 오르내리는 속도(m/s)
 const FLY_BODY = 1.4;           // 비행 좀비 몸 높이(천장과 띄우는 값)
 const FLY_NAV_MS = 2500;        // 곧장 날다 막히면 이 시간 동안 바닥 길찾기 방향을 빌린다
+const BIRD_BODY = 1.2;          // 자폭 새 몸 가운데 높이(발에서, ·크기 배율). 화면의 새 몸과 서 있는 좀비 몸통 히트박스 높이
+const ROAM_CHECK_MS = 400;      // 원거리 적이 돌아다니다 막혔는지 보는 간격
 const BOSS_BURN_MS = 5000;     // 40스테이지부터 보스에게 맞으면 5초 화상(초당 4 피해)
 const BOSS_BURN_TICK_MS = 1000;
 const BOSS_BURN_DAMAGE = 4;
@@ -112,6 +114,10 @@ export function zombieIdOf(v) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 const isZombieId = (v) => zombieIdOf(v) > 0;
+/** 공중 자폭 새(방장이 사람마다 따로 내보낸다. 스테이지의 남은 좀비 수·클리어에 넣지 않는다) */
+const isBird = (Z) => !!(Z && Z.t && Z.t.kamikaze);
+/** 원거리 공격(일반 좀비 표·보스 표의 ranged). 없으면 null */
+const rangedOf = (Z) => (Z.t ? Z.t.ranged : Z.boss ? Z.boss.ranged : null) || null;
 
 /**
  * @param {object} o
@@ -141,6 +147,7 @@ export function createHorde(o = {}) {
   const S = {
     phase: 'warmup', stage: Math.max(0, (num(o.startStage, 1) | 0) - 1), firstStage: Math.max(1, num(o.startStage, 1) | 0), clock: 0, phaseEnd: 0, startedAt: null, endedAt: null,
     queue: [], spawnAt: 0, total: 0, killedStage: 0, nextZ: 1, nextFx: 1, nextProj: 1, nextHaz: 1, nextLoot: 1, nextField: 1, nextDecoy: 1,
+    birdAt: [],                       // 이번 스테이지에 공중 자폭 새가 나올 시각(앞이 빠르다). 그때 살아 있는 사람마다 한 마리
     flowAt: -Infinity, flowOk: false, recentBosses: [], over: null, disposed: false,
     // 스테이지 시간(stageEnd = 끝나는 시각). 증강을 고르는 동안은 시계(clock)가 멈추므로 남은 시간도 그대로다
     stageEnd: 0, cardsLeft: 0, offerRound: 0,
@@ -186,6 +193,16 @@ export function createHorde(o = {}) {
   for (const p of Array.isArray(o.players) ? o.players : []) if (p && p.id != null) players.set(String(p.id), makePlayer(p));
   const connected = () => [...players.values()].filter((P) => P.connected);
   const aliveList = () => [...players.values()].filter((P) => P.connected && P.alive);
+  /** 이 자리에서 가장 가까운 살아 있는 사람 id(없으면 null) */
+  function nearestAlive(pos) {
+    let best = null, bd = Infinity;
+    for (const P of aliveList()) {
+      if (!P.pos) continue;
+      const d = Math.hypot(P.pos[0] - pos[0], P.pos[1] - pos[1], P.pos[2] - pos[2]);
+      if (d < bd) { bd = d; best = P.id; }
+    }
+    return best;
+  }
   function refreshStats(P) {
     const before = P.maxHp;
     P.perks = computePerks(P.cards);
@@ -293,7 +310,7 @@ export function createHorde(o = {}) {
     return q;
   }
 
-  /** 다음 스테이지: 스테이지 번호를 올리고 새 좀비 줄을 세운다. 지난 스테이지에서 아직 안 나온 좀비는 버리고, 살아 있는 좀비는 남는다 */
+  /** 다음 스테이지: 스테이지 번호를 올리고 새 좀비 줄을 세운다. 지난 스테이지에서 아직 안 나온 좀비는 버리고, 살아 있는 좀비는 남는다(자폭 새는 사라진다) */
   function beginStage(ev) {
     S.stage += 1;
     S.queue = buildQueue(S.stage);
@@ -301,6 +318,8 @@ export function createHorde(o = {}) {
     S.killedStage = 0;
     S.spawnAt = S.clock + 900;
     S.stageEnd = S.clock + R.stageMs;
+    S.birdAt = birdTimes(S.stage, R).map((ms) => S.clock + ms);
+    for (const Z of zombies.values()) if (isBird(Z) && Z.state !== 'dead') vanishBird(Z);
     if (S.startedAt == null) S.startedAt = S.clock;
     swordWaves.length = 0;
     for (const P of players.values()) {
@@ -342,7 +361,7 @@ export function createHorde(o = {}) {
   /** 스테이지 시간이 다 됐다: 남은 좀비를 둔 채 다음 스테이지 */
   function timeUp(ev) {
     let alive = 0;
-    for (const Z of zombies.values()) if (Z.state !== 'dead') alive++;
+    for (const Z of zombies.values()) if (Z.state !== 'dead' && !isBird(Z)) alive++;
     ev.push({ type: 'timeup', stage: S.stage, left: alive });
     nextStage(ev);
   }
@@ -553,10 +572,11 @@ export function createHorde(o = {}) {
     const stage = Math.max(1, S.stage);
     const jitter = 0.92 + rng() * 0.16;
     const base = boss || t;
+    const fly = !!base.flying;
     const maxHp = Math.round((boss ? boss.hp * bossHpMul(stage) * (1 + 0.7 * (crowd() - 1)) : t.hp * hpMul(stage)) * (extra.hpMul || 1));
     const Z = {
-      id, t, boss, code: boss ? BOSS_CODE_BASE + boss.code : t.code,
-      body: { pos: [at[0], at[1] + (t && t.flying ? FLY_HEIGHT : 0), at[2]], vel: [0, 0, 0], onGround: !(t && t.flying) },
+      id, t, boss, fly, code: boss ? BOSS_CODE_BASE + boss.code : t.code,
+      body: { pos: [at[0], at[1] + (fly ? FLY_HEIGHT : 0), at[2]], vel: [0, 0, 0], onGround: !fly },
       yaw: rng() * Math.PI * 2, hp: maxHp, maxHp,
       dmg: base.damage * dmgMul(stage), speed: base.speed * (boss ? 1 : speedMul(stage)) * (boss ? 1 : jitter),
       range: base.range, radius: Math.min(0.5, base.radius), scale: base.scale,
@@ -565,6 +585,8 @@ export function createHorde(o = {}) {
       target: null, targetAt: 0, node: -1, losAt: 0, los: false, jumpAt: 0, stuck: 0, progressAt: S.clock, bestDist: Infinity,
       slowUntil: 0, slowMul: 1, hasteUntil: 0, hasteMul: 1, armorUntil: 0, armorMul: 1, enraged: false,
       rangedAt: S.clock + 1500 + rng() * 1500, grabAt: S.clock + 3000 + rng() * 3000, windGrab: false, skill: null, skillReady: boss ? boss.skills.map((s, i) => S.clock + 2500 + i * 1800 + rng() * 1200) : null,
+      roamUntil: 0, roamDir: 0, roamCheckAt: 0, roamFrom: null,   // 원거리 적: 쏜 뒤 쿨타임 동안 무작위 방향으로 돌아다닌다(roam)
+      prey: null, bornAt: S.clock,                               // 자폭 새: 노리는 사람 id, 나온 시각
       summoned: !!extra.summoned, deadAt: 0, killer: null, exploded: false, airFrom: null
     };
     zombies.set(id, Z);
@@ -574,7 +596,7 @@ export function createHorde(o = {}) {
   function spawnTick(ev) {
     if (S.clock < S.spawnAt || !S.queue.length) return;
     let alive = 0;
-    for (const Z of zombies.values()) if (Z.state !== 'dead' && !Z.boss && !Z.summoned) alive++;
+    for (const Z of zombies.values()) if (Z.state !== 'dead' && !Z.boss && !Z.summoned && !isBird(Z)) alive++;
     const cap = S.queue.some((x) => x.boss) || [...zombies.values()].some((Z) => Z.boss && Z.state !== 'dead') ? R.maxAliveBoss : R.maxAlive;
     let n = spawnBurst(S.stage);
     while (n-- > 0 && S.queue.length) {
@@ -587,6 +609,79 @@ export function createHorde(o = {}) {
       else alive++;
     }
     S.spawnAt = S.clock + spawnGapMs(S.stage) * (0.7 + rng() * 0.6);
+  }
+
+  /* ------------------------------------------------------------------ 공중 자폭 새 */
+  /** 아직 나올 좀비가 있거나 살아 있는 좀비(자폭 새 말고)가 있는가 */
+  function stageBusy() {
+    if (S.queue.length) return true;
+    for (const Z of zombies.values()) if (Z.state !== 'dead' && !isBird(Z)) return true;
+    return false;
+  }
+  /**
+   * 새가 나올 시각이 되면 그때 살아 있는 사람마다 한 마리씩, 그 사람만 노리게 내보낸다(쓰러진 사람 몫은 나오지 않는다).
+   * 그 전에 스테이지의 좀비를 다 잡았으면 건너뛴다
+   */
+  function birdTick() {
+    while (S.birdAt.length && S.clock >= S.birdAt[0]) {
+      S.birdAt.shift();
+      if (!stageBusy()) continue;
+      for (const P of aliveList()) {
+        if (!P.pos) continue;
+        const Z = makeZombie({ type: 'bird' }, pickSpawnPoint(R.spawnSafeM));
+        Z.prey = P.id;
+        Z.state = 'move';   // 공중에서 나온다(땅에서 솟아오르지 않는다)
+      }
+    }
+  }
+  /** 자폭 새가 터지지 않고 사라진다(노리던 사람이 쓰러짐·나감·스테이지가 넘어감). 처치가 아니라 경험치·보급품이 없다 */
+  function vanishBird(Z) {
+    Z.hp = 0; Z.state = 'dead'; Z.deadAt = S.clock; Z.killer = null; Z.exploded = true;
+  }
+  /**
+   * 자폭 새 한 틱: 노리는 사람의 발보다 높이(비행 좀비와 같은 순항 고도) 곧장 날아오다가, 수평으로 dive m 안에 들면 가슴을 향해 내리꽂는다.
+   * 몸이 가슴에서 trigger m 안에 들거나, 내리꽂다 벽·바닥에 부딪히거나, lifeMs가 지나면 터진다
+   */
+  function stepBird(Z, dt, ev) {
+    const k = Z.t.kamikaze;
+    const T = players.get(Z.prey);
+    if (!T || !T.connected || !T.alive || !T.pos) { vanishBird(Z); return; }
+    if (S.clock - Z.bornAt > k.lifeMs) { birdBlast(Z, ev); return; }
+    const p = Z.body.pos;
+    const lift = BIRD_BODY * Z.scale;
+    const c = [p[0], p[1] + lift, p[2]];
+    const chest = [T.pos[0], T.pos[1] + 1.1, T.pos[2]];
+    const dx = chest[0] - c[0], dy = chest[1] - c[1], dz = chest[2] - c[2];
+    const d3 = Math.hypot(dx, dy, dz);
+    if (d3 <= k.trigger) { birdBlast(Z, ev); return; }
+    const sp = Z.speed * Z.slowMul;
+    const dh = hyp2(dx, dz) || 1e-6;
+    if (dh > k.dive) {
+      flyMove(Z, (dx / dh) * sp, (dz / dh) * sp, dt, T);
+    } else {
+      const v = (sp * 1.3) / d3;
+      const n = [c[0] + dx * v * dt, c[1] + dy * v * dt, c[2] + dz * v * dt];
+      if (world && !lineOfSight(world, c, n)) { birdBlast(Z, ev); return; }   // 내리꽂다 벽·지붕에 부딪혔다
+      Z.body.vel[0] = dx * v; Z.body.vel[1] = dy * v; Z.body.vel[2] = dz * v;
+      p[0] = n[0]; p[1] = n[1] - lift; p[2] = n[2];
+    }
+    faceTo(Z, T.pos[0], T.pos[2], dt, 10);
+  }
+  /** 자폭 새가 터진다: 반경 안의 보이는 사람은 작은 피해를 받고(회피 불가) 터진 자리 반대쪽으로 크게 날아간다 */
+  function birdBlast(Z, ev) {
+    const k = Z.t.kamikaze;
+    const p = Z.body.pos;
+    const c = [p[0], p[1] + BIRD_BODY * Z.scale, p[2]];
+    addFx('blast', c, k.radius);
+    for (const P of aliveList()) {
+      if (!P.pos) continue;
+      if (Math.hypot(P.pos[0] - c[0], P.pos[1] + 1 - c[1], P.pos[2] - c[2]) > k.radius) continue;
+      if (world && !lineOfSight(world, c, [P.pos[0], P.pos[1] + 1.2, P.pos[2]])) continue;
+      const before = P.hitUntil;
+      hurtPlayer(P, k.dmg * dmgMul(S.stage), null, ev, { area: true, zombie: true, at: c });
+      if (P.hitUntil !== before) launchPlayer(P, c, Z.body.vel, k.push, k.up);
+    }
+    vanishBird(Z);
   }
 
   /* ------------------------------------------------------------------ 피해 */
@@ -616,7 +711,7 @@ export function createHorde(o = {}) {
     if (S.clock < P.hitUntil) return 0;   // 맞은 뒤 무적(여러 마리에게 한꺼번에 맞아도 한 번만 들어간다)
     if (!opt.area && P.perks.dodge > 0 && rng() < Math.min(DODGE_CAP, P.perks.dodge)) return 0;
     P.hitUntil = S.clock + R.hitInvulnMs + 1000 * Math.max(0, P.perks.iframe || 0);
-    if (opt.knock > 0 && !(P.perks.noKnock > 0)) pushPlayer(P, from && from.body ? from.body.pos : opt.at, opt.knock);
+    if (opt.knock > 0) pushPlayer(P, from && from.body ? from.body.pos : opt.at, opt.knock * knockMul(P));
     if ((from || opt.zombie) && P.perks.reactive > 0) reactiveBlast(P, ev);
     // 받는 피해 감소(방탄복·벙커·불굴 + 방패 칼)는 모두 합쳐 90%까지
     let keep = 1 - clamp(P.perks.armor || 0, 0, REDUCE_CAP);
@@ -646,6 +741,9 @@ export function createHorde(o = {}) {
     return (-Math.sin(P.yaw) * dx - Math.cos(P.yaw) * dz) / l >= GUARD_COS;
   }
 
+  /** 밀려나는 정도(1 = 그대로). 증강 '부동자세'는 90% 줄인다(knockResistCap까지) */
+  const knockMul = (P) => 1 - clamp(P.perks.knockResist || 0, 0, R.knockResistCap);
+
   /**
    * 맞아 밀려남: src(때린 좀비의 발·폭발 자리)에서 사람 쪽 수평 방향으로 knockSpeed × k, 살짝 위로 knockUp.
    * 스냅샷 줄에 knockKeepMs 동안 실리고, 그 사람의 화면이 번호(knockSeq)가 바뀔 때 한 번 자기 몸을 민다
@@ -667,6 +765,18 @@ export function createHorde(o = {}) {
     if (P.knockAt !== S.clock) P.knockSeq++;
     P.knockAt = S.clock;
     P.knockV = v;
+  }
+  /**
+   * 자폭 새에 맞아 날아간다: src(터진 자리)에서 사람 쪽 수평으로 push m/s, 위로 up m/s(부동자세면 90% 줄어든다).
+   * 바로 위에서 터져 방향이 없으면 새가 날아오던 방향(vel)으로, 그것도 없으면 무작위로 민다
+   */
+  function launchPlayer(P, src, vel, push, up) {
+    let dx = P.pos[0] - src[0], dz = P.pos[2] - src[2];
+    let l = hyp2(dx, dz);
+    if (l < 0.3) { dx = num(vel && vel[0]); dz = num(vel && vel[2]); l = hyp2(dx, dz); }
+    if (l < 0.05) { const a = rng() * Math.PI * 2; dx = Math.sin(a); dz = Math.cos(a); l = 1; }
+    const k = knockMul(P);
+    setKnock(P, [(dx / l) * push * k, up * k, (dz / l) * push * k]);
   }
   /** 사슬꾼 그랩: 사람을 Z 바로 앞(1.4 m)까지 날려 끌어온다. 위로 띄우고, 비행 시간에 맞춰 수평 속도를 정한다 */
   function pullPlayer(P, Z) {
@@ -816,7 +926,7 @@ export function createHorde(o = {}) {
     Z.deadAt = S.clock;
     Z.skill = null;
     Z.killer = P ? P.id : null;
-    if (!Z.summoned) S.killedStage++;
+    if (!Z.summoned && !isBird(Z)) S.killedStage++;
     if (P) {
       P.kills++;
       if (info && info.head) P.heads++;
@@ -992,7 +1102,7 @@ export function createHorde(o = {}) {
   /** 밀려 날아가는 좀비 한 틱: 받은 속도 그대로 중력을 받아 날고, 땅에 닿으면 끝난다. 비행 좀비는 위아래 없이 옆으로만 밀리다 멈춘다 */
   function stepKnock(Z, dt) {
     const p = Z.body.pos, v = Z.body.vel;
-    const fly = Z.t && Z.t.flying;
+    const fly = Z.fly;
     if (world && !fly) {
       moveCharacter(world, Z.body, null, dt, { rawVelocity: true, radius: Z.radius, height: Math.min(2.4, 1.8 * Math.min(1.3, Z.scale)) });
       if (Z.body.onGround && S.clock - Z.knockAt > 120) Z.knockUntil = 0;
@@ -1085,7 +1195,8 @@ export function createHorde(o = {}) {
     const yasuo = def.id === 'ml_yasuo';
     if (yasuo) {
       const sw = P.yasuoSwing;
-      if (P.offer || !sw || sw.id !== c.shotId || sw.hit || S.clock - sw.at > 1200 || (c.kind !== 'slash' && c.kind !== 'stab')) return [{ type: 'reject', reason: 'bad_swing' }];
+      // 칼은 광역이라 한 번 휘두르기로 여러 좀비를 맞힐 수 있다(질풍검 연속 적중은 휘두르기마다 한 번만 센다)
+      if (P.offer || !sw || sw.id !== c.shotId || S.clock - sw.at > 1200 || (c.kind !== 'slash' && c.kind !== 'stab')) return [{ type: 'reject', reason: 'bad_swing' }];
       const zp = Z.body.pos, op = sw.origin;
       const dx = zp[0] - op[0], dz = zp[2] - op[2], d = hyp2(dx, dz);
       const reach = Math.max(def.melee.slash.range, def.melee.stab.range) + MELEE_SLACK + (Z.boss ? 1.2 : 0);
@@ -1117,11 +1228,12 @@ export function createHorde(o = {}) {
     let crit = false;
     if (k.crit > 0 && rng() < k.crit) { crit = true; dmg *= 1.5 + k.critDmg; }
     const swordSwing = yasuo ? P.yasuoSwing : null;
+    const firstOfSwing = !!swordSwing && !swordSwing.hit;
     if (swordSwing) swordSwing.hit = true;
     const ev = [];
     if (crit) ev.push({ type: 'crit', by: P.id, z: Z.id, dmg: Math.max(1, Math.round(dmg)) });
     hurtZombie(Z, dmg, P, { head: hit.head, crit, kind: melee ? 'melee' : 'shot' }, ev);
-    if (swordSwing && P.alive && !swordSwing.finisher) {
+    if (firstOfSwing && P.alive && !swordSwing.finisher) {
       if (S.clock >= P.yasuoExpires) P.yasuoHits = 0;
       P.yasuoHits = Math.min(2, P.yasuoHits + 1);
       P.yasuoExpires = S.clock + YASUO_STACK_MS;
@@ -1347,7 +1459,7 @@ export function createHorde(o = {}) {
     if (T && T.pos) {
       const dx = T.pos[0] - p[0], dz = T.pos[2] - p[2];
       const d = hyp2(dx, dz);
-      const fly = Z.t && Z.t.flying;
+      const fly = Z.fly;
       // 비행 좀비는 곧장 난다(막혀서 오를 수도 없을 때만 잠깐 바닥 길찾기). 걷는 좀비는 가까우면 보이는지 확인하고 곧장, 멀면 흐름장
       if (fly) Z.los = !(S.clock < (Z.flyNavUntil || 0));
       else if (d < 9 && S.clock >= Z.losAt) {
@@ -1383,7 +1495,7 @@ export function createHorde(o = {}) {
     if (l > 1) { dirX /= l; dirZ /= l; }
     const sp = Z.speed * speedK;
     wish.x = dirX * sp; wish.z = dirZ * sp;
-    if (Z.t && Z.t.flying) flyMove(Z, wish.x, wish.z, dt, T);
+    if (Z.fly) flyMove(Z, wish.x, wish.z, dt, T);
     else if (world) {
       const before = hyp2(Z.body.vel[0], Z.body.vel[2]);
       moveCharacter(world, Z.body, wish, dt, { radius: Z.radius, height: Math.min(2.4, 1.8 * Math.min(1.3, Z.scale)) });
@@ -1402,7 +1514,7 @@ export function createHorde(o = {}) {
   /** 떨어졌거나 오래 막힌 좀비: 다른 자리에서 다시 나온다(체력은 그대로) */
   function recycle(Z) {
     const at = pickSpawnPoint(R.spawnSafeM);
-    Z.body.pos[0] = at[0]; Z.body.pos[1] = at[1] + (Z.t && Z.t.flying ? FLY_HEIGHT : 0); Z.body.pos[2] = at[2];
+    Z.body.pos[0] = at[0]; Z.body.pos[1] = at[1] + (Z.fly ? FLY_HEIGHT : 0); Z.body.pos[2] = at[2];
     Z.body.vel[0] = Z.body.vel[1] = Z.body.vel[2] = 0;
     Z.state = 'rise'; Z.until = S.clock + 600; Z.node = -1; Z.progressAt = S.clock; Z.bestDist = Infinity; Z.stuck = 0;
   }
@@ -1418,7 +1530,7 @@ export function createHorde(o = {}) {
     // 밀려 날아가는 중(공기총·BC-7 서류 가방): 날아가다 땅에 닿을 때까지 아무것도 못 한다(얼어 있어도 날아간다)
     if (Z.knockUntil > now) { stepKnock(Z, dt); return; }
     // 얼어붙음: 제자리에 서서 아무것도 못 한다
-    if (Z.frozenUntil > now) { Z.body.vel[0] = Z.body.vel[2] = 0; if (world && !(Z.t && Z.t.flying)) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius }); return; }
+    if (Z.frozenUntil > now) { Z.body.vel[0] = Z.body.vel[2] = 0; if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius }); return; }
     // 특이점포에 끌려가는 중: 폭심으로 빨려 들어가고, 닿으면 그 자리에서 멈춘다(보스는 느리게). 그동안 때리지 못한다
     if (Z.pullUntil > now && Z.pullTo) {
       const p0 = Z.body.pos;
@@ -1426,13 +1538,15 @@ export function createHorde(o = {}) {
       const d0 = hyp2(dx0, dz0);
       const sp0 = d0 > 0.35 ? GRAVITY_PULL_SPEED * (Z.boss ? 0.45 : 1) : 0;
       const wish0 = { x: sp0 > 0 ? (dx0 / d0) * sp0 : 0, z: sp0 > 0 ? (dz0 / d0) * sp0 : 0 };
-      if (Z.t && Z.t.flying) flyMove(Z, wish0.x, wish0.z, dt);
+      if (Z.fly) flyMove(Z, wish0.x, wish0.z, dt);
       else if (world) moveCharacter(world, Z.body, wish0, dt, { radius: Z.radius, height: Math.min(2.4, 1.8 * Math.min(1.3, Z.scale)) });
       else { p0[0] += wish0.x * dt; p0[2] += wish0.z * dt; Z.body.vel[0] = wish0.x; Z.body.vel[2] = wish0.z; }
       if (sp0 > 0) faceTo(Z, Z.pullTo[0], Z.pullTo[2], dt, 8);
       Z.progressAt = now; Z.bestDist = Infinity; Z.stuck = 0;
       return;
     }
+    // 공중 자폭 새: 정해진 사람에게만 곧장 날아가 터진다(표적 고르기·공격 없이)
+    if (isBird(Z)) { stepBird(Z, dt, ev); return; }
     const T = chooseTarget(Z);
     const rage = Z.enraged ? Z.boss.enrage : null;
     const speedK = Z.slowMul * Z.hasteMul * (rage ? rage.speed : 1);
@@ -1443,7 +1557,7 @@ export function createHorde(o = {}) {
       Z.body.vel[0] = Z.body.vel[2] = 0;
       Z.progressAt = S.clock; Z.bestDist = Infinity;
       if (Z.state === 'wind') { Z.state = 'move'; Z.windRanged = false; Z.windGrab = false; Z.grabAim = null; }
-      if (world && !(Z.t && Z.t.flying)) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
+      if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
       return;
     }
     const p = Z.body.pos;
@@ -1455,12 +1569,12 @@ export function createHorde(o = {}) {
       // 그랩 예고 중에는 예고를 시작할 때 겨눈 쪽을 그대로 본다(그 선 밖으로 비켜서면 피한다)
       if (Z.windGrab && Z.grabAim) faceTo(Z, Z.grabAim[0], Z.grabAim[2], dt, 12);
       else faceTo(Z, T.pos[0], T.pos[2], dt, 12);
-      if (world && !(Z.t && Z.t.flying)) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
+      if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
       if (now < Z.until) return;
       Z.state = 'move';
       Z.attackReady = now + Z.attackMs * (rage ? rage.cd : 1);
       if (Z.t && Z.t.explode) { killSelfExplode(Z, ev); return; }
-      if (Z.windRanged) { Z.windRanged = false; shootSpit(Z, T); return; }
+      if (Z.windRanged) { Z.windRanged = false; shootSpit(Z, T, rage); startRoam(Z); return; }
       if (Z.windGrab) { Z.windGrab = false; shootGrab(Z, T); return; }
       // 맞으면 좀비 반대쪽으로 밀려난다(큰 좀비일수록 멀리). 사슬꾼의 평타는 기절시키며 공중에 띄운다
       if (d <= reach * 1.3 && Math.abs(dy) < 1.8) {
@@ -1470,12 +1584,14 @@ export function createHorde(o = {}) {
       }
       return;
     }
-    // 산성 좀비: 거리를 두고 침을 뱉는다(분신에게는 다가가 할퀸다)
-    const rg = Z.t && Z.t.ranged && !T.decoy ? Z.t.ranged : null;
-    if (rg && now >= Z.rangedAt && d <= rg.range && d > 3) {
+    // 원거리 적(산성 좀비·비행 좀비·마녀·폭격 하피): 쿨타임이 끝났고 사거리 안에서 보이면 한 발 쏜다(분신에게는 다가가 할퀸다).
+    // 쏜 뒤에는 쿨타임이 끝날 때까지 무작위 방향으로 돌아다니다가(roam) 다시 다가가 쏜다.
+    // 3 m 안은 할퀴는 거리라 쏘지 않는다. 다만 높이 차이로 할퀼 수 없으면(머리 위를 나는 적·높은 곳의 사람) 가까워도 쏜다
+    const rg = !T.decoy ? rangedOf(Z) : null;
+    if (rg && now >= Z.rangedAt && d <= rg.range && (d > 3 || Math.abs(dy) >= 1.6)) {
       if (world && !lineOfSight(world, [p[0], p[1] + 1.4, p[2]], [T.pos[0], T.pos[1] + 1.2, T.pos[2]])) Z.rangedAt = now + 600;
       else {
-        Z.state = 'wind'; Z.until = now + rg.windupMs; Z.windRanged = true; Z.rangedAt = now + rg.every * (0.8 + rng() * 0.4);
+        Z.state = 'wind'; Z.until = now + rg.windupMs; Z.windRanged = true; Z.rangedAt = now + rg.every * (0.8 + rng() * 0.4) * (rage ? rage.cd : 1);
         return;
       }
     }
@@ -1492,21 +1608,36 @@ export function createHorde(o = {}) {
     }
     if (d <= reach && Math.abs(dy) < 1.6) {
       faceTo(Z, T.pos[0], T.pos[2], dt, 12);
-      if (world && !(Z.t && Z.t.flying)) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
+      if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
       if (now >= Z.attackReady) { Z.state = 'wind'; Z.until = now + Z.windupMs; Z.windRanged = false; Z.windGrab = false; }
       return;
     }
-    if (rg && d < rg.keep) {
-      // 너무 가까우면 뒤로 물러난다
-      const l = d || 1;
-      wish.x = (-dx / l) * Z.speed * 0.8 * speedK; wish.z = (-dz / l) * Z.speed * 0.8 * speedK;
-      if (Z.t && Z.t.flying) flyMove(Z, wish.x, wish.z, dt, T);
-      else if (world) moveCharacter(world, Z.body, wish, dt, { radius: Z.radius });
-      faceTo(Z, T.pos[0], T.pos[2], dt, 8);
-      return;
-    }
+    if (rg && now < Z.roamUntil) { roam(Z, T, dt, speedK); return; }
     moveZombie(Z, T, dt, speedK);
     if (!Z.boss && now - Z.progressAt > STUCK_RECYCLE_MS && d > 12) recycle(Z);
+  }
+
+  /** 원거리 적이 한 발 쏜 직후: 다시 쏠 수 있을 때(rangedAt)까지 무작위 방향 하나로 돌아다닌다 */
+  function startRoam(Z) {
+    Z.roamUntil = Z.rangedAt;
+    Z.roamDir = rng() * Math.PI * 2;
+    Z.roamCheckAt = S.clock + ROAM_CHECK_MS;
+    Z.roamFrom = [Z.body.pos[0], Z.body.pos[2]];
+  }
+  /** 돌아다니기 한 틱. 막혀서(ROAM_CHECK_MS 동안 갈 거리의 30%도 못 갔으면) 방향을 다시 굴린다. 비행하는 적은 지금 높이 규칙(flyMove) 그대로 난다 */
+  function roam(Z, T, dt, speedK) {
+    const p = Z.body.pos;
+    const sp = Z.speed * speedK;
+    const vx = Math.sin(Z.roamDir) * sp, vz = Math.cos(Z.roamDir) * sp;
+    if (Z.fly) flyMove(Z, vx, vz, dt, T);
+    else if (world) moveCharacter(world, Z.body, { x: vx, z: vz }, dt, { radius: Z.radius, height: Math.min(2.4, 1.8 * Math.min(1.3, Z.scale)) });
+    else { p[0] += vx * dt; p[2] += vz * dt; Z.body.vel[0] = vx; Z.body.vel[2] = vz; }
+    faceTo(Z, p[0] + vx, p[2] + vz, dt, 8);
+    Z.progressAt = S.clock; Z.bestDist = Infinity; Z.stuck = 0;   // 일부러 돌아다니는 것이라 막힌 것으로 치지 않는다
+    if (S.clock < Z.roamCheckAt) return;
+    if (hyp2(p[0] - Z.roamFrom[0], p[2] - Z.roamFrom[1]) < sp * (ROAM_CHECK_MS / 1000) * 0.3) Z.roamDir = rng() * Math.PI * 2;
+    Z.roamFrom = [p[0], p[2]];
+    Z.roamCheckAt = S.clock + ROAM_CHECK_MS;
   }
 
   function killSelfExplode(Z, ev) {
@@ -1532,16 +1663,19 @@ export function createHorde(o = {}) {
     const vy = (dy - 0.5 * GRAVITY * t * t) / t;
     return [(dx / dh) * (dh / t), vy, (dz / dh) * (dh / t)];
   }
-  function shootSpit(Z, T) {
-    const rg = Z.t.ranged;
-    const from = [Z.body.pos[0], Z.body.pos[1] + 1.45, Z.body.pos[2]];
+  /** 원거리 공격 한 발. 종류(침·저주 물약·미사일)와 궤적(곧게·포물선), 닿은 자리 폭발(blast)은 좀비·보스 표의 ranged가 정한다 */
+  function shootSpit(Z, T, rage) {
+    const rg = rangedOf(Z);
+    const from = [Z.body.pos[0], Z.body.pos[1] + 1.45 * (Z.boss ? Z.scale : 1), Z.body.pos[2]];
     const lead = 0.25;
     const tp = T.pos;
     const to = [tp[0], tp[1] + 1.1, tp[2]];
     if (T.vel) { to[0] += T.vel[0] * lead; to[2] += T.vel[2] * lead; }
-    // 종류(침·저주 물약)와 궤적(곧게·포물선)은 좀비 표의 ranged가 정한다
     const kind = (rg.kind && PROJECTILE_KINDS[rg.kind]) || PROJECTILE_KINDS.spit;
-    addProjectile(kind, from, aimVelocity(from, to, rg.speed, !!rg.arc), { arc: !!rg.arc, dmg: rg.dmg * dmgMul(S.stage), noHeal: rg.noHealMs || 0, life: 2500 });
+    addProjectile(kind, from, aimVelocity(from, to, rg.speed, !!rg.arc), {
+      arc: !!rg.arc, dmg: (rg.dmg || 0) * dmgMul(S.stage) * (rage ? rage.dmg : 1), noHeal: rg.noHealMs || 0, blast: rg.blast || null, boss: !!Z.boss,
+      life: rg.blast ? (rg.range / rg.speed) * 1000 + 500 : 2500
+    });
   }
   /** 사슬꾼 그랩: 곧게 날아가는 갈고리. 맞은 사람은 그 사슬꾼 앞으로 끌려간다 */
   function shootGrab(Z, T) {
@@ -1920,11 +2054,12 @@ export function createHorde(o = {}) {
     }
   }
 
-  /** 보스 스킬의 밀치기(이벤트). 무적이거나 '부동자세' 증강이 있으면 밀지 않는다 */
+  /** 보스 스킬의 밀치기(이벤트). 무적이면 밀지 않고, '부동자세' 증강이 있으면 90% 덜 민다 */
   function knock(P, from, power, ev) {
-    if (!P.pos || !(power > 0) || invulnerable(P) || P.perks.noKnock > 0) return;
+    if (!P.pos || !(power > 0) || invulnerable(P)) return;
+    const k = knockMul(P);
     const dx = P.pos[0] - from[0], dz = P.pos[2] - from[2], l = hyp2(dx, dz) || 1;
-    ev.push({ type: 'knock', id: P.id, v: [Math.round((dx / l) * power * 100) / 100, 4, Math.round((dz / l) * power * 100) / 100] });
+    ev.push({ type: 'knock', id: P.id, v: [Math.round((dx / l) * power * k * 100) / 100, Math.round(4 * k * 100) / 100, Math.round((dz / l) * power * k * 100) / 100] });
   }
 
   /* ------------------------------------------------------------------ 한 간격 */
@@ -1972,6 +2107,7 @@ export function createHorde(o = {}) {
     if (revives.size) stepRevives(ms, ev);
     updateFlow();
     spawnTick(ev);
+    birdTick();
     if (swordWaves.length) stepSwordWaves(dt, ev);
     rebuildGrid();
     for (const Z of zombies.values()) {
@@ -1989,7 +2125,7 @@ export function createHorde(o = {}) {
     if (S.phase !== 'wave') return;
     if (!R.pauseOnCards) expireOffers(ev);
     // 다 잡았으면 남은 시간 경험치를 받고 바로 다음 스테이지, 시간이 다 되면 남은 좀비를 둔 채 다음 스테이지
-    if (!S.queue.length && ![...zombies.values()].some((Z) => Z.state !== 'dead')) clearStage(ev);
+    if (!stageBusy()) clearStage(ev);
     else if (S.clock >= S.stageEnd) timeUp(ev);
     maybeCards(ev);
   }
@@ -2106,7 +2242,7 @@ export function createHorde(o = {}) {
     // 진행 중인 질풍검 충격파는 방장 이전 뒤에도 같은 적을 두 번 맞히지 않도록 적중 번호와 보스 10배를 썼는지를 싣는다.
     const yt = swordWaves.map((w) => [pids.indexOf(w.owner), cm(w.pos[0]), cm(w.pos[1]), cm(w.pos[2]), w.dir[0], w.dir[2], cm(w.left), [...w.hit], w.bossDone ? 1 : 0]);
     let alive = 0;
-    for (const Z of zombies.values()) if (Z.state !== 'dead') alive++;
+    for (const Z of zombies.values()) if (Z.state !== 'dead' && !isBird(Z)) alive++;
     const stageLeft = S.phase === 'wave' || S.phase === 'cards' ? Math.max(0, Math.round(S.stageEnd - now)) : null;
     return {
       v: HORDE_SNAPSHOT_VERSION,
@@ -2173,7 +2309,7 @@ export function createHorde(o = {}) {
         const spec = vz.boss ? { boss: vz.boss.id } : { type: (vz.type || ZOMBIE_TYPES.walker).id };
         const Z = makeZombie(spec, vz.pos.slice());
         // 스냅샷에는 이미 비행 높이가 들어 있다. makeZombie의 스폰 높이를 두 번 더하지 않는다.
-        if (Z.t && Z.t.flying) Z.body.pos[1] = vz.pos[1];
+        if (Z.fly) Z.body.pos[1] = vz.pos[1];
         // 번호를 그대로 이어 써서 화면의 좀비가 바뀌지 않게 한다
         zombies.delete(Z.id);
         Z.id = vz.id;
@@ -2182,8 +2318,12 @@ export function createHorde(o = {}) {
         Z.hp = Math.max(1, Math.round(Z.maxHp * vz.hpFrac));
         Z.state = 'move'; Z.yaw = vz.yaw;
         if (Z.boss) { const vb = view.bosses.find((x) => x.id === vz.id); if (vb) { Z.maxHp = vb.maxHp; Z.hp = Math.max(1, vb.hp); } }
+        // 자폭 새가 노리던 사람은 스냅샷에 없다: 가장 가까운 살아 있는 사람을 노린다(없으면 다음 틱에 사라진다)
+        if (isBird(Z)) { Z.prey = nearestAlive(Z.body.pos); continue; }
         alive++;
       }
+      // 이번 스테이지에 아직 나오지 않은 자폭 새 시각(스테이지가 시작한 시각 기준)
+      S.birdAt = birdTimes(S.stage, R).map((ms) => S.stageEnd - R.stageMs + ms).filter((t) => t > S.clock);
       const mix = zombieMix(S.stage);
       for (const w of view.swordWaves || []) if (players.get(w.owner)?.alive && w.left > 0)
         swordWaves.push({ owner: w.owner, pos: w.pos.slice(), dir: w.dir.slice(), left: w.left, hit: new Set(w.hit), bossDone: w.bossDone });
