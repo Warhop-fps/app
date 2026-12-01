@@ -1,9 +1,9 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 메인 메뉴 = 작전 지휘소(COMMAND). 무대(.sk-operator-stage, game/lobby-battle.js가 휴게소 전투 장면 캔버스를 붙인다)가 메뉴 뒤 전체 배경이고,
+ * Purpose: 메인 메뉴. 무대(.sk-operator-stage, game/lobby-battle.js가 휴게소 전투 장면 캔버스를 붙인다)가 메뉴 뒤 전체 배경이고,
  *          왼쪽 위 게임 제목 로고, 오른쪽 위 대원 이름·포인트, 왼쪽 아래 출격 버튼(멀티플레이)과 레일(좀비 물량 막기·연습장·무기고·설정·조작법·기록·건의하기),
- *          오른쪽 아래 운영 상태(● 운영 중 // 서울 // 시각 Z)를 둔다. 크기는 화면 폭을 따라 1920×1080 기준에서 함께 줄고 는다(css/fps.css).
+ *          크기는 화면 폭을 따라 1920×1080 기준에서 함께 줄고 는다(css/fps.css).
  *          닉네임 입력은 없다. 처음 정하는 곳은 닉네임 게이트, 바꾸는 곳은 요원 기록부(마이페이지)다.
  *          좀비 물량 막기는 작은 시트에서 '같이 하기'(공개 좀비 방을 바로 만든다)와 '혼자 하기'(좀비 모드를 고른 연습장 시트) 중 하나를 고르고 [확인]을 누른다.
  *          건의하기: 이 기기에서 보낸 적이 있으면 5분에 한 번까지 내 건의를 읽어, 운영자의 새 답이 있으면 버튼에 표시를 켠다(ui/feedback.js).
@@ -28,9 +28,8 @@ const NO_SERVER_NOTE = t('menu.noServerNote');
 const ZOMBIE_ROOM_SUB = t('menu.zombieRoomSub');
 const ZOMBIE_SOLO_SUB = t('menu.zombieSoloSub');
 const UNAVAILABLE = t('menu.unavailable');
-/** 상태 줄의 지역 이름(중계 서버가 있는 곳) */
 
-/** 레일 버튼: 아이콘 + 이름 + 짧은 설명. en은 오른쪽 끝의 작은 영문 라벨, lead는 아이콘 앞에 붙는 요소(출격 버튼의 DEPLOY 표시) */
+/** 레일 버튼: 아이콘 + 이름 + 짧은 설명. en은 오른쪽 끝의 작은 라벨(지금은 쓰지 않음), lead는 아이콘 앞에 붙는 요소 */
 function menuBtn(icon, label, sub, onClick, cls = '', en = '', lead = null) {
   const subEl = h('span', { class: 'sk-menu-sub', text: sub });
   const iconBox = h('span', { class: 'sk-menu-ico' }, uiIcon(icon));
@@ -161,9 +160,7 @@ export function createMenu(ctx) {
     paintZombiePick();
   }
 
-  // ---------- 상태 줄: ● 운영 중 // 서울 // 시각 Z · 대원 이름 · 포인트 ----------
-  const liveText = h('span', { class: 'sk-cmd-live-text', text: t('menu.live') });
-  const live = h('span', { class: 'sk-cmd-live' }, h('i', { class: 'sk-cmd-dot', 'aria-hidden': 'true' }), liveText);
+  // ---------- 오른쪽 위: 대원 이름 · 포인트 ----------
   const nameText = h('strong', { class: 'sk-name-text' });
   const points = pointsBadge('sk-points--strip');
 
@@ -221,7 +218,6 @@ export function createMenu(ctx) {
   const el = h('section', { class: 'sk-screen sk-page sk-menu', hidden: true, 'aria-label': t('menu.commandAria') },
     h('div', { class: 'sk-cmd' },
       h('header', { class: 'sk-cmd-strip' },
-        h('div', { class: 'sk-cmd-sys' }, live),
         h('div', { class: 'sk-brand' },
           brandTitle(loc(BRAND, 'name'))),
         h('section', { class: 'sk-player', 'aria-label': t('menu.operatorAria') },
@@ -231,9 +227,7 @@ export function createMenu(ctx) {
       h('nav', { class: 'sk-menu-nav', 'aria-label': t('menu.navAria') },
         multiBtn.el,
         h('div', { class: 'sk-cmd-rail' },
-          h('p', { class: 'sk-kicker sk-kicker-dim', text: t('menu.groupPlay') }),
           sandboxBtn.el, zombieBtn.el,
-          h('p', { class: 'sk-kicker sk-kicker-dim', text: t('menu.groupMore') }),
           shopBtn.el, settingsBtn.el, controlsBtn.el, recordBtn.el, feedbackBtn.el)),
       stage,
       multiNote),
@@ -266,7 +260,6 @@ export function createMenu(ctx) {
     multiBtn.el.classList.toggle('is-locked', !!block);
     multiBtn.iconBox.replaceChildren(...(block ? [uiIcon('lock')] : [uiIcon('globe'), globeFlow()]));
     setText(multiBtn.subEl, block ? UNAVAILABLE : MULTI_SUB);
-    setText(liveText, block ? t('menu.offline') : t('menu.live'));
     el.classList.toggle('is-offline', !!block);
     setText(multiNote, typeof block === 'string' ? block : '');
     multiNote.hidden = !multiNote.textContent;
