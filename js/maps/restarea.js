@@ -34,8 +34,8 @@ const ROOF = 4;          // 옥상 바닥
 const PARAPET = 0.8;     // 옥상 난간 높이
 const NOISE_Z = -19.15;  // 방음벽 중심선
 const NOISE_H = 4.5;
-const HEDGE_Z = 20.9;    // 생울타리 중심선
 const CANOPY_Y = 5.2;    // 주유소 캐노피 밑면
+const HEDGE_Z = 20.9;    // 생울타리 중심선
 
 const R = Math.PI;
 const rect = (x0, z0, x1, z1, y0, y1, mat) => box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, mat);
@@ -425,22 +425,19 @@ const front = [
   ...vending(-13.4, -12.5, 'white', 'neon_cyan'),
   ...vending(12.5, 13.4, 'container_red', 'neon_pink')
 ];
-// 생울타리(1.235 m, 예전 1.9 m에서 35% 낮춤, 요청 2026-12-01). 러너가 뛰어오르는 높이(1.3 m 위부터)와 좀비 길찾기의 뛰어오르기(1.2 m까지)보다 높아
-// 좀비는 위로 올라오지 않는다. 사람은 턱 오르기로 오른다. 관광버스 뒤(x 8.5~19.5)는 위가 평평하고 두툼하게 다듬은 덩어리(깊이 2.3 m)와
-// 그 뒤의 측백 줄(3.25 m)이라, 버스 지붕(3.1 m)에서 걸어 내려서면 평평한 윗면에 내려선다. 버스 지붕 가장자리(z 19.3)와 0.8 m 떨어져 있다.
-// 그 뒤 숲길은 폭 1.1 m로 좁아진다
-const HEDGE_H = 1.9 * 0.65;
-const HEDGE_TOP = { x0: 8.5, x1: 19.5, z0: 20.1, z1: 22.4, back: 22.9, backH: 5 * 0.65 };
-const hedge = [
-  rect(-HALF_X, HEDGE_Z - 0.35, -22.5, HEDGE_Z + 0.35, 0, HEDGE_H, 'moss'),
-  rect(-19.5, HEDGE_Z - 0.35, HEDGE_TOP.x0, HEDGE_Z + 0.35, 0, HEDGE_H, 'moss'),
-  rect(HEDGE_TOP.x0, HEDGE_TOP.z0, HEDGE_TOP.x1, HEDGE_TOP.z1, 0, HEDGE_H, 'moss'),
-  rect(HEDGE_TOP.x0, HEDGE_TOP.z1, HEDGE_TOP.x1, HEDGE_TOP.back, 0, HEDGE_TOP.backH, 'moss'),
-  rect(22.5, HEDGE_Z - 0.35, HALF_X, HEDGE_Z + 0.35, 0, HEDGE_H, 'moss'),
-  // 숲길 두 문 앞 측백 덤불(3.25 m): 낮아진 생울타리 너머로 편의점 앞에서 좀비 문이 보이지 않게 가린다. 뒤 숲길은 2.1 m 남는다
-  rect(-26.2, HEDGE_Z + 0.35, -23.8, HEDGE_Z + 0.95, 0, HEDGE_TOP.backH, 'moss'),
-  rect(23.8, HEDGE_Z + 0.35, 26.2, HEDGE_Z + 0.95, 0, HEDGE_TOP.backH, 'moss')
-];
+// 생울타리: 폭 0.7 m의 곧은 직사각형 세 토막(틈 x −22.5~−19.5 · 19.5~22.5). 러너가 뛰어오르는 높이(1.3 m 위부터)와
+// 좀비 길찾기의 뛰어오르기(1.2 m까지)보다 높아 좀비는 위로 올라오지 않는다. 사람은 턱 오르기로 오른다
+const HEDGE_H = 1.235;
+const hedge = [[-HALF_X, -22.5], [-19.5, 19.5], [22.5, HALF_X]]
+  .map(([x0, x1]) => rect(x0, HEDGE_Z - 0.35, x1, HEDGE_Z + 0.35, 0, HEDGE_H, 'moss'));
+// 숲길 좀비 문 앞 가림벽(높이 2.6 m, 생울타리 바로 뒤): 낮은 생울타리 너머로 편의점 앞에서 문이 보이지 않게 가린다.
+// 위에는 방음벽과 같은 원형 가시 철조망을 얹는다. 뒤 숲길은 폭 2.45 m 남는다
+const GATE_WALL_H = 2.6;
+const GATE_WALL_Z = HEDGE_Z + 0.5;
+const GATE_WALL_SPANS = [[-28, -23.5], [23.5, 28]];
+const gateWalls = GATE_WALL_SPANS.map(([x0, x1]) => rect(x0, GATE_WALL_Z - 0.15, x1, GATE_WALL_Z + 0.15, 0, GATE_WALL_H, 'concrete'));
+const gateRazorWire = GATE_WALL_SPANS.map(([x0, x1]) => ({ type: 'razorWire', from: [x0 + 0.1, GATE_WALL_H + WIRE_R, GATE_WALL_Z], to: [x1 - 0.1, GATE_WALL_H + WIRE_R, GATE_WALL_Z], r: WIRE_R }));
+const GATE_WIRE = GATE_WALL_SPANS.map(([x0, x1]) => ({ x0, x1, z0: GATE_WALL_Z - 0.6, z1: GATE_WALL_Z + 0.6, y0: GATE_WALL_H - 0.2, y1: GATE_WALL_H + 2.4, dps: 12 }));
 
 /* ---------------- 맵 밖 경치 ---------------- */
 
@@ -528,7 +525,7 @@ export default {
   size: { x: HALF_X * 2, z: HALF_Z * 2 },
   rulesets: ['classic'],
   modes: ['zombie'],
-  horde: { gates: GATES, wire: WIRE },
+  horde: { gates: GATES, wire: [...WIRE, ...GATE_WIRE] },
   theme: {
     sky: '#2a3354', skyTop: '#090e1f', fog: [26, 100], sunDir: [-0.3, 0.78, -0.42],
     sunColor: '#a7b9ee', sunIntensity: 0.5, ambient: 0.82, ground: 'asphalt'
@@ -540,9 +537,9 @@ export default {
   },
   solids: [
     ...store, ...roofStairs, ...restroom, ...noiseWall, ...shoulder,
-    ...northEast, ...yard, ...station, ...parking, ...front, ...hedge, ...scenery
+    ...northEast, ...yard, ...station, ...parking, ...front, ...hedge, ...gateWalls, ...scenery
   ],
-  decor: [...decor, ...razorWire],
+  decor: [...decor, ...razorWire, ...gateRazorWire],
   pads: [],
   portals: [],
   secrets: [],

@@ -2191,14 +2191,17 @@ describe('검토 뒤 고친 것(방장)', () => {
 });
 
 describe('가시 철조망(horde.wire)', () => {
-  test('휴게소 방음벽 윗면은 세 구간 모두 철조망 상자 안이고, 벽 아래 바닥은 아니다', async () => {
+  test('휴게소 방음벽과 숲길 가림벽 윗면은 모두 철조망 상자 안이고, 벽 아래 바닥과 생울타리 위는 아니다', async () => {
     const { default: restarea } = await import('../js/maps/restarea.js');
     const wire = hordeWire(restarea);
-    assert.equal(wire.length, 3);
+    assert.equal(wire.length, 5);
     const inside = (p) => wire.some((b) => p[0] >= b.x0 && p[0] <= b.x1 && p[2] >= b.z0 && p[2] <= b.z1 && p[1] >= b.y0 && p[1] <= b.y1);
     for (const x of [-30, 0, 20, 30]) assert.ok(inside([x, 4.5, -19.15]), `x ${x} 벽 위`);
+    for (const x of [-26, 26]) assert.ok(inside([x, 2.6, 21.4]), `x ${x} 가림벽 위`);
     assert.ok(!inside([0, 0, -18.5]), '벽 아래 뒷골목');
     assert.ok(!inside([0, 0, -21]), '벽 아래 갓길');
+    assert.ok(!inside([-26, 1.235, 20.9]), '가림벽 앞 생울타리 위');
+    assert.ok(!inside([-26, 0, 22.6]), '가림벽 뒤 숲길');
   });
   test('상자 안에 선 사람만 0.5초마다 dps × 피해 배율로 닳고, 방패는 막지 못하며, 잠깐 스치면 닳지 않는다', () => {
     const box = { x0: -1, x1: 1, z0: -1, z1: 1, y0: -0.5, y1: 2, dps: 12 };
@@ -2240,11 +2243,11 @@ describe('휴게소 생울타리', () => {
   test('좀비는 생울타리 위로 오르지 않는다: 길찾기에 걷는 칸이 없고, 러너가 뛰어오르는 높이(1.3 m)보다 낮다', async () => {
     const { default: restarea } = await import('../js/maps/restarea.js');
     const rnav = buildNavGrid(restarea);
-    for (const [x, z] of [[14, 21.3], [0, 20.9], [-25, 20.9], [25, 20.9]]) {
+    for (const [x, z] of [[14, 20.9], [0, 20.9], [-25, 20.9], [25, 20.9]]) {
       assert.equal(rnav.nearestWalkable({ x, y: 1.3, z }, 0.3), null, `x ${x} 위`);
     }
     const tops = restarea.solids.filter((s) => s.mat === 'moss' && s.z + s.d / 2 > 19.5 && s.h < 2).map((s) => s.y + s.h);
-    assert.ok(tops.length >= 4);
+    assert.equal(tops.length, 3);
     for (const top of tops) assert.ok(top < 1.3, `윗면 ${top}`);
   });
 });
