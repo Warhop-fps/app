@@ -30,7 +30,7 @@ import { moveCharacter, lineOfSight, getGroundY, raycastWorld } from '../../engi
 import { PLAYER } from '../../core/consts.js';
 import { computeDamage, getDef, explosionFalloff } from '../../weapons/defs.js';
 import {
-  HORDE, ZOMBIE_TYPES, zombieByCode, zombieCount, hpMul, dmgMul, speedMul, spawnGapMs, spawnBurst, bossCount, bossHpMul, birdTimes,
+  HORDE, ZOMBIE_TYPES, zombieByCode, zombieCount, hpMul, dmgMul, speedMul, spawnGapMs, spawnBurst, bossCount, isFinalStage, bossHpMul, birdTimes,
   zombieMix, makeRng, hashSeed, pickWeighted, LOOT_TYPES, lootByCode, rollDrop, zombieXp, xpNeed, timeBonusXp, frostSlowMs
 } from './rules.js';
 import { computePerks, perkMaxHp, makeOffer, encodeCards, decodeCards, cardById } from './cards.js';
@@ -116,8 +116,10 @@ export function zombieIdOf(v) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 const isZombieId = (v) => zombieIdOf(v) > 0;
-/** 공중 자폭 새(방장이 사람마다 따로 내보낸다. 스테이지의 남은 좀비 수·클리어에 넣지 않는다) */
+/** 공중 자폭 새·사신의 해골 유도탄(정한 사람에게만 날아가 터진다. 스테이지의 남은 좀비 수·클리어에 넣지 않는다) */
 const isBird = (Z) => !!(Z && Z.t && Z.t.kamikaze);
+/** 최종 보스(사신) 정의. 50스테이지마다 홀로 나온다 */
+const FINAL_BOSS = BOSSES.find((b) => b.final) || null;
 /** 원거리 공격(일반 좀비 표·보스 표의 ranged). 없으면 null */
 const rangedOf = (Z) => (Z.t ? Z.t.ranged : Z.boss ? Z.boss.ranged : null) || null;
 
@@ -301,11 +303,14 @@ export function createHorde(o = {}) {
   const crowd = () => Math.max(1, Math.min(R.maxPlayers, connected().length));
   function buildQueue(stage) {
     const q = [];
-    const nb = bossCount(stage, R);
+    // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나
+    const final = FINAL_BOSS && isFinalStage(stage, R);
+    const nb = final ? 0 : bossCount(stage, R);
     const mix = zombieMix(stage);
     let n = Math.round(zombieCount(stage) * (1 + 0.45 * (crowd() - 1)));
+    if (final || nb) n = Math.round(n * 0.5);
+    if (final) q.push({ boss: FINAL_BOSS.id });
     if (nb) {
-      n = Math.round(n * 0.5);
       const ids = pickBosses(nb, rng, S.recentBosses);
       S.recentBosses = ids.concat(S.recentBosses).slice(0, 10);
       for (const id of ids) q.push({ boss: id });
@@ -330,7 +335,7 @@ export function createHorde(o = {}) {
       P.secondUsed = false;
       P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
     }
-    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon }; });
+    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final }; });
     setPhase('wave', 0, ev, { count: S.total, bosses, stageMs: R.stageMs });
     if (bosses.length) ev.push({ type: 'boss', stage: S.stage, bosses });
   }
@@ -578,7 +583,7 @@ export function createHorde(o = {}) {
     const jitter = 0.92 + rng() * 0.16;
     const base = boss || t;
     const fly = !!base.flying;
-    const maxHp = Math.round((boss ? boss.hp * bossHpMul(stage) * (1 + 0.7 * (crowd() - 1)) : t.hp * hpMul(stage)) * (extra.hpMul || 1));
+    const maxHp = Math.round((boss ? boss.hp * bossHpMul(stage) * (1 + 0.7 * (crowd() - 1)) : t.fixedHp ? t.hp : t.hp * hpMul(stage)) * (extra.hpMul || 1));
     const Z = {
       id, t, boss, fly, code: boss ? BOSS_CODE_BASE + boss.code : t.code,
       body: { pos: [at[0], at[1] + (fly ? FLY_HEIGHT : 0), at[2]], vel: [0, 0, 0], onGround: !fly },
@@ -684,8 +689,8 @@ export function createHorde(o = {}) {
       if (Math.hypot(P.pos[0] - c[0], P.pos[1] + 1 - c[1], P.pos[2] - c[2]) > k.radius) continue;
       if (world && !lineOfSight(world, c, [P.pos[0], P.pos[1] + 1.2, P.pos[2]])) continue;
       const before = P.hitUntil;
-      hurtPlayer(P, k.dmg * dmgMul(S.stage), null, ev, { area: true, zombie: true, at: c });
-      if (P.hitUntil !== before) launchPlayer(P, c, Z.body.vel, k.push, k.up);
+      hurtPlayer(P, k.fixed ? k.dmg : k.dmg * dmgMul(S.stage), null, ev, { area: true, zombie: true, at: c });
+      if (P.hitUntil !== before && (k.push > 0 || k.up > 0)) launchPlayer(P, c, Z.body.vel, k.push, k.up);
     }
     vanishBird(Z);
   }
@@ -1440,7 +1445,7 @@ export function createHorde(o = {}) {
     const p = Z.body.pos;
     const floorAt = (x, z) => { const g = world ? getGroundY(world, x, z, p[1] + 0.5) : -Infinity; return Number.isFinite(g) ? g : -Infinity; };
     const floor = floorAt(p[0], p[2]);
-    let want = T && T.pos ? T.pos[1] + FLY_CRUISE : p[1];
+    let want = T && T.pos ? T.pos[1] + num((Z.boss || Z.t || {}).cruise, FLY_CRUISE) : p[1];
     if (world) {
       const up = raycastWorld(world, [p[0], p[1] + 0.6, p[2]], [0, 1, 0], FLY_CRUISE + FLY_BODY + 2);
       if (up) want = Math.min(want, p[1] + 0.6 + up.dist - FLY_BODY - 0.2);
@@ -1709,7 +1714,7 @@ export function createHorde(o = {}) {
   /* ------------------------------------------------------------------ 투사체 · 장판 */
   function addProjectile(kind, from, vel, opts) {
     if (projectiles.length >= R.maxProjectiles) projectiles.shift();
-    projectiles.push({ id: S.nextProj++, kind, pos: from.slice(), vel: vel.slice(), arc: !!opts.arc, dmg: opts.dmg || 0, blast: opts.blast || null, pool: opts.pool || null, slow: opts.slow || null, pull: opts.pull || 0, boss: !!opts.boss, noHeal: opts.noHeal || 0, chain: opts.chain || null, born: S.clock, life: opts.life || 4000 });
+    projectiles.push({ id: S.nextProj++, kind, pos: from.slice(), vel: vel.slice(), arc: !!opts.arc, dmg: opts.dmg || 0, blast: opts.blast || null, pool: opts.pool || null, slow: opts.slow || null, pull: opts.pull || 0, boss: !!opts.boss, noHeal: opts.noHeal || 0, chain: opts.chain || null, r: opts.r || 0.55, born: S.clock, life: opts.life || 4000 });
   }
   function aimVelocity(from, to, speed, arc) {
     const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
@@ -1782,7 +1787,7 @@ export function createHorde(o = {}) {
         if (!P.pos || (pr.chain && pr.chain.hit.includes(P.id))) continue;   // 튄 번개는 이미 맞은 사람을 지나간다
         const cx = P.pos[0], cz = P.pos[2];
         const dh = hyp2(pr.pos[0] - cx, pr.pos[2] - cz);
-        if (dh < 0.55 && pr.pos[1] > P.pos[1] - 0.1 && pr.pos[1] < P.pos[1] + 1.9) { hitPlayer = P; break; }
+        if (dh < (pr.r || 0.55) && pr.pos[1] > P.pos[1] - 0.1 && pr.pos[1] < P.pos[1] + 1.9) { hitPlayer = P; break; }
       }
       let hitWorld = false;
       if (!hitPlayer && world) {
@@ -1887,13 +1892,16 @@ export function createHorde(o = {}) {
                 : s.kind === 'chain' || s.kind === 'barrage' ? d < s.range
                   : s.kind === 'volley' || s.kind === 'pool' ? d > 3 && d < 30
                     : s.kind === 'scream' ? d < s.radius
-                      : true;
+                      : s.kind === 'reap' ? d < s.radius * 0.85 && Math.abs(T.pos[1] - p[1]) < 3
+                        : s.kind === 'disc' ? d > 4 && d < s.range
+                          : true;
       if (!ok) continue;
-      if ((s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage') && world &&
+      if ((s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage' || s.kind === 'disc') && world &&
         !lineOfSight(world, [p[0], p[1] + 2, p[2]], [T.pos[0], T.pos[1] + 1.2, T.pos[2]])) continue;
       Z.skillReady[i] = S.clock + s.cd * cdMul * (0.9 + rng() * 0.25);
       Z.skill = { i, s, phase: 'wind', until: S.clock + s.windup, tx: T.pos[0], ty: T.pos[1], tz: T.pos[2], target: T.id, t0: S.clock, hit: new Set(), r: 0 };
       if (s.kind === 'leap') aimLeap(Z.skill, T);
+      if (s.kind === 'disc') Z.skill.count = byLowHp(Z, 1, s.max);
       Z.body.vel[0] = Z.body.vel[2] = 0;
       ev.push({ type: 'skill', z: Z.id, boss: b.id, kind: s.kind, x: Math.round(Z.skill.tx * 100) / 100, z2: Math.round(Z.skill.tz * 100) / 100, ms: s.windup });
       return true;
@@ -1916,19 +1924,57 @@ export function createHorde(o = {}) {
     k.tx = k.to[0]; k.ty = k.to[1]; k.tz = k.to[2];
   }
 
+  /** 체력이 적을수록 많아지는 수: 체력이 가득이면 min, 0에 가까우면 max(사신의 낫 칼날·해골 유도탄) */
+  function byLowHp(Z, min, max) {
+    return min + Math.round(clamp(1 - Z.hp / Math.max(1, Z.maxHp), 0, 1) * (max - min));
+  }
+  /** 스킬을 쓰는 동안 제자리: 걷는 보스는 바닥에 서고, 나는 보스는 그 높이에 떠 있는다 */
+  function holdStill(Z, dt, T) {
+    if (Z.fly) flyMove(Z, 0, 0, dt, T);
+    else if (world) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
+  }
+  /** 사신의 낫 칼날 한 발: 허리 높이에서 노리는 자리의 가슴으로 회전하는 원판을 곧게 날린다(맞는 폭 s.r) */
+  function fireDisc(Z, k, dmgK) {
+    const p = Z.body.pos, s = k.s;
+    const from = [p[0], p[1] + 1.4, p[2]];
+    addProjectile(PROJECTILE_KINDS.disc, from, aimVelocity(from, [k.tx, k.ty + 1.1, k.tz], s.speed, false), {
+      dmg: s.dmg * dmgK, boss: true, r: s.r, life: (s.range / s.speed) * 1000
+    });
+  }
+  /**
+   * 사신의 해골 유도탄: 사신 둘레에서 해골을 내보낸다(체력이 적을수록 많이, 살아 있는 해골은 cap까지).
+   * 해골마다 노릴 사람을 하나씩 정한다(지금 노리는 사람부터 살아 있는 사람을 돌아가며)
+   */
+  function spawnSkulls(Z, s, T) {
+    const p = Z.body.pos;
+    let have = 0;
+    for (const O of zombies.values()) if (O.state !== 'dead' && O.t && O.t.id === 'skull') have++;
+    const n = Math.min(byLowHp(Z, s.min, s.max), Math.max(0, s.cap - have));
+    const prey = aliveList().filter((P) => P.pos);
+    const first = T && players.has(T.id) ? prey.findIndex((P) => P.id === T.id) : 0;
+    if (!prey.length) return;
+    for (let i = 0; i < n; i++) {
+      const a = (i / Math.max(1, n)) * Math.PI * 2 + Z.yaw;
+      const O = makeZombie({ type: 'skull' }, [p[0] + Math.cos(a) * 1.8, p[1] + 1.2, p[2] + Math.sin(a) * 1.8], { summoned: true });
+      O.prey = prey[(Math.max(0, first) + i) % prey.length].id;
+      O.state = 'move';
+    }
+  }
+
   function stepSkill(Z, T, dt, ev) {
     const k = Z.skill;
     const s = k.s;
     const p = Z.body.pos;
     const rage = Z.enraged ? Z.boss.enrage : null;
-    const dmgK = dmgMul(S.stage) * (rage ? rage.dmg : 1);
+    // fixed: 사신의 낫 칼날·회전 베기처럼 정해진 피해(스테이지·성남 배율 없음)
+    const dmgK = s.fixed ? 1 : dmgMul(S.stage) * (rage ? rage.dmg : 1);
     if (k.phase === 'wind') {
-      if (s.kind === 'charge' || s.kind === 'leap' || s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage') {
+      if (s.kind === 'charge' || s.kind === 'leap' || s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage' || s.kind === 'disc') {
         // 예고 동안은 목표를 따라 돈다(마지막 0.3초는 고정 → 피할 틈). 도약은 처음 정한 예상 착지점을 바꾸지 않는다
         if (s.kind !== 'leap' && T && T.pos && k.until - S.clock > 300) { k.tx = T.pos[0]; k.ty = T.pos[1]; k.tz = T.pos[2]; }
         faceTo(Z, k.tx, k.tz, dt, 6);
       }
-      if (world) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
+      holdStill(Z, dt, T);
       if (S.clock < k.until) return;
       k.phase = 'act';
       k.t0 = S.clock;
@@ -2051,6 +2097,32 @@ export function createHorde(o = {}) {
           k.shots = (k.shots || 0) + 1;
           break;
         }
+        case 'disc': {
+          // 낫을 휘둘러 첫 원판. 나머지는 act에서 every 간격으로(체력이 적을수록 많이)
+          fireDisc(Z, k, dmgK);
+          k.shots = 1;
+          k.until = S.clock + s.every;
+          break;
+        }
+        case 'reap': {
+          // 낫을 크게 한 바퀴: 반경 안(높이 차 3 m 안)의 사람을 벤다. 그 뒤 spinMs 동안 제자리에서 빙글빙글 돈다(act)
+          addFx('reap', p, s.radius);
+          for (const P of aliveList()) {
+            if (!P.pos) continue;
+            if (hyp2(P.pos[0] - p[0], P.pos[2] - p[2]) <= s.radius && Math.abs(P.pos[1] - p[1]) < 3) {
+              hurtPlayer(P, s.dmg * dmgK, Z, ev, { area: true });
+              knock(P, p, s.knock, ev);
+            }
+          }
+          k.until = S.clock + s.spinMs;
+          break;
+        }
+        case 'skulls': {
+          spawnSkulls(Z, s, T);
+          addFx('summon', p, 2);
+          Z.skill = null;
+          return;
+        }
         default: Z.skill = null; return;
       }
     }
@@ -2059,7 +2131,8 @@ export function createHorde(o = {}) {
       case 'charge': {
         const sp = s.speed * (rage ? rage.speed : 1);
         const before = [p[0], p[2]];
-        if (world) moveCharacter(world, Z.body, { x: k.dx * sp, z: k.dz * sp }, dt, { radius: Z.radius, accel: 200 });
+        if (Z.fly) flyMove(Z, k.dx * sp, k.dz * sp, dt, T);
+        else if (world) moveCharacter(world, Z.body, { x: k.dx * sp, z: k.dz * sp }, dt, { radius: Z.radius, accel: 200 });
         else { p[0] += k.dx * sp * dt; p[2] += k.dz * sp * dt; }
         const moved = hyp2(p[0] - before[0], p[2] - before[1]);
         for (const P of aliveList()) {
@@ -2087,7 +2160,7 @@ export function createHorde(o = {}) {
           if (P.pos[1] - gy > 0.45) continue;
           hurtPlayer(P, s.dmg * dmgK, Z, ev, { area: true });
         }
-        if (world) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
+        holdStill(Z, dt, T);
         if (S.clock >= k.until) Z.skill = null;
         return;
       }
@@ -2115,7 +2188,7 @@ export function createHorde(o = {}) {
       }
       case 'barrage': {
         // 포탄이 떨어질 때까지 제자리. shots발을 다 떨어뜨리면 moveMs 동안 걸어 다니다 다시 포격한다
-        if (world) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
+        holdStill(Z, dt, T);
         if (S.clock < k.until) return;
         if (k.shots < s.shots) {
           k.phase = 'wind';
@@ -2126,6 +2199,29 @@ export function createHorde(o = {}) {
         }
         Z.skill = null;
         Z.skillReady[k.i] = S.clock + s.moveMs * (rage ? rage.cd : 1);
+        return;
+      }
+      case 'disc': {
+        holdStill(Z, dt, T);
+        if (T && T.pos) faceTo(Z, T.pos[0], T.pos[2], dt, 8);
+        if (S.clock < k.until) return;
+        if (k.shots < k.count) {
+          if (T && T.pos) { k.tx = T.pos[0]; k.ty = T.pos[1]; k.tz = T.pos[2]; k.target = T.id; }
+          fireDisc(Z, k, dmgK);
+          k.shots++;
+          k.until = S.clock + s.every;
+          ev.push({ type: 'skill', z: Z.id, boss: Z.boss.id, kind: s.kind, x: Math.round(k.tx * 100) / 100, z2: Math.round(k.tz * 100) / 100, ms: 0 });
+          return;
+        }
+        Z.skill = null;
+        Z.attackReady = S.clock + 400;
+        return;
+      }
+      case 'reap': {
+        // 빙글빙글: 몸을 빠르게 돌린다(화면은 방향으로 낫이 도는 모습을 그린다)
+        Z.yaw += dt * 22;
+        holdStill(Z, dt, T);
+        if (S.clock >= k.until) { Z.skill = null; Z.attackReady = S.clock + 500; }
         return;
       }
       default: Z.skill = null;

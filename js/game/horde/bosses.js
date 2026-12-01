@@ -1,8 +1,8 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 물량 막기의 보스 12종. 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
- *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격)을 값으로 조합한다.
+ * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신. 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
+ *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격·낫 칼날·회전 베기·해골 유도탄)을 값으로 조합한다.
  *          동작 구현은 director.js, 그림은 view.js. 이름·생김새는 이 게임에서 직접 지었다.
  */
 import { t } from '../../core/i18n.js';
@@ -23,11 +23,15 @@ export const SKILL_KINDS = Object.freeze({
   armor: 10,   // 잠시 받는 피해를 줄인다
   heal: 11,    // 둘레 좀비와 자신을 치유
   chain: 12,   // 곧게 날아가는 번개 구체. 맞은 사람에게서 가까운 다른 사람에게 튄다
-  barrage: 13  // 포격: 제자리에 서서 좁은 자리를 예고하고 포탄을 포물선으로 떨어뜨리기를 shots번, 그 뒤 moveMs 동안 걷는다
+  barrage: 13, // 포격: 제자리에 서서 좁은 자리를 예고하고 포탄을 포물선으로 떨어뜨리기를 shots번, 그 뒤 moveMs 동안 걷는다
+  disc: 14,    // 낫 칼날: 낫을 휘둘러 회전하는 칼날 원판을 곧게 날린다. 체력이 적을수록 every 간격으로 더 많이(최대 max발)
+  reap: 15,    // 회전 베기: 낫을 크게 빙글빙글 휘둘러 반경 안을 벤다
+  skulls: 16   // 해골 유도탄: 쏘면 부서지는 해골(rules.js ZOMBIE_TYPES.skull)을 min~max개 내보낸다. 체력이 적을수록 많이
 });
 export const SKILL_NAMES = Object.freeze({
   charge: t('horde.skill.charge'), slam: t('horde.skill.slam'), nova: t('horde.skill.nova'), leap: t('horde.skill.leap'), blink: t('horde.skill.blink'), summon: t('horde.skill.summon'),
-  volley: t('horde.skill.volley'), pool: t('horde.skill.pool'), scream: t('horde.skill.scream'), armor: t('horde.skill.armor'), heal: t('horde.skill.heal'), chain: t('horde.skill.chain'), barrage: t('horde.skill.barrage')
+  volley: t('horde.skill.volley'), pool: t('horde.skill.pool'), scream: t('horde.skill.scream'), armor: t('horde.skill.armor'), heal: t('horde.skill.heal'), chain: t('horde.skill.chain'), barrage: t('horde.skill.barrage'),
+  disc: t('horde.skill.disc'), reap: t('horde.skill.reap'), skulls: t('horde.skill.skulls')
 });
 const KIND_BY_CODE = new Map(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k]));
 export const skillKindOf = (code) => KIND_BY_CODE.get(code | 0) || null;
@@ -35,12 +39,13 @@ export const skillKindOf = (code) => KIND_BY_CODE.get(code | 0) || null;
 /** 장판 종류(스냅샷 번호) */
 export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5 });
 /** 투사체 종류(스냅샷 번호) */
-export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11 });
+export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11, disc: 12 });
 
 /**
  * hp = 5스테이지 기준 체력(bossHpMul을 곱한다. 첫 보스인 3스테이지는 약 0.85배), damage = 근접 피해(dmgMul을 곱한다), scale = 화면·히트박스 배율, radius = 충돌 반지름.
  * enrage = 체력이 at 아래로 내려가면 빨라지고 세지며 스킬을 더 자주 쓴다(원거리 공격 쿨타임도 cd배).
- * flying = 비행 좀비처럼 공중에서 움직인다. ranged = 일반 좀비의 원거리 공격과 같은 모양(rules.js ZOMBIE_TYPES), blast가 있으면 닿은 자리에서 터진다
+ * flying = 비행 좀비처럼 공중에서 움직인다(cruise = 노리는 사람 발보다 떠 있는 높이, 없으면 비행 좀비와 같은 5 m). ranged = 일반 좀비의 원거리 공격과 같은 모양(rules.js ZOMBIE_TYPES), blast가 있으면 닿은 자리에서 터진다.
+ * final = 최종 보스: 무작위로 뽑지 않고 HORDE.finalEvery 스테이지마다 홀로 나온다(director buildQueue). 스킬의 fixed = 피해에 스테이지·성남 배율을 곱하지 않는다
  */
 const BOSS_TABLE = [
   {
@@ -151,6 +156,19 @@ const BOSS_TABLE = [
     ranged: { every: 3200, speed: 18, dmg: 0, range: 42, windupMs: 650, kind: 'missile', blast: { r: 3.2, dmg: 30 } },
     skills: [],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
+  },
+  {
+    // 요청(2026-12-01): 50스테이지마다 홀로 나오는 보스 중의 보스. 사람 머리 높이로 떠다니며 낫을 쓴다. 체력은 일반 보스(약 2600)의 25배.
+    // 회전 베기(가까이) · 해골 유도탄(체력 50, 쏘면 부서짐, 3~10개) · 낫 칼날(회전하는 보라 원판, 1초 간격 1~5발) · 돌진. 낫 칼날·회전 베기·해골의 피해는 고정값
+    id: 'reaper', code: 13, name: t('horde.boss.reaper'), title: t('horde.bossTitle.reaper'), icon: '☠️', flying: true, cruise: 1, final: true,
+    color: 0x3a2f4d, accent: 0xb04cff, hp: 65000, speed: 3.6, scale: 2.6, radius: 0.5, damage: 30, attackMs: 1400, windupMs: 500, range: 2.4,
+    skills: [
+      { kind: 'reap', cd: 4500, windup: 900, spinMs: 650, radius: 5.5, dmg: 1000, knock: 10, fixed: true },
+      { kind: 'skulls', cd: 11000, windup: 800, min: 3, max: 10, cap: 20, fixed: true },
+      { kind: 'disc', cd: 6000, windup: 700, every: 1000, max: 5, speed: 16, range: 40, dmg: 500, r: 1, fixed: true },
+      { kind: 'charge', cd: 9000, windup: 800, speed: 20, maxMs: 1100, dmg: 40, width: 2.2, knock: 12 }
+    ],
+    enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   }
 ];
 
@@ -170,17 +188,18 @@ export const bossByCode = (code) => BY_CODE.get(code | 0) || null;
 export const bossById = (id) => BY_ID.get(String(id)) || null;
 
 /**
- * 이번 보스 스테이지의 보스 n마리. 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(11종을 고루 돌게),
- * 한 스테이지 안에서도 서로 다른 보스로 고른다(11종보다 많이 필요하면 겹친다).
+ * 이번 보스 스테이지의 일반 보스 n마리(최종 보스는 뽑지 않는다). 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(종류를 고루 돌게),
+ * 한 스테이지 안에서도 서로 다른 보스로 고른다(종류보다 많이 필요하면 겹친다).
  * rng = 0..1 난수, recent = 최근에 나온 보스 id들(앞쪽이 최근)
  */
+const REGULAR = BOSSES.filter((b) => !b.final);
 export function pickBosses(n, rng, recent = []) {
   const out = [];
   const avoid = new Set(recent.slice(0, Math.min(recent.length, 10 - n)));
   for (let i = 0; i < n; i++) {
-    let pool = BOSSES.filter((b) => !out.includes(b.id) && !avoid.has(b.id));
-    if (!pool.length) pool = BOSSES.filter((b) => !out.includes(b.id));
-    if (!pool.length) pool = BOSSES;
+    let pool = REGULAR.filter((b) => !out.includes(b.id) && !avoid.has(b.id));
+    if (!pool.length) pool = REGULAR.filter((b) => !out.includes(b.id));
+    if (!pool.length) pool = REGULAR;
     out.push(pool[Math.floor(rng() * pool.length) % pool.length].id);
   }
   return out;

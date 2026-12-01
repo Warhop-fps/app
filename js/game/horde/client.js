@@ -312,7 +312,12 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🪽', title: t('horde.c.second'), sub: t('horde.c.secondSub') });
         break;
       case 'boss':
-        if (H) H.banner({ icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
+        // 최종 보스(사신) 스테이지는 따로 크게 알린다
+        if (H) {
+          const fin = (ev.bosses || []).find((b) => b.final);
+          H.banner(fin ? { icon: fin.icon || '☠️', title: t('horde.c.finalBoss'), sub: t('horde.c.finalBossSub', { name: bossName(fin) }), ms: 4500 }
+            : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
+        }
         break;
       case 'bossDown':
         if (H) H.banner({ icon: '🏆', title: t('horde.c.bossDown', { name: bossName(ev) }), sub: ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '' });

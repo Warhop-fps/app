@@ -32,6 +32,7 @@ export const HORDE = Object.freeze({
   bossEvery: 3,           // 3스테이지마다 보스(3, 6, 9, …)
   twoBossFrom: 50,        // 50스테이지가 넘으면 보스 2마리(처음은 51스테이지)
   threeBossFrom: 100,     // 100스테이지가 넘으면 3마리(처음은 102스테이지)
+  finalEvery: 50,         // 50스테이지마다(50, 100, 150, …) 일반 보스 대신 최종 보스 사신(bosses.js reaper) 하나가 나온다
   simHz: 30,              // 좀비 이동·판단 고정 간격
   flowMs: 400,            // 흐름장(길찾기)을 다시 만드는 간격
   spawnSafeM: 16,         // 좀비가 나오는 자리는 살아 있는 사람에게서 이만큼 떨어져야 한다
@@ -106,7 +107,7 @@ export function rollDrop(rng, medP = HORDE.medChance, magP = HORDE.magChance) {
 }
 
 /** 좀비 종류별 경험치(강한 특수 좀비일수록 많다). 보스는 HORDE.bossXp, 보스가 불러낸 좀비는 1 */
-export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3 });
+export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3, skull: 1 });
 export const zombieXp = (typeId) => ZOMBIE_XP[typeId] || 1;
 
 /** 이 레벨에서 다음 레벨까지 필요한 경험치: 1레벨 10, 2레벨 20, 3레벨 30, … */
@@ -129,7 +130,7 @@ export function frostSlowMs(slow, rules = HORDE) {
  * speed(m/s), attackMs = 공격 간격, windupMs = 휘두르기 시작부터 맞는 순간까지, range = 공격이 닿는 거리(몸 중심끼리, m).
  * from = 처음 나오는 스테이지, weight = 그 뒤 섞이는 비율. scale은 화면 크기와 히트박스 크기의 배율이다.
  * ranged = 원거리 공격(every = 쿨타임). 쏘고 나면 쿨타임이 끝날 때까지 무작위 방향으로 돌아다니다가 다시 다가가 쏜다.
- * scheduled = 섞어 뽑지 않고 방장이 따로 시간에 맞춰 내보낸다(공중 자폭 새)
+ * scheduled = 섞어 뽑지 않고 방장이 따로 내보낸다(공중 자폭 새·사신의 해골 유도탄). fixedHp = 체력에 hpMul을 곱하지 않는다
  */
 export const ZOMBIE_TYPES = Object.freeze({
   walker: Object.freeze({
@@ -188,6 +189,13 @@ export const ZOMBIE_TYPES = Object.freeze({
     id: 'bird', code: 10, name: t('horde.zombie.bird'), hp: 45, speed: 9, damage: 0, attackMs: 1000, windupMs: 0, range: 1,
     radius: 0.3, scale: 0.6, from: 10, weight: 0, color: 0x2b2b30, cloth: 0x4a4a55, flying: true, scheduled: true,
     kamikaze: Object.freeze({ radius: 2.6, dmg: 10, trigger: 1.3, dive: 7, push: 7.5, up: 7, lifeMs: 25000 })
+  }),
+  // 해골 유도탄: 최종 보스 사신이 내보낸다(director 'skulls'). 체력 50(스테이지와 상관없이)이라 쏘면 부서지고, 노리는 사람의 가슴으로 곧장 날아와
+  // 닿으면 터진다(피해 500, fixed = 스테이지 배율 없음). 밀어내지 않는다. 사신이 불러낸 것이라 보급품을 떨어뜨리지 않고 남은 좀비 수에 들지 않는다
+  skull: Object.freeze({
+    id: 'skull', code: 11, name: t('horde.zombie.skull'), hp: 50, fixedHp: true, speed: 4.5, damage: 0, attackMs: 1000, windupMs: 0, range: 1,
+    radius: 0.3, scale: 0.6, from: 50, weight: 0, color: 0xe8e2d0, cloth: 0xb04cff, flying: true, scheduled: true,
+    kamikaze: Object.freeze({ radius: 1.8, dmg: 500, fixed: true, trigger: 1.2, dive: 1e9, push: 0, up: 0, lifeMs: 12000 })
   })
 });
 
@@ -238,6 +246,11 @@ export function bossCount(stage, rules = HORDE) {
   const s = stageOf(stage);
   if (s % rules.bossEvery !== 0) return 0;
   return s >= rules.threeBossFrom ? 3 : s >= rules.twoBossFrom ? 2 : 1;
+}
+
+/** 최종 보스 사신이 나오는 스테이지인가(finalEvery의 배수). 이 스테이지는 일반 보스 대신 사신 하나만 나온다 */
+export function isFinalStage(stage, rules = HORDE) {
+  return rules.finalEvery > 0 && stageOf(stage) % rules.finalEvery === 0;
 }
 
 /** 보스 체력 배율: 3스테이지 약 0.85배, 5스테이지 1배, 25스테이지 약 3.1배, 50스테이지 약 7배, 100스테이지 약 19배 */
