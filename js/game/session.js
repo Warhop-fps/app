@@ -3478,7 +3478,7 @@ export function createSession(options = {}) {
     frame,
     /** Tab 점수판 데이터(world.setScoreboard에 이미 연결됨) */
     scoreboard: scoreboardData,
-    /** (시험·진단) 서버 판정 경기면 { self, paid, enemies:[{ id, pos, alive }], corrections, snaps, maxErr, lastAck }, 아니면 null */
+    /** (시험·진단) 서버 판정 경기면 { self, paid, gr(게임 서버 방 id), enemies:[{ id, pos, alive }], corrections, snaps, maxErr, lastAck }, 아니면 null */
     debugServer() {
       const c = current;
       if (!c || !c.server) return null;
@@ -3489,7 +3489,7 @@ export function createSession(options = {}) {
         const vp = viewPlayer(a.id);
         if (r && r.pos) enemies.push({ id: a.id, pos: r.pos.slice(), alive: !!(vp && vp.alive) && !a.dead });
       }
-      return { self: c.server.link.self, paid: c.server.link.paid, enemies, ...c.server.link.stats() };
+      return { self: c.server.link.self, paid: c.server.link.paid, gr: c.server.gr, enemies, ...c.server.link.stats() };
     },
     get phase() { return phase; },
     get net() { return net; },

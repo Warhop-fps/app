@@ -15,6 +15,7 @@ import { createMatch } from '../../js/game/match.js';
 import { aimAt } from '../core/combat.js';
 import { verifyEnvelope } from '../api/src/result-sign.js';
 import { startTestServer, until } from './helpers.mjs';
+import { createFakeClient } from '../tools/fake-client.js';
 
 const SECRET = 'test-secret-0123456789abcdef-0123456789';
 const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -250,6 +251,37 @@ describe('서버 판정 개인전(세션 + 진짜 게임 서버)', () => {
         assert.equal(row.kills, c.account.recorded[0].summary.kills);
       }
     } finally {
+      env.dispose();
+      await server.close();
+    }
+  });
+
+  test('중계 방에 없는 서버 봇 둘이 게임 서버 방에 들어와도 두 세션이 끝까지 간다(4인 개인전)', { timeout: 150000 }, async (t) => {
+    const server = await startTestServer({ matchRules: { loadoutMs: 300, spawnProtectMs: 0, timeLimitMs: 120000 }, map: 'arena', serverRatio: 1 });
+    const env = stage({ url: server.url, chooseEngine: async () => 'server' });
+    const a = env.client('a', '하늘');
+    const b = env.client('b', '구름');
+    const bots = [];
+    try {
+      await openRoom(env, a, b);
+      await new Promise((r) => setImmediate(r));
+      env.play();
+      a.ui.fire('room:start', {});
+      await until(() => a.session.state.phase === 'match' && b.session.state.phase === 'match', 8000, '둘 다 경기 화면');
+      const gr = env.hub.sent.find((m) => m.event === 'mx' && m.payload.eng === 's').payload.gr;
+      for (let i = 0; i < 2; i++) {
+        const c = createFakeClient({ url: server.url, room: gr, name: `봇${i + 1}`, behavior: 'fight', quickRespawn: true });
+        bots.push(c);
+        await c.ready;
+      }
+      await until(() => a.session.debugServer() && a.session.debugServer().enemies.length === 3, 10000, '방장 화면에 적 셋');
+      await until(() => a.session.phase === 'results' && b.session.phase === 'results', 120000, '경기 끝');
+      const ra = a.ui.lastShown('results');
+      t.diagnostic(`우승 ${ra.winnerName}, 순위 ${JSON.stringify(ra.ranking.map((r) => [r.name, r.kills]))}`);
+      assert.equal(ra.ranking.length, 4, '봇 둘도 순위표에');
+      assert.ok(ra.ranking[0].kills >= 5);
+    } finally {
+      await Promise.all(bots.map((c) => c.close()));
       env.dispose();
       await server.close();
     }
