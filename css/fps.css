@@ -1765,6 +1765,11 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
 .sk-shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; align-items: stretch; outline: none; }
 .sk-shop-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; transition: border-color .12s, box-shadow .12s; }
 .sk-shop-card.is-equipped { border-color: rgba(232, 163, 61, .75); box-shadow: 0 0 0 1px rgba(232, 163, 61, .3), 0 14px 34px rgba(0, 0, 0, .38); }
+/* 무기 그림: 모형 옆모습(투명 배경)을 회색 받침 위에 놓는다. 어두운 총이 어두운 카드에 묻히지 않게 받침을 밝게 둔다 */
+.sk-shop-art { display: grid; place-items: center; aspect-ratio: 5 / 2; margin: -4px -4px 0; border-radius: 2px; overflow: hidden;
+  background: radial-gradient(120% 140% at 50% 38%, #8b9198 0%, #6b7178 46%, #474c53 100%); box-shadow: inset 0 0 0 1px var(--sk-edge), inset 0 -18px 28px rgba(11, 15, 20, .28); }
+.sk-shop-art-img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 5px 5px rgba(0, 0, 0, .35)); pointer-events: none; user-select: none; }
+.sk-shop-card.has-art .sk-lo-ico { display: none; }
 .sk-shop-head { display: flex; align-items: flex-start; gap: 10px; }
 .sk-shop-names { flex: 1; min-width: 0; }
 .sk-shop-name { font-size: 16px; font-weight: 800; line-height: 1.25; }
@@ -2327,6 +2332,7 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
   .sk-shop-note { flex-basis: 160px; font-size: 12px; }
   .sk-shop-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
   .sk-shop-card { gap: 6px; padding: 8px 10px; }
+  .sk-shop-art { aspect-ratio: 3 / 1; margin: 0; }
   .sk-shop-head { gap: 8px; }
   .sk-shop-name { font-size: 14px; }
   .sk-shop-state { font-size: 12px; }

@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 상점 = 무기고(ARMORY). 큰 탭에 선 아이콘을 붙인다. 무기는 큰 탭(주무기·보조무기·근접무기·투척무기) 아래 def.category로 나눈 작은 탭으로 보여 주고, 무기 카드(이름·가격·막대·스탯·구매/장착), 이모트 탭(휠 8칸 장착·구매·미리 듣기)을 보여 준다.
+ * Purpose: 상점 = 무기고(ARMORY). 큰 탭에 선 아이콘을 붙인다. 무기는 큰 탭(주무기·보조무기·근접무기·투척무기) 아래 def.category로 나눈 작은 탭으로 보여 주고, 무기 카드(모형 옆모습 그림·이름·가격·막대·스탯·구매/장착), 이모트 탭(휠 8칸 장착·구매·미리 듣기)을 보여 준다.
  *          포인트는 계정이 바뀔 때마다 바로 갱신한다. 이벤트: shop:back, shop:preview { id }, ui:sound { name:'purchase' }.
  *          카드는 다시 만들지 않고 고쳐서 키보드 포커스를 잃지 않는다.
  *          캐릭터 탭: 초상(ui.setAvatarArt로 받은 그림, 없으면 아이콘)·구매·장착. 초상은 탭을 처음 열 때 그린다.
@@ -13,6 +13,7 @@ import { avatarArtEl, barMeters, makeScreen, normWeapon, pointsBadge } from './p
 import { uiIcon, weaponGlyph } from './icons.js';
 import { onlineState, orderStatusText, paintNote } from './online.js';
 import { DEFAULT_LOADOUT, PREMIUM_PRICE } from '../weapons/defs.js';
+import { weaponThumbUrl } from '../weapons/models.js';
 import { EMOTES, EMOTE_WHEEL, TEAMS, TEAM_IDS } from '../core/consts.js';
 import { AVATARS, DEFAULT_AVATAR } from '../core/avatar-defs.js';
 import { t, loc, fmtNum, getLang } from '../core/i18n.js';
@@ -205,7 +206,11 @@ export function createShop(ctx) {
     const state = h('span', { class: 'sk-shop-state' });
     const need = h('p', { class: 'sk-shop-need' });
     const action = h('button', { type: 'button', class: 'sk-btn sk-shop-action', onclick: () => act(card) });
-    const articleEl = h('article', { class: 'sk-shop-card sk-steel', 'aria-label': w.name },
+    // 무기 그림: Blender 모형의 옆모습(weapon-art-manifest의 thumb). 그림이 없는 무기는 선 아이콘만 보인다
+    const thumb = weaponThumbUrl(w.id);
+    const articleEl = h('article', { class: 'sk-shop-card sk-steel' + (thumb ? ' has-art' : ''), 'aria-label': w.name },
+      thumb ? h('div', { class: 'sk-shop-art', 'aria-hidden': 'true' },
+        h('img', { class: 'sk-shop-art-img', src: thumb, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' })) : null,
       h('header', { class: 'sk-shop-head' },
         h('span', { class: 'sk-lo-ico', 'aria-hidden': 'true' }, uiIcon(weaponGlyph(w.id, w.slot))),
         h('div', { class: 'sk-shop-names' },

@@ -28,6 +28,7 @@
  */
 import * as THREE from 'three';
 import { getDef } from './defs.js';
+import { WEAPON_MODELS, hasWeaponModel, loadWeaponModel, weaponModelReady } from './models.js';
 
 export const VIEWMODEL_LAYER = 30;
 /** 모형을 가진 무기 id(DESIGN 3.2 표 순서) */
@@ -45,8 +46,20 @@ const COLOR = {
   drum: 0xe2b52a, drumDark: 0x9a7612, glove: 0x565a60, cuff: 0x24262a, sleeve: 0x3a4a5c,
   lens: 0x3d8fe0, lensDark: 0x0d1a2a, dot: 0xff3a30, tritium: 0x9dff6a, brass: 0x8f7038, iron: 0x24272c, lacquer: 0x0c0d10,
 };
-/** 팀별 소매 색(core TEAMS 색과 맞춤) */
+COLOR.shirt = 0x3b4046;          // 전투복 소매(중성 색). 팀 색은 소맷부리 띠에만 쓴다
+/** 팀별 소맷부리 띠 색(core TEAMS 색과 맞춤) */
 const TEAM_SLEEVE = { owner: 0x22407a, charterer: 0xb8323b };
+/** 소매 단면 [반지름, 길이]: 손목 쪽 16cm는 천이 뭉쳐 주름지고 팔꿈치 쪽으로 굵어진다 */
+const SLEEVE_PROFILE = (() => {
+  const pts = [[0.0312, 0]];
+  for (let i = 1; i <= 44; i++) {
+    const z = 0.004 + (i / 44) * 0.656;
+    const base = 0.0322 + (0.0372 - 0.0322) * (z / 0.66);
+    const fold = z < 0.17 ? 0.0021 * Math.sin((z / 0.036) * Math.PI * 2 + 0.6) * (1 - z / 0.17) : 0;
+    pts.push([base + fold, z]);
+  }
+  return pts;
+})();
 /** 표에 있지만 빌더가 없는 무기는 kind로 닮은 모형을 쓴다 */
 const KIND_FALLBACK = { rifle: 'ar_std', dmr: 'dm_mark', smg: 'sm_vx3', shotgun: 'sg_bx12', sniper: 'sr_bolt', pistol: 'pt_std', melee: 'ml_knife', grenade: 'gr_frag', launcher: 'sg_bx12', rocket: 'sr_heavy', lmg: 'ar_std' };
 
@@ -298,11 +311,24 @@ export function createViewmodel(camera, opts = {}) {
     return m;
   }
   const paintCache = new Map();
-  /** 같은 색·질감이면 재질을 나눠 쓴다(무기별 색 파라미터용) */
+  const hsl = { h: 0, s: 0, l: 0 };
+  /**
+   * 같은 색·질감이면 재질을 나눠 쓴다(무기별 색 파라미터용).
+   * 몸통 색은 채도·밝기를 낮춰 실제 장비의 도장 색(무광 회색·카키·올리브 쪽)에 가깝게 한다.
+   * glow를 0.15 이상 준 포인트 색(무기 구분용)은 그대로 둔다. 그보다 약한 포인트(손잡이 패널 등)는 함께 차분해진다.
+   */
   function paint(color, o = {}) {
     const key = `${color}|${o.rough ?? ''}|${o.metal ?? ''}|${o.glow ?? ''}`;
     let m = paintCache.get(key);
-    if (!m) { m = std(color, o); paintCache.set(key, m); }
+    if (!m) {
+      let c = color;
+      if ((o.glow ?? 0.1) < 0.15) {
+        const k = new THREE.Color(color).getHSL(hsl);
+        c = new THREE.Color().setHSL(k.h, k.s * 0.5, k.l * 0.82).getHex();
+      }
+      m = std(c, o);
+      paintCache.set(key, m);
+    }
     return m;
   }
   const M = {
@@ -315,7 +341,8 @@ export function createViewmodel(camera, opts = {}) {
     drumDark: std(COLOR.drumDark, { rough: 0.6, metal: 0.3 }),
     glove: std(COLOR.glove, { rough: 0.85, metal: 0, glow: 0.14 }),
     cuff: std(COLOR.cuff, { rough: 0.8, metal: 0, glow: 0.12 }),
-    sleeve: std(COLOR.sleeve, { rough: 0.95, metal: 0, glow: 0.12 }),
+    sleeve: std(COLOR.shirt, { rough: 0.95, metal: 0, glow: 0.1 }),
+    band: std(COLOR.sleeve, { rough: 0.7, metal: 0, glow: 0.12 }),
     lens: std(COLOR.lens, { rough: 0.1, metal: 0.6, glow: 0.45 }),
     lensDark: std(COLOR.lensDark, { rough: 0.1, metal: 0.4, glow: 0.05 }),
     brass: std(COLOR.brass, { rough: 0.32, metal: 0.95, glow: 0.04 }),
@@ -326,6 +353,34 @@ export function createViewmodel(camera, opts = {}) {
   M.tritium = new THREE.MeshBasicMaterial({ color: COLOR.tritium, transparent: true, fog: false, toneMapped: false });
   M.glass = new THREE.MeshStandardMaterial({ color: 0x88c4ff, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.16, depthWrite: false, fog: false, side: THREE.DoubleSide });
   owned.mats.add(M.dot); owned.mats.add(M.tritium); owned.mats.add(M.glass);
+
+  /** 결 텍스처(밝기만, 색은 재질 색). 천은 가로·세로 실 결, 가죽은 잔주름과 얼룩 */
+  function grainTexture(kind) {
+    const t = canvasTexture(256, 256, (c, w, h) => {
+      const img = c.createImageData(w, h), d = img.data;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let v;
+          if (kind === 'weave') {
+            const warp = (x >> 1) % 2 ? 0.06 : -0.06, weft = (y >> 1) % 2 ? 0.05 : -0.05;
+            v = 0.86 + ((x + y) % 4 < 2 ? warp : weft) + (hash2(x, y) - 0.5) * 0.1 + (vnoise(x / 22, y / 22) - 0.5) * 0.16;
+          } else {
+            v = 0.84 + (vnoise(x / 6, y / 6) - 0.5) * 0.18 + (vnoise(x / 40, y / 40) - 0.5) * 0.2 + (hash2(x, y) - 0.5) * 0.05;
+          }
+          const k = Math.round(clamp(v, 0, 1) * 255), i = (y * w + x) * 4;
+          d[i] = d[i + 1] = d[i + 2] = k; d[i + 3] = 255;
+        }
+      }
+      c.putImageData(img, 0, 0);
+    });
+    if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(kind === 'weave' ? 6 : 3, kind === 'weave' ? 2 : 3); }
+    return t;
+  }
+  {
+    const weave = grainTexture('weave'), leather = grainTexture('leather');
+    if (weave) { M.sleeve.map = weave; M.sleeve.bumpMap = weave; M.sleeve.bumpScale = 0.6; M.cuff.map = weave; }
+    if (leather) { M.glove.map = leather; M.glove.bumpMap = leather; M.glove.bumpScale = 0.8; }
+  }
 
   // ── 도형 도우미 ─────────────────────────────────────────────
   function add(geo, mat, parent, x = 0, y = 0, z = 0, order = 0) {
@@ -401,8 +456,13 @@ export function createViewmodel(camera, opts = {}) {
     m.rotation.y = rotY;
     return m;
   }
-  const label = (parent, text, w, h, x, y, z, color, stroke = 'rgba(0,0,0,0.55)') =>
-    decal(parent, w, h, x, y, z, -Math.PI / 2, textDraw([{ text, size: 0.78, y: 0.54, color, stroke }]));
+  /**
+   * 옆면 이름. 실제 총의 각인처럼 작고 흐리게 새긴다(크게 쓴 흰 글자는 장난감처럼 보인다).
+   * color·stroke는 예전 호출과 맞추려고 받기만 한다.
+   */
+  const label = (parent, text, w, h, x, y, z) =>
+    decal(parent, w * 0.5, h * 0.5, x, y - h * 0.18, z, -Math.PI / 2,
+      textDraw([{ text, size: 0.72, y: 0.54, color: 'rgba(214,218,224,0.34)', weight: 600 }]));
   const shortOf = (id) => { const d = getDef(id); return (d && d.short) || id; };
   const accentOf = (id, fallback) => { const d = getDef(id); return d && d.color ? new THREE.Color(d.color).getHex() : fallback; };
 
@@ -475,8 +535,9 @@ export function createViewmodel(camera, opts = {}) {
     const fore = new THREE.Group();
     fore.position.set(s * (r + 0.014), -0.002, 0.016).applyQuaternion(hand.quaternion);
     g.add(fore);
-    cyl(0.0285, 0.0305, 0.05, M.cuff, fore, 'z', 0, 0, 0.022);
-    cyl(0.037, 0.0295, 0.66, M.sleeve, fore, 'z', 0, 0, 0.375);
+    cyl(0.0285, 0.0305, 0.05, M.cuff, fore, 'z', 0, 0, 0.022);          // 장갑 목(고무 밴드)
+    lathe(SLEEVE_PROFILE, M.sleeve, fore, 0, 0, 0.034, 18);              // 소매: 손목 쪽이 주름져 뭉친다
+    lathe([[0.0348, 0], [0.0348, 0.009], [0.0332, 0.009], [0.0332, 0], [0.0348, 0]], M.band, fore, 0, 0, 0.03, 18);   // 팀 색 소맷부리 띠
     g.userData.base = g.position.clone();
     g.userData.fore = fore;
     g.userData.side = side;
@@ -2810,12 +2871,131 @@ export function createViewmodel(camera, opts = {}) {
     return model;
   }
 
+  // ── Blender 모형(glb) ──────────────────────────────────────
+  // 빌더가 돌려준 손 위치·반동·자세 값과 움직이는 부품 그룹은 그대로 두고, 그 안의 도형만 glb 메시로 바꾼다.
+  // 부품 노드(탄창 등)는 빌더의 같은 이름 그룹 밑으로 옮겨 기존 재장전·사격 동작이 그대로 움직인다.
+  const glbSwap = new Set();      // 받기가 끝나 다시 만들어야 하는 모형 id
+  const GLB_ORDER = { sight_glass: 2, sight_dot: 3 };
+  function requestGlb(key) {
+    if (!hasDOM || !hasWeaponModel(key) || weaponModelReady(key)) return;
+    loadWeaponModel(key).then((scene) => { if (scene && models[key] && !models[key].glb) glbSwap.add(key); });
+  }
+  function useGlb(m, key) {
+    const src = weaponModelReady(key);
+    if (!src) return false;
+    const spec = WEAPON_MODELS[key];
+    const parts = new Set(Object.values(m.parts));
+    const drop = [];
+    m.g.traverse((o) => { if (o.isMesh && !parts.has(o)) drop.push(o); });
+    for (const o of drop) { o.removeFromParent(); if (owned.geos.delete(o.geometry)) o.geometry.dispose(); }
+    // 부품 자체가 메시인 것(칼날 등)은 동작이 그 객체를 움직이므로 남기고 도형만 비운다. 모형의 같은 이름 노드가 그 밑으로 들어온다
+    for (const p of parts) {
+      if (!p.isMesh) continue;
+      if (owned.geos.delete(p.geometry)) p.geometry.dispose();
+      p.geometry = new THREE.BufferGeometry();
+      owned.geos.add(p.geometry);
+    }
+    const copy = src.clone(true);
+    const mats = new Map();
+    copy.traverse((o) => {
+      if (!o.isMesh) return;
+      let mm = mats.get(o.material);
+      if (!mm) {
+        mm = o.material.clone();
+        mm.transparent = true;
+        mm.depthWrite = mm.opacity >= 1;
+        mm.fog = false;
+        if (envTex && mm.isMeshStandardMaterial) { mm.envMap = envTex; mm.envMapIntensity = 1.15; }
+        owned.mats.add(mm);
+        mats.set(o.material, mm);
+      }
+      o.material = mm;
+      o.userData.noBake = true;
+      o.userData.vmOrder = GLB_ORDER[o.name] || 0;
+    });
+    m.g.add(copy);
+    m.g.updateMatrixWorld(true);
+    for (const name of spec.parts) {
+      const node = copy.getObjectByName(name), target = m.parts[name];
+      if (!node || !target || !target.isObject3D) continue;
+      // pivot_<부품> 표시점: 그 부품이 코드 도형과 다른 자리에 있는 모형(재장전 때 손이 가는 곳·도는 중심을 옮긴다). 모형 바로 밑 묶음만
+      const pv = copy.getObjectByName(`pivot_${name}`);
+      if (pv && target.parent === m.g) target.position.copy(pv.position);
+      target.attach(node);
+    }
+    const mz = copy.getObjectByName('muzzle');
+    if (mz && m.muzzle) m.muzzle.position.copy(mz.position);
+    if (mz && m.muzzle2) { m.muzzle2.position.y = mz.position.y; m.muzzle2.position.z = mz.position.z; }   // 쌍발: 왼손 총도 같은 모양
+    // 손 자리 표시점(hand_r·hand_l)이 있으면 그 모형의 손잡이·총열덮개에 맞춘다(코드 도형과 길이가 다른 모형)
+    for (const [name, arm] of [['hand_r', m.arms.R], ['hand_l', m.arms.L]]) {
+      const hp = copy.getObjectByName(name);
+      if (hp && arm) { arm.position.copy(hp.position); arm.userData.base.copy(hp.position); }
+    }
+    const sight = copy.getObjectByName('sight');
+    if (sight && Array.isArray(m.ads)) m.ads = [m.ads[0], -sight.position.y, m.ads[2]];
+    m.glb = true;
+    return true;
+  }
+  /**
+   * 받기가 끝난 모형으로 바꾼다. 손에 들고 화면에 보이는 무기는 바꾸지 않고(싸우는 중에 모양이 튀지 않게)
+   * 다른 무기로 바꾸거나 화면에서 숨었을 때(사망·관전) 바꾼다.
+   */
+  function applyGlbSwaps() {
+    if (!glbSwap.size) return;
+    for (const key of [...glbSwap]) {
+      const old = models[key];
+      // 들고 보이는 무기는 바꾸지 않는다. 단 꺼내는 동작 중(drawT < 1)이거나 스코프로 모형이 숨었으면 바꾼다(배틀로얄·좀비 줍기는 들자마자 받기 시작하므로)
+      if (old && !old.glb && cur === old && visible && root.visible && drawT >= 1) continue;
+      glbSwap.delete(key);
+      if (!old || old.glb) continue;
+      const held = cur === old;
+      if (held) {
+        // 부착물·총구 섬광은 옛 모형에 매달려 있다: 먼저 떼고, 부착물은 다음 프레임에 새 모형 기준으로 다시 단다
+        clearAttach();
+        attSig = '';
+        if (flash) pose.add(flash.g);
+      }
+      // 손 지오메트리는 모형끼리 나눠 쓰므로(handCache) 버리지 않는다
+      const shared = new Set();
+      for (const h of handCache.values()) { shared.add(h.glove); shared.add(h.plate); }
+      old.g.removeFromParent();
+      old.g.traverse((o) => { if (o.isMesh && !shared.has(o.geometry) && owned.geos.delete(o.geometry)) o.geometry.dispose(); });
+      delete models[key];
+      warmModel(ensureModel(key));
+      if (held) {
+        const id = curId;
+        curId = null; cur = null;
+        const keepDraw = drawT, keepAds = adsBlend;   // 꺼내던 동작·조준 상태를 이어 간다(처음부터 다시 꺼내지 않게)
+        setWeapon(id);
+        drawT = keepDraw; adsBlend = keepAds;
+      }
+    }
+  }
+  /** prewarm이 받은 렌더러로 새 모형의 셰이더·텍스처를 미리 준비한다(처음 보일 때 끊기지 않게) */
+  let warmRenderer = null;
+  function warmModel(m) {
+    if (!warmRenderer || !m) return;
+    const was = m.g.visible;
+    m.g.visible = true;
+    try {
+      warmRenderer.compile(root, camera, mountScene || undefined);
+      if (warmRenderer.initTexture) {
+        m.g.traverse((o) => {
+          if (!o.isMesh || !o.material) return;
+          for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (o.material[k]) warmRenderer.initTexture(o.material[k]);
+        });
+      }
+    } catch (e) { /* 지원하지 않으면 첫 사용 때 준비된다 */ }
+    m.g.visible = was;
+  }
+
   function ensureModel(id) {
     const key = builderIdFor(id);
     if (!models[key]) {
       const m = BUILDERS[key]();
       m.id = key;
       m.def = getDef(key) || {};
+      useGlb(m, key);                        // 받아 둔 모형이 있으면 쓴다. 받기는 실제로 들 때(setWeapon)·장비를 정할 때(requestArt)만
       models[key] = finalize(m);
     }
     return models[key];
@@ -3034,6 +3214,7 @@ export function createViewmodel(camera, opts = {}) {
     if (!id) return false;
     if (id === curId && cur) { syncShield(); return true; }
     const m = ensureModel(id);
+    requestGlb(builderIdFor(id));
     for (const k of Object.keys(models)) models[k].g.visible = models[k] === m;
     curId = id;
     cur = m;
@@ -3530,6 +3711,7 @@ export function createViewmodel(camera, opts = {}) {
   function update(dt, s = {}) {
     dt = clamp(num(dt, 0), 0, 0.1);
     s = s || {};
+    applyGlbSwaps();
     if (s.weaponId && s.weaponId !== curId) setWeapon(s.weaponId);
     if (!cur) setWeapon('ar_std');
     const m = cur;
@@ -3807,13 +3989,14 @@ export function createViewmodel(camera, opts = {}) {
 
   function setTeam(team) {
     const c = TEAM_SLEEVE[team] ?? COLOR.sleeve;
-    M.sleeve.color.setHex(c);
-    M.sleeve.emissive.setHex(c).multiplyScalar(0.12);
+    M.band.color.setHex(c);
+    M.band.emissive.setHex(c).multiplyScalar(0.12);
   }
   if (opts.team) setTeam(opts.team);
 
   /** 모든 모형을 만들고 셰이더·텍스처·환경맵을 미리 준비한다. 첫 교체·첫 베기에서 끊기지 않게 로딩 화면에서 한 번 부른다 */
   function prewarm(renderer) {
+    if (renderer) warmRenderer = renderer;
     for (const id of VIEWMODEL_IDS) ensureModel(id);
     if (!renderer) return;
     try {
@@ -3840,17 +4023,26 @@ export function createViewmodel(camera, opts = {}) {
     /** 최상위 그룹(디버그용) */
     group: root,
     setWeapon,
+    /** 장비(주무기·보조·칼·투척)를 정했을 때 그 무기들의 Blender 모형만 미리 받는다(36종을 한꺼번에 받지 않게) */
+    requestArt: (ids) => { for (const id of ids || []) if (typeof id === 'string') requestGlb(builderIdFor(id)); },
     play,
     update,
     setTeam,
     getMuzzleWorld,
     /** 사망·관전 때 숨기기 */
-    setVisible: (v) => { visible = !!v; root.visible = visible; syncShield(); },
+    // 숨을 때와 다시 보이기 직전에 받아 둔 모형으로 바꾼다(보이는 동안 든 무기는 바꾸지 않으므로)
+    setVisible: (v) => { const nv = !!v; if (nv !== visible) { visible = false; applyGlbSwaps(); } visible = nv; root.visible = visible; syncShield(); },
     /** 방패 칼 증강: 칼을 들고 있을 때만 왼손에 방패를 그린다 */
     setShield: (on) => { shieldOn = !!on; syncShield(); },
     isShieldShown: () => !!(shieldG && shieldG.visible),
     setClearDepth: (v) => { clearDepth = !!v; },
     getWeaponId: () => curId,
+    /** 이 무기를 지금 무엇으로 그리나: 'glb'(Blender 모형) | 'loading'(받는 중) | 'code'(코드 도형). 시험·QA용 */
+    getArtState: (id) => {
+      const key = builderIdFor(id);
+      if (models[key] && models[key].glb) return 'glb';
+      return hasWeaponModel(key) && !weaponModelReady(key) ? 'loading' : 'code';
+    },
     /** 배틀로얄 부착물 모형: { optic, grip, mag, muzzle } | null(떼기) */
     setAttachments,
     /** 총구 섬광 크기 배율(소염기 0.3, 기본 1) */
