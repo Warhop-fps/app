@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 원격 아바타(현대 특수부대 대원 7명, 뼈대 있는 GLB 모델). 스냅샷을 보간해 몸을 움직이고 이름표·히트 대상·상점 초상을 맡는다.
+ * Purpose: 원격 아바타(대원 14명, 뼈대 있는 GLB 모델). 스냅샷을 보간해 몸을 움직이고 이름표·히트 대상·상점 초상·이모트 미리 보기·이모트 효과 입자를 맡는다.
  */
 /*
  *   const avatars = createAvatars({ scene, camera });   // 대원 모델(assets/models/operators/operators.glb)을 바로 받기 시작한다
@@ -19,14 +19,16 @@
  *   await avatars.prewarm(fn)                // 맵 로드 때: 모델을 기다리고(실패하면 던진다) 모든 대원 × 두 팀 몸·든 무기를 장면에 잠깐 넣고 fn(컴파일·한 번 그리기)
  *   avatars.compileWarm(webglRenderer, camera) // 그림자 켬·끔 등 품질이 바뀐 뒤 셰이더만 다시 준비
  *   createAvatarPortraits(webglRenderer).get(id, team) → 'data:image/png…' | null   // 상점·마이페이지 초상(같은 모델로 한 번씩 그려 둔다)
+ *   createAvatarPortraits(webglRenderer).stage(canvas, id, team, emote, dt) → boolean  // 상점 이모트 미리 보기: 그 대원이 이모트를 하는 한 장면을 canvas에
  *
  * 모델(engine/operator-model.js): Quaternius Ultimate Modular Men SWAT(CC0) 몸에 대원마다 다른 머리 장비를 붙였다(PRODUCT_PLAN.md 4절).
- *   몸 치수·히트박스는 모두 같다. 전투복은 어두운 팀 색, 완장·어깨 패치·가슴·등 표식·헬멧 띠는 밝은 팀 색이다.
+ *   키와 히트박스는 모두 같다(체형 보정은 engine/operator-build.js, 히트박스 안쪽에서만). 전투복은 어두운 팀 색, 완장·어깨 패치·가슴·등 표식·헬멧 띠는 밝은 팀 색이다.
  *   그리기 호출: 몸 1(뼈대 메시, 장비까지 한 덩어리) + 든 무기 1 + 이름표 1 (+ AI 안경 1). 대원·팀을 바꿔도 지오메트리만 바꾼다.
  *   모델을 아직 받는 중이면 몸 없이 이름표·히트 대상만 있고, 받으면 바로 몸이 붙는다.
  *   받지 못하면 prewarm이 이유를 담아 던진다 → 맵 불러오기가 실패로 끝나고 화면에 오류가 뜬다(예전 상자 인물로 몰래 대신하지 않는다).
  * 든 무기: state.slot === 3이면 총 대신 칼(카타나·구르카·가방·전기톱은 제 모양, 그 밖은 나이프). 슬롯 없이 weaponId가 'ml_'로 시작해도 칼이다.
  * 이모트(MODES.md 4.5): 스냅샷 emote(번호, 0 = 없음)면 engine/emoteanim.js의 포즈를 뼈에 옮겨 재생한다. 총은 등에 멘다. 히트박스는 서 있는 그대로.
+ *   이모트 소품(깃발·쌍안경)은 몸이 직접 들고, 효과 입자(하트·색종이 등)는 모든 대원 것을 engine/emote-fx.js의 점 구름 하나로 그린다(그리기 호출 +1).
  * 모델 좌표: 발바닥 원점, 정면 = 로컬 -Z (yaw 0이면 -Z를 봄). 머리 중심 1.62 m = HITBOX.HEAD.
  * 앉기: state.crouch → 0.12초에 걸쳐 엉덩이를 낮춘 자세(머리 ≈ 1.12 m = HITBOX_CROUCH.HEAD). getTargets().crouch가 같은 비율이다.
  */
@@ -39,6 +41,7 @@ import { OPERATOR_IDS } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
 import { OperatorBody, loadOperators, operatorsReady } from './operator-model.js';
 import { corpseState } from './corpse.js';
+import { createEmoteFx } from './emote-fx.js';
 
 const FONT = "'Pretendard','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif";
 
@@ -304,6 +307,14 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
   let lastNow = 0;
   let local = null; // 3인칭(이모트) 때 보이는 내 몸 — 히트 대상·목록에는 넣지 않는다
   let warm = null;
+  const fx = createEmoteFx(scene);
+  /** 몸이 쌓아 둔 이모트 효과 사건을 입자로 터뜨린다 */
+  function drainFx(a) {
+    const q = a.body && a.body.fxOut;
+    if (!q || !q.length) return;
+    if (a.visible) for (const e of q) fx.burst(e.kind, e.pos, e.n);
+    q.length = 0;
+  }
 
   function onReady(tpl) {
     mgr.tpl = tpl;
@@ -395,8 +406,9 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
         mgr.frustum = frustum;
       } else mgr.frustum = null;
       const rt = now - interpDelay;
-      for (const a of map.values()) a.update(rt, dt);
-      if (local && local.visible) local.update(0, dt);
+      for (const a of map.values()) { a.update(rt, dt); drainFx(a); }
+      if (local && local.visible) { local.update(0, dt); drainFx(local); }
+      fx.update(dt);
     },
     /**
      * 3인칭(이모트) 때 내 몸을 그린다. player.getBodyState()를 매 프레임 그대로 넘기면 된다(core main.js가 함).
@@ -439,6 +451,8 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
       catch (err) { /* 미지원 */ }
       finally { scene.remove(g); }
     },
+    /** 이모트 효과 입자(engine/emote-fx.js). 지금 떠 있는 입자 수는 emoteFx.count */
+    emoteFx: fx,
     /** 대원 모델을 받았는가 */
     get modelReady() { return !!mgr.tpl; },
     /** 내 몸 아바타(없으면 null) */
@@ -466,6 +480,7 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
       for (const id of Array.from(map.keys())) remove(id);
       if (local) { local.dispose(); local = null; }
       if (warm) { warm.dispose(); warm = null; }
+      fx.dispose();
     }
   };
 }
@@ -512,6 +527,7 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
   const cache = new Map();
   let P = null;
   let poser = null;
+  let actor = null, actorFx = null, actorCam = null;   // 이모트 미리 보기용 몸·효과·카메라(stage)
   let broken = !three || typeof three.setRenderTarget !== 'function' || typeof document === 'undefined';
   const ready = loadOperators();
   ready.catch(() => {});
@@ -520,10 +536,14 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
     const src = new THREE.WebGLRenderTarget(width * 2, height * 2, { type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, generateMipmaps: false });
     const out = new THREE.WebGLRenderTarget(width, height, { type: THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: false });
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xd6e6ff, 0x5a5040, 1.45));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.6);
+    scene.add(new THREE.HemisphereLight(0xd6e6ff, 0x5a5040, 1.8));
+    const sun = new THREE.DirectionalLight(0xffffff, 3.0);
     sun.position.set(-1.8, 3.4, -3.2);
     scene.add(sun);
+    // 뒤에서 비추는 테두리 조명: 검은 장비의 윤곽이 어두운 카드 배경에서 떨어져 보인다
+    const back = new THREE.DirectionalLight(0xa9c8ff, 2.4);
+    back.position.set(2.4, 2.6, 3.2);
+    scene.add(back);
     // 무릎(약 0.5 m)부터 모자·헬멧 끝(약 1.85 m)까지 꽉 차게 담는다. 머리 장비가 대원을 가장 잘 구별하므로 전신보다 크게 보인다
     const cam = new THREE.PerspectiveCamera(27, width / height, 0.1, 20);
     cam.position.set(0, 1.3, -2.85);
@@ -562,7 +582,16 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
     poser.setLook(id, team);
     poser.idleT = 0.4;
     poser.update(0, { pitch: 0.05 });
-    P.scene.add(poser.root);
+    // 이모트 미리 보기(stage)의 효과 입자가 같은 장면에 있다. 초상에는 찍히지 않게 잠깐 숨긴다
+    const fxShown = actorFx && actorFx.points.visible;
+    if (fxShown) actorFx.points.visible = false;
+    try { return shoot(poser.root, P.cam); }
+    finally { if (fxShown) actorFx.points.visible = true; }
+  }
+
+  /** root를 초상 장면에 잠깐 넣어 cam으로 그리고 P.buf에 읽는다 → 덮인 픽셀이 있으면 true */
+  function shoot(root, cam) {
+    P.scene.add(root);
     const prevTarget = three.getRenderTarget();
     const prevClear = three.getClearColor(new THREE.Color());
     const prevAlpha = three.getClearAlpha();
@@ -571,7 +600,7 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
       three.autoClear = true;
       three.setClearColor(0x000000, 0);
       three.setRenderTarget(P.src);
-      three.render(P.scene, P.cam);
+      three.render(P.scene, cam);
       three.setRenderTarget(P.out);
       three.render(P.postScene, P.postCam);
       three.readRenderTargetPixels(P.out, 0, 0, width, height, P.buf);
@@ -579,10 +608,55 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
       three.setRenderTarget(prevTarget);
       three.setClearColor(prevClear, prevAlpha);
       three.autoClear = prevAuto;
-      P.scene.remove(poser.root);
+      P.scene.remove(root);
     }
     for (let i = 3; i < P.buf.length; i += 4) if (P.buf[i] > 0) return true;
     return false;
+  }
+
+  /** P.buf(아래부터 읽힌 줄) → P.canvas */
+  function toCanvas() {
+    const img = P.g2.createImageData(width, height);
+    const row = width * 4;
+    for (let y = 0; y < height; y++) img.data.set(P.buf.subarray((height - 1 - y) * row, (height - y) * row), y * row);   // 줄을 뒤집는다
+    P.g2.putImageData(img, 0, 0);
+  }
+
+  /**
+   * 상점 이모트 미리 보기: 그 대원이 이모트(번호, 0 = 서 있기)를 하는 모습을 dt초 흘려 한 장 그리고 canvas에 옮긴다.
+   * 온몸이 보이게 멀리서 잡고, 소품(깃발·쌍안경)과 효과 입자도 같이 그린다. 매 프레임 부르면 움직이는 그림이 된다.
+   * 모델을 아직 받는 중이거나 그릴 수 없으면 false(화면은 그대로 둔다).
+   */
+  function stage(canvas, id, team, emote, dt) {
+    const tpl = operatorsReady();
+    if (broken || !tpl || !canvas || typeof canvas.getContext !== 'function') return false;
+    try {
+      if (!P) P = setup(floatOk() ? THREE.HalfFloatType : THREE.UnsignedByteType);
+      const av = avatarIdOf(id), tm = TEAMS[team] ? team : 'owner';
+      if (!actor) {
+        actor = new OperatorBody(tpl, av, tm);
+        actor.root.rotation.y = 0.45;
+        actorFx = createEmoteFx(P.scene);
+        actorCam = new THREE.PerspectiveCamera(30, width / height, 0.1, 30);
+        actorCam.position.set(0, 1.3, -5.1);
+        actorCam.lookAt(0, 1.08, 0);
+      }
+      actor.setLook(av, tm);
+      const step = Math.min(0.1, Math.max(0, +dt || 0));
+      actor.update(step, { emote: emote | 0 });
+      for (const e of actor.fxOut) actorFx.burst(e.kind, e.pos, e.n);
+      actor.fxOut.length = 0;
+      actorFx.update(step);
+      if (!shoot(actor.root, actorCam)) return false;
+      toCanvas();
+      const g = canvas.getContext('2d');
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(P.canvas, 0, 0, canvas.width, canvas.height);
+      return true;
+    } catch (err) {
+      console.warn('[avatars] 이모트 미리 보기를 그리지 못했어요', err);
+      return false;
+    }
   }
 
   function get(id, team) {
@@ -596,10 +670,7 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
       let ok = draw(tpl, id, team);
       if (!ok && P.type !== THREE.UnsignedByteType) { release(); P = setup(THREE.UnsignedByteType); ok = draw(tpl, id, team); }   // half float에 못 그리는 기기
       if (ok) {
-        const img = P.g2.createImageData(width, height);
-        const row = width * 4;
-        for (let y = 0; y < height; y++) img.data.set(P.buf.subarray((height - 1 - y) * row, (height - y) * row), y * row);   // 아래부터 읽힌 줄을 뒤집는다
-        P.g2.putImageData(img, 0, 0);
+        toCanvas();
         url = P.canvas.toDataURL('image/png');
       }
     } catch (err) {
@@ -613,8 +684,14 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
 
   return {
     get,
+    stage,
     ready,
     get size() { return cache.size; },
-    dispose() { release(); cache.clear(); if (poser) { poser.dispose(); poser = null; } }
+    dispose() {
+      release(); cache.clear();
+      if (poser) { poser.dispose(); poser = null; }
+      if (actorFx) { actorFx.dispose(); actorFx = null; }
+      if (actor) { actor.dispose(); actor = null; }
+    }
   };
 }

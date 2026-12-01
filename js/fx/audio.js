@@ -856,10 +856,101 @@ const EMOTE_DEFS = {
     S.tone({ t: at(5.6), f: 70, f1: 36, glide: 0.08, a: 0.002, d: 0.4, dur: 1.2, g: 1 })
       .noise({ t: at(5.6), dur: 0.5, a: 0.001, d: 0.12, lp: 900, brown: 1, g: 0.6 });
     for (const m of [62, 66, 69, 74, 78]) S.tone({ t: at(5.6), f: mtof(m), harm: 10, tilt: 0.95, env: 'hold', a: 0.02, h: at(1.6), d: 0.4, dur: at(2.4), g: 0.07 });
+  } },
+  // 12 하트 날리기 — 마림바와 종소리의 통통 튀는 팝 (C장조). 두 마디 = 춤 한 주기: 큰 하트(1박)와 손끝 하트(4·5박), 입맞춤(7박)에 반짝이는 종
+  heartPop: { code: 12, bpm: BPM.heartPop, bars: 4, level: 0.3, r(S, st) {
+    hits('x.....x.x.......', 4, st, (t, g) => kit.kick(S, t, 0.6 * g));
+    hits('....x.......x...', 4, st, (t, g) => kit.clap(S, t, 0.38 * g));
+    hits('..o...o...o...o.', 4, st, (t, g) => kit.shaker(S, t, 0.6 * g));
+    const chords = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]];   // C Am F G
+    const roots = [48, 45, 41, 43];
+    for (let b = 0; b < 4; b++) {
+      const t0 = b * 16 * st, c = chords[b];
+      [0, 3, 6, 8, 11, 14].forEach((sl, i) => kit.marimba(S, t0 + sl * st, c[i % 3] + 12, 0.3));
+      for (const [sl, iv] of [[0, 0], [6, 7], [8, 0], [14, 12]]) kit.pluck(S, t0 + sl * st, roots[b] + iv, 0.14, 0.5, { harm: 4, tilt: 1.4 });
+    }
+    notes([
+      [[0, 76, 2], [2, 79, 2], [4, 84, 4], [10, 83, 2], [12, 79, 4]],
+      [[0, 81, 2], [2, 84, 2], [4, 88, 4], [10, 86, 2], [12, 84, 4]],
+      [[0, 77, 2], [2, 81, 2], [4, 84, 4], [8, 81, 2], [10, 79, 2], [12, 77, 4]],
+      [[0, 79, 2], [2, 83, 2], [4, 86, 3], [8, 88, 2], [10, 86, 2], [12, 84, 4]]
+    ], st, (t, m, len) => kit.held(S, t, m, len, 0.12, { harm: 3, tilt: 1.6, tri: 1, gate: 0.55, rel: 0.08 }));
+    for (const c of [0, 32]) for (const sl of [4, 16, 20, 28]) S.ring({ t: (c + sl) * st, f: [2093, 3136, 4186], amp: [1, 0.6, 0.3], dec: [0.22, 0.15, 0.1], g: 0.2 });
+  } },
+  // 13 잠깐 휴식 — 느긋한 전기 피아노와 낮은 베이스 (F장조). 끄덕임(매 박)에 부드러운 킥·림, 브이를 드는 4박(둘째 마디 첫머리)에 가벼운 종
+  sitDown: { code: 13, bpm: BPM.sitDown, bars: 4, level: 0.3, r(S, st) {
+    hits('x.......x.x.....', 4, st, (t, g) => kit.kick(S, t, 0.5 * g));
+    hits('....x.......x...', 4, st, (t, g) => kit.rim(S, t, 0.55 * g));
+    hits('o.o.o.o.o.o.o.o.', 4, st, (t, g) => kit.shaker(S, t, 0.4 * g));
+    const chords = [[53, 57, 60, 64], [50, 53, 57, 60], [46, 50, 53, 57], [48, 53, 55, 58]];   // Fmaj7 Dm7 B♭maj7 C7sus
+    chords.forEach((c, b) => {
+      const t0 = b * 16 * st;
+      for (const m of c) kit.held(S, t0, m + 12, 14 * st, 0.06, { harm: 4, tilt: 1.7, a: 0.02, gate: 0.85, rel: 0.2, vib: 0.003, vibF: 4.5 });
+      kit.held(S, t0, c[0] - 12, 7 * st, 0.34, { harm: 3, tilt: 1.6, gate: 0.9, rel: 0.08 });
+      kit.held(S, t0 + 10 * st, c[0] - 12, 4 * st, 0.28, { harm: 3, tilt: 1.6, gate: 0.8, rel: 0.08 });
+    });
+    notes([
+      [[4, 72, 2], [8, 69, 4]],
+      [[2, 65, 2], [6, 69, 2], [8, 72, 6]],
+      [[4, 74, 2], [8, 70, 4]],
+      [[0, 67, 2], [4, 72, 2], [8, 70, 2], [12, 67, 4]]
+    ], st, (t, m) => kit.pluck(S, t, m, 0.3, 0.22, { harm: 5, tilt: 1.5 }));
+    for (const c of [16, 48]) S.ring({ t: c * st, f: [1568, 2349], amp: [1, 0.5], dec: [0.3, 0.2], g: 0.14 });
+  } },
+  // 14 에어 기타 — 굵은 기타 리프와 록 드럼 (E단조). 두 마디 = 춤 한 주기: 긁는 박마다 16분 리프, 팔 돌려 내리치기(4.5·5.5박)에 큰 화음,
+  //   빠른 긁기(6~6.75박)에 16분 연타, 뿔 모양(7박)에 긴 화음과 심벌
+  airGuitar: { code: 14, bpm: BPM.airGuitar, bars: 4, level: 0.3, r(S, st) {
+    hits('x.....x.x.....x.', 4, st, (t, g) => kit.kick(S, t, 0.85 * g));
+    hits('....x.......x...', 4, st, (t, g) => kit.snare(S, t, 0.6 * g));
+    hits('x.x.x.x.x.x.x.x.', 4, st, (t, g) => kit.hat(S, t, 0.45 * g));
+    const power = (t, root, len, g) => { for (const iv of [0, 7, 12]) kit.held(S, t, root + iv, len, g, { harm: 14, odd: 1, tilt: 0.85, gate: 0.7, rel: 0.03 }); };
+    const roots = [40, 43, 45, 47];   // E5 G5 A5 B5
+    for (let c = 0; c < 2; c++) {
+      const r0 = roots[c * 2], r1 = roots[c * 2 + 1], t0 = c * 32 * st, t1 = t0 + 16 * st;
+      hits('x.xx.x.xx.xx.x.x', 1, st, (t, g) => power(t0 + t, r0, st * 0.9, 0.075 * g));
+      for (const sl of [2, 6]) power(t1 + sl * st, r1, 3 * st, 0.11);                // 내리치기
+      for (const sl of [8, 9, 10, 11]) power(t1 + sl * st, r1, st * 0.8, 0.08);       // 빠른 긁기
+      power(t1 + 12 * st, r1 + 5, 4 * st, 0.11);                                      // 뿔 모양
+      S.noise({ t: t1 + 12 * st, dur: 0.9, a: 0.002, d: 0.3, hp: 6000, g: 0.3 });
+      for (const [sl, iv] of [[0, 0], [8, 0]]) kit.pluck(S, t0 + sl * st, r0 - 12 + iv, 0.2, 0.6, { harm: 5, tilt: 1.3 });
+      for (const [sl, iv] of [[0, 0], [8, 0], [12, 5]]) kit.pluck(S, t1 + sl * st, r1 - 12 + iv, 0.2, 0.6, { harm: 5, tilt: 1.3 });
+    }
+    notes([
+      [], [[2, 76, 2], [6, 79, 2], [12, 83, 4]],
+      [], [[2, 79, 2], [6, 83, 2], [12, 88, 4]]
+    ], st, (t, m, len) => kit.held(S, t, m, len, 0.11, { harm: 12, odd: 1, tilt: 0.9, gate: 0.8, rel: 0.05, vib: 0.008, vibF: 6 }));
+  } },
+  // 15 승전 스텝 — 네 박 킥과 엇박 베이스의 댄스 그루브 (A단조). 두 마디 = 춤 한 주기: 미끄러지는 박마다 화음 찌르기,
+  //   한 바퀴 도는 4~5.5박에 올라가는 소리, 두 손을 뻗는 6.5박에 박수와 큰 화음
+  shuffle: { code: 15, bpm: BPM.shuffle, bars: 4, level: 0.3, r(S, st) {
+    hits('x...x...x...x...', 4, st, (t, g) => kit.kick(S, t, 0.85 * g));
+    hits('....x.......x...', 4, st, (t, g) => kit.clap(S, t, 0.5 * g));
+    hits('..x...x...x...x.', 4, st, (t, g) => kit.hat(S, t, 0.55 * g));
+    hits('o.oo.oo.o.oo.oo.', 4, st, (t, g) => kit.shaker(S, t, 0.35 * g));
+    const chords = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]];   // Am7 Fmaj7 Cmaj7 G7
+    const roots = [45, 41, 48, 43];
+    for (let b = 0; b < 4; b++) {
+      const t0 = b * 16 * st;
+      for (const sl of [0, 4, 8, 12]) if (!(b % 2) || sl < 8) for (const m of chords[b]) kit.held(S, t0 + sl * st, m + 12, st * 1.2, 0.05, { harm: 8, tilt: 1.1, gate: 0.6, rel: 0.04 });
+      for (const [sl, iv] of [[2, 0], [3, 0], [6, 12], [10, 0], [11, 7], [14, 12]]) kit.pluck(S, t0 + sl * st, roots[b] + iv, 0.11, 0.55, { harm: 6, tilt: 1.2 });
+      if (b % 2) {
+        S.noise({ t: t0, dur: 6 * st, env: 'bell', bp: 1800, q: 1.2, g: 0.16 });                  // 도는 동안 올라가는 소리
+        S.tone({ t: t0, f: 330, f1: 990, glide: 6 * st, harm: 3, env: 'hold', a: 0.05, h: 5 * st, d: 0.05, dur: 6.5 * st, g: 0.07 });
+        kit.clap(S, t0 + 10 * st, 0.8);                                                             // 두 손 뻗기
+        for (const m of chords[b]) kit.held(S, t0 + 10 * st, m + 12, 5 * st, 0.07, { harm: 10, tilt: 1, gate: 0.85, rel: 0.08 });
+        S.ring({ t: t0 + 10 * st, f: [2637, 3951], amp: [1, 0.5], dec: [0.25, 0.16], g: 0.16 });
+      }
+    }
+    notes([
+      [[0, 76, 2], [3, 79, 1], [4, 81, 2], [8, 79, 2], [11, 76, 1], [12, 72, 2]],
+      [[0, 72, 2], [3, 76, 1], [4, 77, 2]],
+      [[0, 79, 2], [3, 76, 1], [4, 72, 2], [8, 76, 2], [11, 79, 1], [12, 84, 2]],
+      [[0, 83, 2], [3, 79, 1], [4, 74, 2]]
+    ], st, (t, m, len) => kit.held(S, t, m, len, 0.11, { harm: 4, tilt: 1.3, tri: 1, gate: 0.6, rel: 0.05 }));
   } }
 };
 
-/** 이모트 id 목록. 인덱스 + 1 = 전송 번호(1~11) */
+/** 이모트 id 목록. 인덱스 + 1 = 전송 번호(1~15) */
 export const EMOTE_SOUNDS = Object.freeze(Object.keys(EMOTE_DEFS).sort((a, b) => EMOTE_DEFS[a].code - EMOTE_DEFS[b].code));
 /** 이모트 루프 템포(id → BPM, 한 번형은 0). 춤 동작(core EMOTES[].bpm)과 같아야 박자가 맞는다 */
 export const EMOTE_BPM = Object.freeze(Object.fromEntries(EMOTE_SOUNDS.map((id) => [id, EMOTE_DEFS[id].bpm || 0])));

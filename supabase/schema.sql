@@ -136,6 +136,8 @@ create or replace function public.fps_owned_ok(p_owned jsonb) returns boolean
 language plpgsql immutable set search_path = public, extensions as $$
 begin
   if jsonb_typeof(p_owned) is distinct from 'array' then return false; end if;
+  -- 상한 64: 지금 상점 물건(js/account/economy.js ITEM_IDS)은 60개라 4개가 남는다. 물건을 더 넣어 64를 넘기 전에 이 숫자부터 올린다
+  -- (넘으면 다 가진 사람의 저장이 PROFILE_INVALID로 막힌다. tests/account.test.mjs가 ITEM_IDS ≤ 64를 본다).
   if jsonb_array_length(p_owned) > 64 then return false; end if;
   return not exists (
     select 1 from jsonb_array_elements(p_owned) as e(item)
@@ -147,6 +149,10 @@ end $$;
 -- (tests/account.test.mjs가 대조한다). 모르는 id는 null이라 살 수 없다.
 -- 표 하나(fps_price_table)를 fps_item_price(저장할 때 값 매기기)와 fps_features(클라이언트가 팔아도 되는지 묻기)가 같이 쓴다.
 -- 새 물건을 defs.js에 넣으면 여기에도 넣고, 소유자가 이 파일을 실서버에서 다시 실행해야 상점이 그 물건을 판다.
+-- 2026-12-01: 캐릭터 7종(av_medic ~ av_baekho)과 이모트 4종(heartPop·sitDown·airGuitar·shuffle)을 더했다.
+--   이 파일을 실서버에서 다시 실행하기 전에는 fps_features의 prices에 이 id들이 없어 상점이 '준비 중'으로 닫아 둔다(account.canSell).
+--   그동안 사려 해도 포인트·코인이 줄지 않는다. 여는 절차는 docs/CHARACTER_SOP.md.
+--   av_nova·av_baekho는 코인 전용이다(fps_coin_only). 표에는 값이 있지만 그 값은 코인 가격(÷10)과 장착 검사에만 쓰고, 포인트로는 팔지 않는다.
 create or replace function public.fps_price_table() returns jsonb
 language sql immutable set search_path = public, extensions as $$
   select '{
@@ -163,14 +169,25 @@ language sql immutable set search_path = public, extensions as $$
     "takeL": 0, "veggie": 0, "sideToSide": 0, "crissCross": 0, "tango": 0,
     "salute": 0, "wave": 0, "cheer": 0, "creamCheese": 0,
     "fromYou": 600, "selfie": 400,
+    "heartPop": 500, "sitDown": 700, "airGuitar": 900, "shuffle": 1200,
     "av_trooper": 0, "av_scout": 300, "av_sapper": 600, "av_signal": 800,
-    "av_ranger": 1000, "av_night": 1400, "av_heavy": 2000
+    "av_ranger": 1000, "av_night": 1400, "av_heavy": 2000,
+    "av_medic": 2400, "av_marksman": 2800, "av_pilot": 3200,
+    "av_specter": 4000, "av_mech": 4500,
+    "av_nova": 4900, "av_baekho": 5900
   }'::jsonb
 $$;
 
 create or replace function public.fps_item_price(p_id text) returns int
 language sql immutable set search_path = public, extensions as $$
   select (public.fps_price_table() ->> p_id)::int
+$$;
+
+-- 코인으로만 사는 물건인가. js/core/avatar-defs.js의 coinOnly와 같아야 한다(tests/account.test.mjs·tests/api-sql.test.mjs가 대조한다).
+-- fps_save_profile(포인트로 사는 길)은 이 물건을 모르는 물건처럼 버리고, fps_api_buy_with_coins(코인으로 사는 길)만 owned에 넣는다.
+create or replace function public.fps_coin_only(p_id text) returns boolean
+language sql immutable set search_path = public, extensions as $$
+  select coalesce(p_id in ('av_nova', 'av_baekho'), false)
 $$;
 
 -- 요청을 보낸 IP의 해시. Supabase API 게이트웨이가 넣는 헤더를 읽고 원문은 남기지 않는다. SQL Editor처럼 헤더가 없으면 'unknown'.
@@ -269,11 +286,13 @@ end $$;
 -- 행은 fps_claim_nickname이 만든다. 행이 없으면 NOT_FOUND. 이름은 여기서 바꾸지 않는다.
 -- 클라이언트가 보낸 포인트·무기·전적을 그대로 믿지 않는다.
 --   새 무기는 서버 가격표(fps_item_price)로 값을 매기고 모르는 id는 버린다. 가진 무기는 저장으로 줄지 않는다.
+--   코인 전용 물건(fps_coin_only)도 모르는 id처럼 버린다. 포인트로는 살 수 없고 코인 구매(fps_api_buy_with_coins)가 owned에 넣은 것만 남는다.
 --   포인트가 늘어나는 양은 통(1초에 5점, 최대 5,000점)과 하루 50,000점으로 제한하고 넘는 만큼은 버린다.
 --   살 돈이 모자라면 새 무기를 받지 않고 그 값도 쓰지 않은 것으로 본다.
 --   킬은 1초에 1번(최대 300), 승리는 30초에 1번(최대 10)씩 차는 통으로, 다른 전적은 한 번에 1,000까지만 늘린다.
 --   stats는 숫자 항목만 남기고 0~10억으로 자른다. fps_top_players가 숫자로 읽으므로 잘못된 값이 순위표를 깨뜨리지 못한다.
 --   장착한 캐릭터(loadout.avatar)는 가격표에 있는 'av_' 캐릭터이고 기본(가격 0)이거나 가진 것이어야 한다. 아니면 기본 캐릭터 av_trooper로 저장한다.
+--     코인 전용 캐릭터도 가격표에 값이 있으므로 같은 검사를 받는다: 코인으로 사서 owned에 있으면 장착이 유지되고, 없으면 기본 캐릭터로 돌아간다.
 --   결과에 서버가 저장한 포인트·무기·전적을 돌려준다(clamped면 깎였다). 클라이언트는 이 값을 따른다.
 --   p_delta(2026-11-20): 클라이언트가 지난번 서버에서 받은 포인트 뒤로 바꾼 양(번 것 +, 산 것·쓴 것 -). 있으면 p_points는 보지 않는다.
 --     서버는 '저장된 포인트 + 변화량'으로 계산하므로 운영자가 바꾼 포인트를 덮어쓰지 않는다. 없으면(옛 클라이언트) 예전처럼 합계로 계산한다.
@@ -332,7 +351,7 @@ begin
   for v_item in select distinct e.item #>> '{}' from jsonb_array_elements(p_owned) as e(item) loop
     if v.owned ? v_item then continue; end if;
     v_price := public.fps_item_price(v_item);
-    if v_price is null then v_clamped := true; continue; end if;
+    if v_price is null or public.fps_coin_only(v_item) then v_clamped := true; continue; end if;
     v_new := v_new || to_jsonb(v_item);
     v_spent := v_spent + v_price;
   end loop;
@@ -638,11 +657,13 @@ revoke all on sequence public.fps_coin_ledger_id_seq from public, anon, authenti
 
 -- 코인으로 살 수 있는 물건의 값: 꾸미기(캐릭터 av_*·이모트) 중 포인트 가격이 있는 것만, 포인트 가격의 10분의 1(올림).
 -- 무기는 코인으로 팔지 않는다(돈으로 강해지지 않게). js/account/economy.js의 coinPriceOf와 같아야 한다(tests/api-sql.test.mjs).
+-- 코인 전용 캐릭터(fps_coin_only)도 같은 식이다: av_nova 4900 → 490, av_baekho 5900 → 590. 이모트 목록은 js/core/consts.js EMOTE_IDS와 순서까지 같다.
 create or replace function public.fps_coin_price(p_id text) returns int
 language sql immutable set search_path = public, extensions as $$
   select case
     when left(p_id, 3) = 'av_'
-      or p_id in ('takeL', 'veggie', 'sideToSide', 'crissCross', 'tango', 'salute', 'wave', 'cheer', 'creamCheese', 'fromYou', 'selfie')
+      or p_id in ('takeL', 'veggie', 'sideToSide', 'crissCross', 'tango', 'salute', 'wave', 'cheer', 'creamCheese', 'fromYou', 'selfie',
+                  'heartPop', 'sitDown', 'airGuitar', 'shuffle')
       then nullif(ceil(coalesce(public.fps_item_price(p_id), 0) / 10.0)::int, 0)
   end
 $$;
@@ -1026,6 +1047,7 @@ revoke all on function public.fps_token_hash(text) from public, anon, authentica
 revoke all on function public.fps_owned_ok(jsonb) from public, anon, authenticated;
 revoke all on function public.fps_item_price(text) from public, anon, authenticated;
 revoke all on function public.fps_price_table() from public, anon, authenticated;
+revoke all on function public.fps_coin_only(text) from public, anon, authenticated;
 revoke all on function public.fps_points_adjust_track() from public, anon, authenticated;
 revoke all on function public.fps_client_key() from public, anon, authenticated;
 revoke all on function public.fps_rate_ok(text, int, interval) from public, anon, authenticated;

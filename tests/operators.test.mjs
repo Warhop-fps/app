@@ -2,13 +2,15 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 대원 모델을 시험한다. 아트 바이블의 팀 색·장비 색, 모든 캐릭터의 모양 표, GLB 파일(크기·부품·동작·디코더 없는 압축·삼각형 수),
- *          출처 기록, 두 마디 IK가 목표에 닿는지 본다.
+ *          출처 기록, 두 마디 IK가 목표에 닿는지, 체형 보정이 히트박스와 키를 지키는지, 새 대원의 머리 모양·장비 묶음이 있는지 본다.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { AVATAR_IDS } from '../js/core/avatar-defs.js';
-import { OPERATOR_IDS, OPERATOR_LOOK, TEAM_LOOK, GEAR_COLORS, partsOf, colorOf } from '../js/engine/operator-look.js';
+import { AVATARS, AVATAR_IDS } from '../js/core/avatar-defs.js';
+import { HITBOX } from '../js/core/consts.js';
+import { OPERATOR_IDS, OPERATOR_LOOK, TEAM_LOOK, GEAR_COLORS, HAIR_COLORS, partsOf, colorOf } from '../js/engine/operator-look.js';
+import { BUILDS, BUILD_IDS, morphPoint, morphPositions, profile } from '../js/engine/operator-build.js';
 import { solveTwoBone } from '../js/engine/limb-ik.js';
 
 const GLB = new URL('../assets/models/operators/operators.glb', import.meta.url);
@@ -26,7 +28,9 @@ function readGlb() {
 test('아트 바이블 색: 팀 전투복·강조색과 대원 장비 색', () => {
   assert.deepEqual(TEAM_LOOK.owner, { uniform: '#2B3A55', accent: '#3F8CFF' });
   assert.deepEqual(TEAM_LOOK.charterer, { uniform: '#5A2A2E', accent: '#FF4F5E' });
-  const gear = { av_trooper: 'black', av_scout: 'olive', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray' };
+  const gear = { av_trooper: 'black', av_scout: 'olive', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray',
+    av_medic: 'sage', av_marksman: 'olive', av_pilot: 'coyote', av_specter: 'graphite', av_mech: 'steel', av_nova: 'white', av_baekho: 'white' };
+  assert.deepEqual(Object.keys(gear), [...OPERATOR_IDS], '모든 대원의 장비 색을 본다');
   for (const [id, g] of Object.entries(gear)) assert.equal(OPERATOR_LOOK[id].gear, g, id);
   for (const id of OPERATOR_IDS) {
     assert.match(colorOf(OPERATOR_LOOK[id], 'owner', 'gear'), /^#[0-9A-F]{6}$/i, id);
@@ -82,4 +86,115 @@ test('두 마디 IK: 닿는 목표에는 정확히 닿고 마디 길이를 지�
   const far = solveTwoBone([0, 0, 0], [0, 0, -2], 0.3, 0.3, [0, -1, 0]);
   assert.equal(far.reach, false);
   assert.ok(Math.abs(d([0, 0, 0], far.end) - 0.6) < 1e-3, '닿지 않으면 곧게 편 만큼만');
+});
+
+/* ---------------- 체형·머리 모양·장비 묶음 ---------------- */
+
+const src = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+test('대원 모양 표: 체형·머리 모양·장비 묶음·전투복 표면이 모두 아는 이름이다', () => {
+  const hairSrc = src('js/engine/operator-hair.js'), kitSrc = src('js/engine/operator-gear.js') + src('js/engine/operator-kits.js');
+  for (const id of OPERATOR_IDS) {
+    const L = OPERATOR_LOOK[id];
+    assert.ok(!L.build || BUILD_IDS.includes(L.build), `${id} 체형 ${L.build}`);
+    assert.match(kitSrc, new RegExp(`\\n  +${L.kit}: \\(c`), `${id} 장비 묶음 ${L.kit}`);
+    if (L.hair) {
+      assert.match(hairSrc, new RegExp(`\\n  ${L.hair}: \\(h`), `${id} 머리 모양 ${L.hair}`);
+      assert.ok(HAIR_COLORS[L.hairColor], `${id} 머리카락 색`);
+    }
+    assert.ok([undefined, 'metal', 'sleek'].includes(L.suit), `${id} 전투복 표면`);
+    for (const k of ['skin', 'glove']) if (L[k]) assert.match(L[k], /^#[0-9A-F]{6}$/i, `${id} ${k}`);
+  }
+});
+
+test('정예·특수·코인 전용 대원은 머리 실루엣이 기본 대원과 다르다(머리 모양이나 전용 머리 장비)', () => {
+  const kitSrc = src('js/engine/operator-kits.js');
+  for (const a of AVATARS.filter((x) => x.tier !== 'standard')) {
+    const L = OPERATOR_LOOK[a.id];
+    const block = kitSrc.slice(kitSrc.indexOf(`\n    ${L.kit}: (c`));
+    assert.ok(L.hair || /\['Head', merge\(/.test(block.slice(0, block.indexOf('...teamMarks('))), `${a.id}: 머리 장비`);
+    assert.match(block.slice(0, block.indexOf('\n    },') + 1 || undefined), /teamMarks\(c/, `${a.id}: 팀 표식을 두른다`);
+  }
+  // 여성 체형 대원은 여성 얼굴 부품을 쓰고, 기계 체형은 머리 부품을 쓰지 않는다
+  for (const id of OPERATOR_IDS) {
+    const L = OPERATOR_LOOK[id];
+    if (L.build === 'f') assert.equal(L.head, 'bareF', id);
+    if (L.build === 'mech') assert.equal(L.head, 'none', id);
+  }
+  assert.equal(OPERATOR_IDS.filter((id) => OPERATOR_LOOK[id].build === 'f').length, 4, '여성 체형 대원 넷');
+});
+
+test('체형 보정: 원본 체형은 그대로, 표는 오름차순이고 배율은 0.55~1.06 사이다', () => {
+  assert.equal(BUILDS.m, null);
+  assert.deepEqual(morphPoint('m', [0.1, 1.2, -0.1]), [0.1, 1.2, -0.1]);
+  assert.deepEqual(morphPoint(null, [0.1, 1.2, -0.1]), [0.1, 1.2, -0.1]);
+  const same = new Float32Array([0.1, 1.2, -0.1]);
+  assert.equal(morphPositions(null, same), same, '원본 체형은 배열을 새로 만들지 않는다');
+  assert.notEqual(morphPositions('f', same), same);
+  for (const [name, B] of Object.entries(BUILDS)) {
+    if (!B) continue;
+    for (const key of ['torsoX', 'torsoZ', 'arm', 'leg']) {
+      for (let i = 0; i < B[key].length; i++) {
+        if (i) assert.ok(B[key][i][0] > B[key][i - 1][0], `${name}.${key} ${i}`);
+        assert.ok(B[key][i][1] >= 0.55 && B[key][i][1] <= 1.06, `${name}.${key} ${i}: ${B[key][i][1]}`);
+      }
+    }
+    assert.ok(B.head > 0.9 && B.head <= 1 && B.jaw >= 0 && B.jaw <= 0.2 && B.bust >= 0 && B.bust <= 0.03, name);
+  }
+  assert.equal(profile([[0, 1], [1, 3]], -1), 1);
+  assert.equal(profile([[0, 1], [1, 3]], 2), 3);
+  assert.ok(Math.abs(profile([[0, 1], [1, 3]], 0.5) - 2) < 1e-9);
+});
+
+test('체형 보정: 키와 히트박스를 지킨다(머리 중심·발바닥은 제자리, 바깥으로는 1 cm도 나가지 않는다)', () => {
+  for (const name of BUILD_IDS.filter((n) => BUILDS[n])) {
+    // 머리 꼭대기·머리 중심·발바닥
+    const top = morphPoint(name, [0, 1.755, -0.05]), head = morphPoint(name, [0, 1.632, -0.058]), sole = morphPoint(name, [0.1, 0, -0.1]);
+    assert.ok(top[1] > 1.74 && top[1] <= 1.756, `${name} 머리 꼭대기 ${top[1]}`);
+    assert.ok(Math.hypot(head[0], head[1] - HITBOX.HEAD.y, head[2] + 0.058) < 0.02, `${name} 머리 중심`);
+    assert.ok(Math.abs(sole[1]) < 1e-9, `${name} 발바닥 높이`);
+    // 몸 겉면 근처의 점들: 좌우·앞뒤로 원본보다 1 cm 넘게 나가지 않는다(가슴 부풀림은 조끼 앞면 안쪽)
+    for (let y = 0.02; y < 1.76; y += 0.03) {
+      for (let x = -0.8; x <= 0.8; x += 0.05) {
+        for (const z of [-0.18, -0.1, -0.05, 0, 0.06]) {
+          const p = morphPoint(name, [x, y, z]);
+          assert.ok(p.every(Number.isFinite), `${name} ${x},${y},${z}`);
+          // 다리는 다리 중심선(x ±0.105) 쪽으로 가늘어지므로 안쪽 점은 중심선까지 나갈 수 있다
+          assert.ok(Math.abs(p[0]) <= Math.max(Math.abs(x), y < 0.96 ? 0.105 : 0) + 0.01, `${name} 좌우 ${x},${y},${z} → ${p[0]}`);
+          assert.ok(Math.abs(p[2] + 0.05) <= Math.abs(z + 0.05) + 0.022, `${name} 앞뒤 ${x},${y},${z} → ${p[2]}`);
+          // 팔(T자) 둘레의 점은 팔 중심선 쪽으로 모이므로 높이 검사는 몸통·다리·머리에서만 한다
+          if (Math.abs(x) < 0.15 || y < 1.2) assert.ok(Math.abs(p[1] - y) < 0.03, `${name} 높이 ${x},${y},${z} → ${p[1]}`);
+        }
+      }
+    }
+  }
+});
+
+test('체형 보정: 몸통·팔·다리·머리의 경계에서 찢어지지 않는다(1 mm 떨어진 두 점이 8 mm 넘게 벌어지지 않는다)', () => {
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (const name of BUILD_IDS.filter((n) => BUILDS[n])) {
+    for (const y of [0.14, 0.78, 0.96, 1.26, 1.5]) {
+      // 목 높이(1.5)의 경계는 목·머리 폭 안에서만 본다(그 바깥은 T자로 뻗은 팔 위의 빈 곳이다)
+      for (let x = y === 1.5 ? -0.06 : -0.3; x <= (y === 1.5 ? 0.06 : 0.3); x += 0.02) {
+        for (const z of [-0.16, -0.05, 0.04]) {
+          const gap = d(morphPoint(name, [x, y - 0.0005, z]), morphPoint(name, [x, y + 0.0005, z]));
+          assert.ok(gap < 0.008, `${name} 높이 ${y} 경계(${x.toFixed(2)}, ${z}): ${gap}`);
+        }
+      }
+    }
+    for (const x of [0.02, 0.15, 0.2]) {
+      for (let y = 1.28; y < 1.48; y += 0.02) {
+        const gap = d(morphPoint(name, [x - 0.0005, y, -0.05]), morphPoint(name, [x + 0.0005, y, -0.05]));
+        assert.ok(gap < 0.008, `${name} 어깨 x ${x} 경계(${y.toFixed(2)}): ${gap}`);
+      }
+    }
+    // 다리 사이: 가운데 선과 그 둘레에서 좌우로 벌어지지 않는다(가랑이·허리 장비의 삼각형이 늘어나지 않게)
+    for (const x of [0, 0.01, 0.02, 0.03, 0.05, -0.02]) {
+      for (let y = 0.1; y < 0.96; y += 0.05) {
+        const gap = d(morphPoint(name, [x - 0.0005, y, -0.05]), morphPoint(name, [x + 0.0005, y, -0.05]));
+        assert.ok(gap < 0.008, `${name} 다리 사이 x ${x}(${y.toFixed(2)}): ${gap}`);
+      }
+    }
+    assert.ok(Math.abs(morphPoint(name, [0, 0.9, -0.05])[0]) < 1e-9, `${name} 가운데 선은 가운데에 남는다`);
+  }
 });

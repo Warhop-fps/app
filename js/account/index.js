@@ -26,8 +26,11 @@
  *                                 서버를 쓰면 시작할 때 fps_features를 한 번 묻고 avatars:true일 때만 연다. 오프라인·로컬은 늘 열려 있다.
  *                                 열리기 전 buy(캐릭터)는 { ok:false, reason:'closed' }다. 기본 캐릭터와 이미 가진 캐릭터 장착은 그대로 된다
  *   await account.refreshFromServer({ force? })  서버 프로필을 다시 읽어 따른다(탭 복귀·1분마다 저절로). 포인트는 늘 '서버 값 + 못 올린 변화량'
- *   account.canSell(id)           지금 살 수 있는 물건인가. 서버를 쓰면 fps_features의 prices(서버 가격표)에 같은 값으로 있어야 한다.
+ *   account.canSell(id)           지금 포인트로 살 수 있는 물건인가. 서버를 쓰면 fps_features의 prices(서버 가격표)에 같은 값으로 있어야 한다.
  *                                 아니면 buy는 { ok:false, reason:'closed' }다(서버가 모르는 물건을 사면 포인트만 잃으므로)
+ *                                 코인 전용 캐릭터(avatar-defs coinOnly)는 늘 false이고 buy는 { ok:false, reason:'coinOnly' }다(포인트가 넉넉해도)
+ *   account.isCoinOnly(id)        코인으로만 사는 물건인가(지금은 캐릭터 av_nova·av_baekho)
+ *   account.canSellForCoins(id)   코인으로 팔아도 되는 물건인가: 코인 가격이 있고(꾸미기) 서버 가격표에 같은 값으로 있다. 코인 잔액·결제 상태는 online.state가 따로 안다
  *   recordMatch의 summary에 knifeKills를 넣으면 전적에 쌓인다(선택).
  *   account.spendPoints(n)        물건이 아닌 곳에 n 포인트를 쓴다(개인전 즉시 부활). → { ok, spent, points, reason? }, 모자라면 reason 'points'
  *   account.feedbackBox           건의함: 'open' | 'checking'(묻는 중·네트워크 실패, 보내 보면 안다) | 'closed'(서버 없음·서버가 건의함을 모름)
@@ -47,7 +50,8 @@
  */
 import { getDef } from '../weapons/defs.js';
 import { EMOTE_WHEEL } from '../core/consts.js';
-import { START_POINTS, clampPoints, isAvatarId, isEmoteId, matchReward, priceOf, readSummary, secretReward, readZombieSummary, zombieReward } from './economy.js';
+import { isCoinOnlyAvatar } from '../core/avatar-defs.js';
+import { START_POINTS, clampPoints, coinPriceOf, isAvatarId, isEmoteId, matchReward, priceOf, readSummary, secretReward, readZombieSummary, zombieReward } from './economy.js';
 import { nicknameKey, validateNickname } from './nickname.js';
 import { createRemote } from './remote.js';
 import { FEEDBACK_MESSAGES, feedbackInfo, feedbackResult, normalizeFeedbackItems, validateFeedback } from './feedback.js';
@@ -510,7 +514,7 @@ export function createAccount({
    * 서버(fps_save_profile)는 모르는 물건을 버리면서 줄어든 포인트는 받아들이므로, defs.js에만 새 무기를 넣고
    * schema.sql을 다시 실행하지 않은 사이에 사면 포인트만 사라진다(2026-11-20 팀원 4,000P). 가격표를 못 받았으면 값 있는 물건은 모두 닫는다.
    */
-  function canSell(id) {
+  function listed(id) {
     const price = priceOf(id);
     if (price === null) return false;
     if (!remote.enabled || price === 0) return true;
@@ -518,10 +522,26 @@ export function createAccount({
     return !!serverPrices && Number(serverPrices[id]) === price;
   }
 
+  /** 코인으로만 사는 물건인가. 포인트 구매 길(buy, 서버 fps_save_profile)이 모두 막는다 */
+  function isCoinOnly(id) {
+    return isCoinOnlyAvatar(id);
+  }
+
+  /** 포인트로 팔아도 되는가: 서버가 아는 물건이고 코인 전용이 아니다 */
+  function canSell(id) {
+    return !isCoinOnly(id) && listed(id);
+  }
+
+  /** 코인으로 팔아도 되는가: 코인 가격이 있는 꾸미기이고 서버가 아는 물건이다(코인 구매는 서버가 하므로 서버 없이는 늘 false) */
+  function canSellForCoins(id) {
+    return coinPriceOf(id) !== null && remote.enabled && listed(id);
+  }
+
   function buy(id) {
     const price = priceOf(id);
     if (price === null) return { ok: false, reason: 'unknown', points: profile.points };
     if (isOwned(id)) return { ok: false, reason: 'owned', points: profile.points };
+    if (isCoinOnly(id)) return { ok: false, reason: 'coinOnly', points: profile.points };
     if (!canSell(id)) {
       checkFeatures();   // 그 사이 소유자가 schema.sql을 실행했을 수 있다
       return { ok: false, reason: 'closed', points: profile.points };
@@ -827,6 +847,8 @@ export function createAccount({
     get avatar() { return readProfile().loadout.avatar; },
     get avatarShop() { return avatarShop; },
     canSell,
+    isCoinOnly,
+    canSellForCoins,
     refreshFromServer,
     get feedbackBox() { return feedbackBox; },
     get remoteEnabled() { return remote.enabled; },

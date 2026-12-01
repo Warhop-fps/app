@@ -440,6 +440,38 @@ describe('코인 · 테스트 결제', () => {
     assert.equal(s.server.count('POST /shop/coins'), 1);
   });
 
+  test('코인 전용 캐릭터: 포인트로는 못 사고 코인으로만 산다. 산 뒤에는 장착하고 저장해도 남는다', async () => {
+    const s = await ready(600);
+    await s.account.ready;
+    assert.equal(s.online.coinPrice('av_nova'), 490);
+    assert.equal(s.online.coinPrice('av_baekho'), 590);
+    assert.equal(s.account.isCoinOnly('av_nova'), true);
+    assert.equal(s.account.canSell('av_nova'), false, '포인트로 파는 물건이 아니다');
+    assert.equal(s.account.canSellForCoins('av_nova'), true, '서버 가격표에 있으니 코인으로 판다');
+    const points = s.account.profile.points;
+    assert.deepEqual(s.account.buy('av_nova'), { ok: false, reason: 'coinOnly', points });
+    assert.equal(s.account.isOwned('av_nova'), false);
+
+    const r = await s.online.buyWithCoins('av_nova');
+    assert.deepEqual(r, { ok: true, coins: 110, spent: 490 });
+    assert.equal(s.online.state.coins, 110);
+    assert.equal(s.account.isOwned('av_nova'), true, '서버가 준 owned를 받는다');
+    assert.equal(s.account.profile.points, points, '포인트는 쓰지 않는다');
+    assert.deepEqual(s.account.equipAvatar('av_nova'), { ok: true });
+    assert.equal(s.account.avatar, 'av_nova');
+    await s.account.flush();
+    assert.ok(s.server.players.get(1).owned.includes('av_nova'));
+    assert.equal(s.server.players.get(1).points, points, '저장이 포인트를 깎지 않는다');
+    assert.equal(s.account.avatar, 'av_nova', '저장 뒤에도 장착이 남는다');
+
+    // 코인이 모자라면 사지 못하고 그대로다
+    const short = await s.online.buyWithCoins('av_baekho');
+    assert.equal(short.ok, false);
+    assert.equal(s.account.isOwned('av_baekho'), false);
+    assert.equal(s.online.state.coins, 110);
+    assert.equal(s.account.buy('av_baekho').reason, 'coinOnly');
+  });
+
   test('환불하면 구매 내역과 코인을 다시 받는다', async () => {
     const s = await ready(100);
     s.server.orders.push({ orderId: 'skala_1', player: 1, product: 'coin_100', coins: 100, amount: 1000, status: 'DONE', refundable: true });

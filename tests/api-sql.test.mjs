@@ -4,12 +4,14 @@
  * Purpose: supabase/schema.sql의 로그인 연결·테스트 결제 절과 server/api Worker의 약속을 글자로 대조한다(실제 Postgres 없이).
  *          fps_api_* 함수는 SECURITY DEFINER이고 service_role만 부를 수 있다, 새 표는 RLS를 켜고 권한을 없앤다, 토큰을 읽는 RPC는 fps_player_id를 쓴다,
  *          Worker가 부르는 함수 이름·인자가 SQL과 같다, 코인 가격·주문 번호·상품 범위가 SQL 제약과 같다.
+ *          코인 전용 캐릭터(fps_coin_only)가 avatar-defs와 같고, 코인 구매는 받고 포인트 저장은 버리는지도 본다.
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { COIN_DIVISOR } from '../js/account/economy.js';
+import { COIN_DIVISOR, coinPriceOf, priceOf } from '../js/account/economy.js';
 import { EMOTE_IDS } from '../js/core/consts.js';
+import { AVATARS } from '../js/core/avatar-defs.js';
 import { ORDER_RE, PRODUCT_LIST } from '../server/api/src/pay.js';
 
 const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
@@ -47,7 +49,7 @@ describe('schema.sql 로그인 연결·테스트 결제 절', () => {
   });
 
   test('새 내부 함수는 외부에서 부를 수 없다', () => {
-    for (const [name, types] of [['fps_player_id', 'text'], ['fps_coin_price', 'text'], ['fps_ticket_once', 'text']]) {
+    for (const [name, types] of [['fps_player_id', 'text'], ['fps_coin_price', 'text'], ['fps_coin_only', 'text'], ['fps_ticket_once', 'text']]) {
       const f = FNS.get(name);
       assert.ok(f, name);
       assert.ok(!f.head.includes('security definer'), name);
@@ -80,9 +82,39 @@ describe('schema.sql 로그인 연결·테스트 결제 절', () => {
     const body = FNS.get('fps_coin_price').body;
     const listed = (body.match(/p_id in \(([^)]*)\)/) || [])[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
     assert.deepEqual(listed, [...EMOTE_IDS]);
+    assert.equal(listed.length, 15, '이모트 15종(새 4종 포함)');
     assert.ok(body.includes("left(p_id, 3) = 'av_'"));
     assert.ok(body.includes(`/ ${COIN_DIVISOR}.0)`));
     assert.ok(body.includes('ceil('));
+  });
+
+  test('코인 전용 캐릭터: fps_coin_only는 avatar-defs의 coinOnly와 같고, 코인 구매만 받는다', () => {
+    const f = FNS.get('fps_coin_only');
+    assert.ok(f, 'fps_coin_only 정의');
+    assert.deepEqual(f.args, ['p_id']);
+    assert.equal(f.types, 'text');
+    assert.match(f.head, /returns boolean\s+language sql immutable set search_path = public, extensions as/);
+    const listed = (f.body.match(/p_id in \(([^)]*)\)/) || [])[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
+    const coinOnly = AVATARS.filter((a) => a.coinOnly).map((a) => a.id);
+    assert.deepEqual(listed, coinOnly);
+    assert.deepEqual(listed, ['av_nova', 'av_baekho']);
+    assert.ok(f.body.includes('coalesce('), 'null id에도 false를 준다(null이면 저장의 or 검사가 흐려진다)');
+    // 권한은 fps_coin_price와 같은 꼴: 모두에게서 거두고 아무에게도 주지 않는다(SECURITY DEFINER 함수 안에서만 쓴다)
+    assert.ok(code.includes('revoke all on function public.fps_coin_only(text) from public, anon, authenticated;'));
+    assert.ok(!code.includes('grant execute on function public.fps_coin_only'));
+    // 포인트로 사는 길(저장)은 버리고, 코인으로 사는 길은 값만 본다
+    assert.ok(FNS.get('fps_save_profile').body.includes('if v_price is null or public.fps_coin_only(v_item) then v_clamped := true; continue; end if;'));
+    const buy = FNS.get('fps_api_buy_with_coins');
+    assert.ok(!buy.body.includes('fps_coin_only'), '코인 구매는 코인 전용을 막지 않는다');
+    assert.ok(buy.head.includes('v_price int := public.fps_coin_price(p_item);') || buy.body.includes('public.fps_coin_price(p_item)'));
+    // 코인 값: 서버 가격표의 값 ÷ 10 올림 = economy.js coinPriceOf
+    const table = JSON.parse(FNS.get('fps_price_table').body.match(/select '(\{[\s\S]*?\})'::jsonb/)[1]);
+    for (const id of coinOnly) {
+      assert.equal(table[id], priceOf(id), id);
+      assert.equal(Math.ceil(table[id] / COIN_DIVISOR), coinPriceOf(id), id);
+    }
+    assert.equal(coinPriceOf('av_nova'), 490);
+    assert.equal(coinPriceOf('av_baekho'), 590);
   });
 
   test('주문 번호·상품이 SQL 제약 안이다', () => {

@@ -128,6 +128,8 @@ export default {
   'hud.spectating': ['👁️ 관전 중 · {name}', '👁️ Spectating · {name}'],
   'hud.emote': ['{icon} {name} · 움직이면 취소', '{icon} {name} · move to cancel'],
   'hud.half': ['반샷', 'Half'],
+  'hud.intelKill': ['처치', 'Down'],
+  'hud.intelTotal': ['합계 {n}', 'Total {n}'],
   'hud.brGoal': ['최후의 1인까지', 'Be the last one standing'],
   'hud.brAlive': ['생존', 'Alive'],
   'hud.brAliveUnit': ['명', 'left'],

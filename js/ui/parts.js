@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 화면 공통 부품. 화면 골격, 모달 시트, 맵 카드, 키캡, 포인트 표시, 캐릭터 초상 칸, 무기 카드 조각(막대·스탯·요약), 무기 그림 칸(없으면 선 아이콘),
+ * Purpose: 화면 공통 부품. 화면 골격, 모달 시트, 맵 카드, 키캡, 포인트 표시, 캐릭터 초상 칸·등급 표시·특전 글자, 무기 카드 조각(막대·스탯·요약), 무기 그림 칸(없으면 선 아이콘),
  *          하나만 고르는 버튼 묶음, 정수 하나를 고르는 스테퍼(− 값 ＋, 빠른 선택)를 둔다.
  */
 import { h, btn, clamp, fmtPoints, num, setText } from './dom.js';
@@ -119,6 +119,34 @@ export function pointsBadge(cls = '') {
   const value = h('b', { class: 'sk-points-val' });
   const el = h('span', { class: 'sk-points' + (cls ? ' ' + cls : ''), title: t('shop.points') }, uiIcon('coin', 'sk-points-ico'), value);
   return { el, set(n) { setText(value, fmtPoints(n)); } };
+}
+
+/** 캐릭터 등급(core/avatar-defs.js tier) → 표시 글자. 기본 등급('standard')과 모르는 등급은 표시가 없다 */
+const AVATAR_TIER_LABEL = Object.freeze({ elite: t('shop.av.tier.elite'), special: t('shop.av.tier.special'), premium: t('shop.av.tier.premium') });
+
+/** 캐릭터 등급 글자: 정예 · 특수 · 코인 전용. 기본 등급이면 '' */
+export function avatarTierLabel(a) {
+  const tier = a && typeof a.tier === 'string' ? a.tier : '';
+  return Object.prototype.hasOwnProperty.call(AVATAR_TIER_LABEL, tier) ? AVATAR_TIER_LABEL[tier] : '';
+}
+
+/** 캐릭터 특전 한 줄: 전투 분석 장비(avatar-defs intel)를 쓰면 그 설명, 아니면 '' */
+export function avatarPerkText(a) {
+  return a && a.intel ? t('shop.av.intel') : '';
+}
+
+/** 등급 표시 요소를 그 캐릭터에 맞게 고친다(글자 · data-tier · 기본 등급이면 숨김). 마이페이지처럼 캐릭터가 바뀌는 곳이 쓴다 */
+export function paintAvatarTier(el, a) {
+  const label = avatarTierLabel(a);
+  setText(el, label);
+  el.dataset.tier = label ? a.tier : '';
+  el.hidden = !label;
+  return el;
+}
+
+/** 캐릭터 등급 표시(<span class="sk-av-tier" data-tier="elite">정예</span>). 기본 등급이면 null */
+export function avatarTierBadge(a) {
+  return avatarTierLabel(a) ? paintAvatarTier(h('span', { class: 'sk-av-tier' }), a) : null;
 }
 
 /**

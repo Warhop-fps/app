@@ -4,6 +4,7 @@
  * Purpose: 시나리오 2. 메인 메뉴, 마이페이지(이름 변경·전적·장비·캐릭터), 상점(구매·포인트 부족·장착·새로고침 유지·이모트 휠·캐릭터), 연습장 설정 시트를 진짜 클릭으로 검사한다.
  *          마이페이지 장비 칸과 무기 선택 화면(카드·빠른 교체 줄)에 상점과 같은 무기 그림이 뜨는지, 그림을 받지 못하면 선 아이콘으로 바뀌는지도 본다.
  */
+import { EMOTES } from '../../../js/core/consts.js';
 import { MAPS, MAP_LIST, mapsForRuleset } from '../../../js/maps/index.js';
 import { RULESET_IDS, RULESETS } from '../../../js/game/modes.js';
 import { AVATARS, AVATAR_IDS, DEFAULT_AVATAR } from '../../../js/core/avatar-defs.js';
@@ -366,7 +367,7 @@ export default {
     const chipNames = () => page.eval(`[...document.querySelectorAll('.sk-emo-slot .sk-emo-slot-name')].map((n) => n.textContent)`);
     const first = await chipNames();
     t.check(first.join() === '작전 성공,무전 확인,수신호,몸풀기,제자리 행진,경례,손 흔들기,환호 박수', '처음 휠 8칸', first);
-    t.check((await page.eval(`document.querySelectorAll('.sk-emo-card').length`)) === 11, '이모트 카드 11장');
+    t.check((await page.eval(`document.querySelectorAll('.sk-emo-card').length`)) === EMOTES.length, `이모트 카드 ${EMOTES.length}장`);
     for (const name of ['작전 성공', '무전 확인', '수신호']) {
       t.check(await page.eval(`!!document.querySelector('${emo(name)} .sk-emo-free')`), `${name}: 기본 지급 표시`);
     }
@@ -440,7 +441,9 @@ export default {
     t.check(await page.eval(`!!document.querySelector('${av(def.name)} .sk-emo-free')`), '기본 캐릭터에 기본 표시');
     t.check((await avAction(def.name)) === '장착 중', '기본 캐릭터는 장착 중', await avAction(def.name));
     for (const a of AVATARS.filter((x) => x.price)) {
-      t.check((await textOf(page, `${av(a.name)} .sk-shop-state`)) === `${a.price.toLocaleString('ko-KR')} P`, `${a.name} 가격 ${a.price}`, await textOf(page, `${av(a.name)} .sk-shop-state`));
+      // 코인 전용 캐릭터는 포인트 값 대신 코인 값(포인트 값의 1/10)을 보인다
+      const want = a.coinOnly ? `코인 ${Math.ceil(a.price / 10).toLocaleString('ko-KR')}개` : `${a.price.toLocaleString('ko-KR')} P`;
+      t.check((await textOf(page, `${av(a.name)} .sk-shop-state`)) === want, `${a.name} 가격 ${want}`, await textOf(page, `${av(a.name)} .sk-shop-state`));
     }
     const heavy = AVATARS.find((a) => a.id === 'av_heavy');
     t.check(await page.eval(`document.querySelector('${av(heavy.name)} .sk-shop-action').disabled`), '비싼 캐릭터는 살 수 없다');

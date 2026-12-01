@@ -9,8 +9,9 @@
 | `index.js` | `createUI()`: 화면 관리, 이벤트, 커서 상태, 설정, 계정·무기·맵 연결 |
 | `menu.js` `nickname.js` `mypage.js` `shop.js` `lobby.js` `room.js` `loadout.js` `hud.js` `chat.js` `scope.js` `emotes.js` `scoreboard.js` `results.js` `pause.js` | 화면별 모듈 |
 | `settings.js` `controls.js` | 설정 저장과 설정 시트, 조작법 시트(메뉴와 일시정지가 같이 씀) |
-| `dom.js` `parts.js` `icons.js` | DOM 헬퍼, 공통 부품(무기 카드 조각, 포인트 표시, 선택 버튼 묶음 포함), 도형 아이콘(맵 평면도, 직접 그린 선 아이콘 `uiIcon`, 무기·모드·규칙 → 아이콘 이름 `weaponGlyph`·`MODE_GLYPH`·`RULE_GLYPH`, 헤드샷) |
+| `dom.js` `parts.js` `icons.js` | DOM 헬퍼, 공통 부품(무기 카드 조각, 포인트 표시, 선택 버튼 묶음, 캐릭터 등급 표시 `avatarTierBadge`·`paintAvatarTier`·`avatarTierLabel`과 특전 글자 `avatarPerkText` 포함), 도형 아이콘(맵 평면도, 직접 그린 선 아이콘 `uiIcon`, 무기·모드·규칙 → 아이콘 이름 `weaponGlyph`·`MODE_GLYPH`·`RULE_GLYPH`, 헤드샷) |
 | `status.js` | 버프·디버프 칩 줄(`createStatusRow`, `statusSpec`·`statusTotal`·`statusFrac`·`statusTimeText`). 좀비 모드 HUD 체력 칸 위 줄과 일시정지의 버프·디버프 목록이 같이 쓴다 |
+| `intel.js` | 전투 분석 장비 표시의 DOM 없는 계산: `intelHit(prev, o, now)`(남은 체력·깎은 조각·3초 피해 합계·처치), `intelAim(o)`(조준만 한 적), `intelPick(hit, aim, now)`(지금 그릴 값), `intelState`·`intelDamageText`, 상수 `INTEL_WINDOW_MS` 3000 · `INTEL_SHOW_MS` 2500 · `INTEL_LOW` 0.25. `hud.enemyIntel`이 쓴다 |
 | `multikill.js` | 연속 킬 그림(SVG 도형). 더블 킬~6연속 처치는 육각 방패 + 킬 수만큼 탄환 + 단계마다 색·빛살·날개, 전설은 월계관 메달·별·왕관 |
 | `online.js` | 로그인 연결·코인 화면 도우미(`account.online.state` 읽기, 결과 문구 색, 제공자 버튼 줄). 게이트의 "구글로 불러오기", 마이페이지 계정 연결 칸, 상점 코인 탭이 쓴다(server/api/README.md) |
 | `demo.js` + `dev/ui-demo.html` | QA용 데모(목 데이터). 게임 본편에서는 로드하지 않습니다 |
@@ -52,10 +53,13 @@ ui.hud.hitmarker(head, kill?, opts?)
 ui.hud.callout(text, tone)        // 크로스헤어 아래 짧은 글자. tone: 'head'|'half'|'kill'
 ui.hud.banner({ icon, title, sub }) // 상단 배너. 비밀 스팟 발견 등
 ui.hud.multiKill({ id, title, sub }) // 연속 킬 그림+글자. id: 'double'~'hexa'|'legend'. 줄 세우지 않고 바로 바꾼다(2.2초, 전설 2.9초). 휴대폰은 hud.center와 같이 뜨면 크로스헤어 아래로(.is-below)
+ui.hud.enemyIntel(o)              // 전투 분석 장비(캐릭터 특전): 크로스헤어 아래 적 체력 막대 + 남은 체력 + 입힌 피해. 적 이름은 적지 않는다
+                                  //   맞힘 { key, hp, maxHp, amount, head?, half?, kill? }: 막대(방금 깎은 조각이 잠깐 보임) · 남은 체력 · '−34'. 같은 key를 3초 안에 다시 맞히면 '합계 −82'. 처치는 빈 막대 + '처치'. 마지막 타격 2.5초 뒤 사라짐
+                                  //   조준 { key, hp, maxHp, passive: true }: 흐린 막대와 체력만. null이면 조준 표시를 지운다(맞힌 표시는 제 시간까지 남는다). 값이 같으면 DOM에 쓰지 않는다
 ui.hud.damageFrom(angle)          // rad. 0 = 정면, +π/2 = 오른쪽, ±π = 뒤
 ui.hud.hurt(k)                    // 피격 번쩍임(화면 가장자리 빨강), k = 세기 0~1
 ui.hud.center(text, ms?, opts?)   // opts: { sub, tone: 'owner'|'charterer'|'warn' }
-ui.hud.reset()                    // 킬피드·피격표시·중앙메시지·배너·연속 킬 비우기(라운드/매치 전환 시)
+ui.hud.reset()                    // 킬피드·피격표시·중앙메시지·배너·연속 킬·전투 분석 표시 비우기(라운드/매치 전환 시)
 ui.killfeed.push({ killer, victim, weaponId, head, killerTeam, victimTeam })
 ui.killfeed.clear()
 ui.scope.set(amount, opts?)       // amount 0~1, opts: 4 → "×4" 표시 또는 { mag, level, levels }(2단 줌)

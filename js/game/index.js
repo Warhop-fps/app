@@ -172,6 +172,8 @@ export async function install(ctx) {
   if (portraits) {
     const art = (id, team) => portraits.get(id, team);
     ui.setAvatarArt(art);
+    // 상점 이모트 미리 보기: 내 캐릭터가 그 이모트를 하는 모습을 같은 모델로 그린다
+    if (typeof ui.setEmoteStage === 'function') ui.setEmoteStage((canvas, id, team, emote, dt) => portraits.stage(canvas, id, team, emote, dt));
     portraits.ready.then(() => ui.setAvatarArt(art), () => { /* 모델 오류는 맵 불러오기가 화면에 알린다 */ });
   }
   // 작전 지휘소 배경: 휴게소 맵의 전투 장면을 전용 렌더러로 되풀이한다(마지막 생존자 = 메뉴의 data-avatar).
