@@ -98,22 +98,10 @@ function folderIcon() {
     svg('path', { class: 'sk-f-front sk-f-fill', d: 'M3 11 H21 V20 H3 Z' }));
 }
 
-/** 로고 마크: brand/logo.svg와 같은 모양(육각 방패 + 조준선 + W). 글자는 brandTitle이 따로 쓴다 */
-function brandMark() {
-  return svg('svg', { class: 'sk-brand-mark', viewBox: '0 0 512 512', 'aria-hidden': 'true' },
-    svg('polygon', { points: '256,34 446,96 446,286 256,478 66,286 66,96', fill: '#131B25', stroke: '#D8E1EA', 'stroke-width': '22', 'stroke-linejoin': 'round' }),
-    svg('circle', { cx: '256', cy: '142', r: '52', fill: 'none', stroke: '#E8A33D', 'stroke-width': '16' }),
-    svg('path', { d: 'M256 64V108M256 176V226M160 142H204M308 142H352', stroke: '#E8A33D', 'stroke-width': '14' }),
-    svg('circle', { cx: '256', cy: '142', r: '10', fill: '#E8A33D' }),
-    svg('polygon', { points: '150,240 198,240 221,318 242,262 270,262 291,318 314,240 362,240 318,378 276,378 256,316 236,378 194,378', fill: '#E8A33D' }));
-}
-
-/** 게임 제목: 첫 낱말 + 나머지(판). 넓은 화면에서만 큰 로고(금속 글자 + 호박색 판)가 된다(CSS .sk-brand-word·.sk-brand-plate) */
+/** 게임 제목: 소유자 디자인의 WARHOP 스텐실 글자(assets/brand/wordmark.png). 읽는 이름은 alt로 둔다 */
 function brandTitle(name) {
-  const [first, ...rest] = String(name).trim().split(/\s+/);
-  return h('h1', { class: 'sk-brand-title' },
-    h('span', { class: 'sk-brand-word', text: first }),
-    ...(rest.length ? [' ', h('span', { class: 'sk-brand-plate-row' }, h('span', { class: 'sk-brand-plate', text: rest.join(' ') }))] : []));
+  return h('h1', { class: 'sk-brand-title sk-brand-title--logo' },
+    h('img', { class: 'sk-brand-wordmark', src: 'assets/brand/wordmark.png', alt: name, width: 719, height: 143, decoding: 'async' }));
 }
 
 export function createMenu(ctx) {
@@ -235,7 +223,7 @@ export function createMenu(ctx) {
       h('header', { class: 'sk-cmd-strip' },
         h('div', { class: 'sk-cmd-sys' }, live),
         h('div', { class: 'sk-brand' },
-          h('div', { class: 'sk-brand-row' }, brandMark(), brandTitle(loc(BRAND, 'name')))),
+          brandTitle(loc(BRAND, 'name'))),
         h('section', { class: 'sk-player', 'aria-label': t('menu.operatorAria') },
           h('span', { class: 'sk-name-ico' }, uiIcon('user')),
           nameText,
