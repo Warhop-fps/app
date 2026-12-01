@@ -51,6 +51,26 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 702588,
     "tris": 9644
   },
+  "mg_m249": {
+    "file": "mg_m249-d936b073.glb",
+    "thumb": "mg_m249-af473b98.webp",
+    "parts": [
+      "mag",
+      "cover"
+    ],
+    "bytes": 746336,
+    "tris": 11244
+  },
+  "mg_minigun": {
+    "file": "mg_minigun-19904b03.glb",
+    "thumb": "mg_minigun-94d89e9b.webp",
+    "parts": [
+      "spin",
+      "mag"
+    ],
+    "bytes": 529796,
+    "tris": 6524
+  },
   "pt_magnum": {
     "file": "pt_magnum-a7e74787.glb",
     "thumb": "pt_magnum-4eb3b096.webp",
