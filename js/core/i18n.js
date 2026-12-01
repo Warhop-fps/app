@@ -17,11 +17,13 @@
  *
  * 언어: 설정 'lang'('ko' | 'en' | '' = 자동). 자동이면 브라우저 첫 언어가 한국어일 때만 한국어, 나머지는 영어.
  *   CrazyGames 안에서는 SDK의 systemInfo.locale을 브라우저 언어 대신 쓴다(adoptLocale, main.js 부팅. 없으면 영어).
+ *   SDK는 모듈을 다 불러온 뒤에 준비되므로, 불러올 때 만든 글자(터치 단추 등)는 지난번 SDK 언어(처음이면 영어)다.
  *   모듈을 불러오는 순간 저장된 설정을 읽어 언어를 정하므로, 다른 모듈이 불러올 때 만든 글자도 맞는 언어다.
  *   언어를 바꾸면 페이지를 다시 연다(ui/settings.js). 이미 그린 화면을 모두 다시 그리지 않기 위해서다.
  */
 import { SETTINGS_KEY } from './settings.js';
 import { BRAND } from './brand.js';
+import { currentPortal } from '../platform/detect.js';
 import common from './lang/common.js';
 import menu from './lang/menu.js';
 import room from './lang/room.js';
@@ -68,7 +70,24 @@ function browserLanguages() {
   return navigator.languages && navigator.languages.length ? [...navigator.languages] : [navigator.language];
 }
 
-let lang = typeof localStorage === 'undefined' ? 'ko' : detectLang({ saved: savedLang(), languages: browserLanguages() });
+/** 포털에서 SDK locale로 정한 언어를 기억하는 곳(설정의 'lang'과 따로: 사용자가 고른 것이 아니다) */
+export const PORTAL_LANG_KEY = 'skalafps.portal.lang';
+function storedPortalLang() {
+  try { const v = localStorage.getItem(PORTAL_LANG_KEY); return v === 'ko' || v === 'en' ? v : ''; } catch (e) { return ''; }
+}
+
+/**
+ * 모듈을 불러오는 순간의 언어. 포털(CrazyGames)에서는 SDK가 준비되기 전이라 브라우저 언어 대신
+ * 지난번 SDK locale로 정한 언어, 처음이면 영어로 시작한다(문서: locale이 없으면 영어). 부팅 중 adoptLocale이 바로잡는다
+ */
+function initialLang() {
+  const saved = savedLang();
+  if (saved === 'ko' || saved === 'en') return saved;
+  if (currentPortal()) return storedPortalLang() || 'en';
+  return detectLang({ languages: browserLanguages() });
+}
+
+let lang = typeof localStorage === 'undefined' ? 'ko' : initialLang();
 
 /** 지금 언어 */
 export const getLang = () => lang;
@@ -90,7 +109,9 @@ export function adoptLocale(locale) {
   if (typeof locale !== 'string' || !locale) return lang;
   const saved = typeof localStorage === 'undefined' ? '' : savedLang();
   if (saved === 'ko' || saved === 'en') return lang;
-  return setLang(detectLang({ languages: [locale] }));
+  const next = detectLang({ languages: [locale] });
+  try { localStorage.setItem(PORTAL_LANG_KEY, next); } catch (e) { /* 저장소 없음 */ }
+  return setLang(next);
 }
 
 const warned = new Set();

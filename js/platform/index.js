@@ -28,25 +28,15 @@
  */
 import { createWebPlatform } from './web.js';
 import { createCrazyGamesPlatform } from './crazygames.js';
+import { detectPortal } from './detect.js';
 import { t } from '../core/i18n.js';
+
+export { detectPortal };
 
 /** 중간 광고 최소 간격(ms). SDK도 3분 간격을 지키지만 화면을 막는 깜빡임을 줄이려고 여기서도 거른다 */
 export const MIDGAME_GAP_MS = 180000;
 /** happytime 최소 간격(ms). 문서: 드물게 써야 특별하다(보스 처치·최고 기록 같은 큰 성취만) */
 export const HAPPYTIME_GAP_MS = 300000;
-
-/**
- * @param {{hostname?:string, search?:string, config?:object}} where
- * @returns {''|'crazygames'}
- */
-export function detectPortal({ hostname = '', search = '', config = null } = {}) {
-  const q = new URLSearchParams(search || '');
-  if (q.get('portal') === 'crazygames') return 'crazygames';
-  if (config && config.portal && config.portal.id === 'crazygames') return 'crazygames';
-  const host = String(hostname || '').toLowerCase();
-  if (host === 'crazygames.com' || host.endsWith('.crazygames.com')) return 'crazygames';
-  return '';
-}
 
 /** 이 제출본에서 광고를 쓰는가 */
 export function adsWanted({ search = '', config = null } = {}) {
