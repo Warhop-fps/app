@@ -175,18 +175,28 @@ export async function install(ctx) {
     portraits.ready.then(() => ui.setAvatarArt(art), () => { /* 모델 오류는 맵 불러오기가 화면에 알린다 */ });
   }
   // 작전 지휘소 배경: 휴게소 맵의 전투 장면을 전용 렌더러로 되풀이한다(마지막 생존자 = 메뉴의 data-avatar).
-  // 맵·모델을 만드는 데 시간이 걸리므로 메뉴가 처음 그려진 다음에 모듈을 받아 시작한다(그동안은 어두운 무대, 준비되면 캔버스가 흐려지며 나타난다)
+  // 맵·모델을 만들고 GPU로 그리는 일이 무거워서, 메뉴 버튼을 먼저 누를 수 있게 한 뒤 브라우저가 한가할 때(최대 STAGE_IDLE_MS 기다림) 시작한다.
+  // 그동안은 어두운 무대, 준비되면 캔버스가 흐려지며 나타난다. 탭이 숨겨져 있으면 보일 때까지 미룬다
+  const STAGE_DELAY_MS = 600, STAGE_IDLE_MS = 2000;
   let stageBattle = null, stageGone = false, stageStarted = false;
+  function whenIdle(fn) {
+    const go = () => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: STAGE_IDLE_MS }) : setTimeout(fn, 0));
+    const later = () => setTimeout(go, STAGE_DELAY_MS);
+    if (typeof document !== 'undefined' && document.hidden) {
+      const onVis = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', onVis); later(); } };
+      document.addEventListener('visibilitychange', onVis);
+    } else later();
+  }
   function startStageBattle() {
     if (stageStarted || !ctx.renderer || typeof ui.operatorStage !== 'function') return;
     stageStarted = true;
-    requestAnimationFrame(() => setTimeout(() => {
+    requestAnimationFrame(() => whenIdle(() => {
       if (stageGone) return;
       import('./lobby-battle.js')
         .then((m) => m.createLobbyBattle({ container: ui.operatorStage(), settings: ctx.settings, preferLow: !!(ctx.flags && ctx.flags.touch), team: 'owner' }))
         .then((b) => { if (stageGone) b.stop(); else stageBattle = b; },
           (err) => console.warn('[lobby-battle] 배경 장면을 띄우지 못해 빈 무대를 그대로 둔다', err && err.message));
-    }, 0));
+    }));
   }
   const world = await createWorld({ ctx, ui });
   const practice = createPractice({ ctx, world, ui });

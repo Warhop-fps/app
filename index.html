@@ -39,14 +39,12 @@
   <!-- 글꼴(직접 호스팅, OFL): 메뉴 첫 화면에 바로 쓰는 라틴·숫자 조각만 미리 받는다. 나머지 한글 조각은 fps.css의 unicode-range로 필요할 때 받는다 -->
   <link rel="preload" href="fonts/pretendard/PretendardVariable.subset.91.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/jetbrains-mono/JetBrainsMono-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/fps.css">
-  <link rel="stylesheet" href="css/touch.css">
   <!-- game 플러그인(UI·무기·FX·연습장)을 core 부팅과 나란히 미리 받아 둔다 -->
   <link rel="modulepreload" href="js/game/index.js">
   <style>
     /* ===== core 기본 스타일 (&plugins=0일 때의 기본 메뉴·HUD·오류 화면용) =====
        색·글꼴 토큰은 css/fps.css의 :root(--sk-*) 한 벌을 쓴다(docs/PRODUCT_PLAN.md 5.1). 여기에는 토큰을 따로 두지 않는다 */
-    html, body { margin: 0; height: 100%; background: var(--sk-bg0); color: var(--sk-text); font-family: var(--sk-font); overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: var(--sk-bg0, #0b0f14); color: var(--sk-text, #d8e1ea); font-family: var(--sk-font, system-ui, sans-serif); overflow: hidden; }
     body { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
     #pc-app { position: fixed; inset: 0; overflow: hidden; }
     #pc-view { position: absolute; inset: 0; }
@@ -103,10 +101,23 @@
     /* 로딩 · 오버레이 · 오류 */
     .core-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(11,15,20,0.78); pointer-events: auto; }
     /* 첫 화면: 스크립트를 받는 동안 바로 보이는 로딩 화면. main.js가 메뉴를 띄우면 흐려지며 사라진다(오류가 나도 지운다) */
-    .core-boot { position: absolute; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--sk-bg0); transition: opacity .35s ease-out; }
+    .core-boot { position: absolute; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--sk-bg0, #0b0f14); transition: opacity .35s ease-out; }
     .core-boot.is-done { opacity: 0; pointer-events: none; }
-    .core-boot-text { font: 700 12px/1 var(--sk-mono); letter-spacing: .38em; color: var(--sk-muted); }
-    .core-spinner { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--sk-line-hi); border-top-color: var(--sk-accent); animation: core-spin 0.9s linear infinite; }
+    .core-boot-text { font: 700 12px/1 var(--sk-mono, ui-monospace, monospace); letter-spacing: .38em; color: var(--sk-muted, #8a97a6); }
+    /* 앱 셸: JS를 받는 동안 메뉴와 같은 자리에 제목·버튼 자리를 먼저 그린다(서버 렌더링 대신 배포 파일에 미리 넣은 첫 화면) */
+    .core-shell { display: block; background: radial-gradient(120% 90% at 60% 35%, #1a2430 0%, #0b0f14 70%); }
+    .core-shell-title { position: absolute; left: 46.9%; top: max(8px, 1.9vh); transform: translateX(-50%); width: clamp(200px, 33.3vw, 70vw); height: auto; filter: drop-shadow(0 6px 16px rgba(0,0,0,.8)); }
+    .core-shell-rail { position: absolute; left: 1.7vw; bottom: 9.6vh; width: clamp(220px, 27vw, 520px); display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.8vh 0.6vw; }
+    .core-shell-rail i { grid-column: span 6; height: clamp(34px, 7.6vh, 82px); border: 1px solid rgba(216,225,234,.16); background: linear-gradient(90deg, rgba(255,255,255,.03), rgba(255,255,255,.07), rgba(255,255,255,.03)) 0 0 / 200% 100%; animation: core-shimmer 1.4s linear infinite; }
+    .core-shell-rail i.is-main { height: clamp(40px, 10.5vh, 110px); }
+    .core-shell-rail i.is-half { grid-column: span 3; }
+    .core-shell-rail i.is-third { grid-column: span 2; }
+    .core-shell-status { position: absolute; right: 2vw; bottom: 3vh; display: flex; align-items: center; gap: 10px; }
+    .core-shell-status .core-spinner { width: 18px; height: 18px; border-width: 2px; }
+    @keyframes core-shimmer { to { background-position: -200% 0; } }
+    @media (max-width: 767px), (max-height: 420px) { .core-shell-rail { display: none; } .core-shell-title { top: 30%; } }
+    @media (prefers-reduced-motion: reduce) { .core-shell-rail i { animation: none; } }
+    .core-spinner { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--sk-line-hi, rgba(216,225,234,.16)); border-top-color: var(--sk-accent, #e8a33d); animation: core-spin 0.9s linear infinite; }
     @keyframes core-spin { to { transform: rotate(360deg); } }
     .core-overlay { position: absolute; inset: 0; display: grid; place-content: center; padding: 16px; background: rgba(6,9,12,0.6); pointer-events: auto; cursor: pointer; }
     .core-overlay .core-card { cursor: default; }
@@ -173,9 +184,16 @@
   <div id="pc-app">
     <div id="pc-view"></div>
     <div id="pc-ui"></div>
-    <div id="pc-boot" class="core-boot" role="status" aria-label="Loading"><i class="core-spinner"></i><span class="core-boot-text" aria-hidden="true">LOADING</span></div>
+    <div id="pc-boot" class="core-boot core-shell" role="status" aria-label="Loading">
+      <img class="core-shell-title" src="assets/brand/wordmark.png" alt="Warhop" width="719" height="143" fetchpriority="high">
+      <div class="core-shell-rail" aria-hidden="true"><i class="is-main"></i><i></i><i class="is-half"></i><i class="is-half"></i><i class="is-third"></i><i class="is-third"></i><i class="is-third"></i></div>
+      <div class="core-shell-status"><i class="core-spinner"></i><span class="core-boot-text" aria-hidden="true">LOADING</span></div>
+    </div>
   </div>
   <noscript><style>.core-boot { display: none; }</style><p style="padding:24px">Warhop을 실행하려면 JavaScript와 WebGL이 필요해요. / Warhop needs JavaScript and WebGL.</p></noscript>
+  <!-- 큰 스타일은 첫 화면(앱 셸) 뒤에 둔다: 셸은 위 <style>만으로 먼저 그려지고, 아래 스크립트는 이 스타일이 다 온 뒤에 실행된다 -->
+  <link rel="stylesheet" href="css/fps.css">
+  <link rel="stylesheet" href="css/touch.css">
   <!-- 배포 설정: window.SKALA_CONFIG(Supabase 접속 정보) -->
   <script src="js/config.js"></script>
   <script type="module" src="js/main.js"></script>
