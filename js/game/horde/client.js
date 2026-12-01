@@ -327,6 +327,7 @@ export function createHordeClient(o) {
       case 'reroll': if (String(ev.id) === meId) W('sound', 'card_shuffle'); break;
       case 'loot': onLoot(ev); break;
       case 'crit': onCrit(ev); break;
+      case 'bash': onCrit(ev); if (String(ev.by) === meId && H) H.callout(t('horde.c.shieldBash')); break;
       case 'yasuo':
         W('hordeEvent', ev);
         if (String(ev.by) === meId && ev.kind === 'shockwave' && H) H.callout(t('horde.c.yasuoWave'));
@@ -339,7 +340,7 @@ export function createHordeClient(o) {
     }
   }
 
-  /** 방장이 굴린 치명타. 쏜 사람 화면에만 그 좀비 머리 위에 큰 빨간 숫자를 띄운다(먼저 뜬 보통 숫자보다 위) */
+  /** 방장이 굴린 치명타·보호막 강타. 쏜 사람 화면에만 그 좀비 머리 위에 큰 빨간 숫자를 띄운다(먼저 뜬 보통 숫자보다 위) */
   function onCrit(ev) {
     if (String(ev.by) !== meId) return;
     const z = zombieOf('z' + ev.z);

@@ -339,7 +339,8 @@ export function createHorde(o = {}) {
       if (!P.alive) {
         if (!P.spawned || S.stage + 1 < R.noAutoReviveStage) spawnPlayer(P, i, ev, R.reviveHpFrac);
       } else if (P.perks.stageHeal > 0) healPlayer(P, P.maxHp * P.perks.stageHeal);
-      if (P.alive) P.shield = Math.round(P.shield + (P.perks.shield || 0));
+      // 보호막 증강: 스테이지가 시작할 때 남은 보호막이 증강 값보다 적으면 그 값까지 채운다(더하지 않는다)
+      if (P.alive) P.shield = Math.max(P.shield, Math.round(P.perks.shield || 0));
       i++;
     }
     revives.clear();
@@ -713,12 +714,12 @@ export function createHorde(o = {}) {
     P.hitUntil = S.clock + R.hitInvulnMs + 1000 * Math.max(0, P.perks.iframe || 0);
     if (opt.knock > 0) pushPlayer(P, from && from.body ? from.body.pos : opt.at, opt.knock * knockMul(P));
     if ((from || opt.zombie) && P.perks.reactive > 0) reactiveBlast(P, ev);
-    // 받는 피해 감소(방탄복·벙커·불굴 + 방패 칼)는 모두 합쳐 90%까지
+    // 보호막이 먼저 원래 피해를 막는다(보호막에는 받는 피해 감소가 붙지 않는다). 남은 피해에만 감소(방탄복·벙커·불굴 + 방패 칼, 합쳐 90%까지)
+    let dmg = amount;
+    if (P.shield > 0) { const a = Math.min(P.shield, dmg); P.shield -= a; dmg -= a; }
     let keep = 1 - clamp(P.perks.armor || 0, 0, REDUCE_CAP);
     if (guarded(P, from, opt)) keep *= 1 - clamp(P.perks.guard, 0, REDUCE_CAP);
-    let dmg = amount * Math.max(1 - REDUCE_CAP, keep);
-    if (P.shield > 0) { const a = Math.min(P.shield, dmg); P.shield -= a; dmg -= a; }
-    dmg = Math.round(dmg);
+    dmg = Math.round(dmg * Math.max(1 - REDUCE_CAP, keep));
     if (dmg <= 0) return 0;
     applyHpLoss(P, dmg, ev);
     P.hurtAt = S.clock;
@@ -1221,8 +1222,12 @@ export function createHorde(o = {}) {
       shotCounts.set(P.id, { shotId: shot, n: nth });
       if (nth > Math.round(k.pierce || 0)) return [{ type: 'reject', reason: 'pierce' }];
     }
+    // 보호막 강타(증강): 근접 무기로 맞히면(검기 말고) 보호막을 모두 써서 보호막 × shieldBash만큼 기본 피해에 더한다(증강 배율이 그 위에 곱해진다).
+    // 칼은 한 번에 여러 마리를 맞힐 수 있는데, 보호막은 먼저 온 한 마리에만 쓰인다
+    let bash = 0;
+    if (melee && c.kind !== 'waveStab' && k.shieldBash > 0 && P.shield > 0) { bash = P.shield * k.shieldBash; P.shield = 0; }
     // 피해 공식은 화면의 피해 숫자(client.js)와 같은 함수를 쓴다. 치명타만 방장이 굴리고, 터지면 'crit' 이벤트로 쏜 사람 화면에 큰 숫자를 띄운다
-    const hit = zombieHitDamage({ ...c, dist }, k, { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), nth, air: !!P.air });
+    const hit = zombieHitDamage({ ...c, dist }, k, { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), nth, air: !!P.air, baseBonus: bash });
     if (!hit) return [{ type: 'reject', reason: 'bad_weapon' }];
     let dmg = hit.dmg;
     let crit = false;
@@ -1232,6 +1237,7 @@ export function createHorde(o = {}) {
     if (swordSwing) swordSwing.hit = true;
     const ev = [];
     if (crit) ev.push({ type: 'crit', by: P.id, z: Z.id, dmg: Math.max(1, Math.round(dmg)) });
+    else if (bash) ev.push({ type: 'bash', by: P.id, z: Z.id, dmg: Math.max(1, Math.round(dmg)) });   // 보호막 강타: 쏜 사람 화면에 큰 숫자
     hurtZombie(Z, dmg, P, { head: hit.head, crit, kind: melee ? 'melee' : 'shot' }, ev);
     if (firstOfSwing && P.alive && !swordSwing.finisher) {
       if (S.clock >= P.yasuoExpires) P.yasuoHits = 0;
@@ -2492,7 +2498,8 @@ export function nadeDamage(dmg, k, boss = false, kind = null) {
 
 /**
  * 좀비 한 발의 피해(치명타·좀비 방어 버프 빼고). 방장 판정(claimHit)과 화면의 피해 숫자가 같은 공식을 쓴다.
- * c = { weaponId, part, dist, kind, count }, k = 쏜 사람의 능력치(computePerks), z = { boss, hpFrac }, o = { myHpFrac, nth(관통 순서), air(점프로 떠 있는가) }
+ * c = { weaponId, part, dist, kind, count }, k = 쏜 사람의 능력치(computePerks), z = { boss, hpFrac },
+ * o = { myHpFrac, nth(관통 순서), air(점프로 떠 있는가), baseBonus(기본 피해에 더할 값: 보호막 강타) }
  * kind: 'stab'·'waveStab'(찌르기의 검기)은 찌르기 피해, 'slash'·'wave'(베기의 검기)는 베기 피해. 검기도 칼 피해라 칼 증강이 붙는다
  * → { dmg, head, melee, part } | null(쓸 수 없는 무기)
  */
@@ -2506,7 +2513,7 @@ export function zombieHitDamage(c = {}, k = {}, z = {}, o = {}) {
   const dist = Math.max(0, num(c.dist));
   const count = clamp(num(c.count, 1) | 0, 1, Math.max(1, def.pellets || 1));
   const stab = c.kind === 'stab' || c.kind === 'waveStab';
-  const base = computeDamage(def.id, part, dist, stab ? 'stab' : 'slash', count);
+  const base = computeDamage(def.id, part, dist, stab ? 'stab' : 'slash', count) + Math.max(0, num(o.baseBonus));
   let mul = 1 + (k.dmg || 0);
   const head = part === 'head' && !melee;
   if (head) mul *= 1 + (k.head || 0);
