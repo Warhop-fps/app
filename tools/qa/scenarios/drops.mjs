@@ -4,7 +4,7 @@
  * Purpose: 시나리오 6. 프리미엄 탄약과 칼 상점, 들고 있는 총 G로 버리기(주무기·보조), 죽으면 든 총이 떨어짐, 빈 칸이면 줍기(남은 탄 그대로),
  *          봇이 죽으며 떨어뜨린 총, 3인칭 칼 휘두르기를 실제 경기 화면에서 돌려 본다.
  */
-import { PREMIUM_PRICE, WEAPONS } from '../../../js/weapons/defs.js';
+import { MELEE_IDS, PREMIUM_PRICE, WEAPONS } from '../../../js/weapons/defs.js';
 import { DROP_TTL_MS } from '../../../js/game/drops.js';
 import { LOW_QUALITY, clickFire, lockPointer, openGame, richProfile, sleep, waitIdle, waitLive, waitRun, waitTicks } from '../kit.mjs';
 
@@ -72,7 +72,9 @@ export default {
     t.check(JSON.stringify(premiumNames) === JSON.stringify(want), '프리미엄 표시가 무기 표와 같다', badges);
     t.check(badges['근접무기/'].length === 0, '칼에는 프리미엄 표시가 없다', badges);   // 키는 '큰 탭/작은 탭'이다(근접은 작은 탭이 없다)
     const cards = await page.eval(`[...document.querySelectorAll('.sk-shop-grid .sk-shop-card')].map((c) => [c.getAttribute('aria-label'), c.querySelector('.sk-shop-state').textContent])`);
-    t.check(cards.length === 4 && cards[0][1] === '장착 중', '근접 탭: 칼 넷, 기본 칼을 장착 중', cards);
+    // 상점의 근접 무기 수는 무기 표에서 센다(좀비 전용 칼은 상점에 없다). 고정 개수 4는 서류 가방·전기톱이 더해지며 낡았다
+    const meleeShop = MELEE_IDS.filter((id) => !WEAPONS[id].zombieOnly).length;
+    t.check(cards.length === meleeShop && cards[0][1] === '장착 중', `근접 탭: 근접 무기 ${meleeShop}개, 기본 칼을 장착 중`, cards);
     t.check(cards.some(([n, s]) => n === WEAPONS.ml_katana.name && /1,200/.test(s)), '카타나는 가격이 붙어 있다', cards);
     await t.shot('shop-melee');
     const buy = await page.eval(`__qa.ctx.account.buy('ml_katana')`);
