@@ -534,12 +534,12 @@ export function ffaRanking(v) {
     const conn = new Map(v.players.map((p) => [p.id, p.connected]));
     return src.map((r) => ({
       rank: r.rank | 0 || 1, id: String(r.id), name: r.name || '', kills: r.kills | 0, deaths: r.deaths | 0,
-      headshots: (r.headshots != null ? r.headshots : r.head) | 0, halfShots: r.halfShots | 0, bot: !!r.bot,
+      headshots: (r.headshots != null ? r.headshots : r.head) | 0, halfShots: r.halfShots | 0, backshots: r.backshots | 0, bot: !!r.bot,
       connected: conn.has(String(r.id)) ? !!conn.get(String(r.id)) : true
     }));
   }
   const list = v.players.filter((p) => p.connected || p.kills || p.deaths).map((p) => ({
-    id: p.id, name: p.name, kills: p.kills | 0, deaths: p.deaths | 0, headshots: p.headshots | 0, halfShots: p.halfShots | 0, bot: !!p.bot, connected: !!p.connected
+    id: p.id, name: p.name, kills: p.kills | 0, deaths: p.deaths | 0, headshots: p.headshots | 0, halfShots: p.halfShots | 0, backshots: p.backshots | 0, bot: !!p.bot, connected: !!p.connected
   }));
   list.sort((a, b) => (b.kills - a.kills) || (a.deaths - b.deaths) || (b.headshots - a.headshots));
   let rank = 0, prev = null;
@@ -562,7 +562,7 @@ export function restoreFfaMatch({ snapshot: source, players = [], spawns, getPos
   const carry = {};
   for (const p of view.players) {
     carry[p.id] = {
-      name: p.name, kills: p.kills | 0, deaths: p.deaths | 0, headshots: p.headshots | 0, halfShots: p.halfShots | 0, damage: p.damage | 0,
+      name: p.name, kills: p.kills | 0, deaths: p.deaths | 0, headshots: p.headshots | 0, halfShots: p.halfShots | 0, backshots: p.backshots | 0, damage: p.damage | 0,
       loadout: p.loadout
     };
   }
@@ -1693,9 +1693,10 @@ export function createSession(options = {}) {
       if (!v.ok) { trace('claim', v.reason, from, e.victimId); strike(from, v.reason); return; }
       dist = v.dist;
     }
+    // back(백샷)은 쏜 사람 화면의 판정을 헤드샷 부위처럼 그대로 받는다. 피해·포인트를 바꾸지 않는 알아보기라 다시 재지 않는다
     const ev = hm.m.claimHit({
       attackerId: e.from, victimId: e.victimId, weaponId: e.weaponId, part: e.part, dist, kind: e.kind, t: e.shotT,
-      count: e.count, shotId: e.shotId
+      count: e.count, shotId: e.shotId, back: e.back === true
     });
     const rej = ev.find((x) => x && x.type === 'reject');
     if (rej && from !== me && (rej.reason === 'too_fast' || rej.reason === 'out_of_range')) strike(from, rej.reason);
@@ -2479,7 +2480,7 @@ export function createSession(options = {}) {
       const from = center || attackerPos(attacker);
       if (!e.self || center) W('feedbackDamage', { attackerPos: from, amount: e.amount, head: !!e.head, half: !!e.halfShot, kill: hp <= 0, incoming: true });
     } else if (attacker === me) {
-      W('feedbackDamage', { amount: e.amount, head: !!e.head, half: !!e.halfShot, kill: hp <= 0, incoming: false });
+      W('feedbackDamage', { amount: e.amount, head: !!e.head, half: !!e.halfShot, back: !!e.back, kill: hp <= 0, incoming: false });
     }
   }
 
@@ -2495,7 +2496,7 @@ export function createSession(options = {}) {
     }
     call(ui.killfeed, 'push', {
       killer: self ? null : (e.killerName || nameOf(killer)), victim: e.victimName || nameOf(victim),
-      weaponId: e.weaponId, head: !!e.head, half: !!e.halfShot,
+      weaponId: e.weaponId, head: !!e.head, half: !!e.halfShot, back: !!e.back,
       killerTeam: ffa ? null : e.killerTeam, victimTeam: ffa ? null : e.victimTeam, ...(ffa ? { mode: 'ffa' } : {})
     });
     // 연속 킬(더블 킬~): 내가 살아서 낸 킬만 World가 센다. 내가 죽는 킬은 아래 killLocal이 처음부터 세게 한다
@@ -2819,7 +2820,7 @@ export function createSession(options = {}) {
     const src = ev && Array.isArray(ev.ranking) && ev.ranking.length ? ev.ranking : ffaRanking(v);
     const ranking = src.map((r) => ({
       rank: r.rank | 0 || 1, id: String(r.id), name: r.name || nameOf(String(r.id)), kills: r.kills | 0, deaths: r.deaths | 0,
-      head: (r.headshots != null ? r.headshots : r.head) | 0, me: String(r.id) === me, bot: !!r.bot
+      head: (r.headshots != null ? r.headshots : r.head) | 0, back: (r.backshots != null ? r.backshots : r.back) | 0, me: String(r.id) === me, bot: !!r.bot
     }));
     const res = v.result || {};
     const winnerId = ev && ev.winner !== undefined ? ev.winner : res.winner;
@@ -3050,7 +3051,7 @@ export function createSession(options = {}) {
     if (!inRound() || current.phase !== 'live' || h.victimId == null) return;
     sync.sendHitClaim({
       victimId: String(h.victimId), part: h.part, weaponId: h.weaponId, dist: Number(h.dist) || 0, kind: h.kind, t: localT(h.t),
-      count: h.count, shotId: h.shotId
+      count: h.count, shotId: h.shotId, ...(h.back === true ? { back: true } : null)
     });
   });
   wOn('grenade', (g) => {

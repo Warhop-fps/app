@@ -81,7 +81,9 @@ export function createResults(ctx) {
     summary.hidden = !me;
     if (!me) return;
     const rate = me.kills ? `${Math.round((me.head / me.kills) * 100)}%` : '—';
-    summary.replaceChildren(...[[t('results.kills'), me.kills], [t('results.deaths'), me.deaths], ['K/D', (me.kills / Math.max(1, me.deaths)).toFixed(2)], [t('results.hsRate'), rate]]
+    // 백샷 처치가 있으면 한 칸 더(없으면 예전 네 칸 그대로)
+    summary.replaceChildren(...[[t('results.kills'), me.kills], [t('results.deaths'), me.deaths], ['K/D', (me.kills / Math.max(1, me.deaths)).toFixed(2)], [t('results.hsRate'), rate],
+      ...(me.back > 0 ? [[t('results.backshots'), me.back]] : [])]
       .map(([k, v]) => h('div', { class: 'sk-res-sum' }, h('dt', { text: k }), h('dd', { text: v }))));
   }
 

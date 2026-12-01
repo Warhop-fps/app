@@ -91,6 +91,8 @@ export default {
   'game.world.axeBack': ['투척 도끼 회수 +1', 'Throwing axe recovered +1'],
   'game.world.halfShot': ['반샷! −{amount}', 'Half shot! −{amount}'],
   'game.world.headshot': ['헤드샷!', 'Headshot!'],
+  'game.world.backshot': ['백샷!', 'Backshot!'],
+  'game.world.backshotKill': ['백샷 처치!', 'Backshot kill!'],
   'game.world.secretTitle': ['비밀 스팟 발견', 'Secret Spot Found'],
   'game.world.secretFound': ['{name} · +{points} P', '{name} · +{points} P'],
   'game.world.secretAgain': ['{name} · 이미 찾은 곳', '{name} · Already found'],

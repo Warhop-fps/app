@@ -422,7 +422,7 @@ function rankRows(sorted) {
   sorted.forEach((p, i) => {
     const q = sorted[i - 1];
     const tie = !!q && q.kills === p.kills && q.deaths === p.deaths && q.headshots === p.headshots;
-    out.push({ rank: tie ? out[i - 1].rank : i + 1, id: p.id, name: p.name, kills: p.kills, deaths: p.deaths, headshots: p.headshots, halfShots: p.halfShots, bot: !!p.bot });
+    out.push({ rank: tie ? out[i - 1].rank : i + 1, id: p.id, name: p.name, kills: p.kills, deaths: p.deaths, headshots: p.headshots, halfShots: p.halfShots, backshots: p.backshots | 0, bot: !!p.bot });
   });
   return out;
 }
@@ -545,7 +545,7 @@ export function createMatch(opts = {}) {
     return {
       id, name, team, bot: !!bot, seq: ++seq,
       connected: true, playing: false, alive: false, hp: 0, loadout: defaultPick(rules.ruleset),
-      kills: 0, deaths: 0, headshots: 0, halfShots: 0, damage: 0, grenades: 0, gates: null, shots: null, clock: null,
+      kills: 0, deaths: 0, headshots: 0, halfShots: 0, backshots: 0, damage: 0, grenades: 0, gates: null, shots: null, clock: null,
       respawnAt: null, protectUntil: 0, lastSpawn: null     // FFA 전용
     };
   }
@@ -668,8 +668,8 @@ export function createMatch(opts = {}) {
     const top = ranked[0];
     const mvp = top && (top.kills > 0 || top.headshots > 0 || top.damage > 0) ? top : null;
     result = { winner, reason, mvpId: mvp ? mvp.id : null };
-    // 압축형 [id, kills, deaths, headshots, damage, halfShots] (MVP 순, 최대 12줄). 이름·팀이 붙은 표는 standings(view)
-    const stats = ranked.slice(0, MAX_STATS_ROWS).map((p) => [p.id, p.kills, p.deaths, p.headshots, p.damage, p.halfShots]);
+    // 압축형 [id, kills, deaths, headshots, damage, halfShots, backshots] (MVP 순, 최대 12줄). 이름·팀이 붙은 표는 standings(view)
+    const stats = ranked.slice(0, MAX_STATS_ROWS).map((p) => [p.id, p.kills, p.deaths, p.headshots, p.damage, p.halfShots, p.backshots]);
     events.push({ type: 'matchEnd', winner, reason, score: { ...score }, mvpId: result.mvpId, stats });
     setPhase('matchEnd', null, events);
   }
@@ -704,6 +704,8 @@ export function createMatch(opts = {}) {
       if (halfShot) a.halfShots += 1;      // 킬이든 아니든 반샷 한 번
     }
     const ev = { type: 'damage', attacker: a.id, victim: v.id, amount: dmg, part: info.part, hp: v.hp, weaponId, kind: info.kind, head: !!info.head, halfShot };
+    const back = enemy && !!info.back;   // 백샷: 알아보기만 한다(피해·포인트는 그대로). 있을 때만 싣는다
+    if (back) ev.back = true;
     if (info.count > 1) ev.count = info.count;
     if (info.self) ev.self = true;
     if (info.center) ev.center = info.center;
@@ -717,11 +719,14 @@ export function createMatch(opts = {}) {
     if (enemy) {
       a.kills += 1;
       if (head) a.headshots += 1;
+      if (back) a.backshots += 1;
     }
-    events.push({
+    const kill = {
       type: 'kill', killer: a.id, victim: v.id, weaponId, part: info.part, head, halfShot,
       killerName: a.name, victimName: v.name, killerTeam: a.team, victimTeam: v.team
-    });
+    };
+    if (back) kill.back = true;
+    events.push(kill);
     if (bombMode) bombDeath(events, v);
   }
 
@@ -1216,7 +1221,7 @@ export function createMatch(opts = {}) {
     if (!gate(a, wid, w, kind, claimTime(a, c.t), normShotId(c.shotId), count)) return no('too_fast');
     const raw = computeDamage(wid, part || undefined, dist, kind, count);
     const events = pre;
-    hurt(events, a, v, wid, raw, { part, kind, head: part === 'head', half: isHalfShot(wid, part), count });
+    hurt(events, a, v, wid, raw, { part, kind, head: part === 'head', half: isHalfShot(wid, part), count, back: c.back === true || c.back === 1 });
     if (ffa) checkKillTarget(events);
     else checkElimination(events);
     return events;
@@ -1303,10 +1308,10 @@ export function createMatch(opts = {}) {
     const flags = (x.connected ? 1 : 0) | (x.playing ? 2 : 0) | (x.alive ? 4 : 0) | (x.bot ? 8 : 0);
     return [x.id, x.name, teamIndex(x.team), flags, x.hp, x.loadout, x.kills, x.deaths, x.headshots, x.damage];
   }
-  /** 팀전 행 = 앞 10칸 + [halfShots] */
+  /** 팀전 행 = 앞 10칸 + [halfShots, backshots] */
   function rowOf(x) {
     const r = baseRow(x);
-    r.push(x.halfShots);
+    r.push(x.halfShots, x.backshots);
     return r;
   }
 
@@ -1521,7 +1526,7 @@ export function createMatch(opts = {}) {
     return true;
   }
 
-  /** FFA 행 = 앞 10칸(팀 칸은 -1) + [respawnIn ms, protect ms, halfShots] */
+  /** FFA 행 = 앞 10칸(팀 칸은 -1) + [respawnIn ms, protect ms, halfShots, backshots] */
   function rowOfFfa(x) {
     const r = baseRow(x);
     let respawnIn = 0;
@@ -1530,7 +1535,7 @@ export function createMatch(opts = {}) {
       else if (phase === 'live' && x.respawnAt != null) respawnIn = Math.max(0, Math.ceil(x.respawnAt - now));
     }
     const protect = phase === 'live' && x.alive && x.protectUntil > now ? Math.ceil(x.protectUntil - now) : 0;
-    r.push(respawnIn, protect, x.halfShots);
+    r.push(respawnIn, protect, x.halfShots, x.backshots);
     return r;
   }
 
@@ -1577,6 +1582,7 @@ export function createMatch(opts = {}) {
       p.deaths = n(c.deaths);
       p.headshots = n(c.headshots);
       p.halfShots = n(c.halfShots);
+      p.backshots = n(c.backshots);
       p.damage = n(c.damage);
       const w = normalizeWeaponId(c.loadout);
       if (w && pickable.includes(w)) p.loadout = w;
@@ -1644,6 +1650,7 @@ export function applySnapshot(snap) {
       deaths: int(row[7]),
       headshots: int(row[8]),
       halfShots: Math.max(0, int(row[10])),
+      backshots: Math.max(0, int(row[11])),
       damage: int(row[9])
     });
   }
@@ -1748,6 +1755,7 @@ function applyFfaSnapshot(snap) {
       deaths: int(row[7]),
       headshots: int(row[8]),
       halfShots: Math.max(0, int(row[12])),
+      backshots: Math.max(0, int(row[13])),
       damage: int(row[9]),
       respawnIn: Math.max(0, int(row[10])),
       protect: protectMs > 0,
@@ -1781,7 +1789,7 @@ function ffaStandings(view) {
   const n = (v) => (Number.isFinite(+v) ? Math.trunc(+v) : 0);
   const rows = list.map((p, i) => ({
     id: p.id, name: p.name, team: null, bot: !!p.bot, connected: !!p.connected,
-    kills: n(p.kills), deaths: n(p.deaths), headshots: n(p.headshots), halfShots: n(p.halfShots), damage: n(p.damage), seq: i
+    kills: n(p.kills), deaths: n(p.deaths), headshots: n(p.headshots), halfShots: n(p.halfShots), backshots: n(p.backshots), damage: n(p.damage), seq: i
   }));
   rows.sort(ffaOrder);
   const stats = rows.map(({ seq, ...r }) => r);
@@ -1804,7 +1812,7 @@ export function standings(view) {
   const n = (v) => (Number.isFinite(+v) ? Math.trunc(+v) : 0);
   const rows = list.map((p, i) => ({
     id: p.id, name: p.name, team: p.team, bot: !!p.bot, connected: !!p.connected,
-    kills: n(p.kills), deaths: n(p.deaths), headshots: n(p.headshots), halfShots: n(p.halfShots), damage: n(p.damage), seq: i
+    kills: n(p.kills), deaths: n(p.deaths), headshots: n(p.headshots), halfShots: n(p.halfShots), backshots: n(p.backshots), damage: n(p.damage), seq: i
   }));
   rows.sort(mvpOrder);
   const stats = rows.map(({ seq, ...r }) => r);

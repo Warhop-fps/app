@@ -130,6 +130,8 @@ export default {
   'hud.spectating': ['👁️ 관전 중 · {name}', '👁️ Spectating · {name}'],
   'hud.emote': ['{icon} {name} · 움직이면 취소', '{icon} {name} · move to cancel'],
   'hud.half': ['반샷', 'Half'],
+  'hud.back': ['백샷', 'Back'],
+  'hud.backTitle': ['등 뒤에서 처치', 'Killed from behind'],
   'hud.brGoal': ['최후의 1인까지', 'Be the last one standing'],
   'hud.brAlive': ['생존', 'Alive'],
   'hud.brAliveUnit': ['명', 'left'],

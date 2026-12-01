@@ -26,7 +26,7 @@ const SPEED_TINT_LOW = [0x35, 0xe0, 0xff];
 const SPEED_TINT_HIGH = [0xff, 0x4d, 0x8d];
 
 // 콜아웃: 줄 DOM과 Animation을 둘씩만 만들어 돌려 쓴다
-const CALLOUT_TONES = Object.freeze(['head', 'half', 'kill', 'info']);
+const CALLOUT_TONES = Object.freeze(['head', 'half', 'back', 'kill', 'info']);
 const CALLOUT_ROWS = 2;
 const CALLOUT_KEYFRAMES = [
   { opacity: 0, transform: 'translateY(0) scale(1.22)', easing: 'ease-out' },
@@ -1009,7 +1009,7 @@ export function createHud(ctx) {
   }
 
   /**
-   * callout(text, tone) — 크로스헤어 아래 짧은 글자. tone: 'head'|'half'|'kill'|'info'. ''이면 지운다.
+   * callout(text, tone) — 크로스헤어 아래 짧은 글자. tone: 'head'|'half'|'back'(백샷)|'kill'|'info'. ''이면 지운다.
    * 최대 2줄이고 최근 것이 위에 온다. 같은 글자를 다시 부르면 그 줄의 애니메이션을 처음부터 돌린다.
    */
   function callout(text, tone) {
@@ -1154,13 +1154,14 @@ export function createHud(ctx) {
     const w = weaponInfo(ctx.weapons, k.weaponId, k);
     const suicide = !k.killer || k.killer === k.victim;
     const half = !!(k.half || k.halfShot);
-    const row = h('div', { class: 'sk-kf' + (mine ? ' is-mine' : '') + (k.head ? ' is-head' : '') + (half ? ' is-half' : '') + (ffa ? ' is-ffa' : '') },
+    const row = h('div', { class: 'sk-kf' + (mine ? ' is-mine' : '') + (k.head ? ' is-head' : '') + (half ? ' is-half' : '') + (k.back ? ' is-back' : '') + (ffa ? ' is-ffa' : '') },
       suicide ? null : h('span', { class: `sk-kf-name t-${kt}`, text: k.killer }),
       h('span', { class: 'sk-kf-wpn', title: w.name },
         h('span', { class: 'sk-kf-ico', text: w.icon, 'aria-hidden': 'true' }),
         w.short ? h('span', { class: 'sk-kf-wn', text: w.short }) : null),
       k.head ? headshotIcon() : null,
       half ? h('span', { class: 'sk-kf-half', text: tr('hud.half') }) : null,
+      k.back ? h('span', { class: 'sk-kf-back', text: tr('hud.back'), title: tr('hud.backTitle') }) : null,
       h('span', { class: `sk-kf-name t-${vt}`, text: k.victim == null ? '' : k.victim }));
     feed.append(row);
     while (feed.children.length > KILLFEED_MAX) feed.firstElementChild.remove();
