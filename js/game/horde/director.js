@@ -132,6 +132,7 @@ const rangedOf = (Z) => (Z.t ? Z.t.ranged : Z.boss ? Z.boss.ranged : null) || nu
  * @param {object} [o.rules]    HORDE 덮어쓰기(시험용: 짧은 준비·카드 시간)
  * @param {number} [o.startStage=1]  시험용: 이 스테이지부터
  * @param {Array<{x,y,z}>} [o.gates]  좀비 문(좀비 전용 맵의 spawns.charterer, 바닥 높이 y 포함). 주면 좀비는 여기서만 나온다
+ * @param {Array<object>} [o.wire]  가시 철조망 상자(maps/collision.js hordeWire). 안에 선 사람은 0.5초마다 dps × 피해 배율로 닳는다
  */
 export function createHorde(o = {}) {
   const R = Object.freeze({ ...HORDE, ...(o.rules || {}) });
@@ -141,6 +142,7 @@ export function createHorde(o = {}) {
   const gates = (Array.isArray(o.gates) ? o.gates : [])
     .filter((g) => g && Number.isFinite(+g.x) && Number.isFinite(+g.z))
     .map((g) => [+g.x, Number.isFinite(+g.y) ? +g.y : NaN, +g.z]);
+  const wire = Array.isArray(o.wire) ? o.wire : [];
   const getPositions = typeof o.getPositions === 'function' ? o.getPositions : () => ({});
   const seed = (num(o.seed, 0) >>> 0) || ((Math.random() * 4294967296) >>> 0) || 1;
   const rng = makeRng(hashSeed(seed, 'run'));
@@ -1846,6 +1848,24 @@ export function createHorde(o = {}) {
       }
     }
   }
+  /**
+   * 가시 철조망: 상자 안(발 위치)에 있는 동안 0.5초마다 dps × 피해 배율의 고정 피해(방어·방패·회피와 관계없음, 장판과 같다).
+   * 벗어나면 쌓인 시간을 버려 잠깐 스치면 닳지 않는다
+   */
+  function wireTick(dt, ev) {
+    for (const P of aliveList()) {
+      const p = P.pos;
+      const box = p && wire.find((b) => p[0] >= b.x0 && p[0] <= b.x1 && p[2] >= b.z0 && p[2] <= b.z1 && p[1] >= b.y0 && p[1] <= b.y1);
+      if (!box) { P.wireAcc = 0; continue; }
+      P.wireAcc = (P.wireAcc || 0) + dt;
+      if (P.wireAcc < 0.5) continue;
+      const k = P.wireAcc;
+      P.wireAcc = 0;
+      if (invulnerable(P)) continue;
+      applyHpLoss(P, box.dps * k * dmgMul(S.stage), ev);
+      P.hurtAt = S.clock; P.hurtFrom = null;
+    }
+  }
 
   /* ------------------------------------------------------------------ 보스 스킬 */
   function trySkill(Z, T, ev) {
@@ -2174,6 +2194,7 @@ export function createHorde(o = {}) {
     if (S.phase !== 'wave') return;
     stepProjectiles(dt, ev);
     stepHazards(dt, ev);
+    if (wire.length) wireTick(dt, ev);
     stepFields(dt, ev);
     for (const D of [...decoys.values()]) if (S.clock >= D.until) removeDecoy(D, ev, 'time');
     // 쓰러진 좀비 정리

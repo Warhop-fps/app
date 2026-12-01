@@ -8,7 +8,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCollision, isZombieMap } from '../js/maps/collision.js';
+import { buildCollision, isZombieMap, hordeWire } from '../js/maps/collision.js';
 import { buildNavGrid } from '../js/game/navgrid.js';
 import { getGroundY, createWorld, makeBox, moveCharacter } from '../js/engine/physics.js';
 import { CARDS, CARD_COUNT, TIERS, computePerks, perkMaxHp, perkSummary, makeOffer, encodeCards, decodeCards, cardById, cardAvailable } from '../js/game/horde/cards.js';
@@ -2187,5 +2187,33 @@ describe('검토 뒤 고친 것(방장)', () => {
     assert.equal(d.phase, 'over');
     v = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot())));
     assert.ok(v.players.every((x) => x.down == null), JSON.stringify(v.players.map((x) => x.down)));
+  });
+});
+
+describe('가시 철조망(horde.wire)', () => {
+  test('휴게소 방음벽 윗면은 세 구간 모두 철조망 상자 안이고, 벽 아래 바닥은 아니다', async () => {
+    const { default: restarea } = await import('../js/maps/restarea.js');
+    const wire = hordeWire(restarea);
+    assert.equal(wire.length, 3);
+    const inside = (p) => wire.some((b) => p[0] >= b.x0 && p[0] <= b.x1 && p[2] >= b.z0 && p[2] <= b.z1 && p[1] >= b.y0 && p[1] <= b.y1);
+    for (const x of [-30, 0, 20, 30]) assert.ok(inside([x, 4.5, -19.15]), `x ${x} 벽 위`);
+    assert.ok(!inside([0, 0, -18.5]), '벽 아래 뒷골목');
+    assert.ok(!inside([0, 0, -21]), '벽 아래 갓길');
+  });
+  test('상자 안에 선 사람만 0.5초마다 dps × 피해 배율로 닳고, 방패는 막지 못하며, 잠깐 스치면 닳지 않는다', () => {
+    const box = { x0: -1, x1: 1, z0: -1, z1: 1, y0: -0.5, y1: 2, dps: 12 };
+    const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'], wire: [box] });
+    const a = P('p1'), b = P('p2');
+    a.maxHp = a.hp = 1000; b.maxHp = b.hp = 1000; a.shield = 50;
+    step(d, HORDE.simHz);   // 1초
+    const want = 12 * dmgMul(d.internals.S.stage);
+    assert.ok(Math.abs((1000 - a.hp) - want) < want * 0.1, `안: ${1000 - a.hp} ≈ ${want}`);
+    assert.equal(a.shield, 50, '방패는 그대로');
+    assert.equal(b.hp, 1000, '밖은 그대로');
+    // 스치기: 0.3초 들어갔다 나가기를 되풀이하면 닳지 않는다
+    pos.p1 = [5, 0, 5]; step(d, 2);
+    const hp = a.hp;
+    for (let i = 0; i < 4; i++) { pos.p1 = [0, 0, 0]; step(d, Math.round(HORDE.simHz * 0.3)); pos.p1 = [5, 0, 5]; step(d, 3); }
+    assert.equal(a.hp, hp);
   });
 });

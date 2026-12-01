@@ -13,7 +13,7 @@
  */
 
 /** 게임 버전. 메인 메뉴 왼쪽 아래에 'v' + VERSION으로 보이고 건의에 함께 실린다. package.json의 version과 같게 둔다 */
-export const VERSION = '2.1.1';
+export const VERSION = '2.1.2';
 
 /** 플레이어 신체·이동 */
 export const PLAYER = Object.freeze({

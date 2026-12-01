@@ -18,7 +18,7 @@ export const DEFAULT_RULESETS = Object.freeze(['classic', 'sniper']);
 export const RULESET_NAMES = Object.freeze(['classic', 'knife', 'sniper']);
 export const DECOR_TYPES = Object.freeze([
   'pipe', 'sign', 'light', 'loadingArm', 'flare', 'buoy',
-  'tree', 'bamboo', 'lantern', 'banner', 'rope', 'vent', 'crateStack'
+  'tree', 'bamboo', 'lantern', 'banner', 'rope', 'vent', 'crateStack', 'razorWire'
 ]);
 export const PROP_TYPES = Object.freeze(['crate', 'barrel']);
 /** 맵의 modes 칸이 적을 수 있는 모드(ui/dom.js MODE_IDS + 배틀로얄 'br'). 안 적으면 좀비 물량 막기·배틀로얄을 뺀 모든 모드 */
@@ -33,6 +33,19 @@ export const MIN_HORDE_GATES = 4;
 export function isZombieMap(data) {
   return !!(data && !data.fallback && Array.isArray(data.modes) && data.modes.length === 1 && data.modes[0] === 'zombie'
     && data.horde && Array.isArray(data.horde.gates) && data.horde.gates.length > 0);
+}
+
+/**
+ * 좀비 물량 막기 맵의 가시 철조망 자리(horde.wire): 그 상자 안에 있는 사람은 계속 피해를 받는다(game/horde/director.js wireTick).
+ * 상자 { x0, x1, z0, z1, y0, y1, dps }(발 위치 기준, dps = 초당 기본 피해). 잘못 적힌 상자는 뺀다
+ */
+export function hordeWire(data) {
+  const list = data && data.horde && Array.isArray(data.horde.wire) ? data.horde.wire : [];
+  return list.filter(wireBoxOk).map((b) => ({ x0: +b.x0, x1: +b.x1, z0: +b.z0, z1: +b.z1, y0: +b.y0, y1: +b.y1, dps: +b.dps }));
+}
+function wireBoxOk(b) {
+  return !!b && ['x0', 'x1', 'z0', 'z1', 'y0', 'y1', 'dps'].every((k) => isNum(b[k]))
+    && +b.x1 > +b.x0 && +b.z1 > +b.z0 && +b.y1 > +b.y0 && +b.dps > 0;
 }
 
 /**
@@ -127,7 +140,7 @@ function checkDecor(decor, warnings) {
     if (Array.isArray(d)) { warnings.push(`${tag} is a nested array; flatten the list`); return; }
     if (!d || typeof d !== 'object') { warnings.push(`${tag} is not an object`); return; }
     if (!DECOR_TYPES.includes(d.type)) { warnings.push(`${tag} unknown decor type "${d.type}"`); return; }
-    if (d.type === 'pipe' || d.type === 'rope') {
+    if (d.type === 'pipe' || d.type === 'rope' || d.type === 'razorWire') {
       if (!vec3(d.from) || !vec3(d.to)) warnings.push(`${tag} ${d.type} needs from and to [x,y,z]`);
     } else if (!isNum(d.x) || !isNum(d.z)) warnings.push(`${tag} ${d.type} needs x and z`);
     if (d.type === 'banner' && !d.text && !d.emblem) warnings.push(`${tag} banner needs text or emblem`);
@@ -298,6 +311,9 @@ function checkHorde(data, size, warnings) {
     const r = red[i];
     if (r && (Math.abs(+r.x - g.x) > 0.01 || Math.abs(+r.z - g.z) > 0.01)) warnings.push(`${tag} is not at spawns.charterer[${i}]`);
   });
+  const wire = data.horde.wire;
+  if (wire !== undefined && !Array.isArray(wire)) warnings.push('horde.wire must be an array');
+  else if (wire) wire.forEach((b, i) => { if (!wireBoxOk(b)) warnings.push(`horde.wire[${i}] needs x0<x1, z0<z1, y0<y1 and dps > 0`); });
 }
 
 const vec2 = (v) => Array.isArray(v) && v.length === 2 && v.every(isNum);
