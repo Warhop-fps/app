@@ -542,7 +542,8 @@ export default {
   decor: [...decor, ...razorWire, ...gateRazorWire],
   pads: [],
   portals: [],
-  secrets: [],
+  // 이스터 에그: 흰 자판기 앞에 바짝 서면 덜컹 소리만 난다(docs/MAP_SECRETS.md)
+  secrets: [{ id: 'restarea_vending', egg: true, points: 0, name: '고장 난 자판기', nameEn: 'Broken Vending Machine', say: '덜컹. 음료는 나오지 않는다.', sayEn: 'Clunk. Nothing comes out.', icon: '🥤', sound: 'egg_clunk', x: -12.95, y: 0, z: -2.85, w: 0.9, h: 2, d: 0.5 }],
   props,
   // 정비 마당 리프트: 바닥에 묻힌 판(높이 2.6)이 2.4 m 올라와 울타리 높이(2.6 m)까지 오른다. 쉴 때 윗면은 0.2라 그냥 올라선다
   movers: [

@@ -94,6 +94,7 @@ export default {
   'game.world.secretTitle': ['비밀 스팟 발견', 'Secret Spot Found'],
   'game.world.secretFound': ['{name} · +{points} P', '{name} · +{points} P'],
   'game.world.secretAgain': ['{name} · 이미 찾은 곳', '{name} · Already found'],
+  'game.world.eggFound': ['숨은 장난을 찾았다', 'You found a little secret'],
   'game.mode.team': ['팀전', 'Team Deathmatch'],
   'game.mode.ffa': ['개인전', 'Free-for-All'],
   'game.mode.bomb': ['폭파 미션', 'Bomb Defusal'],
