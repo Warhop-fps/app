@@ -2862,3 +2862,32 @@ html.pc-touch .sk-hz-revive.is-down { bottom: calc(180px + env(safe-area-inset-b
   .sk-res-sum { padding: 4px 10px; }
   .sk-res-sum dd { font-size: 16px; }
 }
+
+/* 경기 HUD 무기 칸(PC): 오른쪽 아래에 늘 떠 있지 않고, 무기를 바꿀 때만 가운데 아래에 2.5초 보였다 사라진다(js/ui/hud.js peekSlots).
+   칸 = 무기고와 같은 모형 옆모습 그림 + 키 번호·짧은 이름. 휴대폰(html.pc-touch)은 누르는 단추라 지금처럼 늘 보이고 선 아이콘이다(touch.css) */
+html:not(.pc-touch) .sk-slots {
+  position: fixed; left: 50%; bottom: 14px; transform: translate(-50%, 6px); gap: 6px;
+  opacity: 0; visibility: hidden; transition: opacity .3s ease, transform .3s ease, visibility 0s linear .3s;
+}
+html:not(.pc-touch) .sk-slots.is-peek { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .12s ease-out, transform .12s ease-out, visibility 0s; }
+html:not(.pc-touch) .sk-slot {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "ico ico" "key nm"; align-items: center;
+  height: auto; width: 92px; padding: 5px 6px 4px; gap: 3px 5px; background: rgba(11, 15, 20, .55);
+}
+html:not(.pc-touch) .sk-slot-ico { grid-area: ico; justify-self: center; font-size: 18px; height: 30px; }
+html:not(.pc-touch) .sk-slot-ico.has-art {
+  width: 100%; height: 32px; overflow: hidden; border-radius: 2px;
+  background: radial-gradient(120% 140% at 50% 38%, rgba(139, 145, 152, .55) 0%, rgba(107, 113, 120, .42) 50%, rgba(71, 76, 83, .3) 100%);
+}
+html:not(.pc-touch) .sk-slot-key { grid-area: key; width: 16px; height: 16px; font-size: 10px; }
+html:not(.pc-touch) .sk-slot-nm { grid-area: nm; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+html:not(.pc-touch) .sk-slot.is-empty { opacity: .4; }
+html:not(.pc-touch) .sk-slot:not(.is-active) .sk-slot-ico.has-art { opacity: .75; }
+@media (max-width: 640px), (max-height: 480px) {
+  html:not(.pc-touch) .sk-slots { bottom: 8px; gap: 4px; }
+  html:not(.pc-touch) .sk-slot { width: 72px; padding: 4px 4px 3px; }
+  html:not(.pc-touch) .sk-slot-ico.has-art { height: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.pc-touch) .sk-slots, html:not(.pc-touch) .sk-slots.is-peek { transform: translate(-50%, 0); }
+}
