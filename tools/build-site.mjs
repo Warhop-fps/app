@@ -45,8 +45,54 @@ function copyList(root, dist, list) {
   return copied;
 }
 
+/** 상대 경로 import(정적·동적, 글자 그대로인 것만). 'three' 같은 이름 import는 importmap이 맡으므로 뺀다 */
+const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+\.js)['"]/g;
+
+/**
+ * js/main.js에서 닿는 게임 모듈 목록(저장소 기준 경로, 정렬).
+ * ES 모듈은 파일을 받아 봐야 다음 import를 알기 때문에 받기가 계단처럼 이어진다. 목록을 미리 알려 주면 한꺼번에 받는다.
+ */
+export function moduleGraph(root = ROOT, entry = 'js/main.js') {
+  const seen = new Set();
+  const stack = [entry];
+  // main.js는 플러그인을 `./${이름}/index.js`로 불러 글자 그대로의 경로가 없다. 이름 목록(PLUGIN_NAMES)을 읽어 진입점에 더한다
+  const entrySrc = existsSync(resolve(root, entry)) ? readFileSync(resolve(root, entry), 'utf8') : '';
+  const plugins = entrySrc.match(/PLUGIN_NAMES\s*=\s*(?:Object\.freeze\(\s*)?\[([^\]]*)\]/);
+  if (plugins) for (const m of plugins[1].matchAll(/['"]([\w-]+)['"]/g)) stack.push(`${entry.replace(/[^/]+$/, '')}${m[1]}/index.js`);
+  while (stack.length) {
+    const rel = stack.pop();
+    if (seen.has(rel)) continue;
+    const full = resolve(root, rel);
+    if (!existsSync(full)) continue;
+    seen.add(rel);
+    const src = readFileSync(full, 'utf8').replace(/^\s*\/\/.*$/gm, '');   // 줄 주석만 뺀다(블록 주석 패턴은 문자열 속 '/*'와 헷갈린다)
+    for (const m of src.matchAll(IMPORT_RE)) {
+      stack.push(relative(root, resolve(full, '..', m[1])).split(sep).join('/'));
+    }
+  }
+  return [...seen].sort();
+}
+
+/** index.html의 진입 모듈 태그 앞에 modulepreload 줄을 넣는다. 이미 적힌 주소는 다시 넣지 않는다 */
+export function addModulePreload(html, modules) {
+  const tag = '<script type="module" src="js/main.js"></script>';
+  if (!html.includes(tag)) throw new Error('index.html에 진입 모듈 태그가 없습니다');
+  const fresh = modules.filter((m) => m !== 'js/main.js' && !html.includes(`rel="modulepreload" href="${m}"`));
+  if (!fresh.length) return html;
+  const links = fresh.map((m) => `<link rel="modulepreload" href="${m}">`).join('\n  ');
+  return html.replace(tag, `${links}\n  ${tag}`);
+}
+
+function preloadIndex(root, dir) {
+  const indexPath = join(dir, 'index.html');
+  writeFileSync(indexPath, addModulePreload(readFileSync(indexPath, 'utf8'), moduleGraph(root)));
+}
+
 export function buildSite(root = ROOT) {
-  return copyList(root, resolve(root, 'dist'), SHIPPED);
+  const dist = resolve(root, 'dist');
+  const copied = copyList(root, dist, SHIPPED);
+  if (copied.includes('index.html') && existsSync(join(dist, 'js', 'main.js'))) preloadIndex(root, dist);
+  return copied;
 }
 
 /** 폴더 안 파일 목록(상대 경로 '/' 구분, 정렬) */
@@ -88,6 +134,7 @@ export function buildPortal(root = ROOT, { ads = false, zip = true } = {}) {
   const copied = copyList(root, dir, PORTAL_SHIPPED);
   const indexPath = join(dir, 'index.html');
   writeFileSync(indexPath, addSdkTag(readFileSync(indexPath, 'utf8')));
+  preloadIndex(root, dir);
   const configPath = join(dir, 'js', 'config.js');
   writeFileSync(configPath, addPortalConfig(readFileSync(configPath, 'utf8'), ads));
   const files = listFiles(dir);

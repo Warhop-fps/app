@@ -182,9 +182,7 @@
   display: flex; align-items: center; gap: 8px; margin: 0 0 4px;
   font: 600 11px/1.2 var(--sk-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sk-accent);
 }
-.sk-kicker::before { content: ""; flex: none; width: 6px; height: 6px; background: currentColor; }
 .sk-kicker-dim { color: var(--sk-muted); }
-.sk-kicker-dim::before { content: none; }
 .sk-mono { font-family: var(--sk-mono); font-variant-numeric: tabular-nums; }
 
 /* 패널: 1px 선을 두른 평평한 판. 네 귀퉁이에 짧은 꺾쇠(작전 지휘소 화면의 표식) */

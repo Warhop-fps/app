@@ -18,3 +18,9 @@
   Cache-Control: public, max-age=31536000, immutable
 /audio/*
   Cache-Control: public, max-age=31536000, immutable
+/js/*
+  Cache-Control: no-cache
+/css/*
+  Cache-Control: no-cache
+/assets/brand/*
+  Cache-Control: no-cache
