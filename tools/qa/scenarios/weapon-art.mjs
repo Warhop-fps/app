@@ -286,6 +286,36 @@ async function armsSection(t) {
   t.errorsOk('코드 도형 팔');
 }
 
+async function hudSection(t) {
+  t.setSection('경기 HUD 무기 칸(PC): 무기를 바꿀 때만 가운데 아래에 그림 칸이 잠깐 보인다');
+  const page = await openRange(t);
+  const slots = () => page.eval(`(() => {
+    const box = document.querySelector('.sk-slots'), r = box.getBoundingClientRect(), cs = getComputedStyle(box);
+    const shown = [...box.querySelectorAll('.sk-slot')].filter((e) => !e.hidden);
+    return { peek: box.classList.contains('is-peek'), opacity: Number(cs.opacity), vis: cs.visibility, cx: Math.round(r.left + r.width / 2), bottom: Math.round(innerHeight - r.bottom), top: Math.round(r.top),
+      vw: innerWidth, vh: innerHeight, art: shown.map((e) => !!e.querySelector('.sk-slot-ico.has-art img')), active: shown.findIndex((e) => e.classList.contains('is-active')) + 1 };
+  })()`);
+  await sleep(400);
+  const first = await slots();
+  t.check(!first.peek && first.vis === 'hidden', '처음 들고 있을 때는 무기 칸이 보이지 않는다', first);
+  await page.eval('__qa.arsenal.select(2)');
+  await page.waitFor("document.querySelector('.sk-slots').classList.contains('is-peek')", 2000, { label: '무기 칸 보임' }).catch(() => {});
+  await sleep(250);
+  const on = await slots();
+  t.check(on.peek && on.opacity > 0.9 && on.vis === 'visible', '무기를 바꾸면 무기 칸이 보인다', on);
+  t.check(Math.abs(on.cx - on.vw / 2) <= 4 && on.bottom >= 4 && on.bottom <= 30 && on.top > on.vh * 0.75, '무기 칸은 화면 가운데 아래에 있다', on);
+  t.check(on.art.length >= 2 && on.art.every(Boolean), '칸마다 무기고와 같은 무기 그림이 들어간다', on.art);
+  t.check(on.active === 2, '바꾼 무기(2번) 칸이 강조된다', on.active);
+  await t.shot('hud-swap-peek');
+  await sleep(3000);
+  const off = await slots();
+  t.check(!off.peek && off.vis === 'hidden', '약 2.5초 뒤 무기 칸이 사라진다', off);
+  await page.eval('__qa.arsenal.select(1)');
+  await sleep(300);
+  t.check((await slots()).peek, '다시 바꾸면 또 보인다');
+  t.errorsOk('HUD 무기 칸');
+}
+
 export default {
   name: 'weapon-art',
   title: '무기 모형: 상점 카드 그림과 1인칭 사진',
@@ -294,7 +324,8 @@ export default {
     const f = t.filter || '';
     if (!f || f === 'shop') await shopSection(t);
     if (!f || f === 'arms') await armsSection(t);
-    if (f !== 'shop' && f !== 'fallback' && f !== 'arms') await viewSection(t, f);
-    if (f !== 'shop' && f !== 'arms') await fallbackSection(t, f === 'fallback' ? '' : f);
+    if (!f || f === 'hud') await hudSection(t);
+    if (f !== 'shop' && f !== 'fallback' && f !== 'arms' && f !== 'hud') await viewSection(t, f);
+    if (f !== 'shop' && f !== 'arms' && f !== 'hud') await fallbackSection(t, f === 'fallback' ? '' : f);
   },
 };
