@@ -98,10 +98,14 @@ function folderIcon() {
     svg('path', { class: 'sk-f-front sk-f-fill', d: 'M3 11 H21 V20 H3 Z' }));
 }
 
-/** 게임 제목: 소유자 디자인의 WARHOP 스텐실 글자(assets/brand/wordmark.png). 읽는 이름은 alt로 둔다 */
+/**
+ * 게임 제목: 소유자 디자인의 WARHOP 스텐실 글자(assets/brand/wordmark.png). 읽는 이름은 alt로 둔다.
+ * 주소는 이 모듈 기준으로 만든다. 페이지 기준 상대 경로면 dev/ 아래 미리보기 화면에서 dev/assets/…를 찾아 404가 난다
+ */
+const WORDMARK_URL = new URL('../../assets/brand/wordmark.png', import.meta.url).href;
 function brandTitle(name) {
   return h('h1', { class: 'sk-brand-title sk-brand-title--logo' },
-    h('img', { class: 'sk-brand-wordmark', src: 'assets/brand/wordmark.png', alt: name, width: 719, height: 143, decoding: 'async' }));
+    h('img', { class: 'sk-brand-wordmark', src: WORDMARK_URL, alt: name, width: 719, height: 143, decoding: 'async' }));
 }
 
 export function createMenu(ctx) {

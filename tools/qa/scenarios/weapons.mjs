@@ -190,11 +190,14 @@ async function meleeCheck(t, page, id) {
     const swing = evs.find((e) => e.type === 'swing');
     const hit = evs.find((e) => e.type === 'melee');
     const m = def.melee[kind];
-    t.check(evs.filter((e) => e.type === 'swing').length === 1 && swing.kind === kind && swing.weaponId === id, `${id}: ${label} 동작`, evs);
+    // 누르고 있는 동안 계속 베는 칼(전기톱 갈기, 쿨다운이 틱 두세 개보다 짧다)은 2틱 누름에 여러 번 벤다. 나머지는 한 번이다
+    const swings = evs.filter((e) => e.type === 'swing');
+    const repeats = m.cooldown < 0.1;
+    t.check((repeats ? swings.length >= 1 : swings.length === 1) && swings.every((e) => e.kind === kind && e.weaponId === id), `${id}: ${label} 동작`, evs);
     t.check(near(swing.duration, m.cooldown, 0.001) && near(swing.windup, m.windup, 0.001), `${id}: ${label} 쿨다운과 선딜`, swing);
     t.check(hit.at >= swing.at && hit.kind === kind && hit.damage === m.damage && near(hit.range, m.range, 0.001), `${id}: ${label} 판정 값`, hit);
     const shown = await page.eval(`__qa.worldEvents.filter((e) => e.evt === 'fire').map((e) => [e.weaponId, e.kind])`);
-    t.check(shown.length === 1 && shown[0][0] === id && shown[0][1] === kind, `${id}: ${label} 월드 이벤트`, shown);
+    t.check(shown.length === swings.length && shown.every(([w, k]) => w === id && k === kind), `${id}: ${label} 월드 이벤트(벤 횟수만큼)`, shown);
     if (kind === 'slash') await t.shot(`${id}-slash`);
     await waitIdle(page);
   }
@@ -455,7 +458,8 @@ export default {
     const knifeInfo = await page.eval(`({ slots: __qa.arsenal.getAllowedSlots(), held: __qa.arsenal.getWeapon().slot, list: __qa.arsenal.getSlots().map((s) => [s.slot, s.id, s.allowed]), hud: [...document.querySelectorAll('.sk-slots .sk-slot')].map((e) => !e.hidden) })`);
     t.check(knifeInfo.slots.join() === '3' && knifeInfo.held === 3, '칼전은 처음부터 칼을 든다', knifeInfo);
     t.check(knifeInfo.list.filter((x) => x[2]).length === 1, '쓸 수 있는 슬롯이 하나다', knifeInfo);
-    t.check(JSON.stringify(knifeInfo.hud) === JSON.stringify([false, false, true, false]), 'HUD에 칼 칸만 보인다', knifeInfo.hud);
+    // HUD 칸은 다섯 개다(5번은 배틀로얄 투척 칸이라 다른 모드에서는 늘 숨는다)
+    t.check(JSON.stringify(knifeInfo.hud) === JSON.stringify([false, false, true, false, false]), 'HUD에 칼 칸만 보인다', knifeInfo.hud);
     for (const slot of [1, 2, 4]) {
       await page.press(`Digit${slot}`);
       await waitTicks(page, 4);
@@ -477,7 +481,7 @@ export default {
     page = await startMatch(t, 'sandbox=longshot&mode=ffa&ruleset=sniper&bots=1&killtarget=50');
     const sniperInfo = await page.eval(`({ slots: __qa.arsenal.getAllowedSlots(), kind: __qa.arsenal.getWeapon().def.kind, hud: [...document.querySelectorAll('.sk-slots .sk-slot')].map((e) => !e.hidden) })`);
     t.check(sniperInfo.slots.join() === '1,3' && sniperInfo.kind === 'sniper', '스나전은 저격총을 든다', sniperInfo);
-    t.check(JSON.stringify(sniperInfo.hud) === JSON.stringify([true, false, true, false]), 'HUD에 1·3번 칸만 보인다', sniperInfo.hud);
+    t.check(JSON.stringify(sniperInfo.hud) === JSON.stringify([true, false, true, false, false]), 'HUD에 1·3번 칸만 보인다', sniperInfo.hud);
     for (const slot of [2, 4]) {
       await page.press(`Digit${slot}`);
       await waitTicks(page, 4);

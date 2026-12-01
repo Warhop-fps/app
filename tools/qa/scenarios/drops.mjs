@@ -70,7 +70,7 @@ export default {
     const premiumNames = Object.values(badges).flat().sort();
     const want = Object.values(WEAPONS).filter((d) => d.premium).map((d) => d.name).sort();
     t.check(JSON.stringify(premiumNames) === JSON.stringify(want), '프리미엄 표시가 무기 표와 같다', badges);
-    t.check(badges['근접'].length === 0, '칼에는 프리미엄 표시가 없다');
+    t.check(badges['근접무기/'].length === 0, '칼에는 프리미엄 표시가 없다', badges);   // 키는 '큰 탭/작은 탭'이다(근접은 작은 탭이 없다)
     const cards = await page.eval(`[...document.querySelectorAll('.sk-shop-grid .sk-shop-card')].map((c) => [c.getAttribute('aria-label'), c.querySelector('.sk-shop-state').textContent])`);
     t.check(cards.length === 4 && cards[0][1] === '장착 중', '근접 탭: 칼 넷, 기본 칼을 장착 중', cards);
     t.check(cards.some(([n, s]) => n === WEAPONS.ml_katana.name && /1,200/.test(s)), '카타나는 가격이 붙어 있다', cards);

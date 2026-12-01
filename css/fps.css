@@ -2799,6 +2799,11 @@ html.pc-touch .sk-hz-revive.is-down { bottom: calc(180px + env(safe-area-inset-b
 @media (max-height: 480px), (max-width: 560px) {
   .sk-lo-card .sk-lo-ico.has-art { height: 20px; }
 }
+/* 좁은 가로 휴대폰(667×375 등): 주무기가 16자루라 세 칸이면 여섯 줄이 되어 넘친다. 네 칸으로 두고 카드 속 값은 둘만 보인다 */
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 780px) {
+  .sk-lo-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sk-lo-sumitem:nth-child(n+3) { display: none; }
+}
 /* 세로로 든 휴대폰: 카드가 좁아 긴 이름은 두 줄로 넘긴다(가로 화면은 무기를 한 화면에 다 넣어야 해서 한 줄 그대로 둔다) */
 @media (max-width: 560px) and (min-height: 481px) {
   .sk-lo-card .sk-lo-name { white-space: normal; }
