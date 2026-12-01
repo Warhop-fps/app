@@ -1,0 +1,60 @@
+/*
+ * Date: 06NOV2026
+ * Author: Minkyu Jung
+ * Purpose: 점프맵 HUD 스타일(js/ui/jump.js가 점프맵을 열 때 붙인다). 위 가운데의 시계 칸과 완주 결과 칸, 점프맵에서 감추는 팀 점수 띠.
+ */
+
+/* 점프맵에는 팀 점수·남은 시간 띠가 없다. 그 자리에 시계 칸이 온다 */
+.sk-ui.is-jump .sk-top { display: none !important; }
+
+.sk-jump { position: absolute; inset: 0; pointer-events: none; font-family: var(--sk-font, system-ui, sans-serif); color: var(--sk-text, #d8e1ea); }
+
+.sk-jump-panel {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 220px; padding: 6px 16px 8px;
+  border-radius: 2px; background: rgba(17, 23, 30, .88);
+  border-bottom: 3px solid var(--sk-muted, #8494a6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 4px 12px rgba(0, 0, 0, .3);
+}
+.sk-jump-panel[data-difficulty="easy"] { border-bottom-color: var(--sk-ok, #3dbb78); }
+.sk-jump-panel[data-difficulty="medium"] { border-bottom-color: var(--sk-accent, #e8a33d); }
+.sk-jump-panel[data-difficulty="hard"] { border-bottom-color: var(--sk-bad, #e5484d); }
+.sk-jump-title { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--sk-muted, #8494a6); white-space: nowrap; }
+.sk-jump-time { font: 900 30px/1.05 var(--sk-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; color: var(--sk-muted, #8494a6); }
+.sk-jump-panel.is-running .sk-jump-time { color: #fff; }
+.sk-jump-row { display: flex; gap: 12px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.sk-jump-best { color: var(--sk-accent-hi, #f2c27a); }
+.sk-jump-cp { color: #7fe6ff; }
+.sk-jump-falls { color: var(--sk-muted, #8494a6); }
+
+.sk-jump-done {
+  position: absolute; top: 26%; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 14px 28px 16px; max-width: 92vw; text-align: center;
+  border-radius: 2px; background: rgba(12, 17, 23, .92);
+  border-top: 3px solid #ff8fb8;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 30px rgba(0, 0, 0, .45);
+  animation: sk-jump-pop .28s cubic-bezier(.2, 0, 0, 1);
+}
+.sk-jump-done[hidden] { display: none; }
+.sk-jump-done.is-best { border-top-color: #ffd166; }
+.sk-jump-done-title { font-size: 15px; font-weight: 900; letter-spacing: .08em; color: #ff8fb8; }
+.sk-jump-done.is-best .sk-jump-done-title { color: #ffd166; }
+.sk-jump-done-time { font: 900 46px/1.1 var(--sk-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; color: #fff; }
+.sk-jump-done-sub { font-size: 13px; font-weight: 700; color: var(--sk-text, #d8e1ea); }
+.sk-jump-done-keys { margin-top: 4px; font-size: 12px; font-weight: 800; color: var(--sk-muted, #8494a6); }
+
+@keyframes sk-jump-pop { from { opacity: 0; transform: translateX(-50%) scale(.94); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+
+@media (max-width: 720px), (max-height: 480px) {
+  .sk-jump-panel { top: 6px; min-width: 170px; padding: 4px 10px 6px; }
+  .sk-jump-time { font-size: 22px; }
+  .sk-jump-row { gap: 8px; font-size: 11px; }
+  .sk-jump-done { top: 20%; padding: 10px 16px 12px; }
+  .sk-jump-done-time { font-size: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-jump-done { animation: none; }
+}
