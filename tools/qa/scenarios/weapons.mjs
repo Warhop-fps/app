@@ -193,7 +193,10 @@ async function meleeCheck(t, page, id) {
     // 누르고 있으면 쿨다운마다 다시 벤다(전기톱 갈기는 0.04초마다라 2틱 누름에 여러 번). 칼도 바쁜 PC에서 손을 늦게 떼면 한 번 더 벨 수 있다.
     // 그래서 '한 번'이 아니라 '한 번 이상이고, 연달아 벤 간격이 쿨다운보다 짧지 않다'를 본다
     const swings = evs.filter((e) => e.type === 'swing');
-    const spaced = swings.every((e, i) => i === 0 || e.t - swings[i - 1].t >= m.cooldown - 1e-3);
+    // 쿨다운이 틱(1/60초)보다 잘게 나뉘지 않아 한 번의 간격은 한 틱까지 짧을 수 있다(전기톱 0.04초 → 2·3틱). 평균은 쿨다운을 넘지 않는다
+    const TICK = 1 / 60;
+    const spaced = swings.every((e, i) => i === 0 || e.t - swings[i - 1].t >= m.cooldown - TICK - 1e-3)
+      && (swings.length < 3 || (swings[swings.length - 1].t - swings[0].t) / (swings.length - 1) >= m.cooldown - 1e-3);
     t.check(swings.length >= 1 && spaced && swings.every((e) => e.kind === kind && e.weaponId === id), `${id}: ${label} 동작`, evs);
     t.check(near(swing.duration, m.cooldown, 0.001) && near(swing.windup, m.windup, 0.001), `${id}: ${label} 쿨다운과 선딜`, swing);
     t.check(hit.at >= swing.at && hit.kind === kind && hit.damage === m.damage && near(hit.range, m.range, 0.001), `${id}: ${label} 판정 값`, hit);
