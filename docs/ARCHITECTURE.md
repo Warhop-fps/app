@@ -64,6 +64,8 @@ export default {
 - 물(water) 위로는 못 나가게 solids로 막을 것(빠져 죽는 처리 없음).
 - 성능: solids 300개 이하, decor 200개 이하. 시야선이 긴 저격 구역 + 근접 교전 구역을 섞을 것.
 - 길을 왕복하는 움직이는 지형과 가까이 오면 열리는 문(`movers`)은 MAP_GUIDE.md 11절.
+- 꾸밈(벽과 바닥이 만나는 그늘, 얼룩·균열 데칼, 벽 설비, 맵 밖 경치, 먼 경치 띠, 구름)은 충돌이 없는 보기 전용 층이다. 맵 데이터와 떼어 `js/maps/dress/index.js`에 설정을 두고
+  `js/engine/dress.js`가 충돌 도형을 읽어 저절로 만든다(MAP_GUIDE.md 14절). 숨긴 비밀 스팟·이스터 에그 목록은 MAP_SECRETS.md.
 
 ## 5. 무기 (`js/weapons/defs.js` 등) — 슬롯과 명칭
 | 슬롯 | 무기(가칭, weapons 담당이 확정) | 핵심 규칙 |
