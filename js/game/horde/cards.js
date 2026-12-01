@@ -45,7 +45,8 @@ export const PERK_BASE = Object.freeze({
   executioner: 0,  // H  체력 25% 아래 좀비에게 피해 +%
   lastStand: 0,    // H  내 체력이 35% 아래일 때 피해 +%
   stageHeal: 0,    // H  스테이지가 시작할 때 최대 체력의 이 비율만큼 회복
-  shield: 0,       // H  스테이지가 시작할 때 받는 보호막(피해를 먼저 막는다)
+  shield: 0,       // H  스테이지가 시작할 때 보호막을 이 값까지 채운다(피해 감소 없이 원래 피해를 먼저 막는다)
+  shieldBash: 0,   // H  보호막 강타: 근접 무기로 맞히면 보호막을 모두 써서 보호막 × 이 값을 기본 피해에 더한다
   explosive: 0,    // H  처치한 좀비가 터져 3 m 안의 좀비에게 그 좀비 최대 체력의 이 비율만큼 피해
   secondChance: 0, // H  스테이지마다 한 번, 쓰러질 피해를 체력 30%로 버틴다
   rerolls: 0,      // H  제안마다 다시 뽑기 +
@@ -223,7 +224,9 @@ const ADDED = [
   { key: 'yasuoSword', name: t('horde.card.yasuoSword'), icon: '💨', tier: 'legend', max: 1, minStage: 3,
     instant: { melee: 'ml_yasuo' }, desc: t('horde.cardDesc.yasuoSword') },
   // 근력팔(요청 2026-11-20): 투척무기(수류탄·도끼)를 던진 뒤 딜레이 −45%. 두 장까지(−90%)
-  { key: 'strongArm', name: t('horde.card.strongArm'), icon: '💪', tier: 'rare', max: 2, fx: { throwCut: 0.45 }, desc: t('horde.cardDesc.strongArm') }
+  { key: 'strongArm', name: t('horde.card.strongArm'), icon: '💪', tier: 'rare', max: 2, fx: { throwCut: 0.45 }, desc: t('horde.cardDesc.strongArm') },
+  // 보호막 강타(요청 2026-12-01): 다음 근접 공격이 보호막을 모두 써서 보호막의 10배를 기본 피해에 더한다(증강 배율은 그 위에 곱해진다)
+  { key: 'shieldBash', name: t('horde.card.shieldBash'), icon: '💥', tier: 'epic', max: 1, fx: { shieldBash: 10 }, desc: t('horde.cardDesc.shieldBash') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */
@@ -392,6 +395,7 @@ export function perkSummary(stats) {
   add(t('horde.perk.medDrop'), s.medDrop, plus); add(t('horde.perk.medHeal'), s.medHeal, (v) => `+${v}`);
   add(t('horde.perk.ammoDrop'), s.ammoDrop, plus); add(t('horde.perk.ammoMags'), s.ammoMags, (v) => t('horde.perkVal.loads', { v: fx(v) }));
   add(t('horde.perk.iframe'), s.iframe, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.knockResist'), s.knockResist, (v) => `−${Math.round(v * 100)}%`);
+  add(t('horde.perk.shieldBash'), s.shieldBash, (v) => t('horde.perkVal.shieldBash', { v }));
   add('C4', s.stickyNade, () => t('horde.perkVal.sticky')); add(t('horde.perk.wave'), s.wave, (v) => `${fx(v)} m`); add(t('horde.perk.autoAim'), s.autoAim, () => t('horde.perkVal.autoAim'));
   add(t('horde.perk.reloadCut'), s.reloadCut, (v) => (v >= 1 ? t('horde.perkVal.instant') : `−${Math.round(v * 100)}%`)); add(t('horde.perk.guard'), s.guard, (v) => `−${Math.round(v * 100)}%`);
   add(t('horde.perk.airDmg'), s.airDmg, (v) => `+${Math.round(v * 100)}%`);

@@ -490,7 +490,7 @@ describe('아드레날린', () => {
 });
 
 describe('벙커', () => {
-  test('좀비 피해를 45% 줄이고 스테이지마다 남은 보호막에 100을 더한다', () => {
+  test('좀비 피해를 45% 줄이고 스테이지마다 보호막을 100까지 채운다(더하지 않는다)', () => {
     const damageTaken = (cards) => {
       const { d, p } = makeFlat({ p1: [0, 0, 0] }, cards);
       swing(d, alive(d)[0], [1.2, 0, 0]);
@@ -511,7 +511,7 @@ describe('벙커', () => {
     p.shield = 50;
     const stage = d.internals.S.stage;
     runUntil(d, () => d.internals.S.stage === stage + 1, 3000);
-    assert.equal(p.shield, 150);
+    assert.equal(p.shield, 100, '남은 50은 100까지 채워진다(150이 아니다)');
   });
 });
 
@@ -571,17 +571,58 @@ describe('여덟 번째 요청 증강', () => {
     assert.deepEqual(['thorn1', 'thorn2', 'thorn3', 'thorn4'].map((id) => +(1 / cardById(id).fx.reactive).toFixed(2)), [4, 3, 2, 1]);
   });
 
-  test('보호막: 스테이지가 시작할 때마다 남은 보호막에 더해진다', () => {
+  test('보호막: 스테이지가 시작할 때 증강 값보다 적으면 그 값까지 채우고, 많으면 그대로 둔다(더해지지 않는다)', () => {
     const d = createHorde({ players: [{ id: 'p1', name: 'P1' }], world: null, nav: null, spawns: FAR_SPAWNS, seed: 7, getPositions: () => ({ p1: [0, 0, 0] }), rules: { prepMs: 100, stageMs: 1000, cardMs: 600000 } });
     d.start();
     runUntil(d, () => d.phase === 'wave', 2000);
     const p = d.internals.players.get('p1');
     p.cards = ['shield1'];
     p.perks = computePerks(p.cards);
-    p.shield = 50;
-    const stage = d.internals.S.stage;
+    p.shield = 10;
+    let stage = d.internals.S.stage;
     runUntil(d, () => d.internals.S.stage === stage + 1, 3000);
-    assert.equal(p.shield, 80, '깨지지 않은 50에 기본 등급의 30을 더한다');
+    assert.equal(p.shield, 30, '10 → 30으로 채운다');
+    p.shield = 50;
+    stage = d.internals.S.stage;
+    runUntil(d, () => d.internals.S.stage === stage + 1, 3000);
+    assert.equal(p.shield, 50, '30보다 많으면 그대로(80이 아니다)');
     assert.deepEqual(['shield1', 'shield2', 'shield3', 'shield4'].map((id) => cardById(id).fx.shield), [30, 50, 80, 120]);
+  });
+
+  test('보호막에는 받는 피해 감소가 붙지 않는다: 원래 피해를 보호막이 먼저 막고, 남은 피해에만 감소가 붙는다', () => {
+    const d = createHorde({ players: [{ id: 'p1', name: 'P1' }], world: null, nav: null, spawns: FAR_SPAWNS, seed: 7, getPositions: () => ({ p1: [0, 0, 0] }), rules: { prepMs: 100, stageMs: 600000, cardMs: 600000 } });
+    d.start();
+    runUntil(d, () => d.phase === 'wave', 2000);
+    const p = d.internals.players.get('p1');
+    p.perks = { ...computePerks([]), armor: 0.5 };
+    p.hp = p.maxHp = 100; p.shield = 30; p.hitUntil = 0;
+    const S = d.internals.S;
+    d.internals.projectiles.push({ id: 99001, kind: 1, pos: [0, 1, 0], vel: [0, 0, 0], arc: false, dmg: 50, blast: null, pool: null, slow: null, born: S.clock, life: 4000 });
+    d.tick(1000 / HORDE.simHz);
+    assert.equal(p.shield, 0, '보호막 30이 원래 피해 50 중 30을 막는다');
+    assert.equal(p.hp, 90, '남은 20에 피해 감소 50% → 10');
+  });
+
+  test('보호막 강타: 근접 무기로 맞히면 보호막을 모두 써서 보호막의 10배를 기본 피해에 더하고, 피해 증강은 그 위에 곱한다', () => {
+    assert.deepEqual([cardById('shieldBash').tier, cardById('shieldBash').max, cardById('shieldBash').fx.shieldBash], ['epic', 1, 10]);
+    const d = createHorde({ players: [{ id: 'p1', name: 'P1' }], world: null, nav: null, spawns: FAR_SPAWNS, seed: 7, getPositions: () => ({ p1: [0, 0, 0] }), rules: { prepMs: 100, stageMs: 600000, cardMs: 600000 } });
+    d.start();
+    runUntil(d, () => d.phase === 'wave', 2000);
+    runUntil(d, () => [...d.internals.zombies.values()].filter((z) => z.state !== 'dead').length >= 2, 5000);
+    const [a, b] = [...d.internals.zombies.values()].filter((z) => z.state !== 'dead');
+    for (const Z of [a, b]) { Z.body.pos[0] = 1; Z.body.pos[2] = 0; Z.hp = Z.maxHp = 1e7; }
+    const p = d.internals.players.get('p1');
+    p.cards = ['shieldBash', 'samurai']; p.perks = computePerks(p.cards); p.shield = 40;
+    const knife = WEAPONS.ml_knife.melee.slash.damage;
+    const ev = d.claimHit({ attackerId: 'p1', victimId: 'z' + a.id, weaponId: 'ml_knife', part: 'body', dist: 1, kind: 'slash', shotId: 1 });
+    assert.equal(1e7 - a.hp, Math.round((knife + 400) * (1 + p.perks.melee)), '(칼 피해 + 보호막 40 × 10) × 칼 증강');
+    assert.equal(p.shield, 0, '보호막을 모두 쓴다');
+    assert.ok(ev.some((e) => e.type === 'bash' && e.by === 'p1'), '큰 숫자 이벤트');
+    d.claimHit({ attackerId: 'p1', victimId: 'z' + b.id, weaponId: 'ml_knife', part: 'body', dist: 1, kind: 'slash', shotId: 1 });
+    assert.equal(1e7 - b.hp, Math.round(knife * (1 + p.perks.melee)), '보호막이 없으면 더하지 않는다');
+    p.shield = 40;
+    const shot = { attackerId: 'p1', victimId: 'z' + b.id, weaponId: 'pt_std', part: 'body', dist: 5, kind: 'shot', shotId: 2 };
+    d.claimHit(shot);
+    assert.equal(p.shield, 40, '총은 보호막을 쓰지 않는다');
   });
 });
