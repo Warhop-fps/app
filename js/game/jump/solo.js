@@ -4,7 +4,7 @@
  * Purpose: 점프맵 한 판(연습장 혼자). 출발 자리에 칼을 든 채 세우고, 코스 규칙(course.js)으로 시계·체크포인트·낙하·완주를 판정해
  *          점프맵 HUD와 안내에 잇는다. R = 마지막 체크포인트로, E = 처음부터, 완주 뒤에는 R·E 모두 다시 달리기. 최고 기록은 이 기기에 남는다.
  */
-import { normalizeCourse, createCourseRun, recordFinish, bestOf, fmtRunTime, JUMP } from './course.js';
+import { normalizeCourse, createCourseRun, recordFinish, bestOf, JUMP } from './course.js';
 import { createAutopilot } from './autopilot.js';
 import { createJumpHud } from '../../ui/jump.js';
 import { t, loc } from '../../core/i18n.js';
@@ -92,7 +92,6 @@ export function startJumpRun(o) {
         result = { timeMs: ev.timeMs, bestMs: rec.bestMs, prevBestMs: rec.prevBestMs, newBest: rec.newBest, falls: ev.falls, parMs: course.parMs, clears: rec.clears, touch: touch() };
         world.sound(rec.newBest ? 'round_win' : 'horde_clear');
         if (hud) hud.finish(result);
-        if (ui) ui.hud.banner({ icon: '🏁', title: t(rec.newBest ? 'game.jump.newBest' : 'game.jump.clear'), sub: `${loc(info.data, 'name')} · ${fmtRunTime(ev.timeMs)}`, ms: 3200 });
         break;
       }
       default: break;
