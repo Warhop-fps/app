@@ -2888,6 +2888,13 @@ export function createViewmodel(camera, opts = {}) {
     const drop = [];
     m.g.traverse((o) => { if (o.isMesh && !parts.has(o)) drop.push(o); });
     for (const o of drop) { o.removeFromParent(); if (owned.geos.delete(o.geometry)) o.geometry.dispose(); }
+    // 부품 자체가 메시인 것(칼날 등)은 동작이 그 객체를 움직이므로 남기고 도형만 비운다. 모형의 같은 이름 노드가 그 밑으로 들어온다
+    for (const p of parts) {
+      if (!p.isMesh) continue;
+      if (owned.geos.delete(p.geometry)) p.geometry.dispose();
+      p.geometry = new THREE.BufferGeometry();
+      owned.geos.add(p.geometry);
+    }
     const copy = src.clone(true);
     const mats = new Map();
     copy.traverse((o) => {
@@ -2910,10 +2917,20 @@ export function createViewmodel(camera, opts = {}) {
     m.g.updateMatrixWorld(true);
     for (const name of spec.parts) {
       const node = copy.getObjectByName(name), target = m.parts[name];
-      if (node && target && target.isObject3D) target.attach(node);
+      if (!node || !target || !target.isObject3D) continue;
+      // pivot_<부품> 표시점: 그 부품이 코드 도형과 다른 자리에 있는 모형(재장전 때 손이 가는 곳·도는 중심을 옮긴다). 모형 바로 밑 묶음만
+      const pv = copy.getObjectByName(`pivot_${name}`);
+      if (pv && target.parent === m.g) target.position.copy(pv.position);
+      target.attach(node);
     }
     const mz = copy.getObjectByName('muzzle');
     if (mz && m.muzzle) m.muzzle.position.copy(mz.position);
+    if (mz && m.muzzle2) { m.muzzle2.position.y = mz.position.y; m.muzzle2.position.z = mz.position.z; }   // 쌍발: 왼손 총도 같은 모양
+    // 손 자리 표시점(hand_r·hand_l)이 있으면 그 모형의 손잡이·총열덮개에 맞춘다(코드 도형과 길이가 다른 모형)
+    for (const [name, arm] of [['hand_r', m.arms.R], ['hand_l', m.arms.L]]) {
+      const hp = copy.getObjectByName(name);
+      if (hp && arm) { arm.position.copy(hp.position); arm.userData.base.copy(hp.position); }
+    }
     const sight = copy.getObjectByName('sight');
     if (sight && Array.isArray(m.ads)) m.ads = [m.ads[0], -sight.position.y, m.ads[2]];
     m.glb = true;
@@ -4020,6 +4037,12 @@ export function createViewmodel(camera, opts = {}) {
     isShieldShown: () => !!(shieldG && shieldG.visible),
     setClearDepth: (v) => { clearDepth = !!v; },
     getWeaponId: () => curId,
+    /** 이 무기를 지금 무엇으로 그리나: 'glb'(Blender 모형) | 'loading'(받는 중) | 'code'(코드 도형). 시험·QA용 */
+    getArtState: (id) => {
+      const key = builderIdFor(id);
+      if (models[key] && models[key].glb) return 'glb';
+      return hasWeaponModel(key) && !weaponModelReady(key) ? 'loading' : 'code';
+    },
     /** 배틀로얄 부착물 모형: { optic, grip, mag, muzzle } | null(떼기) */
     setAttachments,
     /** 총구 섬광 크기 배율(소염기 0.3, 기본 1) */

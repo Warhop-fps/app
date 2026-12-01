@@ -2,48 +2,73 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 무기 1인칭 모형 파일 목록. tools/models/weapons/build.mjs가 쓴다(손으로 고치지 않는다).
- *          file = assets/models/weapons/ 안의 파일 이름(해시 포함), parts = glb에서 따로 움직이는 부품 이름.
+ *          file = assets/models/weapons/ 안의 모형 파일 이름(해시 포함), thumb = 같은 폴더의 상점 그림, parts = glb에서 따로 움직이는 부품 이름.
+ *          shopOnly = 상점 그림만 있는 무기(1인칭은 코드 도형).
  */
 export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
   "ar_burst": {
-    "file": "ar_burst-1ea066d8.glb",
+    "file": "ar_burst-ea49f0be.glb",
+    "thumb": "ar_burst-da1aea64.webp",
     "parts": [
       "mag"
     ],
-    "bytes": 624096,
-    "tris": 10300
+    "bytes": 591492,
+    "tris": 7436
   },
   "ar_line": {
-    "file": "ar_line-b4e05f08.glb",
+    "file": "ar_line-304b7851.glb",
+    "thumb": "ar_line-4de346bc.webp",
     "parts": [
       "mag"
     ],
-    "bytes": 894448,
-    "tris": 16118
+    "bytes": 730624,
+    "tris": 10234
   },
   "ar_rapid": {
-    "file": "ar_rapid-571df079.glb",
+    "file": "ar_rapid-8fe0cc4c.glb",
+    "thumb": "ar_rapid-2a84ba34.webp",
     "parts": [
       "mag"
     ],
-    "bytes": 663308,
-    "tris": 11136
+    "bytes": 615400,
+    "tris": 7728
   },
   "ar_std": {
-    "file": "ar_std-89570b08.glb",
+    "file": "ar_std-6c0cdc64.glb",
+    "thumb": "ar_std-96dc8242.webp",
     "parts": [
       "mag"
     ],
-    "bytes": 712472,
-    "tris": 12908
+    "bytes": 645260,
+    "tris": 8180
+  },
+  "dm_mark": {
+    "file": "dm_mark-552e6b71.glb",
+    "thumb": "dm_mark-15dda8cd.webp",
+    "parts": [
+      "mag"
+    ],
+    "bytes": 702588,
+    "tris": 9644
+  },
+  "pt_magnum": {
+    "file": "pt_magnum-a7e74787.glb",
+    "thumb": "pt_magnum-4eb3b096.webp",
+    "parts": [
+      "cylinder",
+      "hammer"
+    ],
+    "bytes": 362436,
+    "tris": 3876
   },
   "pt_std": {
-    "file": "pt_std-c4cc2b2c.glb",
+    "file": "pt_std-fb9f5faa.glb",
+    "thumb": "pt_std-98de316c.webp",
     "parts": [
       "slide",
       "mag"
     ],
-    "bytes": 366768,
-    "tris": 5996
+    "bytes": 346768,
+    "tris": 5174
   }
 }/* END */)));

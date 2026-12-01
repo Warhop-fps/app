@@ -10,6 +10,7 @@
 
 import math
 import os
+import sys
 
 import bmesh
 import bpy
@@ -198,7 +199,7 @@ def cutter_box(size, center):
     return mesh_obj('_cut', bm, None)
 
 
-def cutter_slot(length, width, depth, center, axis='z', side='x'):
+def cutter_slot(length, width, depth, center, axis='z', side='x', steps=9):
     """깎기용 둥근 끝 홈(한 덩어리 각기둥). 긴 방향 = axis, 파는 방향 = side.
     겹친 도형을 합친 깎기 도형은 정확 불리언이 망가뜨리므로, 경기장 모양 윤곽 하나를 밀어낸다"""
     r = width / 2
@@ -207,8 +208,8 @@ def cutter_slot(length, width, depth, center, axis='z', side='x'):
     io = 3 - ia - isd                   # 남은 축(홈의 폭 방향)
     outline = []
     for end, a0 in ((off, -90), (-off, 90)):
-        for k in range(9):
-            a = math.radians(a0 + k * 22.5)
+        for k in range(steps):
+            a = math.radians(a0 + k * 180.0 / (steps - 1))
             outline.append((end + r * math.cos(a), r * math.sin(a)))
     bm = bmesh.new()
     verts = []
@@ -285,6 +286,145 @@ def empty(name, pos, parent=None):
     return e
 
 
+def out_dir():
+    """내보낼 폴더: 명령줄의 -- 뒤 첫 인자, 없으면 assets/models/weapons"""
+    out = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else os.path.join(os.getcwd(), 'assets', 'models', 'weapons')
+    os.makedirs(out, exist_ok=True)
+    return out
+
+
+def lathe(name, pts, mat, axis='z', seg=20, center=(0.0, 0.0, 0.0), bev=0.0, angle=35):
+    """회전체. pts = [(반지름, 축 방향 좌표), ...] (center 기준). 양 끝 반지름이 0이면 막힌 덩어리,
+    둘 다 0보다 크면 끝 점과 첫 점을 이어 닫는다(바깥 윤곽 → 안쪽 윤곽 순서로 적으면 속이 빈 관). 깎기(불리언) 없이 관을 만든다"""
+    ia = 'xyz'.index(axis)
+    iu, iv = [(1, 2), (2, 0), (0, 1)][ia]
+    bm = bmesh.new()
+    rings = []
+    for (r, a) in pts:
+        ring = []
+        for k in range(1 if r <= 1e-7 else seg):
+            t = 2 * math.pi * k / seg
+            q = [center[0], center[1], center[2]]
+            q[ia] += a
+            q[iu] += r * math.cos(t)
+            q[iv] += r * math.sin(t)
+            ring.append(bm.verts.new(T(*q)))
+        rings.append(ring)
+    n = len(rings)
+    loop = len(rings[0]) > 1 and len(rings[-1]) > 1
+    for i in range(n if loop else n - 1):
+        A, B = rings[i], rings[(i + 1) % n]
+        if len(A) == 1 and len(B) == 1:
+            continue
+        for k in range(seg):
+            k2 = (k + 1) % seg
+            if len(A) == 1:
+                bm.faces.new([A[0], B[k], B[k2]])
+            elif len(B) == 1:
+                bm.faces.new([A[k], B[0], A[k2]])
+            else:
+                bm.faces.new([A[k], B[k], B[k2], A[k2]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bevel(mesh_obj(name, bm, mat), bev, 1, angle)
+
+
+def pipe(name, r_out, r_in, length, center, mat, axis='z', seg=20):
+    """속이 빈 곧은 관(깎기 없이). 조준경 통·총구처럼 안이 들여다보이는 곳에 쓴다"""
+    h = length / 2
+    return lathe(name, [(r_out, -h), (r_out, h), (r_in, h), (r_in, -h)], mat, axis, seg, center)
+
+
+def hull(name, pts, mat, bev=0.001, seg=2, angle=35):
+    """점들을 감싸는 볼록 덩어리(앞이 좁아지는 몸통·깎은 면이 많은 부품). pts = [(x, y, z), ...]"""
+    bm = bmesh.new()
+    vs = [bm.verts.new(T(*q)) for q in pts]
+    bmesh.ops.convex_hull(bm, input=vs)
+    loose = [v for v in bm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context='VERTS')
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(1.0), verts=bm.verts[:], edges=bm.edges[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bevel(mesh_obj(name, bm, mat), bev, seg, angle)
+
+
+def plan(name, pts, y0, y1, mat, bev=0.001, seg=2, angle=35):
+    """위에서 본 윤곽 [(x, z), ...]을 y0에서 y1까지 세운 판(활 날개·넓은 덮개)"""
+    bm = bmesh.new()
+    vs = [bm.verts.new(T(x, y0, z)) for (x, z) in pts]
+    f = bm.faces.new(vs)
+    ext = bmesh.ops.extrude_face_region(bm, geom=[f])
+    nv = [g for g in ext['geom'] if isinstance(g, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, vec=T(0, y1, 0) - T(0, y0, 0), verts=nv)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bevel(mesh_obj(name, bm, mat), bev, seg, angle)
+
+
+def boxes(name, items, mat, bev=0.0):
+    """상자 여러 개를 한 메시로(레일 톱니·홈 줄·핀 머리처럼 같은 것이 많이 늘어설 때). items = [(size, center), ...]"""
+    bm = bmesh.new()
+    for (size, center) in items:
+        r = bmesh.ops.create_cube(bm, size=1.0)
+        sx, sy, sz = size
+        bmesh.ops.scale(bm, vec=Vector((sx, sz, sy)), verts=r['verts'])
+        bmesh.ops.translate(bm, vec=T(*center), verts=r['verts'])
+    return bevel(mesh_obj(name, bm, mat), bev, 1)
+
+
+_AXIS = {'x': Vector((1, 0, 0)), 'y': Vector((0, 0, 1)), 'z': Vector((0, -1, 0))}
+
+
+def rot(ob, axis, deg, pivot=(0.0, 0.0, 0.0)):
+    """메시를 게임 좌표의 축 둘레로 돌린다(pivot = 돌리는 중심)"""
+    c = T(*pivot)
+    ob.data.transform(Matrix.Translation(c) @ Matrix.Rotation(math.radians(deg), 4, _AXIS[axis]) @ Matrix.Translation(-c))
+    return ob
+
+
+def move(ob, d):
+    ob.data.transform(Matrix.Translation(T(*d) - T(0, 0, 0)))
+    return ob
+
+
+def clone(ob, name, offset=(0.0, 0.0, 0.0), mirror_x=False):
+    """메시를 복사한다. mirror_x면 x = 0 면에 대해 뒤집는다(좌우 대칭 부품)"""
+    c = ob.copy()
+    c.data = ob.data.copy()
+    c.name = name
+    c.data.name = name
+    _link(c)
+    if mirror_x:
+        c.data.transform(Matrix.Scale(-1, 4, Vector((1, 0, 0))))
+        c.data.flip_normals()
+    move(c, offset)
+    return c
+
+
+def group(name, objs):
+    """메시 여럿을 이름이 name인 부품 하나로 합친다(bake_and_export의 parts에 적는 이름).
+    합치면 첫 메시의 모따기만 남으므로, 먼저 저마다의 모따기를 적용해 둔다"""
+    for o in objs:
+        mark_sharp(o)
+        apply_mods(o)
+    target = objs[0]
+    if len(objs) > 1:
+        join_into(target, list(objs[1:]))
+    target.name = name
+    target.data.name = name
+    return target
+
+
+def mark_sharp(ob, deg=40.0):
+    """꺾인 각이 deg보다 큰 모서리를 날카롭게 표시한다(모따기를 하지 않은 상자·팔각 면이 평평하게 보이도록)"""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    lim = math.radians(deg)
+    for e in bm.edges:
+        if len(e.link_faces) == 2:
+            e.smooth = e.calc_face_angle(0.0) < lim
+    bm.to_mesh(ob.data)
+    bm.free()
+
+
 # ── 마감 재질 ────────────────────────────────────────────────────
 # 굽기용 재질. 각 마감은 색·금속성·거칠기를 따로 계산해 두고, 굽는 채널에 따라 Emission에 이어 붙인다.
 # 닳은 모서리 = 1 - dot(둥근 법선(Bevel 노드), 실제 법선). 볼록한 모서리에서만 커진다.
@@ -304,7 +444,21 @@ FINISH = {
     'rubber':    ((0.018, 0.018, 0.019), 0.0, 0.9, (0.05, 0.05, 0.05), 0.0, 0.85, 0.2, 0.5, 1400),
     'brass':     ((0.560, 0.420, 0.180), 1.0, 0.33, (0.80, 0.65, 0.35), 1.0, 0.22, 0.5, 0.05, 1200),
     'accent':    ((0.420, 0.065, 0.040), 0.05, 0.55, (0.50, 0.48, 0.46), 0.8, 0.35, 1.0, 0.12, 900),
+    'grey':      ((0.105, 0.108, 0.112), 0.30, 0.52, (0.48, 0.49, 0.50), 0.9, 0.32, 0.8, 0.14, 900),
+    'darkgrey':  ((0.062, 0.064, 0.068), 0.30, 0.54, (0.44, 0.45, 0.46), 0.9, 0.32, 0.8, 0.14, 900),
+    'olive':     ((0.105, 0.118, 0.082), 0.20, 0.56, (0.44, 0.45, 0.42), 0.85, 0.34, 0.8, 0.14, 900),
+    'navy':      ((0.040, 0.055, 0.120), 0.20, 0.52, (0.42, 0.44, 0.48), 0.85, 0.32, 0.8, 0.14, 900),
+    'stone':     ((0.330, 0.335, 0.335), 0.0, 0.70, (0.48, 0.48, 0.48), 0.0, 0.55, 0.4, 0.35, 1600),
+    'gold':      ((0.560, 0.380, 0.070), 0.85, 0.36, (0.80, 0.68, 0.36), 1.0, 0.25, 0.4, 0.06, 1200),
+    'blued':     ((0.026, 0.028, 0.034), 0.90, 0.34, (0.40, 0.42, 0.46), 1.0, 0.24, 0.5, 0.06, 1200),
+    'canvas':    ((0.150, 0.165, 0.090), 0.0, 0.92, (0.24, 0.25, 0.18), 0.0, 0.9, 0.3, 1.6, 420),
+    'wood':      ((0.270, 0.105, 0.040), 0.0, 0.50, (0.40, 0.22, 0.11), 0.0, 0.45, 0.3, 0.25, 700),
+    'darkwood':  ((0.110, 0.060, 0.032), 0.0, 0.56, (0.26, 0.16, 0.09), 0.0, 0.5, 0.3, 0.25, 700),
+    'copper':    ((0.560, 0.250, 0.120), 1.0, 0.38, (0.80, 0.50, 0.32), 1.0, 0.25, 0.4, 0.06, 1200),
+    'white':     ((0.620, 0.640, 0.660), 0.10, 0.45, (0.50, 0.51, 0.52), 0.8, 0.32, 0.6, 0.12, 900),
 }
+# 결이 있는 마감(나무): 긴 방향으로 늘인 잡음을 밑색에 곱한다
+GRAIN = {'wood', 'darkwood'}
 
 
 def finish(name, accent=None):
@@ -360,7 +514,19 @@ def finish(name, accent=None):
 
     # 색 = mix(밑색, 닳은 색, W) × (0.55 + 0.45·AO) × 얼룩
     mixc = N.new('ShaderNodeMix'); mixc.data_type = 'RGBA'
-    L.new(W, mixc.inputs['Factor']); L.new(rgb(base), mixc.inputs[6]); L.new(rgb(wcol), mixc.inputs[7])
+    base_out = rgb(base)
+    if name in GRAIN:
+        mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (160.0, 9.0, 160.0)
+        L.new(tc.outputs['Object'], mp.inputs['Vector'])
+        gz = N.new('ShaderNodeTexNoise'); gz.inputs['Scale'].default_value = 1.0; gz.inputs['Detail'].default_value = 5.0
+        L.new(mp.outputs['Vector'], gz.inputs['Vector'])
+        gr = N.new('ShaderNodeMapRange'); gr.inputs['From Min'].default_value = 0.3; gr.inputs['From Max'].default_value = 0.7
+        gr.inputs['To Min'].default_value = 0.55; gr.inputs['To Max'].default_value = 1.25
+        L.new(gz.outputs['Fac'], gr.inputs['Value'])
+        gm = N.new('ShaderNodeMix'); gm.data_type = 'RGBA'; gm.blend_type = 'MULTIPLY'; gm.inputs['Factor'].default_value = 1.0
+        L.new(base_out, gm.inputs[6]); L.new(gr.outputs[0], gm.inputs[7])
+        base_out = gm.outputs[2]
+    L.new(W, mixc.inputs['Factor']); L.new(base_out, mixc.inputs[6]); L.new(rgb(wcol), mixc.inputs[7])
     aom = N.new('ShaderNodeMapRange'); aom.inputs['To Min'].default_value = 0.55; aom.inputs['To Max'].default_value = 1.0
     L.new(ao.outputs['AO'], aom.inputs['Value'])
     shade = N.new('ShaderNodeMath'); shade.operation = 'MULTIPLY'
@@ -421,19 +587,130 @@ def _is_plain(ob):
     return all(s.material is not None and s.material.get('plain') for s in ob.material_slots)
 
 
-def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP'):
+def _frame(objs):
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = Vector((-1e9, -1e9, -1e9))
+    for o in objs:
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            lo = Vector(map(min, lo, w))
+            hi = Vector(map(max, hi, w))
+    return lo, hi
+
+
+def render_views(out_dir, wid, views, res=(1400, 560), samples=16, transparent=False, hidden=(), fmt='PNG', quality=82):
     """
-    모든 메시를 굽고 glb로 내보낸다.
+    지금 장면을 CPU로 그린다(그래픽 카드를 쓰지 않는다). views = [(이름, 카메라 방향(Blender 좌표), 정사영 여부), ...].
+    hidden = 그리지 않을 부품 이름(재장전 때만 보이는 탄 등). 상점 그림과 모양 확인 그림에 쓴다.
+    """
+    sc = bpy.context.scene
+    for o in sc.objects:
+        if o.type == 'MESH' and o.name in hidden:
+            o.hide_render = True
+    objs = [o for o in sc.objects if o.type == 'MESH' and not o.hide_render]
+    lo, hi = _frame(objs)
+    center, ext = (lo + hi) / 2, hi - lo
+    size = max(ext)
+    sc.render.engine = 'CYCLES'
+    sc.cycles.device = 'CPU'
+    sc.cycles.samples = samples
+    sc.cycles.use_denoising = True
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.render.resolution_percentage = 100
+    sc.render.film_transparent = transparent
+    sc.view_settings.view_transform = 'Standard'
+    world = sc.world or bpy.data.worlds.new('w')
+    sc.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get('Background')
+    if bg:
+        bg.inputs['Color'].default_value = (0.42, 0.43, 0.45, 1)
+        bg.inputs['Strength'].default_value = 0.45
+
+    def light(name, loc, energy, size_m):
+        d = bpy.data.lights.new(name, 'AREA')
+        d.energy = energy * max(0.25, size / 0.9) ** 2
+        d.size = size_m * max(0.3, size / 0.9)
+        o = bpy.data.objects.new(name, d)
+        sc.collection.objects.link(o)
+        o.location = center + Vector(loc) * max(0.3, size / 0.9)
+        o.rotation_euler = (center - o.location).to_track_quat('-Z', 'Y').to_euler()
+
+    light('key', (-0.7, -0.25, 0.75), 15, 0.7)
+    light('rim', (0.6, 0.55, 0.45), 11, 0.5)
+    light('fill', (-0.5, 0.6, -0.25), 4, 1.0)
+    cam_d = bpy.data.cameras.new('cam')
+    cam = bpy.data.objects.new('cam', cam_d)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    aspect = res[0] / res[1]
+    out = []
+    for (tag, direction, ortho) in views:
+        d = Vector(direction).normalized()
+        cam_d.type = 'ORTHO' if ortho else 'PERSP'
+        cam_d.lens = 85
+        cam_d.clip_start, cam_d.clip_end = 0.01, 50
+        cam.location = center + d * size * (3.0 if ortho else 2.4)
+        q = (center - cam.location).to_track_quat('-Z', 'Y')
+        cam.rotation_euler = q.to_euler()
+        # 카메라 축에 비친 크기에 맞춰 꽉 채운다
+        right, up = q @ Vector((1, 0, 0)), q @ Vector((0, 1, 0))
+        w = h = 0.0
+        for o in objs:
+            for c in o.bound_box:
+                v = (o.matrix_world @ Vector(c)) - center
+                w, h = max(w, abs(v.dot(right))), max(h, abs(v.dot(up)))
+        cam_d.ortho_scale = max(2 * w, 2 * h * aspect) * 1.07
+        if not ortho:                       # 원근: 화각(85 mm 렌즈) 안에 다 들어오는 거리로 물러난다
+            deep = max(abs(((o.matrix_world @ Vector(c)) - center).dot(d)) for o in objs for c in o.bound_box)
+            cam.location = center + d * (max(w, h * aspect) * 1.1 / (18.0 / 85.0) + deep)
+        ext_name = 'webp' if fmt == 'WEBP' else 'png'
+        sc.render.image_settings.file_format = fmt
+        sc.render.image_settings.color_mode = 'RGBA' if transparent else 'RGB'
+        if fmt == 'WEBP':
+            sc.render.image_settings.quality = quality
+        sc.render.filepath = os.path.join(out_dir, f'{wid}-{tag}.{ext_name}' if tag else f'{wid}.{ext_name}')
+        bpy.ops.render.render(write_still=True)
+        print('[view]', sc.render.filepath, flush=True)
+        out.append(sc.render.filepath)
+    return out
+
+
+SIDE = (-1.0, 0.0, 0.0)          # Blender -x = 게임 왼쪽 면(총구가 그림 왼쪽). 콘셉트 그림과 같은 방향
+QUARTER = (-0.8, 0.55, 0.35)
+
+
+def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidden=(), thumb_dir=SIDE, thumb_ortho=True, shop_only=False):
+    """
+    모든 메시를 굽고 glb로 내보낸 뒤 상점 그림(<wid>.webp, 투명 배경 옆모습)을 그린다.
     parts: 따로 움직이는 부품 이름(탄창·노리쇠 등). 그 밖의 굽는 메시는 'body' 하나로 합친다.
+    hidden: 평소에 숨는 부품(상점 그림에서 뺀다). thumb_dir: 상점 그림의 카메라 방향.
     결과 텍스처: 밑색, 금속성·거칠기(glTF 규칙: G=거칠기, B=금속성), 법선, 홈 그늘(R).
+    shop_only: 굽지도 내보내지도 않고 상점 그림만 그린다(1인칭은 코드 도형을 그대로 쓰는 무기).
+    환경 변수 KIT_DRAFT=<폴더>를 주면 굽지 않고 모양 확인 그림(옆·3/4)만 그 폴더에 그리고 끝낸다(10초 안팎).
     """
     sc = bpy.context.scene
     meshes = [o for o in sc.objects if o.type == 'MESH']
     for o in meshes:
+        mark_sharp(o)
         apply_mods(o)
         far = [v.co for v in o.data.vertices if max(abs(v.co.x), abs(v.co.y), abs(v.co.z)) > 2.0]
         if far:
             raise RuntimeError(f"{o.name}: 정점 {len(far)}개가 2 m 밖으로 튀었다(깎기·모따기 실패). 예: {tuple(round(c, 3) for c in far[0])}")
+    draft = os.environ.get('KIT_DRAFT')
+    if draft:
+        os.makedirs(draft, exist_ok=True)
+        tris = sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons)
+        print(f'[draft] {wid} {tris} tris', flush=True)
+        views = [('left', SIDE, True)]
+        if os.environ.get('KIT_DRAFT_VIEWS', '') != 'left':
+            views += [('34', QUARTER, False), ('rear', (-0.38, -0.85, 0.36), False)]
+        render_views(draft, wid, views, res=(1500, 640), samples=12, hidden=hidden)
+        return None
+    if shop_only:
+        render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=48, transparent=True, hidden=hidden, fmt='WEBP', quality=84)
+        print(f'[thumb-only] {wid}', flush=True)
+        return None
     bakeable = [o for o in meshes if not _is_plain(o)]
     # 굽는 것 중 부품이 아닌 것은 몸통 하나로
     body_parts = [o for o in bakeable if o.name not in parts]
@@ -498,17 +775,19 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP'):
         o.select_set(True)
     bpy.context.view_layer.objects.active = bakeable[0]
     sc.render.bake.margin = 6
-    sc.cycles.samples = 24
+    sc.cycles.samples = 8                 # 모서리 닳음·홈 그늘 노드가 표본마다 8~16번 더 쏜다. 8이면 얼룩이 보이지 않는다
     for ch in ('color', 'metal', 'rough'):
         route(ch)
         set_target(imgs[ch])
         bpy.ops.object.bake(type='EMIT')
         print(f'[bake] {wid} {ch}', flush=True)
     route('bsdf')
+    sc.cycles.samples = 6
     set_target(imgs['normal'])
     bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT')
     print(f'[bake] {wid} normal', flush=True)
     set_target(imgs['ao'])
+    sc.cycles.samples = 16
     sc.world.light_settings.distance = 0.03
     bpy.ops.object.bake(type='AO')
     print(f'[bake] {wid} ao', flush=True)
@@ -563,6 +842,8 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP'):
         export_image_format=image_format, export_image_quality=65, export_texcoords=True, export_normals=True, export_tangents=False,
         export_materials='EXPORT', export_animations=False, export_extras=False, export_cameras=False, export_lights=False,
     )
+    # 상점 그림: 구운 재질 그대로 옆에서 본 모습(투명 배경). 구운 그림 파일을 지우기 전에 그린다
+    render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=40, transparent=True, hidden=hidden, fmt='WEBP', quality=84)
     keep = os.environ.get('KIT_KEEP')      # 굽은 텍스처를 확인하고 싶을 때 남길 폴더
     for ch in ('color', 'orm', 'normal'):
         src = os.path.join(out_dir, f'_{wid}_{ch}.png')
