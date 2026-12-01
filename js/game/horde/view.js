@@ -274,6 +274,16 @@ export function createHordeView(o) {
   projMesh.frustumCulled = false; projMesh.count = 0; projMesh.name = 'horde:proj'; projMesh.visible = false;
   projMesh.setColorAt(0, new THREE.Color(1, 1, 1));
   scene.add(projMesh);
+  // 사신의 낫 칼날: 수평으로 빠르게 도는 보라 원판(빛나는 몸판 + 바깥 톱날 6개)
+  const DISC_TEETH = 6;
+  const discMat = new THREE.MeshBasicMaterial({ color: 0xb04cff, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+  const discBody = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 0.75, 0.06, 24), discMat, MAX_PROJ);
+  const discTeeth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.05, 0.16), new THREE.MeshBasicMaterial({ color: 0xe9d2ff }), MAX_PROJ * DISC_TEETH);
+  for (const m of [discBody, discTeeth]) {
+    m.frustumCulled = false; m.count = 0; m.name = 'horde:disc'; m.visible = false;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(m);
+  }
   // 검기: 빛나는 초승달(더하기 혼합, 사라질 때 흐려지게 검기마다 재질 하나). 풀로 다시 쓴다
   const waveGeo = crescentGeometry(THREE);
   const waves = [];
@@ -305,6 +315,7 @@ export function createHordeView(o) {
     if (!active) clear();
     for (const m of Object.values(parts)) m.visible = active;
     projMesh.visible = active;
+    discBody.visible = discTeeth.visible = active;
     chainMesh.visible = active;
     for (const m of lootMeshes) m.visible = active;
     wisps.visible = active;
@@ -383,6 +394,11 @@ export function createHordeView(o) {
         play(x.kind === 'shock' ? 'zap' : 'ground_slam', { pos: p });
         break;
       case 'scream': fxAnims.push({ kind: 'ring', pos: p, r: x.r, at: performance.now(), dur: 700, color: 0xdff4ff }); break;
+      case 'reap':   // 사신의 회전 베기: 보라 고리 두 겹이 빠르게 퍼진다
+        fxAnims.push({ kind: 'ring', pos: [p[0], p[1] - 1.25, p[2]], r: x.r, at: performance.now(), dur: 380, color: 0xd28cff });
+        fxAnims.push({ kind: 'ring', pos: [p[0], p[1] - 1.25, p[2]], r: x.r * 1.1, at: performance.now(), dur: 650, color: 0xb04cff });
+        play('katana_heavy', { pos: p });
+        break;
       case 'summon': fxAnims.push({ kind: 'ring', pos: p, r: x.r + 1, at: performance.now(), dur: 900, color: 0x8a5cff }); break;
       case 'heal': fxAnims.push({ kind: 'ring', pos: p, r: x.r, at: performance.now(), dur: 800, color: 0x5cffb0 }); break;
       case 'blink': fxAnims.push({ kind: 'ring', pos: p, r: 1.4, at: performance.now(), dur: 380, color: 0xb36bff }); break;
@@ -666,6 +682,49 @@ export function createHordeView(o) {
       default: break;   // 워커(기본 좀비)는 소품이 없다
     }
   }
+  /**
+   * 사신(최종 보스): 위아래로 천천히 떠다니는 검은 두건 망토, 두건 속 해골 얼굴과 보랏빛 눈, 두 손으로 든 큰 낫(자루 + 휜 날 + 보라 날빛).
+   * 몸통·머리는 서 있는 좀비 히트박스 자리에 둔다. 낫은 평소에 비스듬히 들고, 예고면 뒤로 치켜들고, 회전 베기 중에는 옆으로 뻗어 몸과 함께 돈다
+   */
+  function drawReaper(e, now, dead, wind, f, clothC) {
+    const lit = !dead;
+    const bs = bosses.find((b) => b.id === e.id);
+    const skill = bs && bs.skill ? SKILL_CODE[bs.skill] : null;
+    const spinning = skill === 'reap' && bs.skillPhase === 2;
+    if (!dead) M.multiply(T.makeTranslation(0, Math.sin(now * 0.0025 + e.walk) * 0.06, 0));
+    const robe = clothC;
+    // 망토: 몸통, 아래로 넓어지는 자락, 찢어진 끝단(흔들린다)
+    put('torso', TM.copy(partM(M, 0, 1.2, 0, -0.05, 0, 0)).multiply(S.makeScale(1.2, 1.05, 1.25)), robe);
+    put('rod', partM(M, 0, 0.5, 0.02, 0, 0, 0).multiply(S.makeScale(0.66, 0.9, 0.52)), robe);
+    for (let k = 0; k < 4; k++) {
+      const sway = Math.sin(now * 0.004 + k * 1.7) * 0.15;
+      put('pad', partM(M, (k % 2 ? 0.17 : -0.17), 0.02, (k < 2 ? -0.14 : 0.16), Math.PI + sway, 0, 0).multiply(S.makeScale(1.1, 0.9, 1.1)), robe);
+    }
+    // 두건과 해골 얼굴
+    put('head', HM.copy(partM(M, 0, 1.68, -0.02, -0.1, 0, 0)).multiply(S.makeScale(1.25, 1.2, 1.25)), robe);
+    put('pad', partM(M, 0, 1.98, 0.08, -0.5, 0, 0).multiply(S.makeScale(1.4, 0.9, 1.4)), robe);
+    gear('arm', HM, 0, -0.04, -0.17, 0, 0, 0, 0.2, 0.24, 0.03, 0xd8d0bc);
+    if (lit) {
+      // 어두운 밤에도 윤곽이 보이게 두건 테두리·망토 앞섶·끝단에 보랏빛 실선
+      const glow = (f & ZF.rage) ? 0xff2a4a : 0xb04cff;
+      gear('eye', HM, 0, 0.17, -0.205, 0, 0, 0, 0.4, 0.035, 0.02, glow);
+      gear('eye', TM, 0, 0, -0.205, 0, 0, 0, 0.04, 0.66, 0.02, glow);
+      gear('eye', M, 0, 0.12, -0.27, 0, 0, 0, 0.7, 0.04, 0.02, glow);
+      C.setHex((f & ZF.rage) ? 0xff2a4a : 0xe0a8ff);
+      put('eye', partM(M, -0.06, 1.69, -0.215, 0, 0, 0).multiply(S.makeScale(1.6, 2, 1)), C);
+      put('eye', partM(M, 0.06, 1.69, -0.215, 0, 0, 0).multiply(S.makeScale(1.6, 2, 1)), C);
+    }
+    // 두 팔(소매)과 낫. 예고면 낫을 뒤로 치켜든다
+    const raise = wind ? 0.9 : 0;
+    put('arm', LA.copy(partM(M, -0.34, 1.43, -0.05, 0.15 + raise, 0.45, 0, 0, -0.29)), robe);
+    put('arm', RA.copy(partM(M, 0.34, 1.43, -0.05, 0.15 + raise, -0.25, 0, 0, -0.29)), robe);
+    if (spinning) GM.copy(partM(M, 0.95, 1.25, -0.2, 0, 0, -HALF_PI + 0.15));
+    else GM.copy(partM(M, 0.25, 1.35 + raise * 0.2, -0.5, 0.25 - raise * 1.1, 0, -0.35));
+    gear('rod', GM, 0, 0, 0, 0, 0, 0, 0.07, 2.3, 0.07, 0x3a2e46);
+    gear('arm', GM, -0.3, 1.12, 0, 0, 0, 0.15, 0.64, 0.16, 0.06, 0xe6e9f2);
+    gear('arm', GM, -0.76, 0.97, 0, 0, 0, 0.5, 0.42, 0.13, 0.06, 0xe6e9f2);
+    if (lit) gear('eye', GM, -0.44, 1.01, 0, 0, 0, 0.3, 0.8, 0.05, 0.07, wind || spinning ? 0xf0d8ff : 0xb04cff);
+  }
 
   function drawZombie(e, smp, now, dt) {
     const f = smp.f;
@@ -726,6 +785,25 @@ export function createHordeView(o) {
       drawGear(e, now, dead, wind);
       return;
     }
+    if (type && type.id === 'skull') {
+      // 해골 유도탄: 몸통 히트박스 높이에 뜬 큰 해골(아래턱), 보랏빛 눈구멍, 뒤로 끌리는 보라 불꽃(쓰러지면 꺼진다)
+      C.setHex(0xe8e2d0);
+      if (flash) C.lerp(C2.setHex(0xffffff), 0.6);
+      if (frozen) C.lerp(C2.setHex(0xa8e6ff), 0.5);
+      put('head', HM.copy(partM(M, 0, 1.25, 0, 0, 0, 0)).multiply(S.makeScale(1.7, 1.6, 1.7)), C);
+      C.offsetHSL(0, 0, -0.12);
+      put('arm', partM(M, 0, 0.98, -0.05, 0, 0, 0).multiply(S.makeScale(2.8, 0.8, 0.6)), C);
+      if (!dead) {
+        C.setHex(0xd28cff);
+        put('eye', partM(M, -0.11, 1.3, -0.28, 0, 0, 0).multiply(S.makeScale(1.8, 2.2, 1)), C);
+        put('eye', partM(M, 0.11, 1.3, -0.28, 0, 0, 0).multiply(S.makeScale(1.8, 2.2, 1)), C);
+        const fl = 1 + Math.sin(now * 0.04 + e.walk) * 0.2;
+        C.setHex(0xb04cff);
+        put('eye', partM(M, 0, 1.28, 0.42, 0, 0, 0).multiply(S.makeScale(4 * fl, 4 * fl, 14 * fl)), C);
+      }
+      return;
+    }
+    if (boss && boss.id === 'reaper') { drawReaper(e, now, dead, wind, f, clothC); return; }
     if (type && type.kamikaze) {
       // 자폭 새: 누운 몸통 위로 고개를 든 머리와 노란 부리, 빠르게 퍼덕이는 두 날개와 꼬리, 배에 묶은 빨간 폭탄(도화선 불이 깜박인다).
       // 몸통과 머리는 서 있는 좀비 몸통·머리 히트박스 높이에 둔다(크기 배율 그대로라 판정과 맞는다)
@@ -1087,6 +1165,8 @@ export function createHordeView(o) {
       if (!bp) continue;
       const tx = b.target[0], tz = b.target[1];
       const blink = 0.55 + 0.35 * Math.sin(now / 70);
+      // 바닥 예고의 높이: 나는 보스(사신)는 발이 바닥 위 약 1.25 m에 떠 있다
+      const foot = b.def.flying ? bp[1] - 1.25 : bp[1];
       if (b.skillPhase === 1) {
         if (kind === 'leap' || kind === 'pool' || kind === 'volley' || kind === 'barrage') {
           const d = teleDiscs.take();
@@ -1096,23 +1176,31 @@ export function createHordeView(o) {
             d.scale.setScalar(r);
             d.material.opacity = 0.18 + 0.2 * blink;
           }
-        } else if (kind === 'charge') {
+        } else if (kind === 'charge' || kind === 'disc') {
+          // 돌진 길(빨강) · 낫 칼날이 날아갈 길(보라, 사거리까지 최대 20 m)
           const rect = teleRects.take();
           if (rect) {
             const dx = tx - bp[0], dz = tz - bp[2], len = Math.max(4, Math.hypot(dx, dz) + 4);
-            rect.position.set(bp[0], bp[1] + 0.05, bp[2]);
+            rect.position.set(bp[0], foot + 0.05, bp[2]);
             rect.rotation.set(0, Math.atan2(-dx, -dz), 0);
-            rect.scale.set(sk.width || 1.6, 1, Math.min(len, (sk.speed || 15) * ((sk.maxMs || 1000) / 1000)));
+            if (kind === 'disc') rect.scale.set(2 * (sk.r || 1), 1, Math.min(len, 20));
+            else rect.scale.set(sk.width || 1.6, 1, Math.min(len, (sk.speed || 15) * ((sk.maxMs || 1000) / 1000)));
+            rect.material.color.setHex(kind === 'disc' ? 0xb04cff : 0xff2a2a);
             rect.material.opacity = 0.16 + 0.22 * blink;
           }
-        } else if (kind === 'slam' || kind === 'nova' || kind === 'scream' || kind === 'summon' || kind === 'heal') {
+        } else if (kind === 'slam' || kind === 'nova' || kind === 'scream' || kind === 'summon' || kind === 'heal' || kind === 'reap' || kind === 'skulls') {
           const r = teleRings.take();
           if (r) {
-            const rr = sk.radius || 5;
-            r.position.set(bp[0], bp[1] + 0.06, bp[2]);
+            const rr = kind === 'skulls' ? 2.5 : sk.radius || 5;
+            r.position.set(bp[0], foot + 0.06, bp[2]);
             r.scale.setScalar(rr);
-            r.material.color.setHex(kind === 'heal' ? 0x5cffb0 : kind === 'summon' ? 0x8a5cff : 0xff4a2a);
+            r.material.color.setHex(kind === 'heal' ? 0x5cffb0 : kind === 'summon' ? 0x8a5cff : kind === 'reap' || kind === 'skulls' ? 0xb04cff : 0xff4a2a);
             r.material.opacity = 0.35 + 0.4 * blink;
+          }
+          // 회전 베기: 벨 자리 전체를 옅게 채운다
+          if (kind === 'reap') {
+            const d = teleDiscs.take();
+            if (d) { d.position.set(bp[0], foot + 0.04, bp[2]); d.scale.setScalar(sk.radius || 5); d.material.opacity = 0.12 + 0.16 * blink; }
           }
         }
       } else if (b.skillPhase === 2 && kind === 'nova') {
@@ -1150,11 +1238,24 @@ export function createHordeView(o) {
     const dt = (now - projAt) / 1000;
     let n = 0;
     let c = 0;
+    let nd = 0, nt = 0;
     for (const p of projectiles) {
       if (n >= MAX_PROJ) break;
       const t = Math.min(dt, 0.6);
       const x = p.pos[0] + p.vel[0] * t, z = p.pos[2] + p.vel[2] * t;
       const y = p.pos[1] + p.vel[1] * t + (p.arc ? 0.5 * -12 * t * t : 0);
+      if (p.kind === PROJECTILE_KINDS.disc) {
+        // 낫 칼날: 수평으로 빠르게 돈다(몸판 하나 + 톱날 DISC_TEETH개)
+        const spin = now * 0.028 + p.id;
+        M.makeTranslation(x, y, z).multiply(Rm.makeRotationY(spin));
+        discBody.setMatrixAt(nd++, M);
+        for (let k = 0; k < DISC_TEETH; k++) {
+          const a = spin + (k / DISC_TEETH) * Math.PI * 2;
+          T.makeTranslation(x + Math.cos(a) * 0.8, y, z - Math.sin(a) * 0.8).multiply(Rm.makeRotationY(a + 0.5));
+          discTeeth.setMatrixAt(nt++, T);
+        }
+        continue;
+      }
       const sz = PROJ_SIZE[p.kind] || 0.2;
       M.makeTranslation(x, y, z);
       S.makeScale(sz, sz, sz);
@@ -1176,6 +1277,8 @@ export function createHordeView(o) {
         }
       }
     }
+    discBody.count = nd; discTeeth.count = nt;
+    discBody.instanceMatrix.needsUpdate = true; discTeeth.instanceMatrix.needsUpdate = true;
     chainMesh.count = c;
     chainMesh.instanceMatrix.needsUpdate = true;
     projMesh.count = n;
@@ -1625,6 +1728,7 @@ export function createHordeView(o) {
     lastPushAt = 0;
     for (const m of Object.values(parts)) { m.count = 0; m.instanceMatrix.needsUpdate = true; }
     projMesh.count = 0;
+    discBody.count = discTeeth.count = 0;
     chainMesh.count = 0;
     for (const m of lootMeshes) m.count = 0;
     wisps.count = 0;
@@ -1636,6 +1740,7 @@ export function createHordeView(o) {
     scene.remove(wisps); wispGeo.dispose(); wispMat.dispose();
     for (const m of Object.values(parts)) { scene.remove(m); m.geometry.dispose(); m.dispose && m.dispose(); }
     scene.remove(projMesh); projMesh.geometry.dispose(); projMesh.material.dispose();
+    for (const m of [discBody, discTeeth]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
     scene.remove(chainMesh); chainMesh.geometry.dispose(); chainMesh.material.dispose();
     for (const m of lootMeshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); if (m.dispose) m.dispose(); }
     mat.dispose(); eyeMat.dispose();

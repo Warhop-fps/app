@@ -16,6 +16,7 @@ export default {
   'horde.boss.frost': ['서리 망령', 'Frost Wraith'],
   'horde.boss.arcanist': ['비전 포격수', 'Arcane Bombardier'],
   'horde.boss.harpy': ['폭격 하피', 'Bomber Harpy'],
+  'horde.boss.reaper': ['사신', 'The Reaper'],
   'horde.bossFallback': ['보스', 'Boss'],
   'horde.bossTitle.butcher': ['쇠갈고리를 끄는 거구', 'Hulk dragging an iron hook'],
   'horde.bossTitle.plague': ['산성 주머니를 단 어미', 'Brood mother with acid sacs'],
@@ -29,6 +30,7 @@ export default {
   'horde.bossTitle.frost': ['얼음 가시를 흩뿌리는 그림자', 'Shade scattering ice shards'],
   'horde.bossTitle.arcanist': ['하늘에서 포탄을 떨어뜨리는 마도 시체', 'Undead mage raining shells from the sky'],
   'horde.bossTitle.harpy': ['하늘을 맴돌며 폭발 미사일을 쏘는 괴조', 'Monster bird circling overhead, firing explosive missiles'],
+  'horde.bossTitle.reaper': ['보스 중의 보스 · 낫을 든 최종 보스', 'Boss of bosses · the scythe-wielding final boss'],
   'horde.c.prepSub': ['{secs}초 뒤 1스테이지 · 최대한 오래 버티세요', 'Stage 1 in {secs}s · Survive as long as you can'],
   'horde.c.stage': ['스테이지 {n}', 'Stage {n}'],
   'horde.c.bossSub': ['보스 등장 · {list}', 'Boss incoming · {list}'],
@@ -57,6 +59,8 @@ export default {
   'horde.c.second': ['두 번째 기회!', 'Second Chance!'],
   'horde.c.secondSub': ['쓰러질 피해를 버텼어요', 'You survived a lethal hit'],
   'horde.c.boss': ['보스 등장', 'Boss Incoming'],
+  'horde.c.finalBoss': ['최종 보스 등장', 'Final Boss Incoming'],
+  'horde.c.finalBossSub': ['{name} · 보스 중의 보스가 나타났어요', '{name} · The boss of bosses has arrived'],
   'horde.c.bossDown': ['{name} 처치!', '{name} Defeated!'],
   'horde.c.bossFinishMe': ['내가 마무리했어요', 'You landed the final blow'],
   'horde.c.bossFinish': ['{name}님이 마무리했어요', '{name} landed the final blow'],
@@ -378,6 +382,9 @@ export default {
   'horde.skill.heal': ['치유', 'Heal'],
   'horde.skill.chain': ['연쇄 번개', 'Chain Lightning'],
   'horde.skill.barrage': ['포격', 'Barrage'],
+  'horde.skill.disc': ['낫 칼날', 'Scythe Disc'],
+  'horde.skill.reap': ['회전 베기', 'Reaping Spin'],
+  'horde.skill.skulls': ['해골 유도탄', 'Homing Skulls'],
   'horde.solo.me': ['나', 'Me'],
   'horde.solo.again': ['다시 하기', 'Play Again'],
   'horde.solo.menu': ['메뉴로', 'Menu'],
@@ -429,5 +436,6 @@ export default {
   'horde.zombie.flyer': ['비행 좀비', 'Flyer'],
   'horde.zombie.grabber': ['사슬꾼', 'Chainer'],
   'horde.zombie.witch': ['마녀', 'Witch'],
-  'horde.zombie.bird': ['자폭 새', 'Kamikaze Bird']
+  'horde.zombie.bird': ['자폭 새', 'Kamikaze Bird'],
+  'horde.zombie.skull': ['해골 유도탄', 'Homing Skull']
 };

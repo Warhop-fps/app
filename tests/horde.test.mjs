@@ -343,9 +343,11 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
 });
 
 describe('보스 · 스테이지 규칙', () => {
-  test('보스 12종, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
-    assert.equal(BOSSES.length, 12);
-    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 12);
+  test('일반 보스 12종과 최종 보스 사신 하나, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
+    assert.equal(BOSSES.length, 13);
+    assert.equal(BOSSES.filter((b) => !b.final).length, 12);
+    assert.deepEqual(BOSSES.filter((b) => b.final).map((b) => b.id), ['reaper']);
+    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 13);
     for (const b of BOSSES) {
       if (b.id === 'harpy') { assert.ok(b.flying && b.ranged && b.ranged.blast && !b.skills.length, b.id); continue; }
       assert.ok(b.skills.length >= (b.id === 'arcanist' ? 1 : 2), b.id);
@@ -2250,4 +2252,81 @@ describe('휴게소 생울타리', () => {
     assert.equal(tops.length, 3);
     for (const top of tops) assert.ok(top < 1.3, `윗면 ${top}`);
   });
+});
+
+describe('최종 보스 사신', () => {
+  const bossIds = (d) => [
+    ...d.internals.S.queue.filter((x) => x.boss).map((x) => x.boss),
+    ...[...d.internals.zombies.values()].filter((z) => z.boss).map((z) => z.boss.id)
+  ];
+  /** 사신 하나만 남긴 시험장: 다른 좀비는 안 나오고, 사람은 죽지 않을 만큼 체력이 많다 */
+  function reaperArena(ids, at, skill, hpFrac = 1) {
+    const { d, pos, P } = makeFlat({ ids, startStage: 50 });
+    const S = d.internals.S;
+    for (const Z of d.internals.zombies.values()) Z.state = 'dead';
+    S.queue.length = 0;
+    for (const id of ids) { P(id).hp = P(id).maxHp = 1e6; }
+    const Z = bossAt(d, 'reaper', at, skill);
+    S.queue.length = 0; S.spawnAt = Infinity; S.birdAt = [];
+    Z.hp = Z.maxHp * hpFrac;
+    return { d, pos, P, Z };
+  }
+
+  test('50스테이지마다 일반 보스 대신 사신 하나가 나오고, 무작위 보스로는 뽑히지 않는다', () => {
+    for (const st of [50, 100]) assert.deepEqual(bossIds(makeFlat({ startStage: st }).d), ['reaper'], `${st}스테이지`);
+    const other = bossIds(makeFlat({ startStage: 51 }).d);
+    assert.equal(other.length, 2, '51스테이지는 일반 보스 둘');
+    assert.ok(!other.includes('reaper'));
+    const rng = makeRng(9);
+    for (let i = 0; i < 300; i++) assert.ok(!pickBosses(3, rng, []).includes('reaper'));
+  });
+
+  test('회전 베기: 반경 안의 사람만 정해진 피해 1000을 받는다', () => {
+    const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 0], 'reap');
+    pos.p1 = [0, 0, 3]; pos.p2 = [0, 0, 9];
+    for (let i = 0; i < Math.ceil(3000 / STEP) && P('p1').hp === 1e6; i++) step(d);
+    assert.equal(1e6 - P('p1').hp, 1000);
+    assert.equal(P('p2').hp, 1e6, '반경 밖');
+  });
+
+  for (const [frac, want] of [[1, 1], [0.6, 3], [0.05, 5]]) {
+    test(`낫 칼날: 체력 ${frac * 100}%면 1초 간격으로 ${want}발, 한 발 피해 500`, () => {
+      const { d, pos, Z } = reaperArena(['p1'], [0, 0, 15], 'disc', frac);
+      pos.p1 = [0, 0, 0];
+      const seen = new Map();
+      let started = false;
+      for (let i = 0; i < Math.ceil(10000 / STEP); i++) {
+        step(d);
+        for (const q of d.internals.projectiles) {
+          if (q.kind !== PROJECTILE_KINDS.disc || seen.has(q.id)) continue;
+          seen.set(q.id, d.internals.S.clock);
+          assert.equal(q.dmg, 500);
+        }
+        if (Z.skill) started = true;
+        else if (started) break;
+      }
+      const at = [...seen.values()];
+      assert.equal(at.length, want);
+      for (let i = 1; i < at.length; i++) assert.ok(Math.abs(at[i] - at[i - 1] - 1000) <= STEP + 1, `간격 ${at[i] - at[i - 1]} ms`);
+    });
+  }
+
+  for (const [frac, want] of [[1, 3], [0.01, 10]]) {
+    test(`해골 유도탄: 체력 ${frac * 100}%면 ${want}개, 체력 50(쏘면 부서짐), 닿으면 피해 500`, () => {
+      const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 20], 'skulls', frac);
+      pos.p1 = [0, 0, 0]; pos.p2 = [4, 0, 0];
+      const skulls = () => [...d.internals.zombies.values()].filter((z) => z.t && z.t.id === 'skull');
+      for (let i = 0; i < Math.ceil(3000 / STEP) && !skulls().length; i++) step(d);
+      const list = skulls();
+      assert.equal(list.length, want);
+      assert.ok(list.every((z) => z.maxHp === 50), '스테이지와 상관없이 체력 50');
+      assert.deepEqual([...new Set(list.map((z) => z.prey))].sort(), ['p1', 'p2'], '사람마다 나눠 노린다');
+      // 쏘면 부서진다
+      d.claimHit({ attackerId: 'p1', victimId: 'z' + list[0].id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 1 });
+      assert.equal(list[0].state, 'dead');
+      // 남은 해골이 닿으면 500
+      for (let i = 0; i < Math.ceil(8000 / STEP) && P('p1').hp === 1e6; i++) step(d);
+      assert.equal(1e6 - P('p1').hp, 500);
+    });
+  }
 });
