@@ -29,6 +29,8 @@ import { DEFAULTS } from './config.js';
 import { createLogger } from './log.js';
 import { createLoop } from './loop.js';
 import { createMetrics } from './metrics.js';
+import { createResultPoster } from './results.js';
+import { createRollout } from './rollout.js';
 import { createProcessStats, createRate, createSampler } from './rolling.js';
 
 export const SERVER_VERSION = '0.1.0';
@@ -64,6 +66,12 @@ export async function startServer(options = {}) {
   const startedAt = Date.now();
   let connSeq = 0;
   let playerSeq = 0;
+  let roomSerial = 0;
+  // 결과 번호(resultId)가 서버를 다시 띄워도, 같은 방 id를 다시 써도 겹치지 않게 프로세스마다 다른 꼬리를 붙인다
+  const bootId = randomBytes(4).toString('hex');
+  const serverId = cfg.serverId || 'local';
+  const poster = options.poster || createResultPoster({ url: cfg.resultUrl, secret: cfg.resultSecret, log, fetch: options.fetch });
+  const rollout = createRollout({ ratio: cfg.serverRatio, file: cfg.rolloutFile, log });
   let closing = false;
   // 통계 창: statsIntervalMs마다 로그 한 줄씩(서버 전체 + 방마다) 내고 비운다
   let win = { ...emptyWindow(), start: performance.now() };
@@ -133,10 +141,21 @@ export async function startServer(options = {}) {
       cpuPercent: round1(rate.perSec('cpuUs') / 1e4), cpuLastSecPercent: round1(p.cpuPercent), rssMb: round1(p.rssBytes / 1048576), heapMb: round1(p.heapUsedBytes / 1048576)
     };
   }
+  /**
+   * 새 서버 판정 방을 받을지와 비율. 끄는 스위치(파일의 accepting:false·ratio 0), 끄는 중, 방·접속이 상한의 90%를 넘으면 받지 않는다.
+   * 받지 않아도 이미 열린 방에 들어오는 사람은 막지 않는다(경기를 끝까지 하게)
+   */
+  function rolloutAnswer() {
+    const r = rollout.current();
+    const full = rooms.size >= cfg.maxRooms * 0.9 || conns.size >= cfg.maxConnections * 0.9;
+    const accepting = !closing && r.accepting && r.ratio > 0 && !full;
+    return { ok: true, protocol: PROTOCOL, accepting, ratio: accepting ? r.ratio : 0, why: closing ? 'closing' : !r.accepting || r.ratio <= 0 ? 'off' : full ? 'full' : null };
+  }
   function stats() {
     return {
       ok: !closing, version: SERVER_VERSION, protocol: PROTOCOL, uptimeSec: Math.round((Date.now() - startedAt) / 1000),
-      hz: cfg.hz, ticks: loop.ticks, rooms: rooms.size, players: playerCount(), connections: conns.size, live: live(), window: lastWindow
+      hz: cfg.hz, ticks: loop.ticks, rooms: rooms.size, players: playerCount(), connections: conns.size, live: live(), window: lastWindow,
+      results: poster.stats(), rollout: rolloutAnswer()
     };
   }
   function onHttp(req, res) {
@@ -145,6 +164,12 @@ export async function startServer(options = {}) {
     if (req.method === 'GET' && path === '/healthz') {
       res.writeHead(closing ? 503 : 200, { ...headers, 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(stats()));
+      return;
+    }
+    // 브라우저가 방을 만들 때 읽는다(다른 출처의 사이트가 읽으므로 CORS를 연다. 비밀이 아닌 값만 싣는다)
+    if (req.method === 'GET' && path === '/rollout') {
+      res.writeHead(200, { ...headers, 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' });
+      res.end(JSON.stringify(rolloutAnswer()));
       return;
     }
     if (req.method === 'GET' && path === '/metrics') {
@@ -328,7 +353,10 @@ export async function startServer(options = {}) {
         rttOf: (pid) => { const c = byPlayer.get(pid); return c ? c.rtt : null; },
         id: roomId, ...opts, hz: cfg.hz, substeps: cfg.substeps, roomSize: opts.mode === 'ffa' ? cfg.ffaRoomSize : cfg.roomSize, maxRewindMs: cfg.maxRewindMs,
         historyTicks: cfg.historyTicks, snapshotEvery: cfg.snapshotEvery, matchEvery: cfg.matchEvery, rules: cfg.matchRules,
-        rng: mulberry32(Math.floor(master() * 0xffffffff)), log, onEmpty: () => closeRoom(roomId, 'empty')
+        rng: mulberry32(Math.floor(master() * 0xffffffff)), log, onEmpty: () => closeRoom(roomId, 'empty'),
+        // 개인전 경기 끝의 결과 → 서명해서 API로(꺼져 있으면 버린다). 서버가 경기 중에 꺼지면 결과가 없다 = 그 경기는 무효
+        resultRoomId: `${roomId}-${bootId}-${++roomSerial}`, serverId,
+        onResult: poster.enabled ? (result) => poster.post(result) : null
       });
       room.creatorIp = conn.ip;
       roomsByIp.set(conn.ip, (roomsByIp.get(conn.ip) || 0) + 1);
@@ -339,7 +367,7 @@ export async function startServer(options = {}) {
     byPlayer.set(playerId, conn);         // join 안에서 보내는 welcome이 닿게 먼저 잇는다
     conn.room = room;
     conn.playerId = playerId;
-    const r = room.join(playerId, { name: msg.name, team: msg.team });
+    const r = room.join(playerId, { name: msg.name, team: msg.team, tokenHash: msg.tokenHash });
     if (!r.ok) {
       byPlayer.delete(playerId);
       conn.room = null;
@@ -460,12 +488,16 @@ export async function startServer(options = {}) {
     clearInterval(heartbeat);
     clearInterval(statsTimer);
     clearInterval(sampleTimer);
+    rollout.close();
     const open = [...conns];
     for (const conn of open) drop(conn, CLOSE.GOING_AWAY, 'server_shutdown');
     // 닫기 인사를 잠깐 기다렸다가 남은 소켓은 끊는다
     await new Promise((r) => setTimeout(r, open.length ? 200 : 0));
     for (const conn of open) conn.ws.terminate();
     for (const id of [...rooms.keys()]) closeRoom(id, 'server_shutdown');
+    // 이미 끝난 경기의 결과는 잠깐 더 보내 본다. 그래도 남으면 로그만 남기고 버린다
+    if (poster.pending) await Promise.race([poster.idle(), new Promise((r) => setTimeout(r, cfg.resultFlushMs).unref())]);
+    poster.close();
     await new Promise((r) => {
       httpServer.close(() => r());
       httpServer.closeAllConnections();
@@ -474,5 +506,5 @@ export async function startServer(options = {}) {
   }
 
   const url = `ws://${host}:${port}`;
-  return { url, roomUrl: (id) => `${url}/room/${id}`, httpUrl: `http://${host}:${port}`, port, close, stats, metrics, rooms, config: cfg };
+  return { url, roomUrl: (id) => `${url}/room/${id}`, httpUrl: `http://${host}:${port}`, port, close, stats, metrics, rooms, config: cfg, results: poster };
 }
