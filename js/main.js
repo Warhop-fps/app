@@ -20,6 +20,7 @@
  *
  * URL: ?sandbox=<mapId>  메뉴 없이 연습장 · &debug=1  window.__skalafps = ctx, 디버그 패널
  *      &plugins=0  플러그인 끄기 · &autoplay=1  (자동 테스트용) 포인터 잠금 없이도 입력·화면 진행, 닉네임 게이트 건너뜀
+ *      &dress=0  맵 꾸밈(engine/dress.js)을 뺀 옛 모습으로 연다(전후 비교·성능 측정용)
  */
 import * as THREE from 'three';
 import * as consts from './core/consts.js';
@@ -48,6 +49,7 @@ const FLAGS = {
   autoplay: params.has('autoplay') && params.get('autoplay') !== '0',
   plugins: params.get('plugins') !== '0',
   sandbox: params.get('sandbox') || null,
+  dress: params.get('dress') !== '0',   // &dress=0: 맵 꾸밈(engine/dress.js)을 뺀 옛 모습. 전후 비교와 성능 측정용
   devgun: false,
   touch: detectTouch({ flag: params.get('touch'), coarse: !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), maxTouchPoints: navigator.maxTouchPoints || 0 })
 };
@@ -141,7 +143,7 @@ function createMapHost({ maps, renderer, avatars, bodies }) {
     await nextFrame();
     try {
       const t0 = performance.now();
-      const built = buildMap(data, renderer.scene, { onWarn: (m) => console.warn(`[map:${id}]`, m) });
+      const built = buildMap(data, renderer.scene, { onWarn: (m) => console.warn(`[map:${id}]`, m), dress: FLAGS.dress, low: renderer.quality === 'low', lite: renderer.quality !== 'high' });
       built.setMoverBodies(bodies);   // World가 맵을 받으면 자기 목록(스폰 전·죽은 뒤를 뺀다)으로 바꾼다
       renderer.setTheme(built.theme);
       map = built;
@@ -341,6 +343,7 @@ function wireWindow(ctx) {
     if (inGame() && !input.locked) input.requestLock();
   });
   // 품질(그림자 켬·끔)이 바뀌면 셰이더가 다시 만들어지므로, 그 자리(안전한 때)에서 아바타·리그 셰이더도 함께 준비한다
+  bus.on('renderer:quality', (e) => { materials.setSurfaceLevel(FLAGS.dress && e && e.level === 'high' ? 'full' : 'off'); });   // 품질이 내려가면 표면 보정을 끈다
   bus.on('renderer:quality', () => { if (ctx.map) avatars.compileWarm(renderer.three, renderer.camera); });
   // 게임 화면에서는 포인터 잠금 = 조작 가능 (autoplay 테스트 모드는 잠금 없이도 허용)
   bus.on('input:lock', (e) => { if (inGame()) input.setEnabled(e.locked || FLAGS.autoplay); });

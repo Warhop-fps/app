@@ -152,7 +152,7 @@ function flamerModel() {
 export async function createLobbyBattle({ container, settings = null, preferLow = false, team = 'owner' } = {}) {
   const avatar = avatarIdOf(container.dataset.avatar);
   const R = createRenderer({ container, settings, preferLow });
-  const map = buildMap(restarea, R.scene, { onWarn: () => {} });
+  const map = buildMap(restarea, R.scene, { onWarn: () => {}, low: R.quality === 'low' });
   R.setTheme(map.theme);
   const border = R.scene.getObjectByName('map-border');   // 맵 끝 빗금 벽은 게임용이라 감춘다
   if (border) border.visible = false;
