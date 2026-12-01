@@ -228,7 +228,8 @@ export default {
     t.errorsOk('투척무기 상점');
 
     t.setSection('연습장 기본 출격');
-    page = await openGame(t, '', { profile: { nickname: NICK, points: 500, createdAt: 1 }, settings: LOW_QUALITY, screen: 'menu', width: 640, height: 360 });
+    // 무기 선택 화면을 12초로 늘린다(&loadout은 시험용). 기본 5초로는 느린 PC에서 그림을 재고 사진을 찍기 전에 닫힌다
+    page = await openGame(t, 'loadout=12', { profile: { nickname: NICK, points: 500, createdAt: 1 }, settings: LOW_QUALITY, screen: 'menu', width: 640, height: 360 });
     await page.waitFor('__qa.ui.isVisible("menu")', 5000, { label: '메뉴' });
     await startPractice(page);
     await waitRun(page);
@@ -236,13 +237,16 @@ export default {
     t.check(quick.mapId === 'alley' && quick.mode === 'ffa' && quick.ruleset === 'classic' && quick.n === 5, '연습장 기본값(항구 골목·개인전·봇 5)', quick);
     t.check(!quick.menu && quick.hud, '메뉴가 닫히고 HUD가 뜬다', quick);
     await page.waitFor('__qa.ui.isVisible("loadout")', 5000, { label: '무기 선택 화면' });
-    // 카드와 빠른 교체 줄을 한 번에 잰다(무기 선택 화면은 5초 뒤 닫힌다). 문서 순서 = 카드 둘, 그다음 교체 줄 셋
+    // 카드와 빠른 교체 줄을 한 번에 잰다(시간이 다 되면 화면이 닫힌다). 문서 순서 = 카드 둘, 그다음 교체 줄 셋
     const loArt = await page.fn(artCells, '.sk-lo-card .sk-lo-ico, .sk-lo-extra .sk-choice-ico');
     const cardArt = loArt.slice(0, 2), swapArt = loArt.slice(2);
     t.check(cardArt.length === 2 && allArt(cardArt), '무기 선택 카드마다 상점과 같은 그림이 뜬다', cardArt);
     t.check(swapArt.length === 3 && allArt(swapArt), '빠른 교체 줄(보조·근접·투척)에도 무기 그림이 뜬다', swapArt);
+    t.check(await page.eval('__qa.ui.isVisible("loadout")'), '사진을 찍을 때까지 무기 선택 화면이 떠 있다');
     await t.shot('quick-start-loadout');
-    await page.waitFor('__qa.run.phase === "live"', 15000, { label: 'live 단계' });
+    // 뒤 구역이 이 페이지에서 여는 경기는 기본 대기 시간(5초)으로 돌게 주소에서 시험용 값을 뺀다
+    await page.eval(`history.replaceState(null, '', location.pathname + '?debug=1')`);
+    await page.waitFor('__qa.run.phase === "live"', 25000, { label: 'live 단계' });
     await sleep(300);
     await t.shot('quick-start-live');
     await leaveToMenu(t, page);
