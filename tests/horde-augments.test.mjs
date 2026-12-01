@@ -101,6 +101,13 @@ describe('QA 요청 증강 묶음', () => {
     assert.equal(head, WEAPONS.ar_std.damage.head * 2, '머리 +100%');
   });
 
+  test('보스 머리도 표의 머리 피해가 기본 피해다(상한 없음). 증강은 그 위에 곱한다', () => {
+    const c = { weaponId: 'sr_bolt', part: 'head', dist: 50, kind: 'shot' };
+    const none = computePerks([]);
+    assert.equal(zombieHitDamage(c, none, { boss: true }, {}).dmg, WEAPONS.sr_bolt.damage.head);
+    assert.equal(zombieHitDamage(c, computePerks(['head4']), { boss: true }, {}).dmg, zombieHitDamage(c, computePerks(['head4']), { boss: false }, {}).dmg * (1 + none.boss));
+  });
+
   test('재장전 시간 −50%, 최대 2번, 두 번이면 재장전이 거의 즉시지만 탄은 그대로 줄어든다', () => {
     const c = cardById('hands1');
     assert.equal(c.max, 2);
