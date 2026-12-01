@@ -111,6 +111,7 @@ log.debug('벽 밀어내기', { pos, vel });
 | `npm run check` | 머리말·금지 단어 + 맵 검증 + 테스트. 커밋 전과 PR 전에 돌린다 |
 | `npm run check:headers` | 머리말과 금지 단어만. 파일별로 결과를 적고, 아직 `origin/main`에 없는 커밋의 메시지·작성자·커밋자도 본다. 실패하면 종료 코드 1 |
 | `npm run check:maps` | 맵 검증만 |
+| `npm run check:art` | 무기 아트 빠짐 검사만. 무기 정의(`js/weapons/defs.js`)의 id마다 그 무기만의 1인칭 모형(glb)·그림(webp)이 있는지, 1 MB·삼각형 18,000개 안인지 표로 찍는다. 같은 검사가 `npm test`에도 들어 있다 |
 
 머리말을 한꺼번에 넣으려면 `{ "경로": "설명" }` JSON을 만들어 넘긴다. `--dry-run`을 붙이면 쓰지 않고 결과만 보여 준다.
 
