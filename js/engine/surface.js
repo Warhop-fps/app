@@ -152,6 +152,7 @@ varying vec3 vDrA;
 #endif
 `;
 // 텍스처 읽기는 두 번뿐이다. 벽은 (가로, 높이), 바닥은 (x, z)로 읽고, 둘째 읽기는 벽에서 세로로 길게 늘여 물때 줄무늬가 된다.
+// 깃발은 보간하다 4.0이 3.9999로 흔들릴 수 있어 반올림한 뒤 푼다(안 그러면 점무늬가 생긴다).
 // 셰이더 글 안의 주석은 영어로 적는다(문자열 안의 한글은 번역 검사에 걸린다): 세로 물때 → 밑동의 때와 그늘 → 꼭대기의 빗물 자국·처마 밑 그늘 순서다
 const FRAG_BODY = `
 #ifdef DRESS_SURFACE
@@ -166,14 +167,15 @@ const FRAG_BODY = `
     vec3 drCol = diffuseColor.rgb * (1.0 + uDrAmt.x * (drMacro * 2.0 - 1.0));
     float drDirt = smoothstep(0.5, 0.82, drB.r * 0.55 + drA.g * 0.45);
     drCol = mix(drCol, drCol * uDrTint, drDirt * uDrAmt.y);
-    float drHasBase = step(0.5, mod(vDrA.z, 2.0));
-    float drHasTop = step(0.5, mod(floor(vDrA.z * 0.5 + 0.01), 2.0));
-    float drHasEave = step(3.5, vDrA.z);
+    float drFlag = floor(vDrA.z + 0.5);
+    float drHasBase = step(0.5, mod(drFlag, 2.0));
+    float drHasTop = step(0.5, mod(floor(drFlag * 0.5), 2.0));
+    float drHasEave = step(3.5, drFlag);
     // faint vertical water runs on every wall
     float drRun = smoothstep(0.4, 0.9, drB.a);
     drCol = mix(drCol, drCol * uDrTint, drWall * drRun * (0.25 + 0.5 * drA.g) * uDrAmt.w * 0.55);
     // base: splashed dirt plus shade rising from the floor
-    float drBase = drHasBase * drWall * (1.0 - smoothstep(0.02, 0.22 + 0.9 * drA.b, vDrA.x));
+    float drBase = drHasBase * drWall * (1.0 - smoothstep(0.02, 0.25 + 0.85 * drA.g, vDrA.x));
     drCol = mix(drCol, drCol * uDrTint * 0.74, drBase * uDrAmt.z);
     drCol *= 1.0 - 0.2 * drHasBase * drWall * (1.0 - smoothstep(0.0, 1.5, vDrA.x));
     // top: rain streaks where open to the sky, shade under eaves where covered
@@ -212,7 +214,7 @@ export function patchSurface(material, name) {
       .replace('#include <common>', '#include <common>' + FRAG_HEAD)
       .replace('#include <map_fragment>', '#include <map_fragment>' + FRAG_BODY);
   };
-  material.customProgramCacheKey = () => 'dress-surface-3';
+  material.customProgramCacheKey = () => 'dress-surface-5';
   material.userData.extraTextures = [getNoise()];
   patched.add(material);
   return material;

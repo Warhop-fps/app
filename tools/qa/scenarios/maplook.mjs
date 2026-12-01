@@ -5,7 +5,7 @@
  *          그리기 호출·삼각형·텍스처 메모리·프레임 시간을 맵마다 표로 남긴다. 저사양 설정의 수치도 함께 잰다.
  *          사용법: npm run qa:hidden -- --only maplook [--filter alley 또는 alley,relay 또는 alley/square]
  */
-import { MAPS } from '../../../js/maps/index.js';
+import { MAPS, MAP_IDS } from '../../../js/maps/index.js';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { qaInit, richProfile, sleep } from '../kit.mjs';
@@ -103,6 +103,14 @@ export const LOOK = {
     view('apartments', -42, 0, -90, -100, 6, -96)
   ]
 };
+
+/** 자리를 고르지 않은 맵은 하늘에서 비스듬히 내려다본 한 장만 찍는다(수치는 똑같이 잰다) */
+function viewsFor(id) {
+  if (LOOK[id]) return LOOK[id];
+  const size = MAPS[id].size || { x: 60, z: 60 };
+  const far = Math.max(size.x, size.z);
+  return [air('air', -size.x * 0.45, far * 0.42 + 8, size.z * 0.6, 0, 0, 0)];
+}
 
 /** 꾸밈을 끈 모습과 켠 모습. 끈 쪽은 ?dress=0(꾸밈·분위기·재질 보정을 모두 뺀 옛 모습) */
 const VARIANTS = [{ tag: 'off', query: '&dress=0' }, { tag: 'on', query: '' }];
@@ -208,10 +216,10 @@ export default {
     const mapFilter = t.filter ? t.filter.split('/')[0].split(',') : null;
     const viewFilter = t.filter && t.filter.includes('/') ? t.filter.split('/')[1].split(',') : null;
     const table = [];
-    for (const id of Object.keys(LOOK)) {
+    for (const id of [...Object.keys(LOOK), ...MAP_IDS.filter((m) => !LOOK[m])]) {
       if (mapFilter && !mapFilter.includes(id)) continue;
       if (!MAPS[id] || MAPS[id].fallback) { t.note(`${id}: 맵 파일이 없어 건너뛴다`); continue; }
-      const views = LOOK[id].filter((v) => !viewFilter || viewFilter.some((w) => v.name.includes(w)));
+      const views = viewsFor(id).filter((v) => !viewFilter || viewFilter.some((w) => v.name.includes(w)));
       const row = { id };
       for (const variant of VARIANTS) {
         if (!PASSES.includes(variant.tag)) continue;
@@ -228,7 +236,7 @@ export default {
           await page.waitFor(`window.__view.frames >= ${start + 8}`, 60000, { intervalMs: 30, label: `${id}/${v.name} 그리기` });
           await t.shot(`${id}-${String(i).padStart(2, '0')}-${v.name}-${variant.tag}`);
           const s = await page.fn(sceneStats);
-          if (!v.clear && (!worst || s.calls > worst.calls)) worst = s;
+          if ((!v.clear || views.length === 1) && (!worst || s.calls > worst.calls)) worst = s;
           row[variant.tag] = row[variant.tag] || s;
         }
         if (worst) row[variant.tag] = worst;

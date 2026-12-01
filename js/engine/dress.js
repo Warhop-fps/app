@@ -522,7 +522,7 @@ export function createDress(cfg, col, env) {
     const O = cfg.outskirts;
     if (O && O.sides) {
       const gap = O.gap ?? 5, depth = O.depth ?? 46;
-      const scatterMax = (low ? LIMIT.scatter * 0.4 : LIMIT.scatter) + LIMIT.fixtures;
+      const scatterMax = low ? 14 : LIMIT.scatter + LIMIT.fixtures;   // 저사양은 맵 밖 나무·차를 몇 개만 둔다
       const night = !!cfg.night;
       const footprintFree = (x0, z0, x1, z1) => {
         if (x0 < bounds.maxX + 1 && x1 > bounds.minX - 1 && z0 < bounds.maxZ + 1 && z1 > bounds.minZ - 1) return false;
@@ -567,8 +567,8 @@ export function createDress(cfg, col, env) {
                 b.addBox(x0, 0, z0, x1, h, z1, b.scale || 4, { skipBottom: true });
                 const cap = env.batch('concrete');
                 cap.addBox(x0 - 0.15, h, z0 - 0.15, x1 + 0.15, h + 0.3, z1 + 0.15, cap.scale || 4, { skipBottom: true });
-                windows(x0, z0, x1, z1, h, S.face);
-                if (R() < 0.5) kit.add({ type: pick(R, ['tank', 'antenna', 'stack', 'dish']), x: x0 + (x1 - x0) * (0.3 + R() * 0.4), y: h + 0.3, z: z0 + (z1 - z0) * (0.3 + R() * 0.4), rotY: R() * TAU, h: 2 + R() * 2 });
+                if (!low) windows(x0, z0, x1, z1, h, S.face);
+                if (!low && R() < 0.5) kit.add({ type: pick(R, ['tank', 'antenna', 'stack', 'dish']), x: x0 + (x1 - x0) * (0.3 + R() * 0.4), y: h + 0.3, z: z0 + (z1 - z0) * (0.3 + R() * 0.4), rotY: R() * TAU, h: 2 + R() * 2 });
                 stats.blocks++;
               }
               t += w + 2.5 + R() * 4;
