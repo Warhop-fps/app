@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 물량 막기의 보스 11종. 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬 1~3개를 쓴다.
+ * Purpose: 좀비 물량 막기의 보스 12종. 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
  *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격)을 값으로 조합한다.
  *          동작 구현은 director.js, 그림은 view.js. 이름·생김새는 이 게임에서 직접 지었다.
  */
@@ -35,11 +35,12 @@ export const skillKindOf = (code) => KIND_BY_CODE.get(code | 0) || null;
 /** 장판 종류(스냅샷 번호) */
 export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5 });
 /** 투사체 종류(스냅샷 번호) */
-export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10 });
+export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11 });
 
 /**
  * hp = 5스테이지 기준 체력(bossHpMul을 곱한다. 첫 보스인 3스테이지는 약 0.85배), damage = 근접 피해(dmgMul을 곱한다), scale = 화면·히트박스 배율, radius = 충돌 반지름.
- * enrage = 체력이 at 아래로 내려가면 빨라지고 세지며 스킬을 더 자주 쓴다.
+ * enrage = 체력이 at 아래로 내려가면 빨라지고 세지며 스킬을 더 자주 쓴다(원거리 공격 쿨타임도 cd배).
+ * flying = 비행 좀비처럼 공중에서 움직인다. ranged = 일반 좀비의 원거리 공격과 같은 모양(rules.js ZOMBIE_TYPES), blast가 있으면 닿은 자리에서 터진다
  */
 const BOSS_TABLE = [
   {
@@ -141,6 +142,14 @@ const BOSS_TABLE = [
     skills: [
       { kind: 'barrage', cd: 5000, moveMs: 5000, shots: 5, windup: 700, speed: 24, range: 45, blast: { r: 2.2, dmg: 30 } }
     ],
+    enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
+  },
+  {
+    // 요청(2026-12-01): 공중을 날아다니며 멀리서 폭발 미사일을 쏘는 보스. 한 발 쏘고 쿨타임 동안 무작위 방향으로 날아다니다 다시 쏜다
+    id: 'harpy', code: 12, name: t('horde.boss.harpy'), title: t('horde.bossTitle.harpy'), icon: '🦅', flying: true,
+    color: 0x7d6a92, accent: 0xff7a2a, hp: 2300, speed: 4.2, scale: 1.7, radius: 0.45, damage: 22, attackMs: 1100, windupMs: 400, range: 2.0,
+    ranged: { every: 3200, speed: 18, dmg: 0, range: 42, windupMs: 650, kind: 'missile', blast: { r: 3.2, dmg: 30 } },
+    skills: [],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   }
 ];

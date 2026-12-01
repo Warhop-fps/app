@@ -315,7 +315,7 @@ describe('WEAPON_RULES: defs에서 만든다', () => {
   test('damageFor는 computeDamage와 같고 체력에서 자른다', () => {
     assert.equal(damageFor('sr_bolt', 'hand', 300), 50);
     assert.equal(damageFor('sr_bolt', 'head', 300), 100, '체력 100에서 잘린다');
-    assert.equal(damageFor('sr_bolt', 'head', 300, undefined, 500), 200);
+    assert.equal(damageFor('sr_bolt', 'head', 300, undefined, 5000), 2000);
     assert.equal(damageFor('sg_bx12', 'body', 0, undefined, 100, 3), 42);
     assert.equal(damageFor('ml_katana', null, 0, 'stab', 500), 120);
     assert.equal(damageFor('gr_frag', 'body', 0), 0);

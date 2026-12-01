@@ -87,18 +87,21 @@ export function createModal() {
   return { el, open, close, get isOpen() { return !el.hidden; } };
 }
 
-/** 맵 선택 카드(라디오처럼 동작). onPick이 없으면 보기 전용. */
+/** 맵 선택 카드(라디오처럼 동작). onPick이 없으면 보기 전용. 점검 중인 맵(m.maintenance)은 자물쇠와 '점검 중'을 달고 누를 수 없다. */
 export function mapCard(m, { selected = false, onPick, small = false } = {}) {
   const name = loc(m, 'name'), desc = loc(m, 'desc'), tag = loc(m, 'tag');
+  const locked = m.maintenance === true;
   const kids = [
     mapIcon(m.id),
     h('span', { class: 'sk-mapcard-text' },
       h('span', { class: 'sk-mapcard-name', text: name }),
       m.nameEn && !isEnglish() ? h('span', { class: 'sk-mapcard-en', text: m.nameEn }) : null,   // 영어 부제는 한국어 화면에서만
-      desc && !small ? h('span', { class: 'sk-mapcard-desc', text: desc }) : null,
-      tag && !small ? h('span', { class: 'sk-mapcard-tag', text: tag }) : null),
+      desc && !small && !locked ? h('span', { class: 'sk-mapcard-desc', text: desc }) : null,
+      tag && !small ? h('span', { class: 'sk-mapcard-tag', text: tag }) : null,
+      locked ? h('span', { class: 'sk-mapcard-lock' }, uiIcon('lock'), h('span', { text: t('menu.mapMaintenance') })) : null),
   ];
-  const cls = 'sk-mapcard' + (selected ? ' is-on' : '') + (small ? ' sk-mapcard--sm' : '');
+  const cls = 'sk-mapcard' + (selected && !locked ? ' is-on' : '') + (small ? ' sk-mapcard--sm' : '');
+  if (locked) return h('button', { type: 'button', class: cls + ' is-locked', role: 'radio', 'aria-checked': 'false', disabled: true }, kids);
   if (!onPick) return h('div', { class: cls + ' is-static' }, kids);
   return h('button', {
     type: 'button', class: cls, role: 'radio', 'aria-checked': selected ? 'true' : 'false',

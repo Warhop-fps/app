@@ -10,7 +10,7 @@
 import { h, btn, setText, num, fmtPoints, TEAMS, TEAM_KEYS, teamKey, pingText, pingClass, modeKey, modeLabel, MODE_NAME, SIDE_NAME, bombSide } from './dom.js';
 import { makeScreen, mapCard, createChoiceRow, createStepper, createModal, sheet, normWeapon, summaryChips, pointsBadge } from './parts.js';
 import { mapList, mapInfo, uiIcon, weaponGlyph, MODE_GLYPH, RULE_GLYPH } from './icons.js';
-import { RULE_CHOICES, MODE_IDS, ZOMBIE_MAX, mapsForMode, missionMaps, ruleForMode } from './lobby.js';
+import { RULE_CHOICES, MODE_IDS, ZOMBIE_MAX, mapsForMode, lockedMapsForMode, missionMaps, ruleForMode } from './lobby.js';
 import { RULESETS, normalizeRuleset, FFA_KILLS, FFA_KILL_PRESETS, normalizeKillTarget } from '../game/modes.js';
 import { t, loc } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
@@ -481,14 +481,16 @@ export function createRoom(ctx) {
       ? t('room.killDescHost', { k: kills, min: FFA_KILLS.min, max: FFA_KILLS.max })
       : t('room.killDesc', { k: kills }));
 
-    // 맵: 이 규칙(폭파 미션은 미션 맵)으로 고를 수 있는 맵만 (바뀐 경우에만 다시 그린다)
-    const maps = mapsForMode(mapList(ctx.maps, p.maps), mode, rs);
-    const sig = JSON.stringify([isHost, p.mapId, maps]);
+    // 맵: 이 규칙(폭파 미션은 미션 맵)으로 고를 수 있는 맵만, 점검 중인 맵은 끝에 자물쇠 카드로 (바뀐 경우에만 다시 그린다)
+    const all = mapList(ctx.maps, p.maps);
+    const maps = mapsForMode(all, mode, rs);
+    const locked = lockedMapsForMode(all, mode, rs);
+    const sig = JSON.stringify([isHost, p.mapId, maps, locked]);
     if (sig !== mapSig) {
       mapSig = sig;
       mapCur.replaceChildren(m ? mapCard(m) : h('p', { class: 'sk-set-hint', text: t('room.mapUnset') }));
       mapPick.hidden = !isHost;
-      mapPick.replaceChildren(...(isHost ? maps.map(pickerCard) : []));
+      mapPick.replaceChildren(...(isHost ? [...maps, ...locked].map(pickerCard) : []));
       setText(mapNote, !isHost ? t('room.mapHostOnly') : maps.length ? t('room.mapHostHint') : t('room.noBombMap'));
     }
 

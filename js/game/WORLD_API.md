@@ -207,7 +207,7 @@ await world.loadMap(mapId, { mode, ruleset });
 | `setHordePerks({ …, nadeMulti, nadeRadiusOf(owner) })` | 다연발 투척(한 번에 더 던지는 수류탄 수, 부채꼴)과 수류탄 폭발 반경 배율(던진 사람마다. 방장 화면은 남의 수류탄도 이 배율로 잰다) |
 | `setHordePerks({ …, sticky, waveRange, waveRangeOf(owner) })` | `sticky` = 내 손 수류탄이 C4(아래 'C4'), `waveRange` = 내 칼의 검기 거리(m, 0이면 없음), `waveRangeOf(owner)` = 그 사람의 검기 거리(남의 칼질에 검기를 그린다). null이면 끈다 |
 | `setHordeInteract({ hint, touch } \| null)` | 좀비 멀티 동료 살리기 안내. `hint`는 HUD 안내 줄(잠금 안내 다음 순서), `touch`가 바뀌면 bus `touch:use { on, label: '살리기' }`(휴대폰 설치/해체 버튼). 안내가 있는 동안 F는 무기 살펴보기를 하지 않는다. `loadMap`·`unloadMap`이 지운다 |
-| C4 | `sticky`면 손 수류탄을 `kind: 'c4'`로 던지고 `grenade` 이벤트에 `kind: 'c4'`·`fuse`를 싣는다(`actorGrenade`도 받는다). 내 것·남의 것 모두 좀비에 닿으면(`horde.touchingZombie`) `nades.stick`으로 붙여 그 좀비를 따라 옮기고, 좀비가 사라지면 `unstick`으로 떨어뜨린다. 터지는 것은 신관대로, 폭발은 손 수류탄과 같다(`explosion` 이벤트 `kind: 'c4'`) |
+| C4 | `sticky`면 손 수류탄을 `kind: 'c4'`로 던지고 `grenade` 이벤트에 `kind: 'c4'`·`fuse`를 싣는다(`actorGrenade`도 받는다). 내 것·남의 것 모두 좀비에 닿으면(`horde.touchingZombie`) `nades.stick`으로 붙여 그 좀비를 따라 옮기고, 좀비가 사라지면 `unstick`으로 떨어뜨린다. 손 수류탄 중력의 2배로 날고(`PROJECTILES.c4.gravity`) 터지는 것은 신관대로다. 폭발은 손 수류탄 반경·안쪽 반경에 `PROJECTILES.c4.radiusMul`(0.2)을 곱한 크기다(`explosion` 이벤트 `kind: 'c4'`) |
 | 검기 | `waveRange`가 있으면 칼을 휘두를 때마다(빗맞아도) `horde.wave({ local: true })`를 날리고, 닿은 좀비마다 `hitClaim`(`kind: 'wave'`·`'waveStab'`, `part: 'body'`, `dist` = 날아간 거리, 검기마다 새 `shotId`)을 낸다. 남의 칼질(`actorFire`)은 windup만큼 늦게 보이기만 하는 검기를 날린다 |
 | `hordeDamageNumber(pos, amount, kind)` | 좀비에게 준 피해 숫자를 띄운다. `kind` = `head`(크고 노랗게) · `body` · `legs` · `melee` · `nade` · `crit`(가장 크게 빨강 + '!', 방장의 `crit` 이벤트) |
 | `equipSidearm(id)` | (증강) 보조무기 칸을 이 무기로 바꾼다(새 탄 가득). 유탄 발사기 `gl_m32`·바주카포 `rl_b9` |

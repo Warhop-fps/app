@@ -285,13 +285,14 @@ const FALLBACK_MAPS = [
   { id: 'nexus', name: '넥서스', nameEn: 'Nexus', desc: '' }, // i18n-ok: 짝 칸(nameEn)을 loc으로 읽는다
 ];
 
-/** mission: 폭파 미션을 할 수 있는 맵(A·B 구역이 있음), zombie: 좀비 물량 막기 전용 맵. MAP_LIST 항목에 없으면 false */
+/** mission: 폭파 미션을 할 수 있는 맵(A·B 구역이 있음), zombie: 좀비 물량 막기 전용 맵, maintenance: 점검 중이라 고를 수 없는 맵. MAP_LIST 항목에 없으면 false */
 export function normMap(m) {
-  if (typeof m === 'string') return { id: m, name: m, nameEn: '', desc: '', tag: '', rulesets: null, test: false, mission: false, zombie: false };
+  if (typeof m === 'string') return { id: m, name: m, nameEn: '', desc: '', tag: '', rulesets: null, test: false, mission: false, zombie: false, maintenance: false };
   return {
     // 이름·설명·태그는 지금 언어로 고른 값이다(mapInfo를 쓰는 결과·방 화면도 같은 글자를 보인다). nameEn은 한국어 화면의 영어 부제
     id: String(m.id), name: loc(m, 'name') || String(m.id), nameEn: m.nameEn || '', desc: loc(m, 'desc') || '',
     tag: loc(m, 'tag') || '', rulesets: Array.isArray(m.rulesets) ? m.rulesets : null, test: !!m.test, mission: m.mission === true, zombie: m.zombie === true,
+    maintenance: m.maintenance === true,
   };
 }
 

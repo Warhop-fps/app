@@ -338,6 +338,8 @@ movers: [
 
 좀비 물량 막기는 좀비 전용 맵에서만 하고, 좀비 전용 맵은 다른 모드의 목록에 나오지 않는다. 예시는 `js/maps/restarea.js`(고속도로 휴게소)와 `js/maps/subway.js`(지하철 환승역)다.
 
+맵을 잠시 막으려면 `js/maps/index.js`의 `MAINTENANCE_MAP_IDS`에 id를 넣는다. 그 맵은 `mapsForRuleset`·`mapsForMode`에서 빠져 방장·연습장이 고르거나 시작할 수 없고, 맵 고르기 목록 끝에는 자물쇠와 '점검 중' 카드로 보인다(`ui/lobby.js` `lockedMapsForMode`, `ui/parts.js` `mapCard`). 지금은 `subway`가 점검 중이다.
+
 ```js
 modes: ['zombie'],                       // 이 칸이 'zombie' 하나뿐이면 좀비 전용(maps/collision.js isZombieMap)
 rulesets: ['classic'],

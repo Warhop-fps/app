@@ -8,7 +8,7 @@
  *
  *   const { MAPS, MAP_LIST, getMap, mapsForRuleset, mapsForMode } = await import('./maps/index.js');
  *   MAPS[id]                → 맵 데이터 (불러오기 실패 시 TEST_MAP 복제본, fallback:true)
- *   MAP_LIST                → [{ id, name, nameEn, desc, ok, fallback, rulesets, tag, mission, zombie, br, brOnly, test? }] 메뉴용. 마지막이 테스트 맵
+ *   MAP_LIST                → [{ id, name, nameEn, desc, ok, fallback, rulesets, tag, mission, zombie, br, brOnly, maintenance, test? }] 메뉴용. 마지막이 테스트 맵
  *   mapsForRuleset('knife') → 그 규칙을 고를 수 있는 MAP_LIST 항목(테스트 맵·좀비 전용 맵·배틀로얄 전용 맵 제외)
  *   mapsForMode('bomb', r)  → 그 모드로 고를 수 있는 MAP_LIST 항목. 폭파 미션은 mission이 있는 클래식 맵, 좀비 물량 막기는 좀비 전용 맵,
  *                             배틀로얄('br')은 br 칸이 있는 맵, 그 밖은 mapsForRuleset(r)
@@ -32,6 +32,9 @@ export const MAP_IDS = Object.freeze([
   'restarea', 'subway',
   'harbortown'
 ]);
+
+/** 점검 중이라 잠시 고를 수 없는 맵. mapsForRuleset·mapsForMode에서 빠지고, 메뉴에는 자물쇠와 '점검 중'으로 보인다(ui/parts.js mapCard) */
+export const MAINTENANCE_MAP_IDS = Object.freeze(['subway']);
 
 const R90 = Math.PI / 2;
 
@@ -248,7 +251,8 @@ function listEntry(id, data, ok) {
     zombie: ok && isZombieMap(data),
     // 배틀로얄 칸이 있는가(hasBrData)와 배틀로얄 전용인가(isBrMap). 대체 맵은 늘 false
     br: ok && hasBrData(data),
-    brOnly: ok && isBrMap(data)
+    brOnly: ok && isBrMap(data),
+    maintenance: MAINTENANCE_MAP_IDS.includes(id)
   };
 }
 
@@ -258,21 +262,22 @@ export const MAP_LIST = Object.freeze([
   Object.assign(listEntry(TEST_MAP.id, TEST_MAP, true), { test: true, mission: false, zombie: false, br: false, brOnly: false })
 ]);
 
-/** 이 규칙을 고를 수 있는 맵(MAP_LIST 항목, 테스트 맵·좀비 전용 맵·배틀로얄 전용 맵 제외). 모르는 규칙이면 클래식 기준 */
+/** 이 규칙을 고를 수 있는 맵(MAP_LIST 항목, 테스트 맵·좀비 전용 맵·배틀로얄 전용 맵·점검 중인 맵 제외). 모르는 규칙이면 클래식 기준 */
 export function mapsForRuleset(id) {
   const ruleset = RULESET_NAMES.includes(id) ? id : 'classic';
-  return MAP_LIST.filter((m) => !m.test && !m.zombie && !m.brOnly && m.rulesets.includes(ruleset));
+  return MAP_LIST.filter((m) => !m.test && !m.zombie && !m.brOnly && !m.maintenance && m.rulesets.includes(ruleset));
 }
 
 /**
- * 이 모드·규칙으로 고를 수 있는 맵(MAP_LIST 항목, 테스트 맵 제외).
+ * 이 모드·규칙으로 고를 수 있는 맵(MAP_LIST 항목, 테스트 맵·점검 중인 맵 제외).
  * 폭파 미션('bomb')은 늘 클래식 규칙으로 하므로 ruleset과 상관없이 mission이 있고 클래식을 고를 수 있는 맵만, 좀비 물량 막기('zombie')는 좀비 전용 맵만,
  * 배틀로얄('br')은 br 칸이 있는 맵만 준다
  */
 export function mapsForMode(mode, ruleset) {
-  if (mode === 'bomb') return MAP_LIST.filter((m) => !m.test && m.mission && m.rulesets.includes('classic'));
-  if (mode === 'zombie') return MAP_LIST.filter((m) => !m.test && m.zombie);
-  if (mode === 'br') return MAP_LIST.filter((m) => !m.test && m.br);
+  const open = (m) => !m.test && !m.maintenance;
+  if (mode === 'bomb') return MAP_LIST.filter((m) => open(m) && m.mission && m.rulesets.includes('classic'));
+  if (mode === 'zombie') return MAP_LIST.filter((m) => open(m) && m.zombie);
+  if (mode === 'br') return MAP_LIST.filter((m) => open(m) && m.br);
   return mapsForRuleset(ruleset);
 }
 
