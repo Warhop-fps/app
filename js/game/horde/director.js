@@ -82,6 +82,8 @@ const BOSS_BURN_DAMAGE = 4;
 const BOSS_STUN_MS = 2000;     // 50스테이지부터 보스에게 맞으면 2초 기절·띄우기
 const BOSS_STUN_UP = 8;
 const LEAP_LEAD_MAX = 12;      // 보스 도약이 사람의 움직임을 앞질러 잡는 최대 거리(m)
+const HOP_MIN_UP = 1.3;        // 러너가 뛰어오르는 높이 차이의 최소값(m). 이보다 낮은 턱은 걸어서·점프로 오른다
+const HOP_ARC = 2.2;           // 뛰어오를 때 출발점과 내려설 자리를 잇는 직선보다 가운데에서 더 솟는 높이(m). 벽 앞에서 뛰어도 위 모서리를 넘는다
 const VEL_MAX = 12;            // 사람 속도 추정의 상한(m/s). 부활·끌려감 같은 순간 이동이 튀지 않게
 const NADE_RADIUS = (getDef('gr_frag') && getDef('gr_frag').explosion && getDef('gr_frag').explosion.radius) || 5;
 // 질풍검(ml_yasuo): 10초 안에 두 번 맞히면 세 번째 공격이 바닥을 타고 앞으로 가는 충격파가 된다
@@ -586,6 +588,7 @@ export function createHorde(o = {}) {
       slowUntil: 0, slowMul: 1, hasteUntil: 0, hasteMul: 1, armorUntil: 0, armorMul: 1, enraged: false,
       rangedAt: S.clock + 1500 + rng() * 1500, grabAt: S.clock + 3000 + rng() * 3000, windGrab: false, skill: null, skillReady: boss ? boss.skills.map((s, i) => S.clock + 2500 + i * 1800 + rng() * 1200) : null,
       roamUntil: 0, roamDir: 0, roamCheckAt: 0, roamFrom: null,   // 원거리 적: 쏜 뒤 쿨타임 동안 무작위 방향으로 돌아다닌다(roam)
+      hop: null, hopAt: 0,                                       // 러너 뛰어오르기: 진행 중인 뜀 { from, to, t0, ms }, 다시 뛸 수 있는 시각
       prey: null, bornAt: S.clock,                               // 자폭 새: 노리는 사람 id, 나온 시각
       summoned: !!extra.summoned, deadAt: 0, killer: null, exploded: false, airFrom: null
     };
@@ -1527,6 +1530,8 @@ export function createHorde(o = {}) {
     if (Z.armorUntil && now > Z.armorUntil) { Z.armorUntil = 0; Z.armorMul = 1; }
     if (Z.boss && !Z.enraged && Z.hp < Z.maxHp * Z.boss.enrage.at) { Z.enraged = true; ev.push({ type: 'enrage', z: Z.id, boss: Z.boss.id }); }
     if (Z.state === 'rise') { if (now >= Z.until) Z.state = 'move'; else return; }
+    // 뛰어오르던 러너가 밀리거나 얼거나 끌려가면 뜀은 끊긴다(그 자리에서 떨어진다)
+    if (Z.hop && (Z.knockUntil > now || Z.frozenUntil > now || Z.pullUntil > now)) Z.hop = null;
     // 밀려 날아가는 중(공기총·BC-7 서류 가방): 날아가다 땅에 닿을 때까지 아무것도 못 한다(얼어 있어도 날아간다)
     if (Z.knockUntil > now) { stepKnock(Z, dt); return; }
     // 얼어붙음: 제자리에 서서 아무것도 못 한다
@@ -1545,6 +1550,8 @@ export function createHorde(o = {}) {
       Z.progressAt = now; Z.bestDist = Infinity; Z.stuck = 0;
       return;
     }
+    // 러너가 높은 곳으로 뛰어오르는 중
+    if (Z.hop) { stepHop(Z); return; }
     // 공중 자폭 새: 정해진 사람에게만 곧장 날아가 터진다(표적 고르기·공격 없이)
     if (isBird(Z)) { stepBird(Z, dt, ev); return; }
     const T = chooseTarget(Z);
@@ -1584,6 +1591,9 @@ export function createHorde(o = {}) {
       }
       return;
     }
+    // 러너: 노리는 사람이 걸어서 못 닿는 높은 곳(방음벽·생울타리 위 등)에 있고 더 다가가지 못하고 있으면 그 자리로 뛰어오른다
+    const lp = Z.t && Z.t.leap && !T.decoy ? Z.t.leap : null;
+    if (lp && now >= Z.hopAt && dy >= HOP_MIN_UP && dy <= lp.up && d <= lp.range && now - Z.progressAt > lp.stallMs && startHop(Z, T, lp)) return;
     // 원거리 적(산성 좀비·비행 좀비·마녀·폭격 하피): 쿨타임이 끝났고 사거리 안에서 보이면 한 발 쏜다(분신에게는 다가가 할퀸다).
     // 쏜 뒤에는 쿨타임이 끝날 때까지 무작위 방향으로 돌아다니다가(roam) 다시 다가가 쏜다.
     // 3 m 안은 할퀴는 거리라 쏘지 않는다. 다만 높이 차이로 할퀼 수 없으면(머리 위를 나는 적·높은 곳의 사람) 가까워도 쏜다
@@ -1615,6 +1625,47 @@ export function createHorde(o = {}) {
     if (rg && now < Z.roamUntil) { roam(Z, T, dt, speedK); return; }
     moveZombie(Z, T, dt, speedK);
     if (!Z.boss && now - Z.progressAt > STUCK_RECYCLE_MS && d > 12) recycle(Z);
+  }
+
+  /**
+   * 러너 뛰어오르기 시작: 노리는 사람의 발 자리(러너 쪽으로 0.6 m 앞이 같은 높이의 바닥이면 그곳)에 내려선다.
+   * 러너 머리 위가 뚫려 있고 그 높이에서 내려설 자리가 보일 때만 뛴다. 못 뛰면 1초 뒤에 다시 본다 → 뛰었는가
+   */
+  function startHop(Z, T, lp) {
+    const p = Z.body.pos, tp = T.pos;
+    let to = [tp[0], tp[1], tp[2]];
+    const ux = p[0] - tp[0], uz = p[2] - tp[2], ul = hyp2(ux, uz);
+    if (ul > 0.7) {
+      const near = [tp[0] + (ux / ul) * 0.6, tp[1], tp[2] + (uz / ul) * 0.6];
+      const g = world ? getGroundY(world, near[0], near[2], tp[1] + 0.5, Z.radius) : tp[1];
+      if (Number.isFinite(g) && Math.abs(g - tp[1]) < 0.3) to = [near[0], g, near[2]];
+    }
+    const top = Math.max(p[1], to[1]) + 1.6;
+    if (world && !(lineOfSight(world, [p[0], p[1] + 1, p[2]], [p[0], top, p[2]]) && lineOfSight(world, [p[0], top, p[2]], [to[0], to[1] + 1, to[2]]))) {
+      Z.hopAt = S.clock + 1000;
+      return false;
+    }
+    Z.hop = { from: p.slice(), to, t0: S.clock, ms: lp.flightMs };
+    Z.hopAt = S.clock + lp.every;
+    Z.state = 'move'; Z.windRanged = false; Z.windGrab = false;
+    return true;
+  }
+  /** 뛰어오르는 한 틱: 출발점에서 내려설 자리까지 포물선으로 날아(가운데에서 직선보다 HOP_ARC 더 솟는다) 닿으면 그 자리에 선다 */
+  function stepHop(Z) {
+    const k = Z.hop, p = Z.body.pos;
+    const f = clamp((S.clock - k.t0) / k.ms, 0, 1);
+    p[0] = k.from[0] + (k.to[0] - k.from[0]) * f;
+    p[2] = k.from[2] + (k.to[2] - k.from[2]) * f;
+    p[1] = k.from[1] + (k.to[1] - k.from[1]) * f + 4 * HOP_ARC * f * (1 - f);
+    Z.body.vel[0] = Z.body.vel[1] = Z.body.vel[2] = 0;
+    faceTo(Z, k.to[0], k.to[2], 1 / 30, 10);
+    if (f < 1) return;
+    p[0] = k.to[0]; p[1] = k.to[1]; p[2] = k.to[2];
+    Z.body.onGround = true;
+    Z.hop = null;
+    Z.node = -1;
+    Z.progressAt = S.clock; Z.bestDist = Infinity; Z.stuck = 0;
+    Z.attackReady = Math.max(Z.attackReady, S.clock + 250);
   }
 
   /** 원거리 적이 한 발 쏜 직후: 다시 쏠 수 있을 때(rangedAt)까지 무작위 방향 하나로 돌아다닌다 */
@@ -2216,7 +2267,7 @@ export function createHorde(o = {}) {
       if (Z.hasteUntil > now) f |= ZF.haste;
       if (Z.armorUntil > now) f |= ZF.armor;
       if (Z.enraged) f |= ZF.rage;
-      if ((Z.skill && Z.skill.s.kind === 'leap' && Z.skill.phase === 'act') || Z.knockUntil > now) f |= ZF.air;
+      if ((Z.skill && Z.skill.s.kind === 'leap' && Z.skill.phase === 'act') || Z.knockUntil > now || Z.hop) f |= ZF.air;
       if (Z.frozenUntil > now) f |= ZF.frozen;
       if (Z.state === 'wind' && Z.windGrab) f |= ZF.hook;   // 그랩 예고: 화면이 겨눈 쪽으로 바닥 선을 그린다
       const row = [Z.id, Z.code, cm(Z.body.pos[0]), cm(Z.body.pos[1]), cm(Z.body.pos[2]), Math.round(Z.yaw * 100), Math.ceil((Z.hp / Z.maxHp) * 100), f];

@@ -418,9 +418,15 @@ const front = [
   ...vending(-13.4, -12.5, 'white', 'neon_cyan'),
   ...vending(12.5, 13.4, 'container_red', 'neon_pink')
 ];
+// 생울타리(1.9 m). 관광버스 뒤(x 8.5~19.5)는 위가 평평하고 두툼하게 다듬은 덩어리(깊이 2.3 m)와 그 뒤의 높은 측백 줄(5 m, 버스 지붕에서 뛴 최고 높이 약 4.4 m보다 높다)이라,
+// 버스 지붕(3.1 m)에서 걸어 내려서거나 뛰어도(달려 뛰면 뒤 줄에 막혀) 평평한 윗면에 올라선다. 버스 지붕 가장자리(z 19.3)와 0.8 m 떨어져 있다.
+// 그 뒤 숲길은 폭 1.1 m로 좁아진다(요청 2026-12-01)
+const HEDGE_TOP = { x0: 8.5, x1: 19.5, z0: 20.1, z1: 22.4, back: 22.9 };
 const hedge = [
   rect(-HALF_X, HEDGE_Z - 0.35, -22.5, HEDGE_Z + 0.35, 0, 1.9, 'moss'),
-  rect(-19.5, HEDGE_Z - 0.35, 19.5, HEDGE_Z + 0.35, 0, 1.9, 'moss'),
+  rect(-19.5, HEDGE_Z - 0.35, HEDGE_TOP.x0, HEDGE_Z + 0.35, 0, 1.9, 'moss'),
+  rect(HEDGE_TOP.x0, HEDGE_TOP.z0, HEDGE_TOP.x1, HEDGE_TOP.z1, 0, 1.9, 'moss'),
+  rect(HEDGE_TOP.x0, HEDGE_TOP.z1, HEDGE_TOP.x1, HEDGE_TOP.back, 0, 5, 'moss'),
   rect(22.5, HEDGE_Z - 0.35, HALF_X, HEDGE_Z + 0.35, 0, 1.9, 'moss')
 ];
 

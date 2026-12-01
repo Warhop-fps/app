@@ -1509,6 +1509,33 @@ describe('밀려남', () => {
   });
 });
 
+describe('러너 뛰어오르기', () => {
+  test('사람이 걸어서 못 닿는 높은 벽(4.5 m) 위에 있으면 러너가 벽 앞에서 막힌 뒤 그 위로 뛰어올라 때린다. 워커는 못 오른다', () => {
+    // 바닥과 동서로 긴 벽(높이 4.5 m, 두께 0.4 m, z −0.2~0.2). 사람은 벽 위에 선다
+    const world = createWorld([makeBox(-40, -1, -40, 40, 0, 40), makeBox(-20, 0, -0.2, 20, 4.5, 0.2)]);
+    const run = (type) => {
+      const { d, pos, P } = makeFlat({ startStage: 3, world });
+      const S = d.internals.S;
+      pos.p1 = [0, 4.5, 0];
+      P('p1').hp = P('p1').maxHp = 1e6;
+      S.queue.length = 0; S.queue.push({ type }); S.spawnAt = 0;
+      step(d);
+      S.spawnAt = Infinity;
+      const Z = alive(d).find((z) => z.t?.id === type);
+      Z.state = 'move'; Z.body.pos[0] = 0; Z.body.pos[1] = 0; Z.body.pos[2] = 4;
+      let top = 0, hopped = false;
+      for (let i = 0; i < Math.ceil(6000 / STEP); i++) { step(d); top = Math.max(top, Z.body.pos[1]); hopped ||= !!Z.hop; }
+      return { Z, top, hopped, hurt: P('p1').hp < 1e6 };
+    };
+    const r = run('runner');
+    assert.ok(r.hopped, '러너가 뛰었다');
+    assert.ok(Math.abs(r.Z.body.pos[1] - 4.5) < 0.05, `벽 위에 내려섰다 ${r.Z.body.pos[1].toFixed(2)}`);
+    assert.ok(r.hurt, '올라가서 때린다');
+    const w = run('walker');
+    assert.ok(!w.hopped && w.top < 1.5 && !w.hurt, `워커는 못 오른다 ${w.top.toFixed(2)}`);
+  });
+});
+
 describe('공중 자폭 새', () => {
   test('10스테이지부터 사람 한 명당 10스테이지마다 한 마리씩 늘고, 스테이지 안에 간격을 두고 나온다. 섞어 뽑지 않는다', () => {
     assert.deepEqual([9, 10, 19, 20, 35, 100].map((s) => birdsPerPlayer(s)), [0, 1, 1, 2, 3, 10]);
