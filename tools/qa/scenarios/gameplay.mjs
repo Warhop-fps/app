@@ -149,6 +149,12 @@ export default {
     await page.press('Escape');
     await waitTicks(page, 1);
     t.check((await keyOf('jump')) === 'Space' && (await page.eval(`!!document.querySelector('.sk-settings') && document.querySelector('.sk-settings').isConnected`)), 'Esc는 바꾸지 않고 취소한다', await keyOf('jump'));
+    // Space로 바꿔도(단추가 Space 뗌을 누름으로 받는 키) 다시 기다리는 상태가 되지 않는다
+    await page.click('.sk-keybind[data-action="walk"]');
+    await page.press('Space');
+    await waitTicks(page, 2);
+    const spaceBind = { walk: await keyOf('walk'), jump: await keyOf('jump'), listening: await page.eval(`document.querySelectorAll('.sk-keybind.is-listening').length`) };
+    t.check(spaceBind.walk === 'Space' && spaceBind.jump === 'Shift' && spaceBind.listening === 0, 'Space로 바꾸면 맞바꾸고 끝난다(다시 기다리지 않는다)', spaceBind);
     await page.click('.sk-keys-reset');
     await waitTicks(page, 1);
     t.check((await keyOf('inspect')) === 'V' && (await keyOf('quickTurn')) === 'F' && JSON.stringify(await page.eval(`__qa.ctx.settings.get('keys')`)) === '{}', '기본값으로 되돌린다');

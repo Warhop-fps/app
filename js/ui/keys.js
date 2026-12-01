@@ -18,6 +18,7 @@ export function keyBindRow(ctx) {
   const buttons = new Map();   // action → 키 단추
   const note = h('p', { class: 'sk-set-hint sk-keys-note', role: 'status', 'aria-live': 'polite' });
   let listening = null;        // 키를 기다리는 동작 id
+  let swallowUp = null;        // 방금 받은 키의 뗌: 단추가 Space·Enter 뗌을 '누름'으로 받아 다시 기다리지 않게 버린다
   const label = (id) => t('settings.keys.' + id);
   const current = () => normalizeBindings(ctx.getSettings().keys);
 
@@ -58,10 +59,16 @@ export function keyBindRow(ctx) {
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.repeat) return;
+    swallowUp = e.code;
     if (e.code === 'Escape') { stop(); return; }
     assign(e.code);
   }, true);
-  listen(win, 'keyup', (e) => { if (listening) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  listen(win, 'keyup', (e) => {
+    if (!listening && e.code !== swallowUp) return;
+    if (e.code === swallowUp) swallowUp = null;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   listen(doc, 'pointerdown', (e) => {
     if (listening && !(e.target && e.target.closest && e.target.closest('.sk-keybind'))) stop();
   }, true);
