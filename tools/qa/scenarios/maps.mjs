@@ -412,8 +412,8 @@ function grabCell({ name, col, row, reset, W, H, cols, rows }) {
 
 export default {
   name: 'maps',
-  title: '새 맵 열일곱의 스폰, 발판, 포털, 비밀 스팟, 골목, 폭파 구역, 움직이는 지형·문, 좀비 전용 맵 사진',
-  timeoutMs: 15 * 60 * 1000,
+  title: '새 맵 스물셋의 스폰, 발판, 포털, 비밀 스팟, 골목, 폭파 구역, 움직이는 지형·문, 좀비 전용 맵 사진',
+  timeoutMs: 40 * 60 * 1000,   // 맵 23개(세 갈래 길 둘·점프맵 셋 더함): 조용한 PC에서 약 24분(12-01 측정 1463초)
   async run(t) {
     for (const id of MAP_IDS) {
       if (t.filter && !t.filter.split('/')[0].split(',').includes(id)) continue;
