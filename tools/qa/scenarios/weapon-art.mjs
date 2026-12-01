@@ -5,11 +5,13 @@
  *          Blender 모형(glb)으로 그려지는지 확인하며 1인칭 사진(기본·조준)을 남긴다. 눈으로 확인할 때 이 사진들을 본다.
  *          긴 칼(카타나·질풍검)은 모형의 칼날에 날 빛 무늬가 입혀졌는지, 꺼내는 동작에서 칼집이 보이다가 빠지는지 보고 꺼내는 중 사진을 남긴다.
  *          같은 칼과 새로 빌더가 생긴 발사기·번개의 모형 받기를 막아 코드 도형으로 그릴 때의 사진도 남긴다(긴 칼은 같은 시점에서 모형과 나란히 비교, 받기 실패 때의 대체 경로 확인).
- *          --filter shop이면 상점 절만, --filter fallback이면 코드 도형 비교 절만, --filter <무기 id 앞머리>(예: sr_)면 그 무기들의 1인칭 사진만 돈다.
+ *          팔(장갑 낀 손 + 소매)도 Blender 모형인지 본다: 무기 종류마다 손이 제자리에 잡히는 사진, 잡는 굵기에 맞춘 손 모양 변형, 왼손 뒤집기, 팀 색 띠,
+ *          한 번만 내려받는지, 받지 못하면 코드 도형 팔로 그리는지.
+ *          --filter shop이면 상점 절만, --filter fallback이면 코드 도형 비교 절만, --filter arms면 팔 절만, --filter <무기 id 앞머리>(예: sr_)면 그 무기들의 1인칭 사진만 돈다.
  */
 import { WEAPONS, WEAPON_IDS } from '../../../js/weapons/defs.js';
 import { WEAPON_ART } from '../../../js/weapons/weapon-art-manifest.js';
-import { LOW_QUALITY, lockPointer, openGame, richProfile, sleep, waitIdle, waitLive, waitRun, waitTicks } from '../kit.mjs';
+import { LOW_QUALITY, lockPointer, openGame, qaInit, readyGame, richProfile, sleep, waitIdle, waitLive, waitRun, waitTicks } from '../kit.mjs';
 
 const SLOT_KEY = { 1: 'primary', 2: 'secondary', 3: 'melee', 4: 'grenade' };
 /** 상점에 나오는 무기(shop.js와 같은 규칙) */
@@ -22,6 +24,10 @@ const DRAW_SHOTS = [0.3, 0.7];
 const RELOAD_SHOTS = ['gl_m32', 'rl_b9', 'gv_gun'];
 /** 모형 받기를 막고 코드 도형(대체 경로)으로 그려 보는 무기: 긴 칼과, 전용 빌더가 새로 생긴 무기 */
 const FALLBACK = [...SHEATHED, 'gl_m32', 'rl_b9', 'gv_gun', 'zs_bolt'];
+/** 팔 사진을 남기는 무기: 무기 정의의 모든 무기(소총·저격·권총·쌍발·중화기·두 손 발사기·칼·긴 칼·전기톱·수류탄·투척 도끼 …). HUD를 숨기고 찍는다 */
+const ARM_SHOTS = WEAPON_IDS.filter((id) => WEAPON_ART[id] && WEAPON_ART[id].file);
+/** 코드 도형 팔과 나란히 볼 무기(받기를 막은 페이지에서 같은 무기를 찍는다) */
+const ARM_CODE_SHOTS = ['ar_std', 'pt_std', 'ml_knife', 'gr_frag'];
 const VM = '__qa.world.internals.vm';
 
 /** 페이지에서: 지금 보이는 무기 카드의 그림 상태 */
@@ -51,6 +57,26 @@ function viewState() {
   return out;
 }
 
+/** 페이지에서: 지금 보이는 팔 메시. 모형 팔은 이름이 arm_hand·arm_fore·arm_band다 */
+function armState() {
+  const out = { hands: 0, fores: 0, bands: 0, flipped: 0, grips: [], band: null, fetched: 0 };
+  (function walk(o, shown) {
+    const v = shown && o.visible;
+    if (v && o.isMesh) {
+      if (o.name === 'arm_hand') {
+        out.hands++;
+        out.grips.push(Math.round(o.morphTargetInfluences[0] * 100) / 100);
+        if (o.parent.scale.x < 0) out.flipped++;
+      }
+      if (o.name === 'arm_fore') out.fores++;
+      if (o.name === 'arm_band') { out.bands++; out.band = o.material.color.getHex(); }
+    }
+    for (const c of o.children) walk(c, v);
+  })(window.__qa.world.internals.vm.group, true);
+  out.fetched = performance.getEntriesByType('resource').filter((e) => /\/assets\/models\/arms\/arms-[0-9a-f]{8}\.glb$/.test(e.name)).length;
+  return out;
+}
+
 /** 뷰모델에 넘기는 표시 상태를 고정한다(꺼내기·재장전의 한 시점에 멈춰 사진을 찍으려고). null이면 푼다. settle = 화면에 반영될 때까지 기다릴지 */
 async function holdView(page, state, settle = true) {
   await page.eval(`(() => {
@@ -77,8 +103,17 @@ async function equip(t, page, id) {
   return true;
 }
 
-async function openRange(t) {
-  const page = await openGame(t, 'sandbox=jetty&ruleset=classic&mode=ffa&bots=1', { profile: richProfile({ owned: [...WEAPON_IDS] }), settings: LOW_QUALITY, screen: 'sandbox', width: 960, height: 540 });
+/** 연습장을 연다. block = 받기를 막을 모형 파일 이름의 정규식 글자(페이지가 뜨기 전에 건다. 팔 모형은 시작하자마자 받으므로 여기서 막아야 한다) */
+async function openRange(t, block = null) {
+  let page;
+  if (block) {
+    page = await t.newPage();
+    const guard = `(() => { const real = window.fetch; const re = new RegExp(${JSON.stringify(block)}); window.fetch = (req, ...rest) => { const url = typeof req === 'string' ? req : (req && req.url) || ''; return re.test(url) ? Promise.reject(new TypeError('qa: blocked')) : real.call(window, req, ...rest); }; })();`;
+    await page.open(`${t.base}?sandbox=jetty&ruleset=classic&mode=ffa&bots=1&debug=1`, { width: 960, height: 540, initScript: qaInit({ profile: richProfile({ owned: [...WEAPON_IDS] }), settings: LOW_QUALITY }) + guard, clean: true });
+    await readyGame(page, { screen: 'sandbox' });
+  } else {
+    page = await openGame(t, 'sandbox=jetty&ruleset=classic&mode=ffa&bots=1', { profile: richProfile({ owned: [...WEAPON_IDS] }), settings: LOW_QUALITY, screen: 'sandbox', width: 960, height: 540 });
+  }
   await waitRun(page);
   await page.eval('__qa.freezeBots()');
   await waitLive(page);
@@ -196,14 +231,70 @@ async function fallbackSection(t, prefix) {
   t.errorsOk('코드 도형 대체');
 }
 
+/** 팔 사진에서는 HUD를 잠깐 숨긴다(오른쪽 아래 칸들이 손을 가린다). on = 다시 보이기 */
+const showHud = (page, on) => page.fn((v) => { for (const el of document.querySelectorAll('.sk-ui')) el.style.visibility = v ? '' : 'hidden'; }, on);
+
+/** 팔: 무기 종류마다 손이 제자리에 잡히는지 사진으로 남기고, 모형 팔의 규칙(한 번만 받기·왼손 뒤집기·잡는 굵기·팀 색·받기 실패 때 코드 도형)을 본다 */
+async function armsSection(t) {
+  t.setSection('팔: 장갑 낀 손과 소매를 Blender 모형으로 그린다');
+  let page = await openRange(t);
+  await page.waitFor(`${VM}.getArmsState() !== 'loading'`, 30000, { label: '팔 모형 내려받기' });
+  await page.eval(`${VM}.requestArt(${JSON.stringify(ARM_SHOTS)})`);
+  await page.waitFor(`${JSON.stringify(ARM_SHOTS)}.every((id) => ${VM}.getArtState(id) !== 'loading')`, 60000, { label: '무기 모형 내려받기' });
+  const seen = {};
+  await showHud(page, false);
+  for (const id of ARM_SHOTS) {
+    if (!(await equip(t, page, id))) continue;
+    const st = await page.fn(armState);
+    seen[id] = st;
+    t.check((await page.eval(`${VM}.getArmsState()`)) === 'glb' && st.hands >= 1 && st.fores === st.hands && st.bands === st.hands, `${id}: 팔을 Blender 모형으로 그린다(손 ${st.hands})`, st);
+    await sleep(200);
+    await t.shot(`arms-${id}`);
+  }
+  t.check(Object.keys(seen).length === WEAPON_IDS.length, `무기 정의의 모든 무기(${WEAPON_IDS.length}종)를 들어 봤다`, WEAPON_IDS.filter((id) => !seen[id]));
+  t.check(seen.ar_std && seen.ar_std.hands === 2 && seen.ar_std.flipped === 1, '두 손 무기: 왼손은 오른손 모형을 뒤집어 쓴다', seen.ar_std);
+  for (const id of ['sm_uzi_dual', 'gl_m32', 'rl_b9', 'gv_gun', 'mg_minigun', 'ml_saw']) t.check(seen[id] && seen[id].hands === 2, `${id}: 두 손이 다 보인다`, seen[id]);
+  for (const id of ['ml_knife', 'ml_katana', 'th_axe', 'zs_bolt']) t.check(seen[id] && seen[id].hands === 1 && seen[id].flipped === 0, `${id}: 오른손 하나로 쥔다`, seen[id]);
+  t.check(seen.gr_frag && seen.gr_frag.hands >= 1, '수류탄을 쥔 손이 보인다', seen.gr_frag);
+  const grips = new Set(Object.values(seen).flatMap((x) => x.grips));
+  t.check(grips.size >= 4 && [...grips].every((g) => g >= 0 && g <= 1), '잡는 굵기에 맞춰 손 모양 변형 값이 무기마다 다르다', [...grips]);
+  t.check(Object.values(seen).every((x) => x.fetched === 1), '팔 모형은 한 번만 내려받는다(무기를 바꿔도 다시 받지 않는다)', Object.values(seen).map((x) => x.fetched));
+  // 팀 색: 소맷부리 띠만 팀 색이다
+  await equip(t, page, 'ar_std');
+  const owner = (await page.fn(armState)).band;
+  await page.eval(`${VM}.setTeam('charterer')`);
+  await waitTicks(page, 3);
+  const red = (await page.fn(armState)).band;
+  t.check(owner !== red && ((red >> 16) & 255) > 150 && (red & 255) < 100, '팀을 바꾸면 소맷부리 띠 색이 바뀐다(붉은 팀)', { owner, red });
+  await t.shot('arms-team-charterer');
+  await page.eval(`${VM}.setTeam('owner')`);
+  await showHud(page, true);
+  t.errorsOk('팔 모형');
+
+  t.setSection('팔: 모형을 받지 못하면 코드 도형 팔로 그린다');
+  page = await openRange(t, '/assets/models/arms/arms-[0-9a-f]{8}\\.glb$');
+  await page.waitFor(`${VM}.getArmsState() !== 'loading'`, 30000, { label: '팔 모형 받기 실패' });
+  await showHud(page, false);
+  for (const id of ARM_CODE_SHOTS) {
+    if (!(await equip(t, page, id))) continue;
+    const code = await page.fn(armState);
+    t.check((await page.eval(`${VM}.getArmsState()`)) === 'code' && code.hands === 0, `${id}: 팔 모형을 받지 못하면 코드 도형 팔로 그린다`, code);
+    await sleep(200);
+    await t.shot(`arms-code-${id}`);
+  }
+  await showHud(page, true);
+  t.errorsOk('코드 도형 팔');
+}
+
 export default {
   name: 'weapon-art',
   title: '무기 모형: 상점 카드 그림과 1인칭 사진',
-  timeoutMs: 14 * 60 * 1000,
+  timeoutMs: 18 * 60 * 1000,
   async run(t) {
     const f = t.filter || '';
     if (!f || f === 'shop') await shopSection(t);
-    if (f !== 'shop' && f !== 'fallback') await viewSection(t, f);
-    if (f !== 'shop') await fallbackSection(t, f === 'fallback' ? '' : f);
+    if (!f || f === 'arms') await armsSection(t);
+    if (f !== 'shop' && f !== 'fallback' && f !== 'arms') await viewSection(t, f);
+    if (f !== 'shop' && f !== 'arms') await fallbackSection(t, f === 'fallback' ? '' : f);
   },
 };

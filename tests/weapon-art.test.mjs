@@ -13,7 +13,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { WEAPON_ART } from '../js/weapons/weapon-art-manifest.js';
 import { WEAPON_IDS } from '../js/weapons/defs.js';
 import { paintWeaponArt, weaponArt } from '../js/ui/parts.js';
-import { MAX_GLB_BYTES, MAX_TRIS, checkWeaponArt } from '../tools/check-weapon-art.mjs';
+import { ARMS_ART } from '../js/weapons/arms-art-manifest.js';
+import { MAX_GLB_BYTES, MAX_TRIS, checkArmsArt, checkWeaponArt } from '../tools/check-weapon-art.mjs';
 
 const DIR = new URL('../assets/models/weapons/', import.meta.url);
 const VIEWMODEL_SRC = readFileSync(new URL('../js/weapons/viewmodel.js', import.meta.url), 'utf8');
@@ -130,8 +131,49 @@ test('무기 glb: 크기·삼각형 상한, 디코더 없는 확장, 필요한 �
   }
 });
 
-test('자산 장부에 무기 모형 줄이 있다', () => {
+test('자산 장부에 무기 모형 줄과 팔 모형 줄이 있다', () => {
   assert.match(ASSETS_DOC, /assets\/models\/weapons\//);
+  assert.match(ASSETS_DOC, /assets\/models\/arms\//);
+});
+
+test('1인칭 팔 모형: 파일이 있고 팔 전체가 1 MB·삼각형 18,000개 안이며, 손·아래팔·팀 색 띠 노드와 손 모양 변형이 있다', () => {
+  const res = checkArmsArt();
+  assert.deepEqual(res.problems, [], '팔 모형 문제');
+  assert.ok(res.ok && res.bytes > 0 && res.bytes <= MAX_GLB_BYTES && res.tris > 0 && res.tris <= MAX_TRIS, `${res.bytes} bytes, 삼각형 ${res.tris}`);
+  const buf = readFileSync(new URL(`../assets/models/arms/${ARMS_ART.file}`, import.meta.url));
+  assert.equal(createHash('sha256').update(buf).digest('hex').slice(0, 8), ARMS_ART.file.slice(5, -4), '파일 이름의 해시');
+  const { json } = openGlb(buf);
+  for (const x of [...(json.extensionsUsed || []), ...(json.extensionsRequired || [])]) assert.ok(ALLOWED_EXT.includes(x), `디코더가 필요한 확장 ${x}`);
+  const baked = json.materials.filter((m) => m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture);
+  assert.equal(baked.length, 1, '굽은 재질은 하나');
+  assert.ok(json.materials.some((m) => m.name === 'team_band' && !(m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture)), '팀 색 띠는 굽지 않는 재질(게임이 팀 색을 입힌다)');
+  // 노드에 자리·회전이 없어야 게임의 손 좌표(makeArm)에 그대로 들어간다
+  for (const n of json.nodes) assert.ok(!n.translation && !n.rotation && !n.scale, `${n.name}: 노드 변환이 없어야 한다`);
+});
+
+test('팔 빠짐 검사기는 없는 파일, 예산 초과, 빠진 노드·변형, 잘못된 굵기 범위를 잡아낸다', () => {
+  assert.match(checkArmsArt({ art: null }).problems.join(' / '), /목록에 없다/);
+  assert.match(checkArmsArt({ art: { ...ARMS_ART, file: 'arms-00000000.glb' } }).problems.join(' / '), /팔 모형 파일이 없다/);
+  assert.match(checkArmsArt({ art: { ...ARMS_ART, tris: 1 } }).problems.join(' / '), /목록의 크기·삼각형 수/);
+  assert.match(checkArmsArt({ art: { ...ARMS_ART, band: 'no_band' } }).problems.join(' / '), /노드가 없다: no_band/);
+  assert.match(checkArmsArt({ art: { ...ARMS_ART, morph: 'no_morph' } }).problems.join(' / '), /모양 변형 no_morph/);
+  assert.match(checkArmsArt({ art: { ...ARMS_ART, grip: [0.03, 0.01] } }).problems.join(' / '), /잡는 굵기 범위/);
+  assert.equal(checkArmsArt({ art: { ...ARMS_ART, parts: ['hand'] } }).ok, false);
+});
+
+test('모든 무기의 잡는 굵기가 팔 모형의 범위 안이고, 게임이 팔 모형을 한 번만 받아 코드 도형 대신 쓴다(받지 못하면 코드 도형 그대로)', () => {
+  const [r0, r1] = ARMS_ART.grip;
+  const calls = [...VIEWMODEL_SRC.matchAll(/makeArm\('([RL])', \[[^\]]*\], \[[^\]]*\], \[[^\]]*\](?:, ([0-9.]+))?\)/g)];
+  assert.ok(calls.length >= 50, `makeArm 호출 ${calls.length}곳`);
+  const def = Number((VIEWMODEL_SRC.match(/function makeArm\(side, pos, axis, back, r = ([0-9.]+)\)/) || [])[1]);
+  assert.ok(def >= r0 && def <= r1, `기본 굵기 ${def}`);
+  for (const c of calls) {
+    const r = c[2] ? Number(c[2]) : def;
+    assert.ok(r >= r0 - 1e-9 && r <= r1 + 1e-9, `잡는 굵기 ${r}가 팔 모형의 범위 ${r0}~${r1} 밖이다: ${c[0]}`);
+  }
+  assert.ok(MODELS_SRC.includes('export function loadArmsModel()') && MODELS_SRC.includes('if (armsScene) return Promise.resolve(armsScene);'), '한 번만 받는다');
+  assert.ok(VIEWMODEL_SRC.includes('if (!dressArm(g)) {'), '모형이 없으면 코드 도형 팔을 만든다');
+  assert.ok(VIEWMODEL_SRC.includes("put('arm_band', bandSrc.geometry, M.band, u.fore);"), '팀 색 띠는 팀 색 재질을 쓴다');
 });
 
 test('무기 정의의 모든 무기(지금 39종)에 그 무기만의 1인칭 모형과 그림이 있다: 목록·파일·1 MB·삼각형 18,000개(빠진 무기가 하나라도 있으면 실패)', () => {

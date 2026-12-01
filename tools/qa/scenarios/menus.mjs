@@ -12,14 +12,19 @@ import { LOW_QUALITY, NICK, lockPointer, openGame, readyGame, sleep, startPracti
 const shown = (page, sel) => page.fn((s) => window.__qa.visible(s), sel);
 const textOf = (page, sel) => page.fn((s) => window.__qa.text(s), sel);
 
-/** 페이지에서: 고른 아이콘 칸들의 무기 그림 상태(그림 크기, 선 아이콘이 대신 그려졌는지, 칸의 가로·세로) */
+/**
+ * 페이지에서: 고른 아이콘 칸들의 무기 그림 상태(그림 크기, 선 아이콘이 대신 그려졌는지, 칸의 가로·세로).
+ * 칸의 크기는 먼저 한꺼번에 잰다: 그림을 기다리는 사이에 무기 선택 화면이 시간이 다 되어 닫히면 크기가 0으로 나온다
+ */
 async function artCells(selector) {
-  const out = [];
-  for (const el of document.querySelectorAll(selector)) {
-    const img = el.querySelector('img.sk-wart');
-    if (img) await img.decode().catch(() => {});
+  const cells = [...document.querySelectorAll(selector)].map((el) => {
     const r = el.getBoundingClientRect();
-    out.push({ w: img ? img.naturalWidth : 0, h: img ? img.naturalHeight : 0, lazy: img ? img.loading : '', icon: !!el.querySelector('.sk-uico'), art: el.classList.contains('has-art'), box: [Math.round(r.width), Math.round(r.height)] });
+    return { el, img: el.querySelector('img.sk-wart'), box: [Math.round(r.width), Math.round(r.height)] };
+  });
+  const out = [];
+  for (const { el, img, box } of cells) {
+    if (img) await img.decode().catch(() => {});
+    out.push({ w: img ? img.naturalWidth : 0, h: img ? img.naturalHeight : 0, lazy: img ? img.loading : '', icon: !!el.querySelector('.sk-uico'), art: el.classList.contains('has-art'), box });
   }
   return out;
 }
@@ -231,9 +236,10 @@ export default {
     t.check(quick.mapId === 'alley' && quick.mode === 'ffa' && quick.ruleset === 'classic' && quick.n === 5, '연습장 기본값(항구 골목·개인전·봇 5)', quick);
     t.check(!quick.menu && quick.hud, '메뉴가 닫히고 HUD가 뜬다', quick);
     await page.waitFor('__qa.ui.isVisible("loadout")', 5000, { label: '무기 선택 화면' });
-    const cardArt = await page.fn(artCells, '.sk-lo-card .sk-lo-ico');
+    // 카드와 빠른 교체 줄을 한 번에 잰다(무기 선택 화면은 5초 뒤 닫힌다). 문서 순서 = 카드 둘, 그다음 교체 줄 셋
+    const loArt = await page.fn(artCells, '.sk-lo-card .sk-lo-ico, .sk-lo-extra .sk-choice-ico');
+    const cardArt = loArt.slice(0, 2), swapArt = loArt.slice(2);
     t.check(cardArt.length === 2 && allArt(cardArt), '무기 선택 카드마다 상점과 같은 그림이 뜬다', cardArt);
-    const swapArt = await page.fn(artCells, '.sk-lo-extra .sk-choice-ico');
     t.check(swapArt.length === 3 && allArt(swapArt), '빠른 교체 줄(보조·근접·투척)에도 무기 그림이 뜬다', swapArt);
     await t.shot('quick-start-loadout');
     await page.waitFor('__qa.run.phase === "live"', 15000, { label: 'live 단계' });
