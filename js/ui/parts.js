@@ -1,11 +1,12 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 화면 공통 부품. 화면 골격, 모달 시트, 맵 카드, 키캡, 포인트 표시, 캐릭터 초상 칸, 무기 카드 조각(막대·스탯·요약), 하나만 고르는 버튼 묶음,
- *          정수 하나를 고르는 스테퍼(− 값 ＋, 빠른 선택)를 둔다.
+ * Purpose: 화면 공통 부품. 화면 골격, 모달 시트, 맵 카드, 키캡, 포인트 표시, 캐릭터 초상 칸, 무기 카드 조각(막대·스탯·요약), 무기 그림 칸(없으면 선 아이콘),
+ *          하나만 고르는 버튼 묶음, 정수 하나를 고르는 스테퍼(− 값 ＋, 빠른 선택)를 둔다.
  */
 import { h, btn, clamp, fmtPoints, num, setText } from './dom.js';
-import { mapIcon, uiIcon, weaponInfo } from './icons.js';
+import { mapIcon, uiIcon, weaponGlyph, weaponInfo } from './icons.js';
+import { weaponThumbUrl } from '../weapons/models.js';
 import { TEAMS } from '../core/consts.js';
 import { t, loc, isEnglish } from '../core/i18n.js';
 
@@ -236,10 +237,35 @@ export function summaryChips(rows) {
     rows.map((s) => h('span', { class: 'sk-lo-sumitem' }, h('small', { text: s.label }), h('b', { text: s.value }))));
 }
 
+// ---------- 무기 그림 칸 ----------
+/**
+ * 아이콘 칸(el)에 무기 그림을 넣는다. 그림 = 상점 카드와 같은 모형 옆모습(weapons/models.js weaponThumbUrl, 640×256 투명 WebP)이고 보일 때 늦게 불러온다.
+ * 그림이 없는 무기와 그림을 받지 못했을 때는 선 아이콘(glyph)을 그린다. 그림이 들어가면 칸에 has-art가 붙어 가로로 긴 밝은 받침이 된다(fps.css).
+ * @param {HTMLElement} el 아이콘 칸
+ * @param {string} id 무기 id
+ * @param {string} glyph 그림이 없을 때 그릴 선 아이콘 이름(icons.js weaponGlyph)
+ */
+export function paintWeaponArt(el, id, glyph) {
+  const icon = () => { el.classList.remove('has-art'); el.replaceChildren(...(glyph ? [uiIcon(glyph)] : [])); };
+  const url = weaponThumbUrl(id);
+  if (!url) { icon(); return el; }
+  const img = h('img', { class: 'sk-wart', src: url, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+  img.addEventListener('error', icon, { once: true });
+  el.classList.add('has-art');
+  el.replaceChildren(img);
+  return el;
+}
+
+/** 무기 그림 칸을 새로 만든다. cls = 그 자리의 아이콘 칸 클래스(sk-lo-ico, sk-lc-ico …). slot은 선 아이콘을 고를 때 쓴다 */
+export function weaponArt(id, slot, cls) {
+  return paintWeaponArt(h('span', { class: cls, 'aria-hidden': 'true' }), id, weaponGlyph(id, slot));
+}
+
 // ---------- 하나만 고르는 버튼 묶음 ----------
 /**
  * 장비 칸처럼 몇 개 중 하나를 고르는 작은 버튼 묶음. set(items, selectedId)는 같은 id의 버튼을 그대로 두어 키보드 포커스를 잃지 않는다.
- * items: [{ id, label, icon?, glyph?, title? }]. glyph(icons.js uiIcon 이름)가 있으면 icon 글자 대신 선 아이콘을 그린다. 화살표 키로 옆 버튼으로 옮겨 간다.
+ * items: [{ id, label, icon?, glyph?, art?, title? }]. glyph(icons.js uiIcon 이름)가 있으면 icon 글자 대신 선 아이콘을 그린다.
+ * art(무기 id)가 있으면 그 무기의 그림을 넣고, 그림이 없는 무기는 glyph로 그린다. 화살표 키로 옆 버튼으로 옮겨 간다.
  */
 export function createChoiceRow({ label, onPick, cls = '' }) {
   const buttons = new Map();
@@ -256,7 +282,7 @@ export function createChoiceRow({ label, onPick, cls = '' }) {
     const icon = h('span', { class: 'sk-choice-ico', 'aria-hidden': 'true' });
     const text = h('span', { class: 'sk-choice-txt' });
     const el = h('button', { type: 'button', class: 'sk-choice', role: 'radio', onclick: () => onPick(id) }, icon, text);
-    return { el, icon, text, glyph: '' };
+    return { el, icon, text, glyph: '', art: '' };
   }
 
   function set(items, selected) {
@@ -266,10 +292,13 @@ export function createChoiceRow({ label, onPick, cls = '' }) {
     const order = items.map((it) => {
       if (!buttons.has(it.id)) buttons.set(it.id, make(it.id));
       const b = buttons.get(it.id);
-      if (it.glyph) {
-        if (b.glyph !== it.glyph) { b.glyph = it.glyph; b.icon.replaceChildren(uiIcon(it.glyph)); }
+      const art = it.art || '';
+      if (art) {
+        if (b.art !== art || b.glyph !== (it.glyph || '')) { b.art = art; b.glyph = it.glyph || ''; paintWeaponArt(b.icon, art, b.glyph); }
+      } else if (it.glyph) {
+        if (b.art || b.glyph !== it.glyph) { b.art = ''; b.glyph = it.glyph; b.icon.classList.remove('has-art'); b.icon.replaceChildren(uiIcon(it.glyph)); }
       } else {
-        if (b.glyph) { b.glyph = ''; b.icon.replaceChildren(); }
+        if (b.art || b.glyph) { b.art = ''; b.glyph = ''; b.icon.classList.remove('has-art'); b.icon.replaceChildren(); }
         setText(b.icon, it.icon || '');
       }
       setText(b.text, it.label);

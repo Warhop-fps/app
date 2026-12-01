@@ -60,6 +60,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 590580,
     "tris": 7516
   },
+  "gl_m32": {
+    "file": "gl_m32-3d35df44.glb",
+    "thumb": "gl_m32-3e7a6510.webp",
+    "parts": [
+      "cylinder"
+    ],
+    "bytes": 478396,
+    "tris": 5868
+  },
   "gr_flash": {
     "file": "gr_flash-8c00bd08.glb",
     "thumb": "gr_flash-294f9dad.webp",
@@ -89,6 +98,16 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 105016,
     "tris": 1108
+  },
+  "gv_gun": {
+    "file": "gv_gun-f4d78697.glb",
+    "thumb": "gv_gun-e04ae400.webp",
+    "parts": [
+      "mag",
+      "spin"
+    ],
+    "bytes": 425240,
+    "tris": 5420
   },
   "mg_m249": {
     "file": "mg_m249-d936b073.glb",
@@ -127,8 +146,14 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "tris": 872
   },
   "ml_katana": {
-    "thumb": "ml_katana-88992428.webp",
-    "shopOnly": true
+    "file": "ml_katana-a23d2bac.glb",
+    "thumb": "ml_katana-dd9346b0.webp",
+    "parts": [
+      "blade",
+      "saya"
+    ],
+    "bytes": 288064,
+    "tris": 5860
   },
   "ml_knife": {
     "file": "ml_knife-4dde6f87.glb",
@@ -157,6 +182,16 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 116064,
     "tris": 1668
+  },
+  "ml_yasuo": {
+    "file": "ml_yasuo-12cb8220.glb",
+    "thumb": "ml_yasuo-7555448f.webp",
+    "parts": [
+      "blade",
+      "saya"
+    ],
+    "bytes": 296980,
+    "tris": 6236
   },
   "pn_air": {
     "file": "pn_air-a0486fe2.glb",
@@ -195,6 +230,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 460628,
     "tris": 6784
+  },
+  "rl_b9": {
+    "file": "rl_b9-b115585d.glb",
+    "thumb": "rl_b9-83dabc71.webp",
+    "parts": [
+      "rocket"
+    ],
+    "bytes": 322292,
+    "tris": 4280
   },
   "sg_auto": {
     "file": "sg_auto-519229dd.glb",
@@ -324,5 +368,14 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 64348,
     "tris": 716
+  },
+  "zs_bolt": {
+    "file": "zs_bolt-78c0fde5.glb",
+    "thumb": "zs_bolt-18d9ad3c.webp",
+    "parts": [
+      "bolt"
+    ],
+    "bytes": 87536,
+    "tris": 1240
   }
 }/* END */)));

@@ -2,6 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 시나리오 2. 메인 메뉴, 마이페이지(이름 변경·전적·장비·캐릭터), 상점(구매·포인트 부족·장착·새로고침 유지·이모트 휠·캐릭터), 연습장 설정 시트를 진짜 클릭으로 검사한다.
+ *          마이페이지 장비 칸과 무기 선택 화면(카드·빠른 교체 줄)에 상점과 같은 무기 그림이 뜨는지, 그림을 받지 못하면 선 아이콘으로 바뀌는지도 본다.
  */
 import { MAPS, MAP_LIST, mapsForRuleset } from '../../../js/maps/index.js';
 import { RULESET_IDS, RULESETS } from '../../../js/game/modes.js';
@@ -10,6 +11,25 @@ import { LOW_QUALITY, NICK, lockPointer, openGame, readyGame, sleep, startPracti
 
 const shown = (page, sel) => page.fn((s) => window.__qa.visible(s), sel);
 const textOf = (page, sel) => page.fn((s) => window.__qa.text(s), sel);
+
+/**
+ * 페이지에서: 고른 아이콘 칸들의 무기 그림 상태(그림 크기, 선 아이콘이 대신 그려졌는지, 칸의 가로·세로).
+ * 칸의 크기는 먼저 한꺼번에 잰다: 그림을 기다리는 사이에 무기 선택 화면이 시간이 다 되어 닫히면 크기가 0으로 나온다
+ */
+async function artCells(selector) {
+  const cells = [...document.querySelectorAll(selector)].map((el) => {
+    const r = el.getBoundingClientRect();
+    return { el, img: el.querySelector('img.sk-wart'), box: [Math.round(r.width), Math.round(r.height)] };
+  });
+  const out = [];
+  for (const { el, img, box } of cells) {
+    if (img) await img.decode().catch(() => {});
+    out.push({ w: img ? img.naturalWidth : 0, h: img ? img.naturalHeight : 0, lazy: img ? img.loading : '', icon: !!el.querySelector('.sk-uico'), art: el.classList.contains('has-art'), box });
+  }
+  return out;
+}
+/** 그림 칸이 모두 상점과 같은 그림(640×256, 늦게 불러오기)이고 가로로 긴 칸인가 */
+const allArt = (cells) => cells.length > 0 && cells.every((c) => c.w === 640 && c.h === 256 && c.lazy === 'lazy' && c.art && !c.icon && c.box[0] > c.box[1] * 2);
 
 async function retype(page, selector, text) {
   await page.fn((sel) => { const el = document.querySelector(sel); el.focus(); el.select(); }, selector);
@@ -68,7 +88,16 @@ export default {
     t.check(rows[0].length === 2 && rows[1].length === 1 && rows[2].length === 1, '기본 지급 무기만 고를 수 있다', rows);
     t.check((await page.eval('__qa.ctx.account.loadout.melee')) === 'ml_knife', '기본 칼은 호크빌 나이프다');
     t.check(await page.eval(`document.querySelector('.sk-my-equiprow .sk-choice[title="호크빌 나이프"]').classList.contains('is-on')`), '장착한 칸이 표시된다');
+    const gearArt = await page.fn(artCells, '.sk-my-equiprow .sk-choice-ico');
+    t.check(gearArt.length === 4 && allArt(gearArt), '장비 칸의 무기마다 상점과 같은 그림이 뜬다', gearArt);
     await t.shot('mypage');
+    await page.fn(() => document.querySelectorAll('.sk-my-equiprow')[1].scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await sleep(150);
+    await t.shot('mypage-gear');
+    // 그림을 받지 못하면(주소가 깨졌거나 막혔을 때) 선 아이콘으로 바뀐다
+    await page.fn(() => document.querySelector('.sk-my-equiprow .sk-choice-ico img.sk-wart').dispatchEvent(new Event('error')));
+    const broken = (await page.fn(artCells, '.sk-my-equiprow .sk-choice-ico'))[0];
+    t.check(broken.icon && !broken.art && broken.w === 0, '그림을 받지 못한 칸은 선 아이콘으로 바뀐다', broken);
 
     t.setSection('상점: 포인트 부족');
     await page.click('.sk-mypage .sk-my-panelhead .sk-btn--sm');
@@ -199,7 +228,8 @@ export default {
     t.errorsOk('투척무기 상점');
 
     t.setSection('연습장 기본 출격');
-    page = await openGame(t, '', { profile: { nickname: NICK, points: 500, createdAt: 1 }, settings: LOW_QUALITY, screen: 'menu', width: 640, height: 360 });
+    // 무기 선택 화면을 12초로 늘린다(&loadout은 시험용). 기본 5초로는 느린 PC에서 그림을 재고 사진을 찍기 전에 닫힌다
+    page = await openGame(t, 'loadout=12', { profile: { nickname: NICK, points: 500, createdAt: 1 }, settings: LOW_QUALITY, screen: 'menu', width: 640, height: 360 });
     await page.waitFor('__qa.ui.isVisible("menu")', 5000, { label: '메뉴' });
     await startPractice(page);
     await waitRun(page);
@@ -207,8 +237,16 @@ export default {
     t.check(quick.mapId === 'alley' && quick.mode === 'ffa' && quick.ruleset === 'classic' && quick.n === 5, '연습장 기본값(항구 골목·개인전·봇 5)', quick);
     t.check(!quick.menu && quick.hud, '메뉴가 닫히고 HUD가 뜬다', quick);
     await page.waitFor('__qa.ui.isVisible("loadout")', 5000, { label: '무기 선택 화면' });
+    // 카드와 빠른 교체 줄을 한 번에 잰다(시간이 다 되면 화면이 닫힌다). 문서 순서 = 카드 둘, 그다음 교체 줄 셋
+    const loArt = await page.fn(artCells, '.sk-lo-card .sk-lo-ico, .sk-lo-extra .sk-choice-ico');
+    const cardArt = loArt.slice(0, 2), swapArt = loArt.slice(2);
+    t.check(cardArt.length === 2 && allArt(cardArt), '무기 선택 카드마다 상점과 같은 그림이 뜬다', cardArt);
+    t.check(swapArt.length === 3 && allArt(swapArt), '빠른 교체 줄(보조·근접·투척)에도 무기 그림이 뜬다', swapArt);
+    t.check(await page.eval('__qa.ui.isVisible("loadout")'), '사진을 찍을 때까지 무기 선택 화면이 떠 있다');
     await t.shot('quick-start-loadout');
-    await page.waitFor('__qa.run.phase === "live"', 15000, { label: 'live 단계' });
+    // 뒤 구역이 이 페이지에서 여는 경기는 기본 대기 시간(5초)으로 돌게 주소에서 시험용 값을 뺀다
+    await page.eval(`history.replaceState(null, '', location.pathname + '?debug=1')`);
+    await page.waitFor('__qa.run.phase === "live"', 25000, { label: 'live 단계' });
     await sleep(300);
     await t.shot('quick-start-live');
     await leaveToMenu(t, page);

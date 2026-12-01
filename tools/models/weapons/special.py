@@ -1,9 +1,10 @@
 # Date: 06NOV2026
 # Author: Minkyu Jung
-# Purpose: 좀비 모드 특수 무기 생성기(fl_horde 화염 방사기, rg_horde 레일건, pn_air 공기총, sk_stake 말뚝건, zs_bolt 번개).
+# Purpose: 좀비 모드 특수 무기 생성기(fl_horde 화염 방사기, rg_horde 레일건, pn_air 공기총, sk_stake 말뚝건, zs_bolt 번개, gv_gun 특이점포).
 #          fl_horde는 콘셉트 그림(구멍 뚫린 총열 통, 위아래 연료통 둘, 꼰 호스, 파란 점화 불꽃)을 따르고 나머지는 같은 언어(무광 건메탈 + 작은 포인트 색 하나)로 설계했다.
 #          손·부품 자리는 js/weapons/viewmodel.js의 같은 무기 빌더와 맞추고, 그림 때문에 자리가 달라진 곳은 표시점(hand_l, pivot_mag)으로 알려 준다.
-#          움직이는 부품: fl_horde·rg_horde·pn_air = mag / sk_stake = stake / zs_bolt = bolt.
+#          움직이는 부품: fl_horde·rg_horde·pn_air = mag / sk_stake = stake / zs_bolt = bolt(손에 쥔 번개 전체) / gv_gun = mag(전지), spin(z축으로 도는 고리).
+#          빛나는 면: 이름이 fx_unlit_로 시작하는 재질은 게임이 조명 없이 그 색 그대로, fx_add_로 시작하는 재질은 가산 혼합(빛 껍질)으로 그린다(viewmodel.js useGlb).
 
 import math
 
@@ -184,6 +185,98 @@ def _stake(out):
     kit.bake_and_export('sk_stake', out, size=1024, parts=('stake',), thumb_dir=(-0.9, 0.2, 0.42), thumb_ortho=False)
 
 
+def _zeus(out):
+    GOLD, DARK, RU, COP, ST = finish('gold'), finish('cerakote'), finish('rubber'), finish('copper'), finish('steel')
+    CORE = plain('fx_unlit_core', (1.0, 0.965, 0.745), emit=4.0)                 # 흰 심(게임에서는 조명을 받지 않는 밝은 면)
+    GLOW = plain('fx_add_glow', (1.0, 0.887, 0.195), emit=1.2, alpha=0.5)        # 노란 빛 껍질(게임에서는 가산 혼합)
+    # 꺾인 중심선 [z, y]과 반폭: 빌더(buildZsBolt)와 같다. 손이 쥐는 원점 둘레는 곧고, 뒤끝 → 손잡이 → 끝으로 가늘어진다
+    C = [(0.14, 0.012), (0.08, -0.012), (0.03, 0.006), (-0.03, -0.006), (-0.09, 0.02), (-0.15, -0.012), (-0.21, 0.018), (-0.27, -0.008), (-0.33, 0.004)]
+    HW = [0.004, 0.008, 0.011, 0.011, 0.009, 0.0075, 0.0055, 0.0035, 0.0]
+
+    def outline(k, grow):
+        up = [(z, y + HW[i] * k + (grow if i < len(C) - 1 else 0.0)) for i, (z, y) in enumerate(C)]
+        dn = [(z, y - HW[i] * k - grow) for i, (z, y) in enumerate(C[:-1])]
+        return up + dn[::-1]
+
+    # 도체(금빛 판): 번개 모양 그대로. 그 위에 밝은 심을 얇게 돋우고, 바깥에 빛 껍질을 씌운다
+    plate = profile('bolt', outline(1.0, 0.0), 0.008, GOLD, bev=0.0012, seg=1)
+    # 손잡이: 고무 소매(손이 감싼다) + 앞뒤 구리 코일 고리 + 도체를 무는 죔쇠
+    sleeve = section('sleeve', kit.octagon(0.022, 0.03, 0.0, 0.007), -0.034, 0.034, RU, bev=0.0016)
+    objs = [plate, sleeve]
+    for z, y in ((0.042, 0.002), (-0.042, -0.001)):
+        objs.append(lathe('coil', [(0.0165, -0.006), (0.0165, 0.006), (0.0105, 0.006), (0.0105, -0.006)], COP, 'z', 14, (0, y, z)))
+        objs.append(box('jaw', (0.014, 0.034, 0.008), (0, y, z + (0.011 if z > 0 else -0.011)), DARK, bev=0.002))
+    objs.append(gp.studs('jaw_scr', [(sx * 0.0074, y, z + (0.011 if z > 0 else -0.011), 0.0026, 0.0016) for (z, y) in ((0.042, 0.002), (-0.042, -0.001)) for sx in (1, -1)], ST, 'x', 6))
+    bolt = kit.group('bolt', objs)
+    core = profile('bolt_core', outline(0.4, 0.0), 0.0094, CORE, bev=0)
+    glow = profile('bolt_glow', outline(1.9, 0.003), 0.02, GLOW, bev=0.002, seg=1)
+    kit.parent_keep(core, bolt)
+    kit.parent_keep(glow, bolt)
+    for i in range(1, len(C) - 1, 2):                    # 꺾인 자리마다 작은 불꽃
+        z, y = C[i]
+        sp = lathe(f'spark{i}', [(0, -0.0112), (0.0062, 0.0), (0, 0.0112)], GLOW, 'y', 4, (0, y, z))
+        kit.parent_keep(sp, bolt)
+    empty('muzzle', (0, 0.004, -0.34))
+    kit.bake_and_export('zs_bolt', out, size=512, parts=('bolt',))
+
+
+def _sphere(name, r, center, mat, seg=14):
+    pts = [(0, -r)] + [(r * math.sin(math.radians(a)), -r * math.cos(math.radians(a))) for a in range(20, 180, 20)] + [(0, r)]
+    return lathe(name, pts, mat, 'z', seg, center)
+
+
+def _gravity(out):
+    BODY, DARK, PO, GR, ST, RU, COP = finish('darkgrey'), finish('cerakote'), finish('polymer'), finish('grip'), finish('steel'), finish('rubber'), finish('copper')
+    GLOW = plain('core', (0.42, 0.16, 1.0), emit=3.4)                            # 포인트: 보랏빛 특이점 핵과 전지 불빛
+    HALO = plain('fx_add_halo', (0.30, 0.12, 0.85), emit=1.0, alpha=0.35)        # 핵 둘레의 빛 껍질(게임에서는 가산 혼합)
+    w = 0.046
+    AY = 0.006                                           # 가둠 통·방출 집게의 축 높이
+    # ── 몸통: 옆 홈, 위 방열 핀, 뒤 충전 눈금(쏘는 사람 쪽) ──
+    body = profile('recv', [(-0.1, 0.036), (0.07, 0.036), (0.095, 0.014), (0.095, -0.018), (0.076, -0.034), (-0.1, -0.034)], w, BODY, bev=0.0026)
+    cut(body, [cutter_box((0.0026, 0.018, 0.1), (sx * w / 2, 0.012, -0.03)) for sx in (1, -1)])
+    gp.studs('pins', [(sx * (w / 2 + 0.0004), y, z, 0.0036, 0.0024) for (z, y) in ((-0.085, -0.018), (0.07, -0.014), (0.06, 0.022)) for sx in (1, -1)], ST, 'x', 6)
+    boxes('fins', [((0.03, 0.01, 0.0045), (0, 0.04, -0.074 + i * 0.012)) for i in range(7)], DARK)
+    box('fin_base', (0.034, 0.004, 0.09), (0, 0.037, -0.038), DARK, bev=0.001)
+    box('gauge_frame', (0.03, 0.02, 0.004), (0, 0.016, 0.096), DARK, bev=0.001)
+    boxes('gauge', [((0.0045, 0.012, 0.0012), (-0.009 + i * 0.006, 0.016, 0.0984)) for i in range(4)], GLOW)
+    gp.grip('grip', -0.034, 0.06, GR, cap=PO)
+    gp.trigger_group('tguard', -0.034, -0.014, 0.036, BODY, ST)
+    # ── 가둠 통: 구리 코일 넷을 두른 통. 앞에 방출 받침 ──
+    lathe('chamber', [(0, 0.0), (0.027, 0.0), (0.031, -0.006), (0.031, -0.098), (0.0, -0.098)], DARK, 'z', 22, (0, AY, -0.096))
+    for i in range(4):
+        z = -0.116 - i * 0.0185
+        lathe('coil', [(0.0338, z + 0.0058), (0.0338, z - 0.0058), (0.0305, z - 0.0058), (0.0305, z + 0.0058)], COP, 'z', 22, (0, AY, 0))
+    lathe('emit_base', [(0, 0.0), (0.0318, 0.0), (0.0318, -0.03), (0.024, -0.042), (0.0, -0.042)], BODY, 'z', 22, (0, AY, -0.192))
+    # ── 도는 고리(부품 'spin'): 쏘면 돈다. 깃 여섯. 묶음 자리 = 빌더와 같다(0, AY, -0.208) ──
+    ring = lathe('spin', [(0.0405, -0.007), (0.0405, 0.007), (0.0322, 0.007), (0.0322, -0.007)], ST, 'z', 24, (0, AY, -0.208))
+    vanes = []
+    for i in range(6):
+        v = box(f'vane{i}', (0.008, 0.01, 0.018), (0, AY + 0.0445, -0.208), DARK, bev=0.0016)
+        vanes.append(kit.rot(v, 'z', i * 60, (0, AY, 0)))
+    kit.group('spin', [ring] + vanes)
+    # ── 방출 집게 셋(120° 간격): 끝이 안으로 굽어 핵을 감싼다. 안쪽 끝에 구리 전극 ──
+    for k in range(3):
+        pr = profile(f'prong{k}', [(-0.228, AY + 0.015), (-0.228, AY + 0.03), (-0.292, AY + 0.041), (-0.338, AY + 0.031), (-0.354, AY + 0.012), (-0.346, AY + 0.0075),
+                                   (-0.33, AY + 0.021), (-0.292, AY + 0.029), (-0.244, AY + 0.017)], 0.013, DARK, bev=0.0016)
+        tip = box(f'electrode{k}', (0.008, 0.006, 0.01), (0, AY + 0.0105, -0.3475), COP, bev=0.0012)
+        for o in (pr, tip):
+            kit.rot(o, 'z', k * 120, (0, AY, 0))
+    _sphere('orb', 0.0155, (0, AY, -0.302), GLOW)
+    _sphere('fx_halo', 0.025, (0, AY, -0.302), HALO)
+    # ── 앞 손받이(가둠 통 밑의 고무 통)와 걸이 둘 ──
+    _capsule('handle', 0.02, 0.1, (0, -0.042, -0.145), GR, 16)
+    for z in (-0.112, -0.178):
+        box('hanger', (0.014, 0.024, 0.012), (0, -0.026, z), DARK, bev=0.002)
+    # ── 전지(부품 'mag'): 방아쇠울 앞에 꽂힌다. 옆에 가는 빛 띠. 묶음 자리 = 빌더와 같다(0, -0.034, -0.052) ──
+    bx = box('mag', (0.038, 0.062, 0.062), (0, -0.063, -0.052), PO, bev=0.004)
+    cap = box('mag_cap', (0.042, 0.011, 0.066), (0, -0.0945, -0.052), DARK, bev=0.002)
+    mag = kit.group('mag', [bx, cap])
+    for sx in (1, -1):
+        kit.parent_keep(box(f'mag_led{sx}', (0.001, 0.034, 0.005), (sx * 0.0196, -0.062, -0.034), GLOW, bev=0), mag)
+    empty('muzzle', (0, AY, -0.356))
+    kit.bake_and_export('gv_gun', out, size=1024, parts=('mag', 'spin'))
+
+
 def build(wid, out):
     kit.reset()
-    {'fl_horde': _flame, 'rg_horde': _rail, 'pn_air': _air, 'sk_stake': _stake}[wid](out)
+    {'fl_horde': _flame, 'rg_horde': _rail, 'pn_air': _air, 'sk_stake': _stake, 'zs_bolt': _zeus, 'gv_gun': _gravity}[wid](out)

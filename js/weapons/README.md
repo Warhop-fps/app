@@ -7,7 +7,8 @@
 | `defs.js` | 무기 17종과 수류탄의 수치·표시 정보, `computeDamage()` | 없음(순수) |
 | `logic.js` | 무기 상태 머신 `createArsenal()` | defs |
 | `grenade.js` | 수류탄 투척 물리·폭발 피해 `createGrenadeSystem()` | defs (충돌 함수는 주입) |
-| `viewmodel.js` | 1인칭 무기 모형 `createViewmodel()` | three, defs |
+| `viewmodel.js` | 1인칭 무기 모형 `createViewmodel()`. 무기마다 빌더(손 자리·움직이는 부품·대체용 도형)가 있고, 화면에는 Blender 모형(glb)을 그린다 | three, defs, models |
+| `models.js` · `weapon-art-manifest.js` · `arms-art-manifest.js` | Blender 모형(glb)과 무기 그림(webp)의 목록·내려받기 `loadWeaponModel()`·`weaponThumbUrl()`, 1인칭 팔 모형 `loadArmsModel()`(한 번만 받는다). 목록은 `tools/models/weapons/build.mjs`·`build-arms.mjs`가 쓴다(제작 도구: `tools/models/weapons/README.md`, 아트 방향: `docs/art/WEAPON_ART.md`) | three(모형을 받을 때만) |
 
 `defs`·`logic`·`grenade`는 three.js·엔진·DOM을 쓰지 않는다. 그래서 node에서 바로 테스트할 수 있다.
 
@@ -411,6 +412,9 @@ vm.update(dt, arsenal.getViewState(R.baseFov));
 | `setVisible(bool)` | 사망·관전 시 숨기기 |
 | `setClearDepth(bool)` | 깊이 지우기 켜고 끄기 |
 | `preload(ids?)` | 모형 미리 만들기 |
+| `requestArt(ids)` | 장비한 무기의 Blender 모형(glb)만 미리 받는다. 받지 않은 무기는 처음 들 때 받는다 |
+| `getArtState(id)` | 이 무기를 지금 무엇으로 그리나: `'glb'`(Blender 모형) · `'loading'`(받는 중) · `'code'`(받지 못해 대체용 도형). 시험·QA용 |
+| `getArmsState()` | 지금 든 무기의 팔을 무엇으로 그리나: `'glb'` · `'loading'` · `'code'`. 시험·QA용 |
 | `getWeaponId()` | 지금 보이는 무기 id |
 | `dispose()` | 정리 |
 
@@ -502,6 +506,9 @@ net.state.weapon = arsenal.serialize();
   - core 적분기 방식에서는 core의 정지·구르기 기준(1.2m/s, 0.2m/s)이 적용된다.
 - **권총과 샷건**은 우클릭 기능이 없다.
 - **뷰모델**
+  - 무기 정의의 39종 모두 Blender 모형(glb)이 있다(`npm run check:art`). 모형을 받지 못한 무기만 빌더의 대체용 도형으로 그린다.
+  - 팔(장갑 낀 손·소매)도 Blender 모형 하나를 모든 무기가 나눠 쓴다. 손 자리·잡는 자세는 빌더의 `makeArm` 그대로이고, 잡는 굵기는 손의 모양 변형 값으로 맞춘다. 받지 못하면 코드로 그린 팔이 나온다(`docs/art/WEAPON_ART.md` 9절).
+  - 긴 칼(카타나·질풍검)의 날 빛·스치는 빛줄기·칼집 뽑기와 번개·특이점 핵의 빛은 게임 코드가 모형 위에 입힌다(`docs/art/WEAPON_ART.md` 8절). 값과 시간은 모형으로 바꾸기 전과 같다.
   - 내장 섬광과 FX 섬광을 함께 쓰면 두 번 그려진다. 한쪽을 끈다.
   - 조명은 core `viewScene`의 조명을 따른다.
   - 3인칭(남이 보는) 무기 모형은 이 모듈에 없다. core 아바타 담당 영역이다.

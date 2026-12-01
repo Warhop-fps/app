@@ -1,7 +1,9 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 1인칭 무기 모형(뷰모델). 17종 무기와 수류탄(+ 좀비 전용 기관총)을 도형·캔버스 텍스처로 만들고 사격·재장전·베기·점검 동작을 재생한다.
+ * Purpose: 1인칭 무기 모형(뷰모델). 무기 정의의 39종마다 빌더가 손 자리·움직이는 부품·자세와 대체용 도형을 만들고, 받아 둔 Blender 모형(glb)이 있으면 그 도형을 모형으로 바꾼다.
+ *          사격·재장전·베기·점검 동작을 재생하고, 긴 칼의 날 빛·칼집 뽑기와 빛나는 면 같은 효과는 모형 위에 그대로 입힌다.
+ *          팔(장갑 낀 손·소매)도 한 번만 받는 Blender 모형으로 그린다. 손 자리와 잡는 자세는 빌더의 makeArm이 정한다.
  */
 
 /*
@@ -14,7 +16,8 @@
  *   vm.update(dt, arsenal.getViewState())
  *   vm.dispose()
  *
- * 모형은 전부 오리지널 설계다. 외부 파일 없이 도형(Box·Cylinder·Extrude·직접 만든 로프트)과 캔버스 텍스처만 쓴다.
+ * 모형은 전부 오리지널 설계다. 빌더는 도형(Box·Cylinder·Extrude·직접 만든 로프트)과 캔버스 텍스처로 대체용 모양을 만들고,
+ * 화면에 그리는 모양은 Blender로 만든 glb(assets/models/weapons, models.js)다. glb를 받지 못한 무기만 대체용 도형으로 그린다.
  *
  * 붙이는 위치
  *  - camera.parent가 Scene이면(core의 viewScene·viewCamera 포함) 그 씬에 넣고 매 프레임 카메라를 따라간다.
@@ -28,13 +31,13 @@
  */
 import * as THREE from 'three';
 import { getDef } from './defs.js';
-import { WEAPON_MODELS, hasWeaponModel, loadWeaponModel, weaponModelReady } from './models.js';
+import { ARMS_MODEL, WEAPON_MODELS, armsModelReady, hasArmsModel, hasWeaponModel, loadArmsModel, loadWeaponModel, weaponModelReady } from './models.js';
 
 export const VIEWMODEL_LAYER = 30;
 /** 모형을 가진 무기 id(DESIGN 3.2 표 순서) */
 export const VIEWMODEL_IDS = Object.freeze([
   'ar_std', 'ar_rapid', 'ar_line', 'ar_burst', 'dm_mark', 'sm_vx3', 'sg_bx12', 'sg_pump', 'sg_double', 'sg_auto', 'sm_uzi_dual', 'mg_minigun',
-  'sr_bolt', 'sr_twin', 'sr_swift', 'sr_heavy', 'mg_m249', 'fl_horde', 'rg_horde', 'zs_bolt', 'pt_std', 'pt_magnum', 'sg_shorty', 'pn_air', 'sk_stake', 'th_axe',
+  'sr_bolt', 'sr_twin', 'sr_swift', 'sr_heavy', 'mg_m249', 'fl_horde', 'rg_horde', 'zs_bolt', 'pt_std', 'pt_magnum', 'sg_shorty', 'pn_air', 'sk_stake', 'gl_m32', 'rl_b9', 'gv_gun', 'th_axe',
   'ml_knife', 'ml_tanto', 'ml_gurkha', 'ml_katana', 'ml_yasuo', 'ml_case', 'ml_saw', 'gr_frag', 'gr_smoke', 'gr_flash',
 ]);
 
@@ -529,20 +532,105 @@ export function createViewmodel(camera, opts = {}) {
     const hand = new THREE.Group();
     hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
     g.add(hand);
-    const G = handGeos(side, r);
-    add(G.glove, M.glove, hand);
-    add(G.plate, M.black, hand);
     const fore = new THREE.Group();
     fore.position.set(s * (r + 0.014), -0.002, 0.016).applyQuaternion(hand.quaternion);
     g.add(fore);
-    cyl(0.0285, 0.0305, 0.05, M.cuff, fore, 'z', 0, 0, 0.022);          // 장갑 목(고무 밴드)
-    lathe(SLEEVE_PROFILE, M.sleeve, fore, 0, 0, 0.034, 18);              // 소매: 손목 쪽이 주름져 뭉친다
-    lathe([[0.0348, 0], [0.0348, 0.009], [0.0332, 0.009], [0.0332, 0], [0.0348, 0]], M.band, fore, 0, 0, 0.03, 18);   // 팀 색 소맷부리 띠
     g.userData.base = g.position.clone();
     g.userData.fore = fore;
     g.userData.side = side;
+    g.userData.hand = hand;
+    g.userData.grip = r;
+    // 받아 둔 Blender 팔 모형이 있으면 그것으로, 없으면 코드 도형으로 그린다(모형이 나중에 오면 applyArmSwaps가 바꾼다)
+    if (!dressArm(g)) {
+      const G = handGeos(side, r);
+      const shared = [add(G.glove, M.glove, hand), add(G.plate, M.black, hand)];
+      const own = [
+        cyl(0.0285, 0.0305, 0.05, M.cuff, fore, 'z', 0, 0, 0.022),          // 장갑 목(고무 밴드)
+        lathe(SLEEVE_PROFILE, M.sleeve, fore, 0, 0, 0.034, 18),              // 소매: 손목 쪽이 주름져 뭉친다
+        lathe([[0.0348, 0], [0.0348, 0.009], [0.0332, 0.009], [0.0332, 0], [0.0348, 0]], M.band, fore, 0, 0, 0.03, 18),   // 팀 색 소맷부리 띠
+      ];
+      g.userData.code = { shared, own };
+    }
     return g;
   }
+
+  // ── Blender 팔 모형(glb) ───────────────────────────────────
+  // 손과 소매의 도형만 모형으로 바꾼다. 손 자리·감싸는 축·손등 방향·팔꿈치를 향해 도는 아래팔 묶음(makeArm)은 그대로라
+  // 무기마다의 잡는 자세(두 손 발사기·쌍발·칼·투척 모두)와 모형의 hand_r·hand_l 표시점으로 옮기는 자리가 바뀌지 않는다.
+  // 모형은 한 번만 받아(models.js loadArmsModel) 모든 무기의 팔이 도형·재질을 나눠 쓴다. 받지 못하면 코드 도형 팔을 그대로 그린다.
+  let armsMat = null;
+  let armsDirty = false;       // 모형이 도착했는데 아직 코드 도형인 팔이 남아 있다
+  /** 팔 하나(makeArm 묶음)의 도형을 받아 둔 모형으로 바꾼다. 바꿨거나 이미 모형이면 true, 모형이 아직 없으면 false */
+  function dressArm(a) {
+    const u = a && a.userData;
+    if (!u) return false;
+    if (u.glbArm) return true;
+    const src = armsModelReady();
+    if (!src) return false;
+    const handSrc = src.getObjectByName('hand'), foreSrc = src.getObjectByName('forearm'), bandSrc = src.getObjectByName(ARMS_MODEL.band);
+    if (u.code) {
+      for (const o of u.code.shared) o.removeFromParent();        // 손 도형은 팔끼리 나눠 쓴다(handCache): 버리지 않는다
+      for (const o of u.code.own) { o.removeFromParent(); if (owned.geos.delete(o.geometry)) o.geometry.dispose(); }
+      u.code = null;
+    }
+    if (!armsMat) {
+      armsMat = handSrc.material.clone();
+      armsMat.transparent = true;
+      armsMat.depthWrite = true;
+      armsMat.fog = false;
+      // 환경 빛을 무기 모형보다 약하게 넣는다: 없으면 해 질 녘 맵에서 손만 갈색으로 뜨고, 무기만큼 세면 장갑·천이 금속처럼 푸르게 뜬다
+      if (envTex && armsMat.isMeshStandardMaterial) { armsMat.envMap = envTex; armsMat.envMapIntensity = 0.55; }
+      owned.mats.add(armsMat);
+    }
+    const put = (name, geo, mat, parent) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name;
+      mesh.layers.set(VIEWMODEL_LAYER);
+      mesh.renderOrder = RO;
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.userData.noBake = true;
+      parent.add(mesh);
+      return mesh;
+    };
+    // 왼손은 오른손 모형을 좌우로 뒤집어 쓴다(코드 도형의 mirrorGeoX와 같은 일)
+    let holder = u.hand;
+    if (u.side === 'L') {
+      holder = new THREE.Group();
+      holder.scale.x = -1;
+      holder.layers.set(VIEWMODEL_LAYER);
+      u.hand.add(holder);
+    }
+    // 잡는 굵기: 모형은 grip[0] 굵기이고 변형 값 1이 grip[1] 굵기다. 손가락·손등 자리가 굵기에 비례하므로 그 사이는 변형 값으로 정확히 맞는다
+    const [r0, r1] = ARMS_MODEL.grip;
+    const hm = put('arm_hand', handSrc.geometry, armsMat, holder);
+    hm.morphTargetInfluences[handSrc.morphTargetDictionary[ARMS_MODEL.morph]] = clamp((u.grip - r0) / (r1 - r0), 0, 1);
+    put('arm_fore', foreSrc.geometry, armsMat, u.fore);
+    put('arm_band', bandSrc.geometry, M.band, u.fore);            // 팀 색 소맷부리 띠: 코드 도형과 같은 재질(setTeam이 색을 바꾼다)
+    u.glbArm = true;
+    return true;
+  }
+  /**
+   * 팔 모형이 도착한 뒤, 코드 도형으로 만들어 둔 팔을 모형으로 바꾼다. 무기 모형과 같은 규칙: 들고 화면에 보이는 무기의 팔은
+   * 싸우는 중에 바꾸지 않고, 꺼내는 동작 중이거나 숨었을 때(사망·관전·스코프) 바꾼다.
+   */
+  function applyArmSwaps() {
+    if (!armsDirty) return;
+    let left = false, done = 0;
+    for (const key of Object.keys(models)) {
+      const m = models[key];
+      const todo = [m.arms.R, m.arms.L].filter((a) => a && !a.userData.glbArm);
+      if (!todo.length) continue;
+      if (m === cur && visible && root.visible && drawT >= 1) { left = true; continue; }
+      for (const a of todo) if (dressArm(a)) done++;
+    }
+    armsDirty = left;
+    // 바꾼 팔이 있으면 바로 셰이더를 준비한다. 든 무기의 팔만 남았을 때도 해 두어야 다음 무기를 꺼내는 첫 프레임이 끊기지 않는다
+    if (done && warmRenderer) { try { warmRenderer.compile(root, camera, mountScene || undefined); } catch (e) { /* 첫 사용 때 준비된다 */ } }
+  }
+  // 도착하는 대로 바꾼다(보통 로딩 화면·대기 중). 다음 프레임을 기다리지 않아야 경기 첫 프레임에 일이 몰리지 않는다
+  if (hasDOM && hasArmsModel() && !armsModelReady()) loadArmsModel().then((scene) => { if (scene) { armsDirty = true; applyArmSwaps(); } });
 
   // ── 칼날 로프트 ─────────────────────────────────────────────
   /**
@@ -835,6 +923,11 @@ export function createViewmodel(camera, opts = {}) {
   }
 
   // ── 카타나 / 질풍의 검 ────────────────────────────────────────
+  /**
+   * Blender 모형의 칼날 UV: u = 길이(0 밑동 .. 1 칼끝) 그대로, v = 텍스처 맨 위 띠(v0에서 h만큼) 안의 폭(날 → 등).
+   * tools/models/weapons/blade.py의 BLADE_V1·BLADE_VH와 같은 값이다(glTF의 v는 위아래가 뒤집혀 v0 = 1 - BLADE_V1)
+   */
+  const BLADE_UV = { v0: 0.005, h: 0.1 };
   function buildMlKatana(gale = false) {
     const g = new THREE.Group();
     const parts = {};
@@ -873,6 +966,31 @@ export function createViewmodel(camera, opts = {}) {
     }
     blade.userData.noBake = true;
     edge.userData.noBake = true;
+    // Blender 모형으로 바꿀 때도 남는 효과 메시: 날끝 빛 띠는 코드 도형 그대로, 빛줄기는 모형의 칼날 도형으로 갈아 끼운다(onGlb)
+    edge.userData.keepGlb = true;
+    if (gleam) gleam.mesh.userData.keepGlb = true;
+    /**
+     * Blender 모형이 들어온 뒤(useGlb) 부른다. 모형의 칼날(blade 노드)에 코드 도형과 같은 빛 무늬(T.glow)를 입히고 스치는 빛줄기가 그 도형을 쓰게 한다.
+     * 빛의 세기·시간은 update가 m.blade·m.edge·m.gleam으로 그대로 움직인다(코드 도형일 때와 같은 값). 칼집은 parts.saya 묶음 밑으로 들어와 같은 동작으로 미끄러진다
+     */
+    const onGlb = (glb, model) => {
+      const node = glb.getObjectByName('blade');
+      if (!node || !node.isMesh) return;
+      for (const tex of [T.glow, T.gleam]) {
+        if (!tex) continue;
+        tex.repeat.y = 1 / BLADE_UV.h;
+        tex.offset.y = -BLADE_UV.v0 / BLADE_UV.h;
+      }
+      const mat = node.material.clone();
+      mat.emissive.copy(bladeMat.emissive);
+      mat.emissiveMap = T.glow || null;
+      mat.emissiveIntensity = bladeMat.emissiveIntensity;
+      mat.envMapIntensity = bladeMat.envMapIntensity;
+      owned.mats.add(mat);
+      node.material = mat;
+      model.blade = mat;
+      if (gleam) { gleam.mesh.geometry = node.geometry; node.add(gleam.mesh); }
+    };
 
     // 칼날 옷(금색 고리)·와셔·코등이
     const f0 = B.secAt(0);
@@ -1003,6 +1121,7 @@ export function createViewmodel(camera, opts = {}) {
     // 칼집(꺼낼 때만 보인다). 호의 중심을 축으로 돌리면 칼날과 같은 곡선으로 미끄러진다
     const Rc = B.Rc === Infinity ? 1e6 : B.Rc;
     const sayaPivot = new THREE.Group();
+    sayaPivot.name = 'saya';
     sayaPivot.position.set(0, Rc, 0);
     sword.add(sayaPivot);
     const sayaBody = new THREE.Group();
@@ -1105,6 +1224,7 @@ export function createViewmodel(camera, opts = {}) {
       elbowR: new THREE.Vector3(0.62, -0.62, -0.1), elbowL: new THREE.Vector3(0.0, -0.8, 0.0),
       melee, tipP, midP, mouthP, trailColor: gale ? 0x72ffe2 : 0xa9eaff, trailGain: 1,
       blade: bladeMat, edge: edgeMat, gleam, sayaRc: Rc, sayaLen: B.L + 0.06, swordZ: -GRIP,
+      onGlb,
     };
   }
 
@@ -2745,6 +2865,190 @@ export function createViewmodel(camera, opts = {}) {
     };
   }
 
+  // ── 유탄 발사기 GL-6 (좀비 전용) ─────────────────────────────
+  /**
+   * 여섯 발 회전 약실(parts.cylinder)이 달린 짧은 유탄 발사기. 굵은 총열이 약실의 맨 위 칸과 이어지고 총열 밑에 세운 앞 손잡이가 있다.
+   * 쏘면 약실이 한 칸(60°) 돌고, 재장전은 약실을 왼쪽으로 빼 돌렸다 넣는다(cylinderReload, 약실이 커서 m.cyl로 더 멀리 뺀다)
+   */
+  function buildGlM32() {
+    const g = new THREE.Group(), parts = {};
+    const id = 'gl_m32';
+    const body = paint(0x2b2f33, { rough: 0.5, metal: 0.5 });
+    const shell = paint(accentOf(id, 0x6b8f3a), { rough: 0.55, metal: 0.25 });
+    const nose = paint(0xd9a520, { rough: 0.4, metal: 0.4, glow: 0.2 });
+    const CY = 0.015, CZ = -0.05, RC = 0.036, BY = CY + RC;          // 약실 축 높이·가운데, 칸 원 반지름, 총열 축(맨 위 칸)
+    // 틀: 약실이 들어앉는 창이 뚫린 판
+    prof([[-0.14, 0.088], [0.058, 0.088], [0.08, 0.064], [0.08, -0.03], [0.054, -0.052], [-0.14, -0.052]], 0.032, body, g, 0, 0, 0, 0.002,
+      [[[-0.107, 0.077], [0.007, 0.077], [0.007, -0.045], [-0.107, -0.045]]]);
+    railTeeth(g, 0.0905, -0.134, 0.05);
+    box(0.03, 0.012, 0.05, M.black, g, 0, 0.1, -0.018);
+    box(0.026, 0.03, 0.002, M.glass, g, 0, 0.121, -0.037);
+    // 굵은 총열·총구 테·죔쇠
+    cyl(0.0232, 0.0232, 0.195, body, g, 'z', 0, BY, -0.2025, 18);
+    cyl(0.0262, 0.0262, 0.014, M.black, g, 'z', 0, BY, -0.291, 18);
+    cyl(0.0168, 0.0168, 0.002, M.black, g, 'z', 0, BY, -0.3005, 14);
+    for (const z of [-0.178, -0.222]) cyl(0.0256, 0.0256, 0.012, M.gunmetal, g, 'z', 0, BY, z, 18);
+    // 약실 뭉치: 앞에는 유탄 머리, 뒤에는 황동 밑동
+    const cyln = new THREE.Group();
+    cyln.position.set(0, CY, CZ);
+    g.add(cyln);
+    cyl(0.056, 0.056, 0.1, shell, cyln, 'z', 0, 0, 0, 24);
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 2 + (i / 6) * Math.PI * 2;
+      cyl(0.015, 0.015, 0.002, nose, cyln, 'z', Math.cos(a) * RC, Math.sin(a) * RC, -0.0505, 12);
+      cyl(0.0128, 0.0128, 0.002, M.brass, cyln, 'z', Math.cos(a) * RC, Math.sin(a) * RC, 0.0505, 12);
+      const b = a + Math.PI / 6;
+      cyl(0.008, 0.008, 0.066, M.black, cyln, 'z', Math.cos(b) * 0.0525, Math.sin(b) * 0.0525, -0.018, 8);   // 바깥 홈
+    }
+    parts.cylinder = cyln;
+    // 세운 앞 손잡이·손잡이·방아쇠·뼈대 개머리
+    box(0.03, 0.02, 0.062, M.black, g, 0, BY - 0.03, -0.2);
+    cyl(0.0145, 0.0155, 0.082, M.black, g, 'y', 0, BY - 0.077, -0.2);
+    const gripTop = -0.052, gripZ = 0.054;
+    pistolGrip(g, gripTop, gripZ, body);
+    triggerGroup(g, gripTop, gripZ - 0.024);
+    for (const y of [0.05, -0.012]) cyl(0.0095, 0.0095, 0.14, M.black, g, 'z', 0, y, 0.146, 10);
+    box(0.034, 0.108, 0.022, M.black, g, 0, 0.019, 0.225);
+    label(g, shortOf(id), 0.08, 0.02, -0.0166, -0.02, 0.04, '#dfe8cf');
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, BY, -0.302);
+    g.add(muzzle);
+    return {
+      g, parts, muzzle,
+      arms: {
+        R: makeArm('R', [0, gripTop - 0.05, gripZ + 0.012], [0, -0.09, 0.0275], [0.78, 0, 0.62], 0.0172),
+        L: makeArm('L', [0, -0.025, -0.2], [0, -0.089, 0.0275], [0.78, 0, 0.62], 0.0165),
+      },
+      hip: [0.15, -0.165, -0.37], hipRot: [0.01, 0.05, 0],
+      ads: null,
+      kick: { z: 0.07, pitch: 0.2, roll: 0.03 }, flash: 1.3,
+      reloadFn: cylinderReload,
+      cyl: { out: 0.075, drop: 0.02, hand: [-0.08, -0.07, 0] },
+    };
+  }
+
+  // ── 바주카포 BZ-9 (좀비 전용) ───────────────────────────────
+  /**
+   * 어깨에 메는 긴 발사관. 관 밑의 방아쇠 집과 세운 앞 손잡이를 쥐고, 총구 밖으로 로켓 탄두(parts.rocket)가 나와 있다.
+   * 쏘면 로켓이 사라지고(한 발 탄창이라 재장전까지 비어 있다) 재장전은 왼손이 새 로켓을 총구에 꽂아 밀어 넣는다(rocketReload)
+   */
+  function buildRlB9() {
+    const g = new THREE.Group(), parts = {};
+    const id = 'rl_b9';
+    const tube = paint(accentOf(id, 0x8a6d3b), { rough: 0.6, metal: 0.2 });
+    const body = paint(0x2b2f33, { rough: 0.5, metal: 0.5 });
+    const warhead = paint(0x566238, { rough: 0.55, metal: 0.2 });
+    const band = paint(0xc0392b, { rough: 0.45, metal: 0.1, glow: 0.24 });
+    const TY = 0.07;                                               // 발사관 축 높이
+    lathe([[0.036, -0.52], [0.036, 0.3], [0.0315, 0.3], [0.0315, -0.52], [0.036, -0.52]], tube, g, 0, TY, 0, 20);
+    cyl(0.0408, 0.0408, 0.037, M.black, g, 'z', 0, TY, -0.5085, 20);
+    lathe([[0.037, 0.282], [0.0505, 0.356], [0.0505, 0.366], [0.0462, 0.366], [0.0335, 0.3], [0.0335, 0.282], [0.037, 0.282]], M.black, g, 0, TY, 0, 20);
+    for (const z of [-0.38, -0.14]) cyl(0.0382, 0.0382, 0.016, M.black, g, 'z', 0, TY, z, 20);
+    cyl(0.0386, 0.0386, 0.15, M.black, g, 'z', 0, TY, 0.125, 20);                    // 뺨 닿는 고무 덮개
+    // 방아쇠 집·손잡이·세운 앞 손잡이·어깨 받침
+    prof([[-0.088, 0.042], [0.088, 0.042], [0.088, -0.004], [0.068, -0.024], [-0.07, -0.024], [-0.088, -0.006]], 0.04, body, g, 0, 0, 0, 0.0025);
+    const gripTop = -0.024, gripZ = 0.032;
+    pistolGrip(g, gripTop, gripZ, body);
+    triggerGroup(g, gripTop, gripZ - 0.026);
+    box(0.034, 0.022, 0.056, body, g, 0, 0.03, -0.22);
+    cyl(0.0145, 0.0155, 0.084, M.black, g, 'y', 0, -0.022, -0.22);
+    prof([[0.15, 0.04], [0.262, 0.04], [0.252, 0.004], [0.2, -0.006], [0.162, 0.012]], 0.036, M.black, g, 0, 0, 0, 0.004);
+    // 왼쪽 조준 틀
+    box(0.022, 0.014, 0.036, M.black, g, -0.044, TY + 0.012, -0.12);
+    for (const sx of [-0.0625, -0.0355]) box(0.003, 0.05, 0.006, M.black, g, sx, TY + 0.044, -0.12);
+    for (const y of [TY + 0.021, TY + 0.068]) box(0.03, 0.003, 0.006, M.black, g, -0.049, y, -0.12);
+    // 로켓: 총구 밖으로 탄두가 나온다
+    const rocket = new THREE.Group();
+    rocket.position.set(0, TY, -0.5);
+    g.add(rocket);
+    cyl(0.0295, 0.0295, 0.14, warhead, rocket, 'z', 0, 0, 0.04, 16);
+    cyl(0.0295, 0.0118, 0.07, warhead, rocket, 'z', 0, 0, -0.065, 16);
+    cyl(0.0245, 0.0206, 0.014, band, rocket, 'z', 0, 0, -0.065, 16);
+    cyl(0.0106, 0.002, 0.022, M.steel, rocket, 'z', 0, 0, -0.11, 10);
+    parts.rocket = rocket;
+    label(g, shortOf(id), 0.08, 0.02, -0.0206, 0.02, 0.0, '#f0e2c4');
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, TY, -0.622);
+    g.add(muzzle);
+    return {
+      g, parts, muzzle,
+      arms: {
+        R: makeArm('R', [0, gripTop - 0.05, gripZ + 0.012], [0, -0.09, 0.0275], [0.78, 0, 0.62], 0.0172),
+        L: makeArm('L', [0, -0.018, -0.22], [0, -0.089, 0.0275], [0.78, 0, 0.62], 0.0165),
+      },
+      hip: [0.17, -0.18, -0.33], hipRot: [0.0, 0.03, 0],
+      ads: null,
+      kick: { z: 0.1, pitch: 0.22, roll: 0.04 }, flash: 2,
+      reloadFn: rocketReload,
+      feed: { part: rocket, dur: 0.3, hide: 0.2, off: [0, 0, 0.05] },
+    };
+  }
+
+  // ── 특이점포 GV-1 (좀비 전용) ───────────────────────────────
+  /**
+   * 구리 코일을 두른 가둠 통 앞에 집게 셋이 보랏빛 특이점 핵을 감싼 중력 발사기. 쏘면 통 앞의 고리(parts.spin)가 돌고,
+   * 재장전은 방아쇠울 앞의 전지(parts.mag)가 아래로 빠졌다 새것이 들어온다(기본 재장전)
+   */
+  function buildGvGun() {
+    const g = new THREE.Group(), parts = {};
+    const id = 'gv_gun';
+    const body = paint(0x2a2d33, { rough: 0.48, metal: 0.55 });
+    const copper = paint(0x9e552c, { rough: 0.36, metal: 0.72 });
+    const violet = paint(accentOf(id, 0x8a5cff), { rough: 0.2, metal: 0.1, glow: 1.1 });
+    const AY = 0.006;                                              // 가둠 통·집게의 축 높이
+    prof([[-0.1, 0.036], [0.07, 0.036], [0.095, 0.014], [0.095, -0.018], [0.076, -0.034], [-0.1, -0.034]], 0.046, body, g, 0, 0, 0, 0.0025);
+    for (let i = 0; i < 7; i++) box(0.03, 0.01, 0.0045, M.black, g, 0, 0.04, -0.074 + i * 0.012);
+    for (let i = 0; i < 4; i++) box(0.0045, 0.012, 0.0012, violet, g, -0.009 + i * 0.006, 0.016, 0.0984);   // 뒤 충전 눈금
+    // 가둠 통·구리 코일·방출 받침
+    cyl(0.031, 0.031, 0.098, M.black, g, 'z', 0, AY, -0.145, 18);
+    for (let i = 0; i < 4; i++) cyl(0.0338, 0.0338, 0.0116, copper, g, 'z', 0, AY, -0.116 - i * 0.0185, 18);
+    cyl(0.0318, 0.024, 0.042, body, g, 'z', 0, AY, -0.213, 18);
+    // 도는 고리
+    const spin = new THREE.Group();
+    spin.position.set(0, AY, -0.208);
+    g.add(spin);
+    torus(0.0365, 0.0045, M.gray, spin, 0, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      box(0.008, 0.01, 0.018, M.black, spin, -Math.sin(a) * 0.0445, Math.cos(a) * 0.0445, 0).rotation.z = a;
+    }
+    parts.spin = spin;
+    // 방출 집게 셋과 핵
+    for (let k = 0; k < 3; k++) {
+      const arm = new THREE.Group();
+      arm.position.set(0, AY, 0);
+      arm.rotation.z = (k * Math.PI * 2) / 3;
+      g.add(arm);
+      prof([[-0.228, 0.015], [-0.228, 0.03], [-0.292, 0.041], [-0.338, 0.031], [-0.354, 0.012], [-0.346, 0.0075], [-0.33, 0.021], [-0.292, 0.029], [-0.244, 0.017]], 0.013, M.black, arm, 0, 0, 0, 0.0012);
+    }
+    sphere(0.0155, violet, g, 0, AY, -0.302);
+    // 앞 손받이·전지
+    cyl(0.02, 0.02, 0.1, M.black, g, 'z', 0, -0.042, -0.145, 12);
+    const gripTop = -0.034, gripZ = 0.06;
+    pistolGrip(g, gripTop, gripZ, body);
+    triggerGroup(g, gripTop, gripZ - 0.026);
+    const mag = new THREE.Group();
+    mag.position.set(0, -0.034, -0.052);
+    g.add(mag);
+    box(0.038, 0.062, 0.062, M.black, mag, 0, -0.029, 0);
+    for (const s of [1, -1]) box(0.001, 0.034, 0.005, violet, mag, s * 0.0196, -0.028, 0.018);
+    parts.mag = mag;
+    label(g, shortOf(id), 0.08, 0.02, -0.0236, 0.0, 0.03, '#e2d8ff');
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, AY, -0.356);
+    g.add(muzzle);
+    return {
+      g, parts, muzzle,
+      arms: {
+        R: makeArm('R', [0, gripTop - 0.05, gripZ + 0.012], [0, -0.09, 0.0275], [0.78, 0, 0.62], 0.0172),
+        L: makeArm('L', [0, -0.042, -0.145], [0, 0, 1], [-0.3, -0.95, 0], 0.022),
+      },
+      hip: [0.14, -0.14, -0.33], hipRot: [0.01, 0.06, 0],
+      ads: null,
+      kick: { z: 0.05, pitch: 0.12, roll: 0.03 }, flash: 0.45,
+    };
+  }
+
   // ── 모형 등록 ───────────────────────────────────────────────
   const BUILDERS = {
     ar_std: () => buildRifle({
@@ -2802,6 +3106,9 @@ export function createViewmodel(camera, opts = {}) {
     }),
     pn_air: buildPnAir,
     sk_stake: buildSkStake,
+    gl_m32: buildGlM32,
+    rl_b9: buildRlB9,
+    gv_gun: buildGvGun,
     th_axe: buildThAxe,
     ml_knife: buildMlKnife,
     ml_tanto: buildMlTanto,
@@ -2876,6 +3183,19 @@ export function createViewmodel(camera, opts = {}) {
   // 부품 노드(탄창 등)는 빌더의 같은 이름 그룹 밑으로 옮겨 기존 재장전·사격 동작이 그대로 움직인다.
   const glbSwap = new Set();      // 받기가 끝나 다시 만들어야 하는 모형 id
   const GLB_ORDER = { sight_glass: 2, sight_dot: 3 };
+  /**
+   * 모형의 빛나는 면은 재질 이름으로 알린다(tools/models/weapons/README.md). 코드 도형의 빛과 같은 재질 설정으로 바꿔 그린다:
+   * fx_unlit_… = 조명을 받지 않고 제 색 그대로(번개의 흰 심), fx_add_… = 가산 혼합 빛 껍질. 그 밖의 재질은 null(모형 재질 그대로)
+   */
+  function fxMaterial(src) {
+    const name = src.name || '';
+    if (!/^fx_(add|unlit)_/.test(name)) return null;
+    const glow = name.startsWith('fx_add_');
+    const mm = new THREE.MeshBasicMaterial({ color: src.color, transparent: true, opacity: glow ? src.opacity : 1, depthWrite: !glow, fog: false, toneMapped: false });
+    if (glow) { mm.blending = THREE.AdditiveBlending; mm.side = THREE.DoubleSide; }
+    mm.name = name;
+    return mm;
+  }
   function requestGlb(key) {
     if (!hasDOM || !hasWeaponModel(key) || weaponModelReady(key)) return;
     loadWeaponModel(key).then((scene) => { if (scene && models[key] && !models[key].glb) glbSwap.add(key); });
@@ -2886,7 +3206,7 @@ export function createViewmodel(camera, opts = {}) {
     const spec = WEAPON_MODELS[key];
     const parts = new Set(Object.values(m.parts));
     const drop = [];
-    m.g.traverse((o) => { if (o.isMesh && !parts.has(o)) drop.push(o); });
+    m.g.traverse((o) => { if (o.isMesh && !parts.has(o) && !o.userData.keepGlb) drop.push(o); });
     for (const o of drop) { o.removeFromParent(); if (owned.geos.delete(o.geometry)) o.geometry.dispose(); }
     // 부품 자체가 메시인 것(칼날 등)은 동작이 그 객체를 움직이므로 남기고 도형만 비운다. 모형의 같은 이름 노드가 그 밑으로 들어온다
     for (const p of parts) {
@@ -2901,17 +3221,20 @@ export function createViewmodel(camera, opts = {}) {
       if (!o.isMesh) return;
       let mm = mats.get(o.material);
       if (!mm) {
-        mm = o.material.clone();
-        mm.transparent = true;
-        mm.depthWrite = mm.opacity >= 1;
-        mm.fog = false;
-        if (envTex && mm.isMeshStandardMaterial) { mm.envMap = envTex; mm.envMapIntensity = 1.15; }
+        mm = fxMaterial(o.material);
+        if (!mm) {
+          mm = o.material.clone();
+          mm.transparent = true;
+          mm.depthWrite = mm.opacity >= 1;
+          mm.fog = false;
+          if (envTex && mm.isMeshStandardMaterial) { mm.envMap = envTex; mm.envMapIntensity = 1.15; }
+        }
         owned.mats.add(mm);
         mats.set(o.material, mm);
       }
       o.material = mm;
       o.userData.noBake = true;
-      o.userData.vmOrder = GLB_ORDER[o.name] || 0;
+      o.userData.vmOrder = GLB_ORDER[o.name] || (mm.blending === THREE.AdditiveBlending ? 2 : 0);
     });
     m.g.add(copy);
     m.g.updateMatrixWorld(true);
@@ -2933,6 +3256,7 @@ export function createViewmodel(camera, opts = {}) {
     }
     const sight = copy.getObjectByName('sight');
     if (sight && Array.isArray(m.ads)) m.ads = [m.ads[0], -sight.position.y, m.ads[2]];
+    if (typeof m.onGlb === 'function') m.onGlb(copy, m);       // 모형에 코드 효과를 다시 입히는 무기(긴 칼의 날 빛)
     m.glb = true;
     return true;
   }
@@ -3555,23 +3879,24 @@ export function createViewmodel(camera, opts = {}) {
     }
   }
 
-  /** 회전식 재장전: 약실 뭉치를 왼쪽으로 빼 돌리고 다시 넣는다 */
+  /** 회전식 재장전: 약실 뭉치를 왼쪽으로 빼 돌리고 다시 넣는다. m.cyl = { out, drop, hand }로 빼는 거리와 왼손 자리를 바꾼다(약실이 큰 유탄 발사기) */
+  const CYL_SWING = { out: 0.04, drop: 0.014, hand: [-0.052, -0.02, 0] };
   function cylinderReload(m, u, o) {
     const down = smooth(0, 0.14, u) * (1 - smooth(0.86, 1, u));
     o.rx += 0.55 * down; o.rz -= 0.25 * down; o.py -= 0.015 * down; o.pz += 0.03 * down;
     const shake = smooth(0.3, 0.36, u) * (1 - smooth(0.36, 0.44, u));
     o.rx += 0.28 * shake;
-    const cy = m.parts.cylinder, L = m.arms.L;
+    const cy = m.parts.cylinder, L = m.arms.L, sw = m.cyl || CYL_SWING;
     if (cy) {
       const b = cy.userData.base.pos;
       const out = smooth(0.12, 0.24, u) * (1 - smooth(0.78, 0.9, u));
-      cy.position.x = b.x - 0.04 * out;
-      cy.position.y = b.y - 0.014 * out;
+      cy.position.x = b.x - sw.out * out;
+      cy.position.y = b.y - sw.drop * out;
       cy.rotation.z = cylAngle + out * smooth(0.25, 0.8, u) * 9;
       if (L) {
         const lb = L.userData.base;
         const grab = smooth(0.08, 0.2, u) * (1 - smooth(0.82, 0.94, u));
-        L.position.set(lerp(lb.x, b.x - 0.052, grab), lerp(lb.y, b.y - 0.02, grab), lerp(lb.z, b.z, grab));
+        L.position.set(lerp(lb.x, b.x + sw.hand[0], grab), lerp(lb.y, b.y + sw.hand[1], grab), lerp(lb.z, b.z + sw.hand[2], grab));
       }
     }
   }
@@ -3596,6 +3921,29 @@ export function createViewmodel(camera, opts = {}) {
       const reach = smooth(0.08, 0.22, u) * (1 - smooth(0.8, 0.94, u));
       const dip = 1 - smooth(0.22, 0.34, u);                      // 처음에는 새 말뚝을 꺼내러 아래로
       L.position.set(lerp(lb.x, b.x - 0.004, reach), lerp(lb.y, st.position.y - 0.02 - 0.14 * dip, reach), lerp(lb.z, st.position.z + 0.1, reach));
+    }
+  }
+
+  /** 로켓 재장전: 발사관 앞을 안쪽 아래로 내리고, 왼손이 아래에서 새 로켓을 집어 와 총구 앞에 대고 밀어 넣는다. 로켓이 남아 있으면 그대로 둔다 */
+  function rocketReload(m, u, o) {
+    const down = smooth(0, 0.16, u) * (1 - smooth(0.84, 1, u));
+    o.py -= 0.03 * down; o.px -= 0.03 * down; o.rx -= 0.14 * down; o.ry += 0.3 * down; o.rz -= 0.18 * down;
+    const rk = m.parts.rocket, L = m.arms.L;
+    if (!rk) return;
+    const b = rk.userData.base.pos;
+    if (reloadEmpty) {
+      const lift = smooth(0.34, 0.48, u), seat = smooth(0.5, 0.76, u);
+      rk.visible = u > 0.3;
+      rk.position.set(b.x, b.y - 0.06 * (1 - lift), b.z - 0.15 * (1 - seat));
+    } else {
+      rk.visible = true;
+      rk.position.copy(b);
+    }
+    if (L) {
+      const lb = L.userData.base;
+      const reach = smooth(0.08, 0.24, u) * (1 - smooth(0.8, 0.94, u));
+      const dip = 1 - smooth(0.2, 0.34, u);                       // 처음에는 새 로켓을 꺼내러 아래로
+      L.position.set(lerp(lb.x, b.x - 0.004, reach), lerp(lb.y, rk.position.y - 0.034 - 0.16 * dip, reach), lerp(lb.z, rk.position.z - 0.02, reach));
     }
   }
 
@@ -3712,6 +4060,7 @@ export function createViewmodel(camera, opts = {}) {
     dt = clamp(num(dt, 0), 0, 0.1);
     s = s || {};
     applyGlbSwaps();
+    applyArmSwaps();
     if (s.weaponId && s.weaponId !== curId) setWeapon(s.weaponId);
     if (!cur) setWeapon('ar_std');
     const m = cur;
@@ -4013,6 +4362,7 @@ export function createViewmodel(camera, opts = {}) {
     for (const t of owned.texs) t.dispose();
     owned.geos.clear(); owned.mats.clear(); owned.texs.clear();
     handCache.clear();
+    armsMat = null;
     paintCache.clear();
     for (const k of Object.keys(models)) delete models[k];
     trailNow = null;
@@ -4023,7 +4373,7 @@ export function createViewmodel(camera, opts = {}) {
     /** 최상위 그룹(디버그용) */
     group: root,
     setWeapon,
-    /** 장비(주무기·보조·칼·투척)를 정했을 때 그 무기들의 Blender 모형만 미리 받는다(36종을 한꺼번에 받지 않게) */
+    /** 장비(주무기·보조·칼·투척)를 정했을 때 그 무기들의 Blender 모형만 미리 받는다(39종을 한꺼번에 받지 않게) */
     requestArt: (ids) => { for (const id of ids || []) if (typeof id === 'string') requestGlb(builderIdFor(id)); },
     play,
     update,
@@ -4031,7 +4381,7 @@ export function createViewmodel(camera, opts = {}) {
     getMuzzleWorld,
     /** 사망·관전 때 숨기기 */
     // 숨을 때와 다시 보이기 직전에 받아 둔 모형으로 바꾼다(보이는 동안 든 무기는 바꾸지 않으므로)
-    setVisible: (v) => { const nv = !!v; if (nv !== visible) { visible = false; applyGlbSwaps(); } visible = nv; root.visible = visible; syncShield(); },
+    setVisible: (v) => { const nv = !!v; if (nv !== visible) { visible = false; applyGlbSwaps(); applyArmSwaps(); } visible = nv; root.visible = visible; syncShield(); },
     /** 방패 칼 증강: 칼을 들고 있을 때만 왼손에 방패를 그린다 */
     setShield: (on) => { shieldOn = !!on; syncShield(); },
     isShieldShown: () => !!(shieldG && shieldG.visible),
@@ -4042,6 +4392,11 @@ export function createViewmodel(camera, opts = {}) {
       const key = builderIdFor(id);
       if (models[key] && models[key].glb) return 'glb';
       return hasWeaponModel(key) && !weaponModelReady(key) ? 'loading' : 'code';
+    },
+    /** 지금 든 무기의 팔을 무엇으로 그리나: 'glb'(Blender 팔 모형) | 'loading'(받는 중) | 'code'(코드 도형). 시험·QA용 */
+    getArmsState: () => {
+      if (!armsModelReady()) return hasArmsModel() ? 'loading' : 'code';
+      return cur && [cur.arms.R, cur.arms.L].some((a) => a && !a.userData.glbArm) ? 'code' : 'glb';
     },
     /** 배틀로얄 부착물 모형: { optic, grip, mag, muzzle } | null(떼기) */
     setAttachments,

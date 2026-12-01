@@ -14,7 +14,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 
 def T(x, y, z):
@@ -456,6 +456,9 @@ FINISH = {
     'darkwood':  ((0.110, 0.060, 0.032), 0.0, 0.56, (0.26, 0.16, 0.09), 0.0, 0.5, 0.3, 0.25, 700),
     'copper':    ((0.560, 0.250, 0.120), 1.0, 0.38, (0.80, 0.50, 0.32), 1.0, 0.25, 0.4, 0.06, 1200),
     'white':     ((0.620, 0.640, 0.660), 0.10, 0.45, (0.50, 0.51, 0.52), 0.8, 0.32, 0.6, 0.12, 900),
+    'lacquer':   ((0.012, 0.012, 0.014), 0.0, 0.24, (0.10, 0.10, 0.11), 0.0, 0.40, 0.3, 0.04, 1400),
+    'glove':     ((0.086, 0.088, 0.092), 0.0, 0.84, (0.20, 0.205, 0.21), 0.0, 0.74, 0.5, 1.1, 620),
+    'cloth':     ((0.044, 0.051, 0.061), 0.0, 0.94, (0.10, 0.11, 0.12), 0.0, 0.90, 0.3, 1.5, 480),
 }
 # 결이 있는 마감(나무): 긴 방향으로 늘인 잡음을 밑색에 곱한다
 GRAIN = {'wood', 'darkwood'}
@@ -598,10 +601,11 @@ def _frame(objs):
     return lo, hi
 
 
-def render_views(out_dir, wid, views, res=(1400, 560), samples=16, transparent=False, hidden=(), fmt='PNG', quality=82):
+def render_views(out_dir, wid, views, res=(1400, 560), samples=16, transparent=False, hidden=(), fmt='PNG', quality=82, roll=0.0):
     """
     지금 장면을 CPU로 그린다(그래픽 카드를 쓰지 않는다). views = [(이름, 카메라 방향(Blender 좌표), 정사영 여부), ...].
     hidden = 그리지 않을 부품 이름(재장전 때만 보이는 탄 등). 상점 그림과 모양 확인 그림에 쓴다.
+    roll = 카메라를 보는 축 둘레로 돌리는 각(도). 긴 칼처럼 가로로 누운 물건을 그림 안에서 비스듬히 놓을 때 쓴다.
     """
     sc = bpy.context.scene
     for o in sc.objects:
@@ -652,6 +656,8 @@ def render_views(out_dir, wid, views, res=(1400, 560), samples=16, transparent=F
         cam_d.clip_start, cam_d.clip_end = 0.01, 50
         cam.location = center + d * size * (3.0 if ortho else 2.4)
         q = (center - cam.location).to_track_quat('-Z', 'Y')
+        if roll:
+            q = q @ Quaternion((0.0, 0.0, 1.0), math.radians(roll))
         cam.rotation_euler = q.to_euler()
         # 카메라 축에 비친 크기에 맞춰 꽉 채운다
         right, up = q @ Vector((1, 0, 0)), q @ Vector((0, 1, 0))
@@ -680,13 +686,20 @@ SIDE = (-1.0, 0.0, 0.0)          # Blender -x = 게임 왼쪽 면(총구가 그�
 QUARTER = (-0.8, 0.55, 0.35)
 
 
-def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidden=(), thumb_dir=SIDE, thumb_ortho=True, shop_only=False):
+def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidden=(), thumb_dir=SIDE, thumb_ortho=True, shop_only=False, thumb_roll=0.0, uv_band=0.0, apart=None, morph=None, thumb=True):
     """
     모든 메시를 굽고 glb로 내보낸 뒤 상점 그림(<wid>.webp, 투명 배경 옆모습)을 그린다.
     parts: 따로 움직이는 부품 이름(탄창·노리쇠 등). 그 밖의 굽는 메시는 'body' 하나로 합친다.
     hidden: 평소에 숨는 부품(상점 그림에서 뺀다). thumb_dir: 상점 그림의 카메라 방향.
     결과 텍스처: 밑색, 금속성·거칠기(glTF 규칙: G=거칠기, B=금속성), 법선, 홈 그늘(R).
     shop_only: 굽지도 내보내지도 않고 상점 그림만 그린다(1인칭은 코드 도형을 그대로 쓰는 무기).
+    thumb_roll: 상점 그림의 카메라를 보는 축 둘레로 돌리는 각(도).
+    uv_band: 텍스처 위쪽에 비워 두는 띠의 높이(0..1). 사용자 속성 uv_fixed를 단 메시는 스스로 펼친 UV(그 띠 안)를 그대로 쓰고,
+             나머지 메시의 UV는 띠 아래(0 .. 1 - uv_band)에 펼친다. 칼날처럼 게임이 UV로 효과를 입히는 부품에 쓴다(blade.py).
+    apart: {부품 이름: (dx, dy, dz)}. 굽는 동안만 그 부품을 옆으로 치워 둔다(칼집처럼 다른 부품을 감싸는 부품이 홈 그늘을 드리우지 않게).
+    morph: {부품 이름: (변형 이름, [정점 좌표, ...])}. 굽고 난 뒤 그 부품에 모양 변형(glTF morph target) 하나를 단다. 좌표는 같은 순서로 지은
+           다른 모양의 정점(Blender 좌표)이다(팔의 손: 잡는 굵기에 따라 손가락이 벌어진다). 변형이 있으면 내보낼 때 수정자 적용을 끈다(이미 적용돼 있다).
+    thumb: False면 상점 그림을 그리지 않는다(무기가 아닌 모형).
     환경 변수 KIT_DRAFT=<폴더>를 주면 굽지 않고 모양 확인 그림(옆·3/4)만 그 폴더에 그리고 끝낸다(10초 안팎).
     """
     sc = bpy.context.scene
@@ -708,7 +721,7 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
         render_views(draft, wid, views, res=(1500, 640), samples=12, hidden=hidden)
         return None
     if shop_only:
-        render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=48, transparent=True, hidden=hidden, fmt='WEBP', quality=84)
+        render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=48, transparent=True, hidden=hidden, fmt='WEBP', quality=84, roll=thumb_roll)
         print(f'[thumb-only] {wid}', flush=True)
         return None
     bakeable = [o for o in meshes if not _is_plain(o)]
@@ -723,19 +736,25 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     bakeable = [o for o in sc.objects if o.type == 'MESH' and not _is_plain(o)]
     # 굽지 않는 메시(렌즈 등)는 가장 가까운 부품 또는 몸통 밑으로 묶이도록 이름만 유지
 
-    # UV: 굽는 메시 전부를 한 장에 펼친다
+    # UV: 굽는 메시 전부를 한 장에 펼친다. uv_fixed를 단 메시는 스스로 펼친 UV를 그대로 쓴다(위쪽 띠 uv_band 안)
     for o in bpy.context.selected_objects:
         o.select_set(False)
-    for o in bakeable:
+    free = [o for o in bakeable if not o.get('uv_fixed')]
+    for o in free:
         o.select_set(True)
         if not o.data.uv_layers:
             o.data.uv_layers.new(name='UVMap')
-    bpy.context.view_layer.objects.active = bakeable[0]
+    bpy.context.view_layer.objects.active = free[0]
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0, scale_to_bounds=False)
     bpy.ops.uv.pack_islands(rotate=True, margin=0.006)
     bpy.ops.object.mode_set(mode='OBJECT')
+    if uv_band > 0:
+        k = 1.0 - uv_band
+        for o in free:
+            for d in o.data.uv_layers.active.data:
+                d.uv.y *= k
 
     imgs = {}
     for ch, cs in (('color', 'sRGB'), ('orm', 'Non-Color'), ('normal', 'Non-Color'), ('ao', 'Non-Color'), ('metal', 'Non-Color'), ('rough', 'Non-Color')):
@@ -774,6 +793,8 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     for o in bakeable:
         o.select_set(True)
     bpy.context.view_layer.objects.active = bakeable[0]
+    for nm, d in (apart or {}).items():
+        move(bpy.data.objects[nm], d)
     sc.render.bake.margin = 6
     sc.cycles.samples = 8                 # 모서리 닳음·홈 그늘 노드가 표본마다 8~16번 더 쏜다. 8이면 얼룩이 보이지 않는다
     for ch in ('color', 'metal', 'rough'):
@@ -791,6 +812,8 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     sc.world.light_settings.distance = 0.03
     bpy.ops.object.bake(type='AO')
     print(f'[bake] {wid} ao', flush=True)
+    for nm, d in (apart or {}).items():
+        move(bpy.data.objects[nm], (-d[0], -d[1], -d[2]))
 
     # ORM 한 장: R = 홈 그늘, G = 거칠기, B = 금속성
     import numpy as np
@@ -827,6 +850,16 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     for o in bakeable:
         o.data.materials.clear()
         o.data.materials.append(fin)
+    for nm, (key_name, coords) in (morph or {}).items():
+        ob = bpy.data.objects[nm]
+        if len(coords) != len(ob.data.vertices):
+            raise RuntimeError(f'{nm}: 변형 {key_name}의 정점 수 {len(coords)}가 본 모양 {len(ob.data.vertices)}와 다르다(두 모양을 같은 순서·같은 도형으로 지어야 한다)')
+        ob.shape_key_add(name='Basis')
+        key = ob.shape_key_add(name=key_name)
+        key.value = 0.0                    # 내보낸 모형의 기본 모양은 본 모양이다(변형 값은 게임이 정한다)
+        for i, co in enumerate(coords):
+            key.data[i].co = co
+        print(f'[morph] {nm} {key_name} {len(coords)}', flush=True)
 
     for ch in ('color', 'orm', 'normal'):
         im = imgs[ch]
@@ -838,12 +871,13 @@ def bake_and_export(wid, out_dir, size=1024, parts=(), image_format='WEBP', hidd
     for o in bpy.context.selected_objects:
         o.select_set(False)
     bpy.ops.export_scene.gltf(
-        filepath=path, export_format='GLB', use_selection=False, export_apply=True, export_yup=True,
+        filepath=path, export_format='GLB', use_selection=False, export_apply=not morph, export_yup=True, export_morph=bool(morph), export_morph_normal=bool(morph),
         export_image_format=image_format, export_image_quality=65, export_texcoords=True, export_normals=True, export_tangents=False,
         export_materials='EXPORT', export_animations=False, export_extras=False, export_cameras=False, export_lights=False,
     )
     # 상점 그림: 구운 재질 그대로 옆에서 본 모습(투명 배경). 구운 그림 파일을 지우기 전에 그린다
-    render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=40, transparent=True, hidden=hidden, fmt='WEBP', quality=84)
+    if thumb:
+        render_views(out_dir, wid, [('', thumb_dir, thumb_ortho)], res=(640, 256), samples=40, transparent=True, hidden=hidden, fmt='WEBP', quality=84, roll=thumb_roll)
     keep = os.environ.get('KIT_KEEP')      # 굽은 텍스처를 확인하고 싶을 때 남길 폴더
     for ch in ('color', 'orm', 'normal'):
         src = os.path.join(out_dir, f'_{wid}_{ch}.png')
