@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 마이페이지 = 요원 기록부(OPERATOR FILE). 닉네임 변경, 포인트, 전적, 장비 3칸, 캐릭터(초상·가진 캐릭터 고르기), 찾은 비밀 스팟, 이 기기의 데이터 초기화(두 번 확인)를 보여 준다.
+ * Purpose: 마이페이지 = 요원 기록부(OPERATOR FILE). 닉네임 변경, 포인트, 전적, 장비 3칸(상점과 같은 무기 그림, 없으면 선 아이콘), 캐릭터(초상·가진 캐릭터 고르기), 찾은 비밀 스팟, 이 기기의 데이터 초기화(두 번 확인)를 보여 준다.
  *          계정 연결 칸(account.online): 구글·카카오 계정 잇기, 다른 닉네임에 연결된 계정으로 이 기기를 바꿀지 묻기, 이 기기에서 로그아웃(두 번 확인).
  *          이벤트: mypage:back, mypage:shop { tab? }. 계정이 바뀌면 index.js가 다시 그린다.
  */
@@ -92,7 +92,7 @@ export function createMyPage(ctx) {
   function renderEquip() {
     const loadout = account().loadout;
     for (const r of equipRows) {
-      const items = ownedInSlot(r.slot).map((w) => ({ id: w.id, label: loc(w, 'short') || loc(w, 'name'), glyph: weaponGlyph(w.id, w.slot), title: loc(w, 'name') }));
+      const items = ownedInSlot(r.slot).map((w) => ({ id: w.id, label: loc(w, 'short') || loc(w, 'name'), glyph: weaponGlyph(w.id, w.slot), art: w.id, title: loc(w, 'name') }));
       r.row.set(items, loadout[r.key]);
       const def = ctx.weapons.get(loadout[r.key]);
       setText(r.current, def ? loc(def, 'name') : loadout[r.key]);

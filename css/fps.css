@@ -2784,6 +2784,30 @@ html.pc-touch .sk-hz-revive.is-down { bottom: calc(180px + env(safe-area-inset-b
 .sk-res-ico { vertical-align: -.15em; }
 .sk-emo-preview .sk-uico { font-size: 12px; }
 .sk-pl-name { display: flex; align-items: center; }
+/* 무기 그림 칸(무기 선택·마이페이지): 선 아이콘 칸에 상점과 같은 모형 옆모습 그림이 들어가면(has-art, parts.js paintWeaponArt) 가로로 긴 밝은 받침이 된다.
+   어두운 총이 어두운 화면에 묻히지 않게 받침은 상점 카드와 같은 회색이고, 높이는 그 자리의 아이콘 칸 높이를 따른다. 그림이 없는 무기는 선 아이콘 칸 그대로다 */
+.sk-wart { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
+.sk-lo-ico.has-art, .sk-lc-ico.has-art, .sk-choice-ico.has-art {
+  aspect-ratio: 5 / 2; overflow: hidden; border-radius: 2px;
+  background: radial-gradient(120% 140% at 50% 38%, #8b9198 0%, #6b7178 46%, #474c53 100%); box-shadow: inset 0 0 0 1px var(--sk-edge);
+}
+.sk-lo-card .sk-lo-ico.has-art { width: auto; }
+.sk-lc-ico.has-art { height: 1em; }
+.sk-choice-ico.has-art { height: 20px; }
+.sk-my-equiprow .sk-choice-ico.has-art { height: 30px; }
+/* 좁은 카드(휴대폰·낮은 창): 무기 이름이 잘리지 않게 그림을 줄인다 */
+@media (max-height: 480px), (max-width: 560px) {
+  .sk-lo-card .sk-lo-ico.has-art { height: 20px; }
+}
+/* 세로로 든 휴대폰: 카드가 좁아 긴 이름은 두 줄로 넘긴다(가로 화면은 무기를 한 화면에 다 넣어야 해서 한 줄 그대로 둔다) */
+@media (max-width: 560px) and (min-height: 481px) {
+  .sk-lo-card .sk-lo-name { white-space: normal; }
+}
+/* 부활 대기 패널의 옆으로 미는 무기 줄: 마우스로 쓰는 창에서는 멈춤(스냅)을 끈다. 무기를 고르면 카드를 다시 그리는데, 그때 브라우저가 줄을 가까운 카드 앞머리로
+   다시 맞춰서 끝까지 민 줄이 수십 px 튈 수 있다(그림이 들어가 카드가 넓어진 뒤로 낮은 PC 창에서 눈에 띈다). 손으로 미는 화면(터치)의 멈춤은 그대로 둔다 */
+@media not all and (pointer: coarse) {
+  .sk-lc-cards, .sk-lc.is-many .sk-lc-cards { scroll-snap-type: none; }
+}
 
 /* 작전 브리핑(연습장 시트): 왼쪽 작전 요약(맵 평면도 · 목표 · 위험도 · 인원), 오른쪽 고르기 */
 .sk-brief-sheet { width: min(1000px, 100%); }
