@@ -88,6 +88,8 @@ describe('metrics·log·config', () => {
     assert.deepEqual(config.matchRules, { roundTimeMs: 30000, roundsToWin: 2, maxRounds: 3 });
     assert.equal(loadConfig([], { PORT: '7000' }).config.port, 7000);
     assert.equal(loadConfig(['--stats-sec', '5'], {}).config.statsIntervalMs, 5000);
+    assert.equal(loadConfig(['--ffa-time-sec', '90'], {}).config.matchRules.timeLimitMs, 90000, '개인전 시간 제한');
+    assert.throws(() => loadConfig(['--ffa-time-sec', '5'], {}), /--ffa-time-sec/);
     assert.throws(() => loadConfig(['--port', '70000'], {}), /--port/);
     assert.throws(() => loadConfig(['--map', 'nowhere'], {}), /--map/);
     assert.throws(() => loadConfig(['--what'], {}));

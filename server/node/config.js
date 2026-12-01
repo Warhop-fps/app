@@ -57,6 +57,7 @@ const USAGE = `사용법: node server/node.js [옵션]   방 주소: ws://<호�
   --snapshot-every <n>  스냅샷을 n틱마다 (기본 ${DEFAULTS.snapshotEvery}. 2면 15 Hz로 내려보내는 양이 약 절반)
   --room-size <n>       팀전 방 정원 (기본 ${DEFAULTS.roomSize})
   --ffa-room-size <n>   개인전 방 정원 (기본 ${DEFAULTS.ffaRoomSize})
+  --ffa-time-sec <n>    개인전 시간 제한(초, 30~3600, 기본 300)
   --kill-target <n>     개인전 목표 킬 기본값 5~20 (기본 20)
   --max-rooms <n>       방 수 상한 (기본 ${DEFAULTS.maxRooms})
   --max-per-ip <n>      한 IP의 동시 접속 (기본 ${DEFAULTS.maxPerIp}. 한 PC에서 봇을 많이 붙이는 부하 측정용으로 올린다)
@@ -101,7 +102,7 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
     allowPositionals: false,
     options: {
       port: { type: 'string' }, host: { type: 'string' }, hz: { type: 'string' },
-      'room-size': { type: 'string' }, 'ffa-room-size': { type: 'string' }, 'max-per-ip': { type: 'string' }, 'snapshot-every': { type: 'string' }, 'max-rooms-per-ip': { type: 'string' }, 'kill-target': { type: 'string' }, 'max-rooms': { type: 'string' }, 'max-rewind-ms': { type: 'string' },
+      'room-size': { type: 'string' }, 'ffa-room-size': { type: 'string' }, 'max-per-ip': { type: 'string' }, 'snapshot-every': { type: 'string' }, 'max-rooms-per-ip': { type: 'string' }, 'kill-target': { type: 'string' }, 'max-rooms': { type: 'string' }, 'max-rewind-ms': { type: 'string' }, 'ffa-time-sec': { type: 'string' },
       map: { type: 'string' }, mode: { type: 'string' }, ruleset: { type: 'string' }, 'horde-start-stage': { type: 'string' }, 'horde-prep-sec': { type: 'string' },
       origins: { type: 'string' }, 'trust-proxy': { type: 'boolean' }, 'log-level': { type: 'string' },
       'round-sec': { type: 'string' }, 'loadout-sec': { type: 'string' }, 'round-end-sec': { type: 'string' },
@@ -141,6 +142,7 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
     if (!['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'].includes(level)) throw new Error(`--log-level: 모르는 수준 ${level}`);
     c.logLevel = level;
   }
+  if (values['ffa-time-sec'] !== undefined) c.matchRules.timeLimitMs = seconds('--ffa-time-sec', values['ffa-time-sec'], 30, 3600);   // 개인전 시간 제한
   if (values['round-sec'] !== undefined) c.matchRules.roundTimeMs = seconds('--round-sec', values['round-sec'], 5, 600);
   if (values['loadout-sec'] !== undefined) c.matchRules.loadoutMs = seconds('--loadout-sec', values['loadout-sec'], 0, 60);
   if (values['round-end-sec'] !== undefined) c.matchRules.roundEndMs = seconds('--round-end-sec', values['round-end-sec'], 0, 60);
