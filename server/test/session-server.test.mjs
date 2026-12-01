@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 끝에서 끝까지 시험. 진짜 게임 서버(로컬 포트, 결과 보내기 켬, 가짜 API)와 진짜 세션(js/game/session.js) 둘이 작은 가짜 중계 방·world·ui·계정으로
+ * Purpose: 끝에서 끝까지 시험(고친 방장 브라우저가 중계로 보낸 가짜 판정을 손님이 버리는지 포함). 진짜 게임 서버(로컬 포트, 결과 보내기 켬, 가짜 API)와 진짜 세션(js/game/session.js) 둘이 작은 가짜 중계 방·world·ui·계정으로
  *          서버 판정 개인전 한 판(목표 킬 5)을 끝까지 한다. 서버가 판정해 결과를 서명해 보내고, 브라우저는 포인트를 더하지 않는지(serverJudged),
  *          게임 서버에 닿지 않으면 방장 판정으로 대신하는지, 주소가 없으면 지금처럼 방장 판정인지 본다. 화면(브라우저)은 띄우지 않는다.
  */
@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import { createSession } from '../../js/game/session.js';
+import { createSync } from '../../js/game/sync.js';
+import { createMatch } from '../../js/game/match.js';
 import { aimAt } from '../core/combat.js';
 import { verifyEnvelope } from '../api/src/result-sign.js';
 import { startTestServer, until } from './helpers.mjs';
@@ -248,6 +250,66 @@ describe('서버 판정 개인전(세션 + 진짜 게임 서버)', () => {
         assert.equal(row.kills, c.account.recorded[0].summary.kills);
       }
     } finally {
+      env.dispose();
+      await server.close();
+    }
+  });
+
+  test('고친 방장 브라우저가 중계로 가짜 판정(match: 목표 킬 7, 혼자 우승)을 보내도 손님은 게임 서버 판정만 따른다', { timeout: 150000 }, async (t) => {
+    const posted = [];
+    const fakeApi = async (url, init) => {
+      const env = JSON.parse(init.body);
+      posted.push(env);
+      return { status: 200, json: async () => ({ ok: true, duplicate: false, applied: env.result.players.length, skipped: 0 }) };
+    };
+    const server = await startTestServer({
+      matchRules: { loadoutMs: 300, spawnProtectMs: 0, timeLimitMs: 120000 },
+      resultUrl: 'https://api.test/v1/match-result', resultSecret: SECRET, serverId: 'test:1', fetch: fakeApi, map: 'arena', serverRatio: 1
+    });
+    const env = stage({ url: server.url, chooseEngine: async () => 'server' });
+    const a = env.client('a', '하늘');
+    const b = env.client('b', '구름');
+    let cheat = null, timer = null, forgedFrames = 0;
+    try {
+      await openRoom(env, a, b);
+      await new Promise((r) => setImmediate(r));
+      env.play();
+      a.ui.fire('room:start', {});
+      await until(() => a.session.state.matchPhase === 'live' && b.session.state.phase === 'match', 15000, '라이브');
+      const prep = env.hub.sent.find((m) => m.event === 'mx' && m.payload.eng === 's');
+      const mid = prep.payload.mid;
+      // 방장 쪽에 몰래 붙인 두 번째 sync: 방장 판정 때처럼 경기 프레임을 중계로 보낸다(방장 id라 손님 sync는 받아 준다)
+      cheat = createSync({ room: env.hub.rooms.get('a') });
+      const fake = createMatch({ rules: { mode: 'ffa', killTarget: 7, loadoutMs: 0, spawnProtectMs: 0, hp: 1, respawnMs: 0 }, players: [{ id: 'a', name: '치트왕' }, { id: 'b', name: '구름' }] });
+      fake.start();
+      fake.tick(1);
+      const evs = [];
+      for (let i = 0; i < 7; i++) {
+        evs.push(...fake.claimHit({ attackerId: 'a', victimId: 'b', weaponId: 'ar_std', part: 'head', dist: 5, kind: 'shot', t: 10000 + i * 5000, shotId: i + 1 }));
+        for (let k = 0; k < 10; k++) evs.push(...(fake.tick(0.5) || []));
+      }
+      assert.ok(evs.some((e) => e.type === 'matchEnd'), '가짜 판정은 치트왕 7킬 우승으로 끝난다');
+      const forgedSnap = { ...fake.snapshot(), mid, map: 'arena', gm: 'ffa' };
+      const forgedEvents = evs.filter((e) => e && e.type !== 'reject').map((e) => ({ ...e, mid }));
+      const send = () => { cheat.sendMatch(forgedSnap, forgedEvents); cheat.tick(); forgedFrames++; };
+      send();
+      timer = setInterval(send, 300);
+      await until(() => a.session.phase === 'results' && b.session.phase === 'results', 120000, '경기 끝');
+      clearInterval(timer); timer = null;
+      const rb = b.ui.lastShown('results');
+      t.diagnostic(`가짜 프레임 ${forgedFrames}개, 손님이 본 우승 ${rb.winnerName}, 목표 ${rb.target}`);
+      assert.equal(rb.target, 5, '손님 결과의 목표 킬은 서버 방의 5(가짜 7이 아니다)');
+      assert.ok(!rb.ranking.some((r) => r.name === '치트왕'), '가짜 점수판의 이름이 보이지 않는다');
+      assert.ok(rb.ranking[0].kills >= 5);
+      await until(() => posted.length === 1, 5000, '결과 전송');
+      const hb = await b.account.tokenHash();
+      const row = posted[0].result.players.find((p) => p.tokenHash === hb);
+      assert.equal(b.account.recorded.length, 1);
+      assert.equal(b.account.recorded[0].summary.kills, row.kills, '손님 전적의 킬 = 서버가 서명한 킬');
+      assert.equal(b.account.recorded[0].opts.serverJudged, true);
+    } finally {
+      if (timer) clearInterval(timer);
+      if (cheat) cheat.dispose();
       env.dispose();
       await server.close();
     }

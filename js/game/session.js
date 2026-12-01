@@ -3137,6 +3137,9 @@ export function createSession(options = {}) {
     if (hm && e.from != null && banned.has(String(e.from)) && BANNED_DROP.has(e.type)) return;
     switch (e.type) {
       case 'match':
+        // 서버 판정 경기(붙는 중 포함)에서는 점수판·킬·끝을 게임 서버만 정한다. 중계 방장은 판정 프레임을 보내지 않으므로
+        // 이때 오는 match는 고친 방장 브라우저가 꾸민 것이다(server/test/session-server.test.mjs)
+        if (serverOpening || (current && current.server)) { trace('drop relay match in a server-judged match', e.from); break; }
         onMatchData({ from: e.from, snapshot: e.snapshot, events: e.events });
         break;
       case 'fire':
