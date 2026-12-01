@@ -92,13 +92,21 @@ npx wrangler pages deploy dist --project-name warhop --branch main
 
 ## 5. ☐ 3단계: CrazyGames에 올리기 (1시간)
 
+자세한 단계·확인표·실패 표는 **`docs/CRAZYGAMES_SOP.md`**(소유자용), 요건별 준비 상태는 `docs/CRAZYGAMES_READINESS.md`. 아래는 요약이다.
+
 **A. 제출 파일 만들기** (⚙가 해도 된다)
+
+처음 한 번(묶기 도구 esbuild와 three.js 사본 설치):
+
+```powershell
+npm ci
+```
 
 ```powershell
 npm run build:crazygames
 ```
 
-성공: 저장소 폴더에 `dist-crazygames.zip`(약 8MB)이 생긴다. 광고는 꺼진 빌드다(기본 출시 규칙).
+성공: 저장소 폴더에 `dist-crazygames.zip`(약 15MB, 파일 약 257개)이 생기고, 출력에 `묶음 js/b/: 조각 …` 줄이 있다. 게임 코드와 three.js가 묶음에 들어가 CDN을 쓰지 않는다. 광고는 꺼진 빌드다(기본 출시 규칙).
 
 **B. 개발자 포털**
 
@@ -111,17 +119,18 @@ npm run build:crazygames
 
 | 확인 | 성공 기준 |
 |---|---|
-| 첫 화면 | 영어로 뜬다. 이름 `Warhop` |
+| 첫 화면 | 진행 막대(LOADING %)가 오르고 영어로 뜬다. 이름 `Warhop` |
 | 연습장 한 판 | 조작, 소리, 일시정지(Esc) 정상 |
 | 멀티 | 방 만들기 → 다른 기기(휴대폰)에서 같은 방 입장 → 채팅 한 줄 |
 | 없어야 하는 것 | 구글·카카오 로그인, 코인 충전(토스), 게임 안 전체 화면 단추, 다른 사이트 링크 |
 | 브라우저 콘솔(F12 → Console) | 빨간 줄에 `origin_not_allowed`, `Content Security Policy`가 없어야 한다 |
+| SDK 이벤트 | `loadingStart`→`loadingStop` 한 번씩, 경기 중 `gameplayStart`, 일시정지·결과·메뉴에서 `gameplayStop`, 이긴 판에 `happytime` |
 
-문제가 있으면 화면과 콘솔을 캡처해서 보낸다.
+전체 확인표(14줄)는 `docs/CRAZYGAMES_SOP.md` 4절. 문제가 있으면 화면과 콘솔을 캡처해서 보낸다.
 
 ## 6. ☐ 4단계: 표지·영상·설명 (반나절~하루)
 
-규칙 원문은 `docs/PORTAL.md` 5절.
+규칙 원문은 `docs/PORTAL.md` 5절, 제출 양식 칸별로 넣을 글은 `docs/CRAZYGAMES_SOP.md` 6절(그쪽이 최신).
 
 | 자료 | 규격 | 금지 |
 |---|---|---|
@@ -316,7 +325,8 @@ curl.exe -sI https://warhop.minkyulabs.com/
 | PR Checks에 빨간 X / "has conflicts" | 검사 실패 / 앞 PR과 겹침 | 머지하지 말고 링크를 보낸다 |
 | CrazyGames 미리보기에서 방 접속 실패, 콘솔 `origin_not_allowed` | 중계 Worker가 옛 허용 목록 | `cd server/relay; npx wrangler deploy; cd ../..` 후 다시 |
 | 미리보기 콘솔에 `Content Security Policy` | 빌드가 옛 브랜치 | main을 `git pull` 뒤 `npm run build:crazygames` 다시 |
-| zip 업로드 거절 | 파일 수·크기 | `docs/PORTAL.md` 1절 기준(1500개, 250MB). 보통 걸리지 않는다(약 270개, 8MB) |
+| zip 업로드 거절 | 파일 수·크기 | `docs/PORTAL.md` 1절 기준(1500개, 250MB). 보통 걸리지 않는다(약 257개, 15MB) |
+| `npm run build:crazygames`가 `esbuild가 없습니다` | `npm ci`를 안 함 | 5절 A의 `npm ci` |
 | plan에 `to destroy` 1 이상 | 폴더·tfvars 오타 | **apply하지 않고** 묻는다 |
 | `EntityAlreadyExists ... token.actions.githubusercontent.com` | OIDC 공급자가 이미 있음 | IAM → 자격 증명 공급자의 ARN을 `terraform.tfvars`에 `github_oidc_provider_arn = "arn:..."`로 넣고 다시 plan |
 | Actions `Not authorized to perform sts:AssumeRoleWithWebIdentity` | 저장소 이름 / main 아닌 브랜치 | plan 출력의 저장소가 `Warhop-fps/app`인지, Run workflow 브랜치가 `main`인지 |
