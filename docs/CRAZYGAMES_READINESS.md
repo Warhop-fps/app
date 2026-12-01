@@ -42,7 +42,7 @@
 | 1.10 | 크롬북 4 GB RAM에서 부드럽게 | ⚠️ | 잴 수 없음. 품질 '자동'이 느린 프레임(24 ms 넘게 3초)에서 단계적으로 낮춘다(`js/engine/renderer.js`), 휴대폰은 저사양으로 시작 | — |
 | 1.11 | 휴대폰 조작은 터치 감지 대신 SDK `systemInfo` | ✅ | QA: 마우스 화면인데 SDK가 `device.type = mobile`이면 터치 조작이 켜지고 저사양으로 시작 | `main.js`가 포털에서 `platform.deviceType`을 따른다(`?touch=`가 앞선다) |
 | 1.12 | `body`에 `user-select: none` | ✅ | `index.html` 기본 스타일 | — |
-| 1.13 | iOS: 멈춘 AudioContext는 사용자 입력 안에서 `resume()` | ✅ | 첫 입력에서 언락하고, 그 뒤에도 입력마다 멈췄으면 다시 켠다 | `audio.resume()`, `world.js`가 언락 뒤에도 듣기를 남김 |
+| 1.13 | iOS: 멈춘 AudioContext는 사용자 입력 안에서 `resume()` | ✅ | 첫 입력에서 언락하고, 화면이 다시 보이거나 광고가 끝나면 다음 입력 한 번에서 `resume()` | `audio.resume()`, `world.js`(visibilitychange), `platform/wire.js`(광고 뒤) |
 | 1.14 | 휴대폰 앱 전체 화면의 안전 영역 | ✅ | `css/touch.css`가 `env(safe-area-inset-*)`를 쓴다 | — |
 | 1.15 | 화면 방향은 제출 때 정하고 사이트가 지킨다 | ✅ | 가로로 제출. 세로로 들면 게임이 가로 안내를 띄우고, 돌리면 사라진다(QA) | — |
 | 1.16 | 개인 정보를 모으면 새 이용자에게 개인정보 처리방침 안내 | ⚠️ | 닉네임·전적·건의를 우리 서버에 저장한다. `privacy.html`이 제출본에 들어 있지만 게임 안에서 그리로 가는 안내가 없고, 내용이 한국어뿐이다 | 소유자 결정(6절 1) |
@@ -131,7 +131,7 @@
 | `js/platform/*` | `happytime` 간격, 늦게 준비된 SDK에 상태 다시 보내기, `locale`·`deviceType`, 포털 판별을 `detect.js`로 |
 | `js/core/i18n.js`, `js/core/lang/common.js` | `adoptLocale`, 포털 첫 언어, WebGL 안내 글자 |
 | `js/ui/results.js` | 이긴 결과에서 `happytime` 한 번(`resultIsWin`) |
-| `js/fx/audio.js`, `js/game/world.js` | 멈춘 소리를 입력마다 다시 켜기(iOS) |
+| `js/fx/audio.js`, `js/game/world.js`, `js/platform/wire.js` | 멈춘 소리를 다시 보일 때·광고 뒤 다음 입력에서 켜기(iOS) |
 | `tools/qa/scenarios/crazygames.mjs`(새), `tools/qa/server.mjs` | 가짜 SDK QA, 부팅 시간 재기용 gzip |
 | `tests/crazygames.test.mjs`(새) | 신호·승리 판정·묶음 `index.html`·integrity 시험 |
 | `tools/check-headers.mjs` | 빌드 산출물 폴더(`dist`, `dist-crazygames`)는 머리말 검사에서 뺀다 |
