@@ -143,7 +143,7 @@ export default {
   'shop.av.team': ['{team} 팀', '{team} Team'],
   'shop.av.mine': ['내 캐릭터', 'My Character'],
   'shop.av.now': ['지금 캐릭터', 'Current'],
-  'shop.av.tip': ['키와 맞는 판정은 모든 캐릭터가 같아요. 정예·특수·코인 전용 캐릭터는 전투 분석 장비를 써요. 전투복과 표식은 팀 색이라 어느 캐릭터든 팀이 잘 보여요.', 'Every character has the same height and hitboxes. Elite, Special and Coin-only characters carry combat intel gear. Uniforms and markings use team colors, so teams stay easy to read.'],
+  'shop.av.tip': ['맞는 판정은 모든 캐릭터가 같아요(보이는 키만 달라요). 정예, 특수, 코인 전용 캐릭터는 전투 분석 장비를 써요. 전투복과 표식은 팀 색이라 어느 캐릭터든 팀이 잘 보여요.', 'Every character has the same hitboxes (only the visible height differs). Elite, Special and Coin-only characters carry combat intel gear. Uniforms and markings use team colors, so teams stay easy to read.'],
   'shop.av.teamColor': ['초상 팀 색', 'Portrait team color'],
   'shop.av.bought': ['{name}을(를) 샀어요. 남은 포인트 {p}. 장착을 누르면 바로 입어요.', 'Bought {name}. {p} left. Hit Equip to wear it.'],
   'shop.av.cantBuy': ['이 캐릭터는 살 수 없어요.', 'This character can\'t be bought.'],

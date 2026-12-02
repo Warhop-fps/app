@@ -19,11 +19,11 @@ const A = (o) => Object.freeze({ tier: 'standard', intel: false, coinOnly: false
 export const AVATARS = Object.freeze([
   A({ id: 'av_trooper', name: '보병', nameEn: 'Trooper', icon: '🪖', price: 0, desc: '전술 헬멧과 방탄 조끼. 처음부터 함께하는 기본 대원', descEn: 'Tactical helmet and body armor. Your default operator' }),
   A({ id: 'av_scout', name: '정찰병', nameEn: 'Scout', icon: '🔭', price: 300, desc: '후드와 이마에 올린 고글, 가벼운 가슴 조끼와 쌍안경', descEn: 'Hood, goggles up, light chest rig and binoculars' }),
-  A({ id: 'av_sapper', name: '공병', nameEn: 'Sapper', icon: '🛠️', price: 600, desc: '흰 안전모와 귀마개·헤드램프, 공구 벨트와 무릎 보호대', descEn: 'White hard hat, ear muffs, headlamp, tool belt and knee pads' }),
+  A({ id: 'av_sapper', name: '공병', nameEn: 'Sapper', icon: '🛠️', price: 600, desc: '흰 안전모와 귀마개, 헤드램프, 공구 벨트와 무릎 보호대', descEn: 'White hard hat, ear muffs, headlamp, tool belt and knee pads' }),
   A({ id: 'av_signal', name: '통신병', nameEn: 'Signalman', icon: '📻', price: 800, desc: '정찰모와 헤드셋, 등에 멘 무전기와 긴 안테나', descEn: 'Patrol cap, headset and a backpack radio with a long antenna' }),
   A({ id: 'av_ranger', name: '사막 레인저', nameEn: 'Desert Ranger', icon: '🌵', price: 1000, desc: '챙 넓은 모자와 선글라스, 목에 두른 스카프와 수통', descEn: 'Wide-brim hat, sunglasses, neck scarf and canteen' }),
   A({ id: 'av_night', name: '야간 작전병', nameEn: 'Night Ops', icon: '🌙', price: 1400, desc: '검은 복면과 이마에 올린 야간 투시경, 검은 판 조끼', descEn: 'Black balaclava, NVGs up, black plate carrier' }),
-  A({ id: 'av_heavy', name: '중장갑병', nameEn: 'Juggernaut', icon: '🛡️', price: 2000, desc: '얼굴 가리개 헬멧과 두꺼운 판 갑옷, 어깨·무릎 보호대', descEn: 'Visored helmet, heavy plate armor, shoulder and knee guards' }),
+  A({ id: 'av_heavy', name: '중장갑병', nameEn: 'Juggernaut', icon: '🛡️', price: 2000, desc: '얼굴 가리개 헬멧과 두꺼운 판 갑옷, 어깨, 무릎 보호대', descEn: 'Visored helmet, heavy plate armor, shoulder and knee guards' }),
   // 정예 대원(여성 체형): 전투 분석 장비
   A({ id: 'av_medic', tier: 'elite', intel: true, name: '의무병', nameEn: 'Combat Medic', icon: '🩹', price: 2400, desc: '베레모와 낮게 묶은 머리, 등에 멘 구급 배낭과 허벅지 구급 주머니', descEn: 'Beret, low ponytail, a med pack on her back and a thigh aid pouch' }),
   A({ id: 'av_marksman', tier: 'elite', intel: true, name: '저격수', nameEn: 'Marksman', icon: '🎯', price: 2800, desc: '야구 모자 뒤로 뺀 긴 포니테일, 어깨에 두른 위장 망토와 거리 측정기', descEn: 'Long ponytail through a ball cap, a camo shoulder cape and a rangefinder' }),
