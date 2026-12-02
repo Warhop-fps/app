@@ -414,10 +414,13 @@ export function createHordeView(o) {
   function event(ev) {
     if (!active || !ev) return;
     if (ev.type === 'yasuo' && Array.isArray(ev.pos)) {
-      if (ev.kind === 'shockwave') {
-        const dir = Array.isArray(ev.dir) ? ev.dir : [0, 0, -1];
-        fxAnims.push({ kind: 'shockwave', pos: ev.pos, dir, yaw: Math.atan2(-dir[0], -dir[2]), range: Number(ev.range) || 14, at: performance.now(), dur: ev.ms || 700, color: 0xbdeeff });
-        play('katana_heavy', { pos: ev.pos });
+      // 어느 검사의 검: 회오리(앞으로 날아가는 고리 기둥), 공중 연타 시작(큰 고리)·착지(작은 고리)
+      if (ev.kind === 'tornado') {
+        fxAnims.push({ kind: 'tornado', pos: ev.pos, dir: Array.isArray(ev.dir) ? ev.dir : [0, 0, -1], r: 1.2, at: performance.now(), dur: ev.ms || 900, color: 0xbdeeff });
+        play('katana_swing', { pos: ev.pos });
+      } else {
+        fxAnims.push({ kind: 'ring', pos: ev.pos, r: ev.kind === 'ult' ? 2 : 1.2, at: performance.now(), dur: 500, color: 0x9edbff });
+        if (ev.kind === 'ult') play('katana_heavy', { pos: ev.pos });
       }
       return;
     }
@@ -1312,23 +1315,22 @@ export function createHordeView(o) {
   }
 
   function drawFx(now) {
-    fxRings.begin(); fxStrips.begin();
+    fxRings.begin();
     for (let i = fxAnims.length - 1; i >= 0; i--) {
       const a = fxAnims[i];
       const u = (now - a.at) / a.dur;
       if (u >= 1) { fxAnims.splice(i, 1); continue; }
-      if (a.kind === 'shockwave') {
-        // 방장 판정과 같은 모양: 출발점 반폭 1 m에서 끝 2.2 m로 넓어지며 바닥을 따라 range만큼 나아간다
-        const travel = u * a.range, half = 1 + 1.2 * u;
-        for (let j = 0; j < 3; j++) {
-          const r = fxStrips.take();
+      if (a.kind === 'tornado') {
+        // 회오리: 위로 갈수록 넓어지는 고리 다섯 겹이 돌며 방장 판정처럼 14 m 앞으로 나아간다
+        const travel = u * 14;
+        for (let j = 0; j < 5; j++) {
+          const r = fxRings.take();
           if (!r) break;
-          const d = Math.max(0, travel - j * 1.1);
-          r.position.set(a.pos[0] + a.dir[0] * d, a.pos[1] + 0.06, a.pos[2] + a.dir[2] * d);
-          r.rotation.set(0, a.yaw, 0);
-          r.scale.set(half * 2 * (1 - 0.18 * j), 1, 0.9);
+          const sway = Math.sin(now * 0.02 + j * 1.3) * 0.18;
+          r.position.set(a.pos[0] + a.dir[0] * travel + sway, a.pos[1] - 0.6 + j * 0.55, a.pos[2] + a.dir[2] * travel + Math.cos(now * 0.02 + j * 1.3) * 0.18);
+          r.scale.setScalar((0.45 + j * 0.28) * (1 - 0.2 * u));
           r.material.color.setHex(a.color);
-          r.material.opacity = 0.75 * (1 - u) * (1 - 0.3 * j);
+          r.material.opacity = 0.8 * (1 - u);
         }
       } else {
         const r = fxRings.take();
@@ -1339,7 +1341,7 @@ export function createHordeView(o) {
         r.material.opacity = 0.8 * (1 - u);
       }
     }
-    fxRings.end(); fxStrips.end();
+    fxRings.end();
   }
 
   /* ---------- 쓰러진 동료 표시 ---------- */
