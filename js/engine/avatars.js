@@ -42,7 +42,7 @@ import { tagText, tagShown } from './nametag.js';
 import { OPERATOR_IDS, heightOf } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
 import { OperatorBody, loadOperators, operatorsReady, paintIdOf } from './operator-model.js';
-import { paintState, paintTexture } from './operator-paint.js';
+import { onPaintEnabled, paintState, paintTexture } from './operator-paint.js';
 import { VOXEL_KIT, voxelGlassesGeometry } from './operator-voxel.js';
 import { corpseState } from './corpse.js';
 import { createEmoteFx } from './emote-fx.js';
@@ -130,7 +130,7 @@ class Avatar {
   /** 모델을 받으면 몸을 붙인다(그 전에 바뀐 팀·대원·무기·쓰러짐도 그대로) */
   attachBody(tpl) {
     if (this.body) return;
-    const b = this.body = new OperatorBody(tpl, this.avatarId, this.team);
+    const b = this.body = new OperatorBody(tpl, this.avatarId, this.team, this.mgr.voxel ? VOXEL_KIT : null);
     this.root.add(b.root);
     b.setHeldKey(this.heldKey);
     if (this.held) b.setHeld(this.held);
@@ -391,9 +391,17 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
     map.delete(id);
   }
 
+  /** 무늬 받기가 다시 켜지면(품질 낮음 → 그 위) 지금 있는 몸의 재질을 다시 고른다 */
+  function refreshPaint() {
+    for (const a of map.values()) if (a.body) a.body.setLook(a.body.avatarId, a.body.team);
+    if (local && local.body) local.body.setLook(local.body.avatarId, local.body.team);
+  }
+  const offPaint = onPaintEnabled(refreshPaint);
+
   return {
     add,
     remove,
+    refreshPaint,
     get: (id) => map.get(id) || null,
     has: (id) => map.has(id),
     list: () => Array.from(map.values()),
@@ -508,6 +516,7 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
       if (local) { local.dispose(); local = null; }
       if (warm) { warm.dispose(); warm = null; }
       fx.dispose();
+      offPaint();
     }
   };
 }
@@ -570,6 +579,8 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
       for (const fn of listeners) { try { fn(); } catch (err) { console.warn('[avatars] 초상 갱신 오류', err); } }
     }, 0);
   }
+  // 품질 낮음에서 그린 정점색 초상은 무늬 받기가 다시 켜지면 지우고 다시 그린다
+  onPaintEnabled(() => { cache.clear(); waiting.clear(); notify(); });
   function waitPaint(key, id) {
     const pid = paintIdOf(id);
     if (!pid || waiting.has(key) || paintState(pid) !== 'loading') return;

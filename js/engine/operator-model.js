@@ -499,7 +499,7 @@ const V = () => new THREE.Vector3();
 const Q = () => new THREE.Quaternion();
 
 export class OperatorBody {
-  constructor(tpl, avatarId, team) {
+  constructor(tpl, avatarId, team, voxel = null) {
     this.tpl = tpl;
     this.root = cloneRig(tpl.rigRoot);
     this.space = this.root.getObjectByName('operator:space');
@@ -521,7 +521,7 @@ export class OperatorBody {
       r.lpos.toArray(this.animPose, o); r.lq.toArray(this.animPose, o + 3); r.lscale.toArray(this.animPose, o + 7);
     });
     this.avatarId = null; this.team = null;
-    this.voxel = null;        // 블록 대원 묶음(setVoxel). null이면 보통 몸
+    this.voxel = voxel || null;   // 블록 대원 묶음(setVoxel). null이면 보통 몸. 처음부터 블록이면 쓰지 않을 실사 무늬를 받지 않는다
     this.setLook(avatarId, team);
 
     this.mixer = new THREE.AnimationMixer(this.model);

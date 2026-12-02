@@ -18,7 +18,7 @@ import { createUI } from '../ui/index.js';
 import { WEAPONS } from '../weapons/defs.js';
 import { createAvatarPortraits } from '../engine/avatars.js';
 import { prefetchPaint } from '../engine/operator-model.js';
-import { setPaintEnabled } from '../engine/operator-paint.js';
+import { setPaintEnabled, setPaintMaxSize } from '../engine/operator-paint.js';
 import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
 import { wirePlatform } from '../platform/wire.js';
@@ -183,7 +183,12 @@ export async function install(ctx) {
   // 대원 덧칠 무늬(2048² webp, 대원마다 한 장): 부팅 때 모두 받지 않는다. 대원이 처음 보일 때 받고(operator-model.js paintMaterialOf),
   // 내 캐릭터 것만 메뉴를 누를 수 있게 된 뒤 미리 받는다(prefetchMyPaint). 품질 '낮음'(설정 또는 휴대폰 자동 시작)이면 새로 받지 않는다.
   // 자동 품질이 프레임 때문에 내려가도 켜 둔다(경기 중에 대원마다 칠이 달라지지 않게)
-  setPaintEnabled(!(ctx.renderer && ctx.renderer.quality === 'low'));
+  // 휴대폰(터치)은 무늬를 1024²로 줄여 올린다(GPU 메모리 대원마다 약 22 MB → 5.5 MB). 품질을 '높음'으로 고른 PC는 원본 2048²
+  function applyPaintQuality(q) {
+    setPaintMaxSize(q === 'high' || !(ctx.flags && ctx.flags.touch) ? 2048 : 1024);
+    setPaintEnabled(q !== 'low');
+  }
+  applyPaintQuality(ctx.renderer && ctx.renderer.quality);
   let paintPrefetchOn = false;
   function prefetchMyPaint() {
     if (!paintPrefetchOn) return;
@@ -298,7 +303,8 @@ export async function install(ctx) {
     bus.on('screen:change', onScreenChange),
     bus.on('account:change', onAccountChange),
     bus.on('account:change', prefetchMyPaint),   // 로그인·장착으로 내 캐릭터가 바뀌면 그 무늬를 받는다(메뉴가 뜬 뒤에만)
-    bus.on('settings:change', (e) => { if (e && e.key === 'quality') setPaintEnabled(e.value !== 'low'); }),
+    // 설정 초기화(key '*')도 품질을 바꾼다
+    bus.on('settings:change', (e) => { if (e && (e.key === 'quality' || e.key === '*')) applyPaintQuality(e.key === '*' ? e.settings && e.settings.quality : e.value); }),
     bus.on('account:nickname-conflict', (e) => gate.onConflict(e)),
     bus.on('account:notice', takeAccountNotice),
     bus.on('app:error', (e) => toast.notify((e && e.message) || t('common.error'))),

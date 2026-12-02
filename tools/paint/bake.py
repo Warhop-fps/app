@@ -78,7 +78,7 @@ def main(argv):
     atlas_cfg = layout['atlas']
     A = atlas_cfg['size']
     try:
-        atlas = Image.open(out_path).convert('RGB') if voxel else None
+        atlas = Image.open(out_path).convert('RGB')   # 실사·블록 어느 쪽을 구워도 다른 쪽 칸은 그대로 둔다
     except FileNotFoundError:
         atlas = None
     if atlas is None or atlas.size != (A, A):

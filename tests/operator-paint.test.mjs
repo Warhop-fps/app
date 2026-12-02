@@ -195,7 +195,7 @@ test('연결: 초상·미리 보기·부팅·배포·검사 스크립트가 무�
   assert.ok(game.includes('portraits.onChange(() => ui.setAvatarArt(art))'));
   // 내 캐릭터 무늬는 메뉴가 뜬 뒤 한가할 때 미리 받고, 품질 '낮음'이면 새로 받지 않는다
   assert.ok(game.includes('whenIdle(prefetchMyPaint)'));
-  assert.ok(game.includes("setPaintEnabled(!(ctx.renderer && ctx.renderer.quality === 'low'))"));
+  assert.ok(game.includes("setPaintEnabled(q !== 'low')") && game.includes('applyPaintQuality(ctx.renderer && ctx.renderer.quality)'));
   // 모델 재질은 무늬가 있고 받을 수 있을 때만 대원 전용 재질을 만든다
   assert.ok(/const key = paintIdOf\(id\);\s+if \(!key\) return tpl\.material;/.test(src('js/engine/operator-model.js')));
   // 배포: assets 폴더째 복사하고, 모델 폴더 아래는 1년 캐시(판 번호로 새로 받게 한다)

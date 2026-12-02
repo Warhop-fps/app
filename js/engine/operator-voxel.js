@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { operatorMaterial } from './operator-model.js';
-import { PAINTED } from './operator-paint.js';
+import { PAINTED, hasPaint } from './operator-paint.js';
 import { TEAM_LOOK } from './operator-look.js';
 import { voxelArrays, voxelTeamColors, voxelKeyOf, VOXEL_HEAD } from './operator-voxel-boxes.js';
 
@@ -94,7 +94,7 @@ export const VOXEL_PAINTED = new Set([]);
 /** 블록 대원 재질: 블록 칸까지 덧칠한 대원은 무늬의 블록 칸을 쓰는 재질(operatorMaterial(id, true), 대원마다 하나), 없으면 공용 재질 */
 export function voxelMaterialOf(tpl, id) {
   const key = voxelKeyOf(id);
-  if (!PAINTED.has(key) || !VOXEL_PAINTED.has(key)) return tpl.material;
+  if (!VOXEL_PAINTED.has(key) || !hasPaint(key)) return tpl.material;   // 받기가 꺼진 동안(품질 낮음)은 캐시하지 않고 공용 재질
   const c = cacheOf(tpl);
   let m = c.mats.get(key);
   if (!m) { m = operatorMaterial(key, true); c.mats.set(key, m); }
