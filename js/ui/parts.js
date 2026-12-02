@@ -151,11 +151,12 @@ export function avatarTierBadge(a) {
 
 /**
  * 캐릭터 초상 칸(core/avatar-defs.js의 항목 a). paint(artFn, team, next?): artFn(id, team) → 그림 주소 | null.
- * 그림이 없으면(그릴 렌더러가 없는 데모 등) 아이콘을 보여 준다. 같은 캐릭터·팀이면 다시 부르지 않는다. next를 주면 그 캐릭터로 바꾼다.
+ * 그림이 없으면(그릴 렌더러가 없는 데모 등) 아이콘을 보여 준다. 같은 캐릭터·팀이고 받은 그림 주소도 같으면 칸을 건드리지 않는다. next를 주면 그 캐릭터로 바꾼다.
  */
 export function avatarArtEl(a, cls = '') {
   let cur = a;
   let key = '';
+  let shown = null;
   const img = h('img', { class: 'sk-av-img', alt: '', draggable: 'false', hidden: true });
   // 그림이 없을 때(그릴 렌더러가 없는 데모 등)는 이모지 대신 헬멧 선 아이콘
   const ico = h('span', { class: 'sk-av-ico' }, uiIcon('helmet'));
@@ -165,10 +166,12 @@ export function avatarArtEl(a, cls = '') {
     paint(artFn, team, next) {
       if (next && next !== cur) { cur = next; key = ''; }
       const k = cur.id + ':' + team;
-      if (k === key) return;
+      // 공급자는 그려 둔 그림을 바로 돌려준다. 같은 캐릭터·팀이어도 그림이 바뀌었으면(덧칠 무늬를 받아 다시 그림) 바꾼다
       let url = null;
       try { url = typeof artFn === 'function' ? artFn(cur.id, team) : null; } catch (err) { url = null; }
+      if (k === key && url === shown) return;
       key = url ? k : '';
+      shown = url;
       if (url) img.src = url;
       img.hidden = !url;
       ico.hidden = !!url;

@@ -20,6 +20,7 @@
  *   avatars.compileWarm(webglRenderer, camera) // 그림자 켬·끔 등 품질이 바뀐 뒤 셰이더만 다시 준비
  *   createAvatarPortraits(webglRenderer).get(id, team) → 'data:image/png…' | null   // 상점·마이페이지 초상(같은 모델로 한 번씩 그려 둔다)
  *   createAvatarPortraits(webglRenderer).stage(canvas, id, team, emote, dt) → boolean  // 상점 이모트 미리 보기: 그 대원이 이모트를 하는 한 장면을 canvas에
+ *   createAvatarPortraits(webglRenderer).onChange(fn) → 끄기   // 덧칠 무늬를 받아 초상을 다시 그려야 할 때 fn()(정점색 초상을 무늬 초상으로 바꾼다)
  *
  * 모델(engine/operator-model.js): Quaternius Ultimate Modular Men SWAT(CC0) 몸에 대원마다 다른 머리 장비를 붙였다(PRODUCT_PLAN.md 4절).
  *   키와 히트박스는 모두 같다(체형 보정은 engine/operator-build.js, 히트박스 안쪽에서만). 전투복은 어두운 팀 색, 완장·어깨 패치·가슴·등 표식·헬멧 띠는 밝은 팀 색이다.
@@ -39,7 +40,8 @@ import { SnapshotBuffer, lerpAngle } from './interp.js';
 import { tagText, tagShown } from './nametag.js';
 import { OPERATOR_IDS } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
-import { OperatorBody, loadOperators, operatorsReady } from './operator-model.js';
+import { OperatorBody, loadOperators, operatorsReady, paintIdOf } from './operator-model.js';
+import { paintState, paintTexture } from './operator-paint.js';
 import { corpseState } from './corpse.js';
 import { createEmoteFx } from './emote-fx.js';
 
@@ -531,6 +533,24 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
   let broken = !three || typeof three.setRenderTarget !== 'function' || typeof document === 'undefined';
   const ready = loadOperators();
   ready.catch(() => {});
+  // 덧칠 무늬(operator-paint.js)를 받는 중에 그린 초상은 정점색이다. 무늬가 오면 그 초상을 지우고 onChange로 다시 그리게 한다(메뉴를 막지 않는다)
+  const waiting = new Map();   // 초상 키 → 기다리는 무늬의 대원 id
+  const listeners = new Set();
+  let notifyQueued = false;
+  function notify() {
+    if (notifyQueued) return;
+    notifyQueued = true;
+    setTimeout(() => {   // 여러 무늬가 한꺼번에 와도 한 번만 다시 그린다
+      notifyQueued = false;
+      for (const fn of listeners) { try { fn(); } catch (err) { console.warn('[avatars] 초상 갱신 오류', err); } }
+    }, 0);
+  }
+  function waitPaint(key, id) {
+    const pid = paintIdOf(id);
+    if (!pid || waiting.has(key) || paintState(pid) !== 'loading') return;
+    waiting.set(key, pid);
+    paintTexture(pid, () => { waiting.delete(key); cache.delete(key); notify(); });
+  }
 
   function setup(type) {
     const src = new THREE.WebGLRenderTarget(width * 2, height * 2, { type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, generateMipmaps: false });
@@ -672,6 +692,7 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
       if (ok) {
         toCanvas();
         url = P.canvas.toDataURL('image/png');
+        waitPaint(key, id);
       }
     } catch (err) {
       console.warn('[avatars] 초상을 그리지 못했어요', err);
@@ -687,8 +708,12 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
     stage,
     ready,
     get size() { return cache.size; },
+    /** 덧칠 무늬를 받는 중이라 정점색으로 그려 둔 초상 수(받지 못한 무늬는 세지 않는다) */
+    get pending() { let n = 0; for (const pid of waiting.values()) if (paintState(pid) === 'loading') n++; return n; },
+    /** 무늬가 와서 초상을 다시 그려야 할 때 fn()을 부른다. 돌려받은 함수로 끈다 */
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     dispose() {
-      release(); cache.clear();
+      release(); cache.clear(); listeners.clear(); waiting.clear();
       if (poser) { poser.dispose(); poser = null; }
       if (actorFx) { actorFx.dispose(); actorFx = null; }
       if (actor) { actor.dispose(); actor = null; }

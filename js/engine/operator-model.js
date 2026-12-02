@@ -31,7 +31,7 @@ import { hairOf } from './operator-hair.js';
 import { solveTwoBone } from './limb-ik.js';
 import { sampleEmote, fk, sideRot, emoteEvents, emoteProp } from './emoteanim.js';
 
-import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, PAINTED } from './operator-paint.js';
+import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, hasPaint } from './operator-paint.js';
 export const OPERATOR_MODEL_URL = new URL('../../assets/models/operators/operators.glb', import.meta.url).href;
 export const MODEL_SCALE = 0.96;
 /**
@@ -454,11 +454,23 @@ function geometryOf(tpl, id, team) {
   return g;
 }
 
-/** 대원 몸 재질: 덧칠 무늬가 있는 대원은 대원마다 하나(두 팀이 함께 쓴다), 없으면 공용 재질 */
-function paintMaterialOf(tpl, id) {
+/** 캐릭터 id → 칠할 덧칠 무늬의 대원 id(모양이 같은 첫 대원). 무늬가 없거나 꺼져 있거나 받지 못했으면 null */
+export function paintIdOf(id) {
   const look = lookOf(id);
   const key = OPERATOR_IDS.find((k) => lookOf(k) === look);
-  if (!PAINTED.has(key)) return tpl.material;
+  return key && hasPaint(key) ? key : null;
+}
+
+/** 내 캐릭터처럼 곧 보일 대원의 무늬를 미리 받기 시작한다(이미 받았거나 무늬가 없으면 아무 일도 없다). 받기 시작했으면 true */
+export function prefetchPaint(id) {
+  const key = paintIdOf(id);
+  return !!(key && paintTexture(key));
+}
+
+/** 대원 몸 재질: 덧칠 무늬가 있는 대원은 대원마다 하나(두 팀이 함께 쓴다), 없으면 공용 재질 */
+function paintMaterialOf(tpl, id) {
+  const key = paintIdOf(id);
+  if (!key) return tpl.material;
   let m = tpl.paintMaterials.get(key);
   if (!m) { m = operatorMaterial(key); tpl.paintMaterials.set(key, m); }
   return m;

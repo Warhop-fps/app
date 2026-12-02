@@ -151,21 +151,50 @@ export const PAINT_FRAG_COLOR = [
 /** 덧칠 무늬가 있는 대원 id(tools/paint/bake.py가 굽고 이 목록에 넣는다). 없는 대원은 정점색 그대로 그린다 */
 export const PAINTED = new Set(['av_medic']);
 
+/**
+ * 무늬 판(版). 이미 배포한 대원의 무늬를 다시 구워 같은 이름으로 덮을 때 1 올린다.
+ * 모델 자산은 1년 immutable 캐시(_headers /assets/models/*)라 주소가 같으면 옛 그림이 남는다. 주소 끝 ?r=가 바뀌면 새로 받는다
+ */
+export const PAINT_REV = 1;
+
 /** 무늬 파일 주소 */
 export function paintUrl(id) {
-  return new URL(`../../assets/models/operators/paint/${id}.webp`, import.meta.url).href;
+  return new URL(`../../assets/models/operators/paint/${id}.webp?r=${PAINT_REV}`, import.meta.url).href;
 }
 
 const cache = new Map();
+/** 새 무늬를 받아도 되는지. 품질 '낮음'이면 끈다(setPaintEnabled). 이미 받은 무늬는 그대로 쓴다 */
+let enabled = true;
+
+/** 새 무늬 받기를 켜고 끈다(낮은 품질이면 끈다). 끄면 아직 받지 않은 대원은 정점색으로 그린다 */
+export function setPaintEnabled(on) { enabled = !!on; }
+export function paintEnabled() { return enabled; }
 
 /**
- * 대원 무늬(THREE.Texture)를 한 번만 받는다. 없는 대원은 null. 받는 동안에도 텍스처를 돌려주고, 다 받으면 onLoad를 부른다.
+ * 대원 무늬 상태: 'none'(목록에 없거나 꺼져 있어 받지 않음) | 'idle'(아직 부르지 않음) | 'loading' | 'ready' | 'failed'(받지 못함 → 정점색)
+ */
+export function paintState(id) {
+  const e = cache.get(id);
+  if (e) return e.loaded ? 'ready' : e.failed ? 'failed' : 'loading';
+  return PAINTED.has(id) && enabled ? 'idle' : 'none';
+}
+
+/** 이 대원을 무늬로 칠할 수 있는가(목록에 있고, 받기가 켜져 있거나 이미 받았고, 받다 실패하지 않았다) */
+export function hasPaint(id) {
+  const s = paintState(id);
+  return s === 'idle' || s === 'loading' || s === 'ready';
+}
+
+/**
+ * 대원 무늬(THREE.Texture)를 한 번만 받는다. 없는 대원(또는 받기가 꺼져 있고 아직 받지 않은 대원)은 null.
+ * 받는 동안에도 텍스처를 돌려주고, 다 받으면 onLoad를 부른다. 받지 못하면 onLoad를 부르지 않고 조용히 정점색으로 남는다(오류를 던지지 않는다).
  * flipY를 꺼서 무늬 좌표가 그림의 위 원점 그대로다(opCell과 맞춘다).
  */
 export function paintTexture(id, onLoad) {
   if (!PAINTED.has(id)) return null;
   let e = cache.get(id);
   if (!e) {
+    if (!enabled) return null;
     const tex = new THREE.Texture();
     tex.flipY = false;
     tex.colorSpace = THREE.NoColorSpace;
@@ -173,18 +202,23 @@ export function paintTexture(id, onLoad) {
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = 4;
-    e = { tex, loaded: false, waiters: [] };
+    e = { tex, loaded: false, failed: false, waiters: [] };
     cache.set(id, e);
     if (typeof Image !== 'undefined') {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.decoding = 'async';
-      img.onload = () => { tex.image = img; tex.needsUpdate = true; e.loaded = true; for (const w of e.waiters.splice(0)) w(tex); };
-      img.onerror = () => { e.failed = true; };
+      img.onload = () => {
+        tex.image = img; tex.needsUpdate = true; e.loaded = true;
+        for (const w of e.waiters.splice(0)) {
+          try { w(tex); } catch (err) { /* 듣는 쪽 오류가 다른 재질·초상의 갱신을 막지 않게 한다 */ }
+        }
+      };
+      img.onerror = () => { e.failed = true; e.waiters.length = 0; };
       img.src = paintUrl(id);
     }
   }
-  if (onLoad) { if (e.loaded) onLoad(e.tex); else e.waiters.push(onLoad); }
+  if (onLoad && !e.failed) { if (e.loaded) onLoad(e.tex); else e.waiters.push(onLoad); }
   return e.tex;
 }
 

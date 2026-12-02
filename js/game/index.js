@@ -17,6 +17,8 @@
 import { createUI } from '../ui/index.js';
 import { WEAPONS } from '../weapons/defs.js';
 import { createAvatarPortraits } from '../engine/avatars.js';
+import { prefetchPaint } from '../engine/operator-model.js';
+import { setPaintEnabled } from '../engine/operator-paint.js';
 import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
 import { wirePlatform } from '../platform/wire.js';
@@ -175,6 +177,18 @@ export async function install(ctx) {
     // 상점 이모트 미리 보기: 내 캐릭터가 그 이모트를 하는 모습을 같은 모델로 그린다
     if (typeof ui.setEmoteStage === 'function') ui.setEmoteStage((canvas, id, team, emote, dt) => portraits.stage(canvas, id, team, emote, dt));
     portraits.ready.then(() => ui.setAvatarArt(art), () => { /* 모델 오류는 맵 불러오기가 화면에 알린다 */ });
+    // 덧칠 무늬를 받으면 그 대원의 초상을 다시 그린다(열려 있는 상점·마이페이지도 바뀐다)
+    portraits.onChange(() => ui.setAvatarArt(art));
+  }
+  // 대원 덧칠 무늬(2048² webp, 대원마다 한 장): 부팅 때 모두 받지 않는다. 대원이 처음 보일 때 받고(operator-model.js paintMaterialOf),
+  // 내 캐릭터 것만 메뉴를 누를 수 있게 된 뒤 미리 받는다(prefetchMyPaint). 품질 '낮음'(설정 또는 휴대폰 자동 시작)이면 새로 받지 않는다.
+  // 자동 품질이 프레임 때문에 내려가도 켜 둔다(경기 중에 대원마다 칠이 달라지지 않게)
+  setPaintEnabled(!(ctx.renderer && ctx.renderer.quality === 'low'));
+  let paintPrefetchOn = false;
+  function prefetchMyPaint() {
+    if (!paintPrefetchOn) return;
+    const lo = account && account.loadout;
+    try { prefetchPaint(lo && lo.avatar); } catch (err) { /* 무늬는 꾸밈이다: 못 받아도 정점색으로 그린다 */ }
   }
   // 작전 지휘소 배경: 휴게소 맵의 전투 장면을 전용 렌더러로 되풀이한다(마지막 생존자 = 메뉴의 data-avatar).
   // 맵·모델을 만들고 GPU로 그리는 일이 무거워서, 메뉴 버튼을 먼저 누를 수 있게 한 뒤 브라우저가 한가할 때(최대 STAGE_IDLE_MS 기다림) 시작한다.
@@ -228,6 +242,7 @@ export async function install(ctx) {
     gate.sync();
     takeAccountNotice();   // 돌아온 결제·로그인 결과가 남아 있으면 지금 보여 준다
     startStageBattle();
+    if (!paintPrefetchOn) { paintPrefetchOn = true; whenIdle(prefetchMyPaint); }
   }
   function onScreenChange(e) {
     if (!e || e.to !== 'menu') return;
@@ -282,6 +297,8 @@ export async function install(ctx) {
   offs.push(
     bus.on('screen:change', onScreenChange),
     bus.on('account:change', onAccountChange),
+    bus.on('account:change', prefetchMyPaint),   // 로그인·장착으로 내 캐릭터가 바뀌면 그 무늬를 받는다(메뉴가 뜬 뒤에만)
+    bus.on('settings:change', (e) => { if (e && e.key === 'quality') setPaintEnabled(e.value !== 'low'); }),
     bus.on('account:nickname-conflict', (e) => gate.onConflict(e)),
     bus.on('account:notice', takeAccountNotice),
     bus.on('app:error', (e) => toast.notify((e && e.message) || t('common.error'))),
