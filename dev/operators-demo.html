@@ -141,12 +141,16 @@
     // 초상(상점과 같은 함수)
     const portraits = createAvatarPortraits(R.three);
     await portraits.ready;
+    const portraitImgs = [];
     for (const team of TEAM_IDS) for (const id of OPERATOR_IDS) {
       const img = document.createElement('img');
       img.title = id + ' · ' + team;
       img.src = portraits.get(id, team) || '';
       $('portraits').append(img);
+      portraitImgs.push({ img, id, team });
     }
+    // 덧칠 무늬가 늦게 오면 그 초상을 다시 그린다(게임 상점과 같은 흐름)
+    portraits.onChange(() => { for (const p of portraitImgs) p.img.src = portraits.get(p.id, p.team) || ''; });
 
     // 통계: 대원별 삼각형 수, 그리기 호출, 모델 파일 크기
     const size = await fetch(OPERATOR_MODEL_URL).then((r) => r.arrayBuffer()).then((b) => b.byteLength).catch(() => 0);
@@ -189,6 +193,8 @@
       pause(on) { state.paused = !!on; },
       camera(a, d, y, t) { camA = a; camD = d; camY = y; if (t) camT = t; },
       portraits(on) { $('portraits').style.display = on ? 'grid' : 'none'; },
+      /** 덧칠 무늬를 기다리는 초상 수(0이면 모든 초상이 받을 수 있는 무늬로 그려졌다) */
+      portraitsPending: () => portraits.pending,
       panel(on) { $('panel').style.display = on ? '' : 'none'; },
       only(id, team) { bodies.forEach((x) => { x.b.root.visible = (!id || x.id === id) && (!team || x.team === team); }); },
       /** 그 대원이 선 자리 [x, y, z](없으면 null) */

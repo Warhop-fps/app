@@ -47,7 +47,9 @@ async function lineupSection(t, page) {
     }
   }
   await page.eval(`${D}.only(null), ${D}.portraits(true)`);
-  await sleep(200);
+  // 덧칠 무늬가 늦게 오면 초상을 다시 그린다. 다 올 때까지(최대 30초) 기다린 뒤 찍는다
+  await page.waitFor(`${D}.portraitsPending() === 0`, 30000, { intervalMs: 300, label: '덧칠 무늬 초상' });
+  await sleep(300);
   const imgs = await page.eval(`[...document.querySelectorAll('#portraits img')].map((i) => ({ w: i.naturalWidth, h: i.naturalHeight }))`);
   t.check(imgs.length === n * 2 && imgs.every((i) => i.w === 240 && i.h === 320), `초상 ${n * 2}장이 모두 그려진다(240×320)`, imgs.filter((i) => i.w !== 240).length);
   await t.shot('portraits');
