@@ -61,9 +61,11 @@ export function applyHordeSnapshot(s) {
       yasuoStackMs: Array.isArray(r[27]) ? Math.max(0, num(r[27][1]) | 0) : 0,
       yasuoLastShot: Array.isArray(r[27]) ? Math.max(0, num(r[27][2]) | 0) : 0,
       yasuoLastAgo: Array.isArray(r[27]) ? Math.max(0, num(r[27][3]) | 0) : 0,
-      // 어느 검사의 검 공중 연타(director startYasuoUlt). 옛 행(28칸 미만)은 null
+      // 어느 검사의 검 공중 연타(director startYasuoUlt). 옛 행(28칸 미만)은 null. aoe = 타격마다 보스 둘레 좀비에게 주는 칼날 폭풍 피해
       yasuoUlt: Array.isArray(r[28]) ? { z: num(r[28][0]) | 0, leftMs: Math.max(0, num(r[28][1]) | 0),
-        pos: [fromCm(r[28][2]), fromCm(r[28][3]), fromCm(r[28][4])], next: clamp(num(r[28][5]) | 0, 1, YASUO_ULT_STRIKES + 1), damage: num(r[28][6]) } : null
+        pos: [fromCm(r[28][2]), fromCm(r[28][3]), fromCm(r[28][4])], next: clamp(num(r[28][5]) | 0, 1, YASUO_ULT_STRIKES + 1), damage: num(r[28][6]), aoe: Math.max(0, num(r[28][7])) } : null,
+      // 공중 연타를 다시 쓰기까지 남은 ms(0 = 준비됨)
+      yasuoUltCdMs: Math.max(0, num(r[29]) | 0)
     });
   }
   const zombies = [];
