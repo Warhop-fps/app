@@ -165,7 +165,7 @@ const SPECIALS = [
   { key: 'chain', name: t('horde.card.chain'), icon: '🎆', tier: 'legend', max: 2, fx: { explosive: 0.25 }, desc: t('horde.cardDesc.chain'), minStage: 4 },
   { key: 'luck', name: t('horde.card.luck'), icon: '🍀', tier: 'rare', max: 3, fx: { rerolls: 1 }, desc: t('horde.cardDesc.luck') },
   { key: 'wide', name: t('horde.card.wide'), icon: '🃏', tier: 'epic', max: 1, fx: { offers: 1 }, desc: t('horde.cardDesc.wide') },
-  { key: 'medkit', name: t('horde.card.medkit'), icon: '🚑', tier: 'common', instant: { healPct: 1 }, desc: t('horde.cardDesc.medkit') },
+  { key: 'medkit', name: t('horde.card.medkit'), icon: '🚑', tier: 'common', instant: { healPct: 1, shield: 200 }, desc: t('horde.cardDesc.medkit') },
   { key: 'syringe', name: t('horde.card.syringe'), icon: '💉', tier: 'common', instant: { healPct: 0.5 }, fx: { regen: 0.5 }, desc: t('horde.cardDesc.syringe') },
   { key: 'drop', name: t('horde.card.drop'), icon: '🪂', tier: 'rare', max: 1, desc: t('horde.cardDesc.drop') },
   { key: 'hunter', name: t('horde.card.hunter'), icon: '🐺', tier: 'rare', fx: { dmg: 0.24, move: 0.12 }, desc: t('horde.cardDesc.hunter') },

@@ -221,6 +221,19 @@ describe('카드', () => {
     }
   });
 
+  test('응급 처치: 고르면 체력을 가득 채우고 보호막 200을 더하며, 다음 스테이지 시작에도 남는다', () => {
+    const { d, P } = makeFlat();
+    const p = P('p1');
+    p.hp = 10; p.shield = 30;
+    p.offer = { cards: ['medkit', 'hp1', 'regen1'], roll: 0, round: 1, rerolls: 0, count: 3, chest: false }; p.picks = 1;
+    d.cardAction('p1', 'pick', 'medkit');
+    assert.equal(p.hp, p.maxHp);
+    assert.equal(p.shield, 230);
+    killAll(d);
+    runUntil(d, () => d.internals.S.stage === 2, 60000);
+    assert.equal(p.shield, 230, '스테이지 시작의 보호막 채우기(카드 보호막 0)가 줄이지 않는다');
+  });
+
   test('짧은 글자로 싣고 다시 푼다', () => {
     const ids = ['mag1', 'second', 'ammo2', 'mag1'];
     assert.deepEqual(decodeCards(encodeCards(ids)), ids);
