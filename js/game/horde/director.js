@@ -949,6 +949,7 @@ export function createHorde(o = {}) {
   /* ------------------------------------------------------------------ 바닥 보급품 */
   /**
    * 쓰러진 좀비가 보급품을 떨어뜨린다: 일반 좀비는 구급 상자 5%·탄창 5%(잡은 사람의 증강만큼 더), 보스는 보물 상자 하나, 보스가 불러낸 좀비는 없음.
+   * 공중에서 쓰러지면(비행 좀비·보스) 그 자리에서 떨어져 아래 바닥에 닿으면 멈춘다(fallLoot).
    * 상한을 넘으면 가장 오래된 것부터 치운다(보물 상자는 치우지 않는다)
    */
   function dropLoot(Z, P) {
@@ -957,12 +958,28 @@ export function createHorde(o = {}) {
     const kind = Z.boss ? 'chest' : rollDrop(rng, R.medChance + (k ? k.medDrop : 0), R.magChance + (k ? k.ammoDrop : 0));
     if (!kind) return;
     const p = Z.body.pos;
-    let y = p[1];
-    if (world) { const g = getGroundY(world, p[0], p[2], p[1] + 1.2); if (Number.isFinite(g) && g > p[1] - 3) y = g; }
-    const L = { id: S.nextLoot++, kind, x: p[0], y, z: p[2], until: S.clock + (kind === 'chest' ? R.chestMs : R.lootMs) };
+    const L = { id: S.nextLoot++, kind, x: p[0], y: p[1], z: p[2], until: S.clock + (kind === 'chest' ? R.chestMs : R.lootMs) };
+    settleLoot(L);
     loot.set(L.id, L);
     if (loot.size > R.maxLoot) {
       for (const [id, old] of loot) { if (loot.size <= R.maxLoot) break; if (old.kind !== 'chest') loot.delete(id); }
+    }
+  }
+  /** 보급품 아래 바닥을 찾는다. 조금 묻혔으면 바닥 위로 올리고, 떠 있으면 떨어질 바닥(fallY)과 낙하 속도(vy)를 단다 */
+  function settleLoot(L) {
+    if (!world) return;
+    const g = getGroundY(world, L.x, L.z, L.y + 1.2);
+    if (!Number.isFinite(g)) return;
+    if (g >= L.y - 0.05) L.y = g;
+    else { L.fallY = g; L.vy = 0; }
+  }
+  /** 떨어지는 보급품: 중력으로 내려가다 바닥(fallY)에 닿으면 멈춘다 */
+  function fallLoot(dt) {
+    for (const L of loot.values()) {
+      if (L.fallY == null) continue;
+      L.vy += GRAVITY * dt;
+      L.y += L.vy * dt;
+      if (L.y <= L.fallY) { L.y = L.fallY; delete L.fallY; delete L.vy; }
     }
   }
   function expireLoot() {
@@ -2274,6 +2291,7 @@ export function createHorde(o = {}) {
     S.clock += ms;
     if (loot.size) expireLoot();
     const dt = ms / 1000;
+    if (loot.size) fallLoot(dt);
     if (S.phase === 'prep' && S.clock >= S.phaseEnd) beginStage(ev);
     if (!connected().length) { if (S.phase !== 'over' && S.phase !== 'warmup') gameOver(ev, 'left'); return; }
     if (S.phase === 'wave') readPositions();
@@ -2507,7 +2525,9 @@ export function createHorde(o = {}) {
     }
     // 바닥 보급품은 번호와 남은 시간을 그대로 잇는다(화면의 보급품이 바뀌지 않게)
     for (const vl of view.loot || []) {
-      loot.set(vl.id, { id: vl.id, kind: vl.kind, x: vl.pos[0], y: vl.pos[1], z: vl.pos[2], until: S.clock + vl.leftMs });
+      const L = { id: vl.id, kind: vl.kind, x: vl.pos[0], y: vl.pos[1], z: vl.pos[2], until: S.clock + vl.leftMs };
+      settleLoot(L);
+      loot.set(vl.id, L);
       S.nextLoot = Math.max(S.nextLoot, vl.id + 1);
     }
     const phase = view.phase;
