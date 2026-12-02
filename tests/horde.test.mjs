@@ -198,13 +198,13 @@ describe('카드', () => {
     assert.ok(re.every((id) => !a.includes(id)), '다시 뽑으면 앞 제안의 카드는 빠진다');
   });
 
-  test('보물 상자 제안(high)의 첫 장은 영웅 이상, 전설은 4스테이지부터', () => {
+  test('보물 상자 제안(high)은 모든 장이 영웅 이상, 전설은 4스테이지부터', () => {
     for (let s = 0; s < 40; s++) {
-      const o = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 0, taken: [], high: true });
-      assert.ok(['epic', 'legend'].includes(cardById(o[0]).tier), o[0]);
+      const o = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 0, taken: [], count: 4, high: true });
+      assert.equal(o.length, 4);
+      assert.ok(o.every((id) => ['epic', 'legend'].includes(cardById(id).tier)), o.join());
       const early = makeOffer({ seed: s, playerId: 'x', stage: 2, roll: 0, taken: [], high: true });
-      assert.equal(cardById(early[0]).tier, 'epic', `4스테이지 전 보물 상자의 첫 장 ${early[0]}`);
-      assert.ok(early.every((id) => cardById(id).tier !== 'legend'));
+      assert.ok(early.every((id) => cardById(id).tier === 'epic'), `4스테이지 전 보물 상자 ${early.join()}`);
       const plain = makeOffer({ seed: s, playerId: 'x', stage: 2, roll: 0, taken: [] });
       assert.ok(plain.every((id) => cardById(id).tier !== 'legend'));
     }
@@ -1214,7 +1214,7 @@ describe('좀비 문 · 바닥 보급품', () => {
     assert.equal(lootByCode(99), null);
   });
 
-  test('보스를 쓰러뜨리면 보물 상자 하나가 떨어지고, 스냅샷에 실리고, 가까이 간 사람만 줍는다(그 증강의 첫 장은 영웅 이상)', () => {
+  test('보스를 쓰러뜨리면 보물 상자 하나가 떨어지고, 스냅샷에 실리고, 가까이 간 사람만 줍는다(그 증강은 모든 장이 영웅 이상)', () => {
     const { d, me } = makeDirector({ startStage: 3, rules: { cardMs: 600000 } });
     d.start();
     runUntil(d, () => [...d.internals.zombies.values()].some((Z) => Z.boss && Z.state !== 'rise'), 30000);
@@ -1241,11 +1241,11 @@ describe('좀비 문 · 바닥 보급품', () => {
     assert.equal(P.picks, picks + 1);
     assert.equal(P.chestPicks, 1);
     assert.equal(d.claimLoot('p1', chest.id)[0].reason, 'gone', '두 번 주울 수 없다');
-    // 보스 경험치로 받은 레벨업 증강을 먼저 고르면 다음 제안이 보물 상자 몫(첫 장은 영웅 이상)
+    // 보스 경험치로 받은 레벨업 증강을 먼저 고르면 다음 제안이 보물 상자 몫(모든 장이 영웅 이상)
     let guard = 0;
     while (P.offer && !P.offer.chest && guard++ < 5) d.cardAction('p1', 'pick', P.offer.cards[0]);
     assert.ok(P.offer && P.offer.chest, '보물 상자 제안');
-    assert.ok(['epic', 'legend'].includes(cardById(P.offer.cards[0]).tier));
+    assert.ok(P.offer.cards.every((id) => ['epic', 'legend'].includes(cardById(id).tier)), P.offer.cards.join());
     d.cardAction('p1', 'pick', P.offer.cards[0]);
     assert.equal(P.chestPicks, 0);
   });

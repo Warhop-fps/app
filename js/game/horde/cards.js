@@ -324,7 +324,7 @@ export function cardAvailable(card, taken = []) {
 /**
  * 카드 제안. 같은 입력이면 늘 같은 결과다(방장이 바뀌어도 스냅샷의 제안을 그대로 쓰지만, 시험에서 재현하기 위해).
  * { seed, playerId, stage, roll(다시 뽑은 횟수), round(이번 판의 몇 번째 제안), taken: 고른 카드 id들, count, exclude: 이번 제안에서 빼고 싶은 id들,
- *   high: 보물 상자 제안이면 true → 첫 장은 영웅 이상 }
+ *   high: 보물 상자 제안이면 true → 모든 장이 영웅 이상(남은 영웅·전설 카드가 모자랄 때만 다른 등급으로 채운다) }
  * → 카드 id 배열(겹치지 않는다).
  */
 export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round = 0, taken = [], count = 3, exclude = [], high = false } = {}) {
@@ -335,15 +335,15 @@ export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round 
   const chosen = [];
   const need = Math.max(1, Math.min(6, count | 0));
   const tierWeights = Object.values(TIERS).map((t) => ({ id: t.id, weight: t.weight * (t.id === 'legend' && s < 4 ? 0 : 1) }));
+  // 보물 상자 제안은 모든 장이 영웅 이상
+  const tw = high ? tierWeights.filter((t) => t.id === 'epic' || t.id === 'legend') : tierWeights;
   let guard = 0;
   while (chosen.length < need && guard++ < 200) {
     const left = pool.filter((c) => !chosen.includes(c.id));
     if (!left.length) break;
-    // 보물 상자 제안의 첫 장은 영웅 이상
-    const forceHigh = !!high && chosen.length === 0;
-    const tw = forceHigh ? tierWeights.filter((t) => t.id === 'epic' || t.id === 'legend') : tierWeights;
     const tier = pickWeighted(tw, rng);
     let cands = left.filter((c) => c.tier === (tier && tier.id));
+    if (!cands.length && high) cands = left.filter((c) => c.tier === 'epic' || c.tier === 'legend');
     if (!cands.length) cands = left;
     // 같은 묶음(family) 카드가 한 제안에 두 장 나오지 않게
     const fams = new Set(chosen.map((id) => cardById(id).family));
