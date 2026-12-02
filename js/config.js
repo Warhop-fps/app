@@ -16,8 +16,8 @@
  */
 window.SKALA_CONFIG = {
   supabase: {
-    url: 'https://tvsoacvbjvggqdgnzijc.supabase.co',
-    anonKey: 'sb_publishable_rJg-uWBapq4V37XcAzLpZQ_Gp4p2Zb4'
+    url: 'https://zqlsrkxxibfnsfahkogn.supabase.co',
+    anonKey: 'sb_publishable_-kUKebJoy_YT3QU-uVBpbw_nnajzrC_'
   },
   transport: 'relay',
   relay: { url: 'https://warhop-relay.minkyulabs.com', hz: 20 },

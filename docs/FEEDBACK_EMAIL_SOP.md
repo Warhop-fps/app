@@ -24,7 +24,7 @@
 
 | 말 | 뜻 |
 |---|---|
-| **프로젝트 ref** | Supabase 프로젝트를 가리키는 20글자 이름이다. 프로젝트 주소 `https://<ref>.supabase.co`의 앞부분이다. 명령어에 "어느 프로젝트에 올릴지" 알려 줄 때 쓴다. 이 프로젝트는 `tvsoacvbjvggqdgnzijc`이고(`js/config.js`의 `supabase.url`) 게임 화면에도 들어가는 공개 값이라 비밀이 아니다 |
+| **프로젝트 ref** | Supabase 프로젝트를 가리키는 20글자 이름이다. 프로젝트 주소 `https://<ref>.supabase.co`의 앞부분이다. 명령어에 "어느 프로젝트에 올릴지" 알려 줄 때 쓴다. 이 프로젝트는 `zqlsrkxxibfnsfahkogn`이고(`js/config.js`의 `supabase.url`) 게임 화면에도 들어가는 공개 값이라 비밀이 아니다 |
 | Edge Function | Supabase 서버에서 도는 작은 프로그램이다. 여기서는 "새 건의가 오면 메일을 보내는" 일을 한다(`notify-feedback`) |
 | Secret | 함수만 읽을 수 있게 Supabase에 맡겨 두는 값(Resend 키 등)이다. 저장소·브라우저에는 두지 않는다 |
 | Database Webhook | 표에 새 줄이 생기면 자동으로 함수를 부르는 장치다. 실제로는 `fps_feedback` 표에 붙는 트리거 하나다 |
@@ -72,10 +72,10 @@
    ```
 3. 프로젝트 ref를 변수에 넣고 `js/config.js`와 같은지 눈으로 확인한다.
    ```powershell
-   $ref = 'tvsoacvbjvggqdgnzijc'
+   $ref = 'zqlsrkxxibfnsfahkogn'
    Select-String -Path js\config.js -Pattern 'supabase\.co'
    ```
-   두 번째 명령이 `https://tvsoacvbjvggqdgnzijc.supabase.co`가 든 줄을 보여 주면 같은 값이다.
+   두 번째 명령이 `https://zqlsrkxxibfnsfahkogn.supabase.co`가 든 줄을 보여 주면 같은 값이다.
 
 ## 2. Resend 가입과 API 키
 
@@ -103,7 +103,7 @@ $secret.Length
 
 Resend에서 받은 값은 대시보드로 넣는다. 웹훅 비밀(`WEBHOOK_SECRET`)은 손으로 옮기지 않도록 5절에서 명령으로 올린다.
 
-1. <https://supabase.com/dashboard/project/tvsoacvbjvggqdgnzijc/functions/secrets>를 연다(왼쪽 메뉴 **Edge Functions → Secrets**).
+1. <https://supabase.com/dashboard/project/zqlsrkxxibfnsfahkogn/functions/secrets>를 연다(왼쪽 메뉴 **Edge Functions → Secrets**).
 2. Key와 Value를 넣고 Save한다. 두 번 반복한다(여러 개를 한꺼번에 붙여 넣는 칸이 있으면 써도 된다).
 
    | Key | Value |
@@ -151,7 +151,7 @@ Resend에서 받은 값은 대시보드로 넣는다. 웹훅 비밀(`WEBHOOK_SEC
 웹훅을 만들기 전에 함수·Resend·비밀이 맞는지 손으로 한 번 부른다. 가짜 건의 한 건을 보낸다.
 **아래 명령을 한 줄씩 따로 붙여 넣고 Enter를 누른다.** 3절과 같은 PowerShell 창에서 한다(`$ref`·`$secret`은 그 창에만 있다).
 
-1. `$ref`에 프로젝트 ref가 들어 있는지 본다. `tvsoacvbjvggqdgnzijc`가 나와야 한다. 비어 있으면 1절 3번을 다시 한다.
+1. `$ref`에 프로젝트 ref가 들어 있는지 본다. `zqlsrkxxibfnsfahkogn`가 나와야 한다. 비어 있으면 1절 3번을 다시 한다.
    ```powershell
    $ref
    ```
