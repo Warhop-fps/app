@@ -19,6 +19,7 @@ const MAX_LOOT = HORDE.maxLoot + 4;
 const LOOT_BLINK_MS = 5000;     // 사라지기 이만큼 전부터 깜박인다
 // 보급품 몸체는 같은 상자/원통 인스턴스 풀에 부품별로 채운다.
 const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff });
+const LOOT_GRAVITY = 12;        // 떨어지는 보급품의 화면 중력(m/s², director.js GRAVITY와 같은 크기)
 const MAX_BARS = 48;            // 한 번에 그리는 체력바(다친 좀비·분신)
 const BAR_RANGE = 40;           // 이 거리 안의 다친 좀비만 체력바를 띄운다
 const MAX_NUMS = 28;            // 한 번에 떠 있는 피해 숫자
@@ -299,6 +300,8 @@ export function createHordeView(o) {
   const ents = new Map();            // 좀비 번호 → { hist: [{t, pos, yaw, f, hp}], ... }
   let lastPushAt = 0, interval = 100, delay = 120;
   let bosses = [], projectiles = [], projAt = 0, hazards = [], hazAt = 0, loot = [], lootAt = 0, fields = [], fieldAt = 0, decoys = [], decoyAt = 0;
+  const lootFall = new Map();   // 보급품 번호 → 화면에 그리는 높이와 낙하 속도 { y, vy }
+  let lootDrawAt = 0;
   let wispCount = 0;
   const seenFx = new Set();
   const fxAnims = [];                // { kind, pos, r, at, color }
@@ -370,6 +373,7 @@ export function createHordeView(o) {
     projectiles = view.projectiles || []; projAt = t;
     hazards = view.hazards || []; hazAt = t;
     loot = view.loot || []; lootAt = t;
+    if (lootFall.size) { const ids = new Set(loot.map((L) => L.id)); for (const id of lootFall.keys()) if (!ids.has(id)) lootFall.delete(id); }
     fields = view.fields || []; fieldAt = t;
     decoys = view.decoys || []; decoyAt = t;
     for (const x of view.fx || []) {
@@ -1090,18 +1094,33 @@ export function createHordeView(o) {
     if (color != null) mesh.setColorAt(index, C.setHex(color));
   }
 
+  /**
+   * 떨어지는 보급품의 화면 높이. 스냅샷(10~20 Hz) 사이에도 중력으로 매끄럽게 내려가되, 스냅샷 높이보다 아래로는 가지 않는다.
+   * 방장이 바닥에 닿게 멈추면 스냅샷 높이도 멈추므로 화면도 거기서 멈춘다
+   */
+  function lootDrawY(L, dt) {
+    let s = lootFall.get(L.id);
+    if (!s) { s = { y: L.pos[1], vy: 0 }; lootFall.set(L.id, s); }
+    if (s.y > L.pos[1]) { s.vy += LOOT_GRAVITY * dt; s.y = Math.max(L.pos[1], s.y - s.vy * dt); }
+    else s.y = L.pos[1];
+    return s.y;
+  }
+
   /** 바닥 보급품: 탄환/십자/뚜껑이 서로 다른 실루엣, 소멸 직전에는 모두 깜박인다. */
   function drawLoot(now) {
+    const dt = Math.min(0.1, Math.max(0, (now - lootDrawAt) / 1000));
+    lootDrawAt = now;
     lootRings.begin();
     let boxes = 0, rounds = 0, tips = 0, beacons = 0, sparks = 0;
     let drawn = 0;
     for (const L of loot) {
       if (drawn >= MAX_LOOT) break;
+      const ly = lootDrawY(L, dt);
       const left = L.leftMs - (now - lootAt);
       if (left <= 0 || (left < LOOT_BLINK_MS && Math.floor(now / 180) % 2)) continue;
       drawn++;
       const bob = 0.045 * Math.sin(now / 320 + L.id);
-      const y = L.pos[1] + 0.29 + bob;
+      const y = ly + 0.29 + bob;
       M.makeTranslation(L.pos[0], y, L.pos[2]);
       Rm.makeRotationY(now / 650 + L.id);
       M.multiply(Rm);
@@ -1125,7 +1144,7 @@ export function createHordeView(o) {
         lootPart(lootBoxes, boxes++, M, 0.22, 0.01, 0, 0.07, 0.47, 0.54, 0xe5b857);
         lootPart(lootBoxes, boxes++, M, 0, 0.10, -0.265, 0.12, 0.18, 0.035, 0xffe287);
         // 투명한 세로 빛기둥은 상자 위에 고정돼 먼 곳에서도 위치를 알 수 있다.
-        T.makeTranslation(L.pos[0], L.pos[1] + 3.15, L.pos[2]);
+        T.makeTranslation(L.pos[0], ly + 3.15, L.pos[2]);
         S.makeScale(1, 6.3, 1);
         P.copy(T).multiply(S);
         lootBeacon.setMatrixAt(beacons++, P);
@@ -1140,7 +1159,7 @@ export function createHordeView(o) {
       const r = lootRings.take();
       if (r) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 210 + L.id);
-        r.position.set(L.pos[0], L.pos[1] + 0.03, L.pos[2]);
+        r.position.set(L.pos[0], ly + 0.03, L.pos[2]);
         r.scale.setScalar(L.kind === 'med' ? 0.39 + 0.16 * pulse : L.kind === 'chest' ? 0.52 : 0.42);
         r.material.color.setHex(LOOT_RING[L.kind] || LOOT_RING.mag);
         r.material.opacity = 0.42 + 0.32 * pulse;

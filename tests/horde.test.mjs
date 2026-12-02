@@ -489,6 +489,34 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(Math.abs(Z.body.pos[2]) < 1, '옆으로 돌아가지 않았다');
   });
 
+  test('공중에서 쓰러진 좀비의 보급품과 보스의 보물 상자는 떨어지다 아래 바닥(지붕)에 닿으면 멈춘다', () => {
+    // 바닥(0)과 높이 2 m 지붕(x 5~8)
+    const world = createWorld([makeBox(-40, -1, -40, 40, 0, 40), makeBox(5, 0, -3, 8, 2, 3)]);
+    const { d } = makeFlat({ startStage: 20, world, rules: { magChance: 1 } });
+    const S = d.internals.S;
+    const fallOf = (Z, kind) => {
+      Z.body.pos[0] = 6.5; Z.body.pos[1] = 7; Z.body.pos[2] = 0;
+      const before = new Set(d.internals.loot.keys());
+      killAll(d);
+      const L = [...d.internals.loot.values()].find((x) => !before.has(x.id) && x.kind === kind && x.x === 6.5);
+      assert.ok(L, '보급품이 나왔다');
+      assert.ok(L.y > 6, `쓰러진 높이에서 시작한다 (y ${L.y})`);
+      const ys = [];
+      for (let i = 0; i < 30; i++) { step(d); ys.push(L.y); }
+      assert.ok(ys[1] < ys[0] && ys[3] > 2, '바로 내려앉지 않고 떨어진다');
+      assert.equal(L.y, 2, '지붕 윗면에서 멈춘다');
+      assert.equal(L.fallY, undefined);
+      const v = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot())));
+      assert.equal(v.loot.find((x) => x.id === L.id).pos[1], 2);
+      return L;
+    };
+    S.queue.length = 0; S.queue.push({ type: 'flyer' }); S.spawnAt = 0;
+    step(d);
+    S.queue.length = 0; S.spawnAt = Infinity;
+    fallOf(alive(d).find((z) => z.t?.id === 'flyer'), 'mag');
+    fallOf(bossAt(d, 'butcher', [6.5, 7, 0], 'slam'), 'chest');
+  });
+
   test('30스테이지 사슬꾼: 가끔 섞이고, 그랩에 맞으면 사슬꾼 앞으로 끌려가고(20초 쿨타임), 평타에 맞으면 기절하며 뜬다', () => {
     assert.ok(!zombieMix(29).some((m) => m.type.id === 'grabber'));
     const g30 = zombieMix(30).find((m) => m.type.id === 'grabber');
