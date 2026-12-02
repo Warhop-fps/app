@@ -5,7 +5,8 @@
  *          스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다(요청 2026-12-02).
  *          1층 섬식 승강장의 양쪽 끝은 스크린 도어라 선로로 넘어갈 수 없다. 열차가 서면 스크린 도어와 열차 문이 열리고
  *          좀비가 그 문으로 나오며, 다 나오면 문이 닫히고 열차가 떠난다(director.js 열차 단계, horde.train).
- *          승강장 양 끝 계단과 가운데 엘리베이터로 2층과 오르내린다.
+ *          2층으로는 승강장 동쪽 끝 계단으로만 오른다. 서쪽 계단은 무너져 아랫단 두 칸과 매달린 윗단만 남았고(요청 2026-12-03),
+ *          가운데 엘리베이터는 고장 나 1층에 멈춘 채 문이 닫혀 있다.
  */
 import { box, wall, doorwayWall, stairs } from './kit.js';
 
@@ -14,8 +15,8 @@ import { box, wall, doorwayWall, stairs } from './kit.js';
 //  1층(승강장)                                   2층(역사)
 //  z -11 ┌──────── 북쪽 선로(열차 →) ────────┐    ┌────────────────────────────────────────┐
 //  z -5.5│▔▔▔▔▔▔ 스크린 도어 · 문 7곳 ▔▔▔▔▔▔│    │ 안내 ▣  역무실 ▣▣   ▦ 개찰구 ▦  발매기 ▣│
-//        │  기둥 ▪  ▪  ▪   ▪  ▪  ▪            │    │   ║계단 구멍║   ▤엘리베이터   ║계단 구멍║│
-//  z   0 │ ◢계단◣   ▤엘리베이터   ◢계단◣      │    │        사람 스폰 ▫▫▫▫▫▫                  │
+//        │  기둥 ▪  ▪  ▪   ▪  ▪  ▪            │    │   ║무너진 구멍║  ▤엘리베이터(고장)  ║계단 구멍║│
+//  z   0 │ ▒무너진 계단▒ ▤엘리베이터(고장) ◢계단◣│    │        사람 스폰 ▫▫▫▫▫▫                  │
 //  z  5.5│▁▁▁▁▁▁ 스크린 도어 · 문 7곳 ▁▁▁▁▁▁│    │                                        │
 //  z  11 └──────── 남쪽 선로(← 열차) ────────┘    └────────────────────────────────────────┘
 //
@@ -102,33 +103,75 @@ const doors = both(screenDoors);
 /* ---------------- 1층 섬식 승강장 ---------------- */
 
 const PILLAR_X = [-12.5, -4.5, 4.5, 12.5];
+// 서쪽(무너진) 계단: 계단 상자를 만든 뒤 아랫단 두 칸(0.59 m)만 남기고, 맨 위 네 칸은 바닥판에 매달린 토막(밑면이 4 m 넘게 떠 있다)으로 바꾼다.
+// 남은 돌무더기는 0.75 m를 넘지 않는다. 그래야 러너(rules.js leap.up 5 m)도 2층 사람에게 뛰어오르지 못한다
+const WEST_STAIRS = stairs(-(STAIR_X0 + STAIR_X1) / 2, 0, 0, STAIR_X1 - STAIR_X0, SLAB_T, STAIR_HW * 2, '-x', 'stone');
+const brokenStairs = WEST_STAIRS.flatMap((s, i, all) => {
+  if (i < 2) return [s];
+  if (i < all.length - 4) return [];
+  return [{ ...s, y: s.h - 0.42, h: 0.42 }];
+});
+const rubble = [
+  // 무너진 계단 토막과 깨진 바닥판(낮게 쌓인 더미)
+  rect(-21.4, -1.5, -19.2, 0.9, 0, 0.55, 'stone'),
+  rect(-23.6, -0.6, -21.2, 1.7, 0, 0.42, 'concrete'),
+  rect(-25.8, -1.9, -23.3, 0.3, 0, 0.7, 'stone'),
+  rect(-22.6, -2.4, -20.9, -1.2, 0, 0.3, 'concrete'),
+  rect(-20.2, 1.1, -18.6, 2.3, 0, 0.25, 'concrete'),
+  rect(-26.6, 0.4, -24.8, 1.6, 0, 0.36, 'concrete'),
+  rect(-24.2, -1.2, -22.9, -0.2, 0.42, 0.75, 'stone'),
+  rect(-19.9, -0.8, -18.9, 0.1, 0.55, 0.72, 'concrete'),
+  rect(-27.6, -1.3, -26.6, -0.2, 0, 0.5, 'stone'),
+  rect(-23.1, 2.2, -22.3, 2.8, 0, 0.18, 'concrete'),
+  rect(-18.5, -2.3, -17.9, -1.8, 0, 0.14, 'concrete')
+];
 const platform = [
-  // 기둥(2층 바닥판까지)
-  ...PILLAR_X.flatMap((x) => [-3.1, 3.1].map((z) => rect(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, SLAB_B, 'tile'))),
-  // 양 끝 계단(바깥쪽으로 오른다)
+  // 기둥(2층 바닥판까지) · 철 굽도리 · 머리 띠
+  ...PILLAR_X.flatMap((x) => [-3.1, 3.1].flatMap((z) => [
+    rect(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, SLAB_B, 'tile'),
+    rect(x - 0.45, z - 0.45, x + 0.45, z + 0.45, 0, 0.18, 'steel'),
+    rect(x - 0.44, z - 0.44, x + 0.44, z + 0.44, SLAB_B - 0.5, SLAB_B, 'white')
+  ])),
+  // 동쪽 계단(바깥쪽으로 오른다)과 계단 끝 너머 계단참(2층 바닥 높이)
   ...stairs((STAIR_X0 + STAIR_X1) / 2, 0, 0, STAIR_X1 - STAIR_X0, SLAB_T, STAIR_HW * 2, '+x', 'stone'),
-  ...stairs(-(STAIR_X0 + STAIR_X1) / 2, 0, 0, STAIR_X1 - STAIR_X0, SLAB_T, STAIR_HW * 2, '-x', 'stone'),
-  // 계단 끝 너머(벽까지)는 2층 바닥과 같은 높이의 계단참
   rect(STAIR_X1, -STAIR_HW, HALL_X - T / 2, STAIR_HW, 0, SLAB_B, 'stone'),
+  // 서쪽 계단: 무너졌다. 계단참은 그대로 서 있다
+  ...brokenStairs, ...rubble,
+  rect(-16.6, -1.45, -16.4, 1.45, 0, 1, 'yellow'),                 // 무너진 계단 앞 막이 판
   rect(-HALL_X + T / 2, -STAIR_HW, -STAIR_X1, STAIR_HW, 0, SLAB_B, 'stone'),
-  // 의자(앉으면 가려진다)·쓰레기통·자판기
-  ...[-8.5, 8.5].flatMap((x) => [-3.1, 3.1].map((z) => rect(x - 1.1, z - 0.3, x + 1.1, z + 0.3, 0, 0.5, 'steel'))),
-  rect(-17.6, -0.5, -16.6, 0.5, 0, 1.9, 'container_red'),
-  rect(16.6, -0.5, 17.6, 0.5, 0, 1.9, 'white')
+  // 의자(앉으면 가려진다, 등받이 포함)·쓰레기통·자판기·소화전함
+  ...[-8.5, 8.5].flatMap((x) => [-3.1, 3.1].flatMap((z) => [
+    rect(x - 1.1, z - 0.3, x + 1.1, z + 0.3, 0, 0.45, 'steel'),
+    rect(x - 1.1, z - 0.05, x + 1.1, z + 0.05, 0.45, 0.95, 'wood_dark')
+  ])),
+  ...[[-10.2, 3.1], [10.2, -3.1], [2.4, 3.1], [-2.4, -3.1]].map(([x, z]) => rect(x - 0.25, z - 0.25, x + 0.25, z + 0.25, 0, 0.8, 'metal_dark')),
+  rect(-14.4, 2.2, -13.4, 3.2, 0, 1.9, 'container_red'),
+  rect(16.6, -0.5, 17.6, 0.5, 0, 1.9, 'white'),
+  ...PILLAR_X.map((x) => rect(x - 0.3, -2.7, x + 0.3, -2.62, 0.6, 1.5, 'container_red'))
 ];
 
-/* ---------------- 엘리베이터(가운데, 두 층을 오르내린다) ---------------- */
+/* ---------------- 엘리베이터(가운데, 고장 나 1층에 멈춰 있다) ---------------- */
 
-// 승강로: 동·서·남 세 면을 유리로 두르고 북쪽(-z)은 열려 있다(두 층 모두 북쪽에서 탄다)
+// 승강로: 네 면을 유리로 두르고 북쪽(-z) 두 층의 문은 닫혀 있다. 칸은 1층 바닥보다 조금 내려앉은 채 멈췄고, 위로는 빈 승강로와 줄만 보인다
 const E = ELEV_HW;
 const elevatorShaft = [
   rect(-E - 0.12, -E, -E, E + 0.12, 0, ROOF, 'glass'),
   rect(E, -E, E + 0.12, E + 0.12, 0, ROOF, 'glass'),
   rect(-E, E, E, E + 0.12, 0, ROOF, 'glass'),
+  // 북쪽 면: 층마다 닫힌 철문과 그 위 유리
+  rect(-E, -E - 0.12, E, -E, 0, 2.3, 'steel'),
+  rect(-E, -E - 0.12, E, -E, 2.3, SLAB_T, 'glass'),
+  rect(-E, -E - 0.12, E, -E, SLAB_T, SLAB_T + 2.3, 'steel'),
+  rect(-E, -E - 0.12, E, -E, SLAB_T + 2.3, ROOF, 'glass'),
+  // 문틀
+  rect(-E - 0.06, -E - 0.2, E + 0.06, -E - 0.12, 2.3, 2.45, 'metal_dark'),
+  rect(-E - 0.06, -E - 0.2, E + 0.06, -E - 0.12, SLAB_T + 2.3, SLAB_T + 2.45, 'metal_dark'),
+  // 멈춘 칸(내려앉음)과 칸 위 기계
+  rect(-E + 0.08, -E + 0.08, E - 0.08, E - 0.08, 0, 2.35, 'metal_dark'),
+  rect(-E + 0.3, -E + 0.3, E - 0.3, E - 0.3, 2.35, 2.6, 'steel'),
   // 모서리 철 기둥
   ...[[-E - 0.12, -E - 0.12], [E, -E - 0.12], [-E - 0.12, E], [E, E]].map(([x, z]) => rect(x, z, x + 0.12, z + 0.12, 0, ROOF, 'steel'))
 ];
-const ELEVATOR = { id: 'elevator', x: 0, y: -0.3, z: 0, w: E * 2 - 0.05, h: 0.3, d: E * 2 - 0.05, mat: 'steel', axis: 'y', dist: SLAB_T, period: 16, hold: 4, phase: 0 };
 
 /* ---------------- 2층 바닥판(계단·엘리베이터 구멍을 뺀다) ---------------- */
 
@@ -143,14 +186,15 @@ const slab = [
   rect(-E, -STAIR_HW, E, -E, SLAB_B, SLAB_T, 'concrete'),
   rect(-E, E, E, STAIR_HW, SLAB_B, SLAB_T, 'concrete')
 ];
-// 계단 구멍 난간(구멍의 낮은 쪽 끝과 긴 두 변)
+// 계단 구멍 난간(구멍의 낮은 쪽 끝과 긴 두 변). 무너진 서쪽 구멍은 높은 쪽 끝(계단참 쪽)도 막는다
 const RAIL = 1.05;
 const rails = [1, -1].flatMap((s) => {
   const a = s * STAIR_X0, b = s * STAIR_X1, x0 = Math.min(a, b), x1 = Math.max(a, b);
   return [
     rect(x0, -STAIR_HW - 0.1, x1, -STAIR_HW, SLAB_T, SLAB_T + RAIL, 'steel'),
     rect(x0, STAIR_HW, x1, STAIR_HW + 0.1, SLAB_T, SLAB_T + RAIL, 'steel'),
-    s > 0 ? rect(a - 0.1, -STAIR_HW, a, STAIR_HW, SLAB_T, SLAB_T + RAIL, 'steel') : rect(a, -STAIR_HW, a + 0.1, STAIR_HW, SLAB_T, SLAB_T + RAIL, 'steel')
+    s > 0 ? rect(a - 0.1, -STAIR_HW, a, STAIR_HW, SLAB_T, SLAB_T + RAIL, 'steel') : rect(a, -STAIR_HW, a + 0.1, STAIR_HW, SLAB_T, SLAB_T + RAIL, 'steel'),
+    ...(s < 0 ? [rect(b, -STAIR_HW, b + 0.1, STAIR_HW, SLAB_T, SLAB_T + RAIL, 'steel'), rect(b - 0.9, -0.7, b - 0.3, 0.7, SLAB_T, SLAB_T + 1, 'yellow')] : [])
   ];
 });
 
@@ -166,17 +210,31 @@ const concourse = [
   rect(-12.6, -9.7, -11.8, -9.1, F, F + 0.5, 'steel'),            // 의자
   rect(-6.6, -11, -5.2, -10.4, F, F + 2, 'steel'),                // 사물함
   rect(-8.6, -8.2, -6.6, -7.4, F, F + 0.9, 'wood'),               // 서류 탁자
-  // 개찰구(x 10 줄, 문짝 사이 1.4 m로 지나간다)
+  // 개찰구(x 10 줄, 문짝 사이 1.4 m로 지나간다). 윗면에 교통카드 찍는 곳이 빛난다
   ...Array.from({ length: 13 }, (_, i) => -10.85 + i * 1.7).filter((z) => Math.abs(z + 0.15) > 2.2)
-    .map((z) => rect(9.4, z, 10.6, z + 0.3, F, F + 1.05, 'steel')),
-  // 승차권 발매기와 교통카드 충전기(북쪽 벽)
-  ...[19, 21.2, 23.4].map((x) => rect(x, -11, x + 1.6, -10.3, F, F + 1.9, 'white')),
-  // 안내 창구(서쪽)
+    .flatMap((z) => [
+      rect(9.4, z, 10.6, z + 0.3, F, F + 1.05, 'steel'),
+      rect(9.35, z - 0.02, 10.65, z + 0.32, F + 1.05, F + 1.1, 'metal_dark'),
+      rect(9.5, z + 0.07, 9.8, z + 0.23, F + 1.1, F + 1.12, 'neon_cyan')
+    ]),
+  // 승차권 발매기와 교통카드 충전기(북쪽 벽): 몸통 · 화면 · 화면 빛
+  ...[19, 21.2, 23.4].flatMap((x) => [
+    rect(x, -11, x + 1.6, -10.3, F, F + 1.9, 'white'),
+    rect(x + 0.25, -10.32, x + 1.35, -10.26, F + 0.95, F + 1.65, 'metal_dark'),
+    rect(x + 0.35, -10.27, x + 1.25, -10.24, F + 1.05, F + 1.55, 'neon_cyan')
+  ]),
+  // 안내 창구(서쪽)와 유리 칸막이
   rect(-25, -8.4, -20.5, -7.6, F, F + 1.1, 'wood_dark'),
-  // 대합실 의자(앉으면 가려진다)
-  ...[[-8, 8.4], [-3, 8.4], [3, 8.4], [8, 8.4]].map(([x, z]) => rect(x - 1.2, z - 0.3, x + 1.2, z + 0.3, F, F + 0.5, 'steel')),
+  rect(-25, -8.05, -20.5, -7.95, F + 1.1, F + 2.2, 'glass'),
+  // 대합실 의자(앉으면 가려진다, 등받이 포함)
+  ...[[-8, 8.4], [-3, 8.4], [3, 8.4], [8, 8.4]].flatMap(([x, z]) => [
+    rect(x - 1.2, z - 0.3, x + 1.2, z + 0.3, F, F + 0.45, 'steel'),
+    rect(x - 1.2, z + 0.2, x + 1.2, z + 0.3, F + 0.45, F + 0.95, 'wood_dark')
+  ]),
   // 편의점 매대(남동쪽)
-  rect(18, 8.5, 24, 10.9, F, F + 1.4, 'container_red')
+  rect(18, 8.5, 24, 10.9, F, F + 1.4, 'container_red'),
+  // 2층 천장 등 판(형광등 띠 양옆)
+  ...[-6, 6].map((z) => rect(-26, z - 0.35, 26, z + 0.35, ROOF - 0.06, ROOF, 'white'))
 ].flat();
 
 /* ---------------- 바닥 안전선 ---------------- */
@@ -188,20 +246,47 @@ const lines = both((s) => rect(-28, s > 0 ? EDGE - 0.75 : -EDGE + 0.45, 28, s > 
 const decor = [
   // 선로 레일
   ...[-1, 1].flatMap((s) => [-0.72, 0.72].map((o) => ({ type: 'pipe', from: [-HALF_X, TRACK_Y + 0.07, s * TRACK_C + o], to: [HALF_X, TRACK_Y + 0.07, s * TRACK_C + o], r: 0.05, mat: 'steel' }))),
+  // 선로 벽(스크린 도어 너머) 광고판과 역 이름판: 열차가 떠나면 보인다
+  ...[-1, 1].flatMap((s) => [
+    ['한빛 정형외과 · 2번 출구 50 m', 'Hanbit Orthopedics · Exit 2', '#e8f1f7', '#1f5f9e'],
+    ['여름 바다 열차 여행', 'Summer Sea Rail Trip', '#2f8fc4', '#ffffff'],
+    ['24시 방역 · 감염 의심 시 신고', '24h Disinfection · Report Infections', '#a3201b', '#fff3e6'],
+    ['강변 새 아파트 분양 중', 'Riverside Apartments Now Selling', '#f2c12e', '#1d1d1b']
+  ].map(([text, textEn, bg, fg], i) => ({ type: 'sign', x: [-22, -13, 13, 22][i] * -s, y: 1.9, z: s * (HALL_Z - T / 2 - 0.03), rotY: s < 0 ? 0 : Math.PI, w: 3.6, h: 1.7, text, textEn, bg, fg }))),
+  ...[-1, 1].map((s) => ({ type: 'sign', x: 0, y: 2.6, z: s * (HALL_Z - T / 2 - 0.03), rotY: s < 0 ? 0 : Math.PI, w: 5.2, h: 0.9, text: '한빛 Hanbit', textEn: 'Hanbit', bg: '#f4f4f0', fg: '#1f5f9e' })),
+  // 스크린 도어 문 번호(칸-문)
+  ...[-1, 1].flatMap((s) => DOOR_X.map((x) => {
+    const car = x < -9.5 ? 1 : x < 9.5 ? 2 : 3, first = car === 1 ? -21 : car === 2 ? -7 : 14;
+    const label = `${car}-${Math.round((x - first) / 7) + 1}`;
+    return { type: 'sign', x, y: SD_TOP + 0.22, z: s * (EDGE - 0.16), rotY: s < 0 ? 0 : Math.PI, w: 0.7, h: 0.32, text: label, textEn: label, bg: '#2f9b3c', fg: '#ffffff' };
+  })),
+  // 무너진 서쪽 계단: 막이 판 안내, 매달린 계단 토막과 돌무더기에서 삐져나온 철근
+  { type: 'sign', x: -16.37, y: 0.7, z: 0, rotY: Math.PI / 2, w: 2.4, h: 0.45, text: '계단 붕괴 · 통행 금지', textEn: 'Stairs Collapsed · Keep Out', bg: '#f2c12e', fg: '#1d1d1b' },
+  { type: 'sign', x: -16.84, y: F + 0.6, z: 0, rotY: Math.PI / 2, w: 2.4, h: 0.4, text: '붕괴 위험 · 접근 금지', textEn: 'Collapse Hazard · Keep Back', bg: '#a3201b', fg: '#fff3e6' },
+  ...[[-25.2, 4.6, -1.1, -24.5, 3.7, -0.7], [-25.4, 4.6, 0.6, -24.9, 3.9, 1.2], [-25.9, 4.9, 0, -25.1, 4.3, 0.3],
+    [-21, 0.5, -0.4, -20.3, 1.2, -0.1], [-23.4, 0.7, -1, -23.9, 1.5, -1.5], [-22.1, 0.4, 1.2, -21.6, 1.1, 1.8]]
+    .map(([x0, y0, z0, x1, y1, z1]) => ({ type: 'pipe', from: [x0, y0, z0], to: [x1, y1, z1], r: 0.02, mat: 'rust' })),
+  // 고장 난 엘리베이터: 층마다 닫힌 문에 고장 안내와 출입 금지 띠, 승강로 속 늘어진 줄
+  ...[0, F].flatMap((y) => [
+    { type: 'sign', x: 0, y: y + 1.5, z: -E - 0.2, rotY: Math.PI, w: 1.5, h: 0.4, text: '고장 · 운행 중지', textEn: 'Out of Order', bg: '#a3201b', fg: '#fff3e6' },
+    { type: 'rope', from: [-E - 0.1, y + 2.1, -E - 0.25], to: [E + 0.1, y + 0.5, -E - 0.25], sag: 0.05, r: 0.03, mat: 'yellow' },
+    { type: 'rope', from: [-E - 0.1, y + 0.5, -E - 0.25], to: [E + 0.1, y + 2.1, -E - 0.25], sag: 0.05, r: 0.03, mat: 'yellow' }
+  ]),
+  ...[-0.4, 0.4].map((x) => ({ type: 'pipe', from: [x, 2.6, 0], to: [x, ROOF, 0], r: 0.025, mat: 'metal_dark' })),
   // 1층 역 이름판(스크린 도어 머리판 위)과 타는 곳 안내
   { type: 'sign', x: -10.5, y: 3.4, z: -EDGE + 0.2, rotY: 0, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'sign', x: 10.5, y: 3.4, z: EDGE - 0.2, rotY: Math.PI, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'sign', x: 10.5, y: 3.4, z: -EDGE + 0.2, rotY: 0, w: 3.6, h: 0.6, text: '2호선 ← 시청 방면', textEn: 'Line 2 ← City Hall', bg: '#2f9b3c', fg: '#ffffff' },
   { type: 'sign', x: -10.5, y: 3.4, z: EDGE - 0.2, rotY: Math.PI, w: 3.6, h: 0.6, text: '2호선 → 강변 방면', textEn: 'Line 2 → Riverside', bg: '#2f9b3c', fg: '#ffffff' },
   { type: 'sign', x: 17, y: 4.3, z: 0, rotY: -Math.PI / 2, w: 2.6, h: 0.5, text: '나가는 곳 · 역무실 ↑', textEn: 'Exit · Station Office ↑', bg: '#f2c12e', fg: '#1d1d1b' },
-  { type: 'sign', x: -17, y: 4.3, z: 0, rotY: Math.PI / 2, w: 2.6, h: 0.5, text: '나가는 곳 · 역무실 ↑', textEn: 'Exit · Station Office ↑', bg: '#f2c12e', fg: '#1d1d1b' },
-  { type: 'sign', x: 0, y: 2.6, z: -E - 0.14, rotY: 0, w: 1.6, h: 0.4, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
+  { type: 'sign', x: -16.5, y: 4.3, z: 0, rotY: Math.PI / 2, w: 3, h: 0.5, text: '계단 사용 불가 · 반대편 계단 이용', textEn: 'Stairs Closed · Use Far Stairs', bg: '#a3201b', fg: '#fff3e6' },
+  { type: 'sign', x: 0, y: 2.75, z: -E - 0.22, rotY: Math.PI, w: 1.6, h: 0.35, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
   // 2층 안내
   { type: 'sign', x: -9.5, y: F + 2.6, z: -6.5, rotY: 0, w: 2, h: 0.45, text: '역무실', textEn: 'Station Office', bg: '#20323f', fg: '#ffffff' },
   { type: 'sign', x: 10, y: F + 3, z: -Z_IN + 0.06, rotY: 0, w: 3.4, h: 0.6, text: '개찰구 · 타는 곳 ↓', textEn: 'Gates · Platforms ↓', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'sign', x: 21, y: F + 2.6, z: -Z_IN + 0.06, rotY: 0, w: 4.2, h: 0.5, text: '승차권 발매 · 교통카드 충전', textEn: 'Tickets · Card Top-up', bg: '#f2f2ee', fg: '#20323f' },
   { type: 'sign', x: -22.75, y: F + 2.2, z: -Z_IN + 0.06, rotY: 0, w: 2.4, h: 0.5, text: '안내', textEn: 'Information', bg: '#2f9b3c', fg: '#ffffff' },
-  { type: 'sign', x: 0, y: F + 2.6, z: -E - 0.14, rotY: 0, w: 1.6, h: 0.4, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
+  { type: 'sign', x: 0, y: F + 2.75, z: -E - 0.22, rotY: Math.PI, w: 1.6, h: 0.35, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
   { type: 'sign', x: 0, y: F + 3, z: Z_IN - 0.06, rotY: Math.PI, w: 5, h: 0.6, text: '대합실 · 출구 폐쇄', textEn: 'Concourse · Exits Sealed', bg: '#a3201b', fg: '#fff3e6' },
   { type: 'banner', x: -28.5, y: F + 2.2, z: 0, rotY: Math.PI / 2, w: 2.6, h: 1, text: '운행 중단', textEn: 'Out of Service', bg: '#a3201b', fg: '#fff3e6' },
   // 조명: 1층·2층 실제 조명 넷씩, 천장 형광등 띠
@@ -242,7 +327,7 @@ export default {
   id: 'subway',
   name: '지하철 환승역',
   nameEn: 'Transfer Station',
-  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다. 승강장 양 끝은 스크린 도어로 막혀 있고, 양 끝 계단과 가운데 엘리베이터로 오르내린다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that pour out of the trains pulling in on both tracks every stage. Screen doors seal off the tracks; stairs at both ends and a central elevator connect the two floors.',
+  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다. 승강장 양 끝은 스크린 도어로 막혀 있다. 서쪽 계단은 무너졌고 엘리베이터는 고장 나 동쪽 계단 하나로만 오르내린다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that pour out of the trains pulling in on both tracks every stage. Screen doors seal off the tracks; the west stairs have collapsed and the elevator is broken, so the east stairs are the only way between floors.',
   tag: '좀비 전용', tagEn: 'Zombies Only',
   size: { x: HALF_X * 2, z: HALF_Z * 2 },
   rulesets: ['classic'],
@@ -267,5 +352,5 @@ export default {
     { type: 'crate', x: -24, y: F, z: 9.5, size: 0.8 },
     { type: 'barrel', x: 26, y: F, z: -6 }
   ],
-  movers: [ELEVATOR]
+  movers: []
 };

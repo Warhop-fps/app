@@ -534,13 +534,14 @@ export function createHorde(o = {}) {
     }
     return out;
   }
-  /** 사람에게서 떨어진, 될 수 있으면 보이지 않는 자리. minDist를 못 맞추면 가장 먼 후보 */
+  /** 사람에게서 떨어진, 될 수 있으면 보이지 않는 자리. minDist를 못 맞추면 가장 먼 후보. 열차 맵은 열차 문 중 아무 곳(요청 2026-12-03) */
   function pickSpawnPoint(minDist) {
     const alive = aliveList().map((P) => P.pos).filter(Boolean);
     const cands = spawnCandidates();
     if (!cands.length) return [0, 0, 0];
-    let best = null, bestScore = -Infinity;
-    for (let i = 0; i < cands.length; i++) {
+    const random = !!(train && gates.length);
+    let best = random ? cands[Math.floor(rng() * cands.length) % cands.length] : null, bestScore = -Infinity;
+    for (let i = 0; i < cands.length && !random; i++) {
       const c = cands[(i + Math.floor(rng() * cands.length)) % cands.length];
       let dmin = Infinity;
       for (const p of alive) dmin = Math.min(dmin, hyp2(c[0] - p[0], c[2] - p[2]));
@@ -554,6 +555,7 @@ export function createHorde(o = {}) {
       }
       if (score > bestScore) { bestScore = score; best = c; }
     }
+    if (!best) best = cands[0];   // 점수가 모두 NaN일 때만
     const y = Number.isFinite(best[1]) ? best[1] : world ? getGroundY(world, best[0], best[2], 2) : 0;
     // 좀비 문: 한 자리에 겹쳐 서지 않게 문 둘레 1 m 안의 같은 높이 걷기 칸으로 흩는다
     if (gates.length && nav && typeof nav.nearestWalkable === 'function') {

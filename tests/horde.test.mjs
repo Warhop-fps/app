@@ -2408,4 +2408,24 @@ describe('열차 맵(지하철 horde.train)', () => {
     runUntil(d, () => alive(d).length > 0, 3000);
     assert.ok(alive(d).length > 0);
   });
+  test('열차 맵은 사람 가까이 있는 문도 가리지 않고 문마다 무작위로 좀비가 나온다(열차가 없으면 가까운 문은 피한다)', () => {
+    const gates = [{ x: 3, z: 6 }, { x: 40, z: 6 }, { x: -40, z: 6 }];
+    const births = (extra) => {
+      const { d } = makeFlat({ startStage: 4, gates, ...extra });
+      const seen = new Set(), per = [0, 0, 0];
+      runUntil(d, () => {
+        for (const Z of d.internals.zombies.values()) {
+          if (seen.has(Z.id) || Z.t?.kamikaze) continue;
+          seen.add(Z.id);
+          const i = gates.findIndex((g) => Math.abs(g.x - Z.body.pos[0]) < 0.5);
+          if (i >= 0) per[i]++;
+        }
+        return !d.internals.S.queue.length && seen.size > 0;
+      }, 60000);
+      return per;
+    };
+    const withTrain = births({ train: TRAIN }), without = births({});
+    assert.ok(withTrain.every((n) => n > 0), `열차 맵은 세 문 모두에서 나온다 ${withTrain}`);
+    assert.equal(without[0], 0, `열차가 없으면 사람 3 m 앞 문은 쓰지 않는다 ${without}`);
+  });
 });
