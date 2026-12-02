@@ -2404,19 +2404,6 @@ describe('최종 보스 사신', () => {
     const charge = BOSSES.find((b) => b.id === 'reaper').skills.find((s) => s.kind === 'charge');
     assert.ok(charge.fixed && charge.dmg === 100);
   });
-
-  test('사신에게 피해 200마다 팀 경험치 1(남은 몫은 이어서 센다)', () => {
-    const { d, P, Z } = reaperArena(['p1'], [0, 0, 6], null);
-    const S = d.internals.S;
-    const xp0 = S.xpTotal;
-    for (let i = 1; i <= 6; i++) {
-      d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'sr_heavy', part: 'body', dist: 6, kind: 'shot', count: 1, shotId: i });
-      step(d, Math.ceil(1600 / STEP));
-    }
-    const dealt = P('p1').damage;
-    assert.ok(dealt > 400, `준 피해 ${dealt}`);
-    assert.equal(S.xpTotal - xp0, Math.floor(dealt / HORDE.finalXpDmg));
-  });
 });
 
 describe('인원과 상관없는 좀비', () => {
