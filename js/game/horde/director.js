@@ -377,7 +377,7 @@ export function createHorde(o = {}) {
     ev.push({ type: 'levelUp', level: S.level, ups });
   }
 
-  /** 증강 제안 하나를 만든다. 보물 상자 몫이 남아 있으면 첫 장은 영웅 이상 */
+  /** 증강 제안 하나를 만든다. 보물 상자 몫이 남아 있으면 모든 장이 영웅 이상 */
   function giveOffer(P) {
     const count = 3 + Math.round(P.perks.offers || 0);
     const chest = P.chestPicks > 0;
@@ -1050,7 +1050,7 @@ export function createHorde(o = {}) {
     const e = { type: 'loot', id: L.id, kind: L.kind, by: P.id };
     if (L.kind === 'med') e.heal = Math.round(healPlayer(P, R.medHeal + (P.perks.medHeal || 0)));
     const ev = [e];
-    // 보물 상자: 주운 사람이 증강 하나를 고른다(첫 장은 영웅 이상). 바로 증강 고르기로 간다
+    // 보물 상자: 주운 사람이 증강 하나를 고른다(모든 장이 영웅 이상). 바로 증강 고르기로 간다
     if (L.kind === 'chest') { P.picks++; P.chestPicks++; maybeCards(ev); }
     return ev;
   }
