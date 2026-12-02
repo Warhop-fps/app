@@ -580,7 +580,8 @@ export function createHorde(o = {}) {
       id, t, boss, fly, code: boss ? BOSS_CODE_BASE + boss.code : t.code,
       body: { pos: [at[0], at[1] + (fly ? FLY_HEIGHT : 0), at[2]], vel: [0, 0, 0], onGround: !fly },
       yaw: rng() * Math.PI * 2, hp: maxHp, maxHp,
-      dmg: base.damage * dmgMul(stage), speed: base.speed * (boss ? 1 : speedMul(stage)) * (boss ? 1 : jitter),
+      // fixedDamage(사신): 평타 피해가 스테이지 배율 없이 정해져 있다
+      dmg: base.damage * (boss && boss.fixedDamage ? 1 : dmgMul(stage)), speed: base.speed * (boss ? 1 : speedMul(stage)) * (boss ? 1 : jitter),
       range: base.range, radius: Math.min(0.5, base.radius), scale: base.scale,
       attackMs: base.attackMs, windupMs: base.windupMs,
       state: 'rise', until: S.clock + (boss ? 1800 : 650), attackReady: S.clock + 900,
@@ -1716,7 +1717,7 @@ export function createHorde(o = {}) {
       // 맞으면 좀비 반대쪽으로 밀려난다(큰 좀비일수록 멀리). 사슬꾼의 평타는 기절시키며 공중에 띄운다
       if (d <= reach * 1.3 && Math.abs(dy) < 1.8) {
         const before = T.hitUntil;
-        hurtTarget(T, Z.dmg * (rage ? rage.dmg : 1), Z, ev, { melee: true, knock: clamp(Z.scale, 0.8, 1.8) });
+        hurtTarget(T, Z.dmg * (rage && !(Z.boss && Z.boss.fixedDamage) ? rage.dmg : 1), Z, ev, { melee: true, knock: clamp(Z.scale, 0.8, 1.8) });
         if (Z.t && Z.t.stun && !T.decoy && T.hitUntil !== before) stunPlayer(T, Z.t.stun, ev);
       }
       return;
