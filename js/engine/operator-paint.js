@@ -149,7 +149,7 @@ export const PAINT_FRAG_COLOR = [
 /* ---------------- 무늬 불러오기 ---------------- */
 
 /** 덧칠 무늬가 있는 대원 id(tools/paint/bake.py가 굽고 이 목록에 넣는다). 없는 대원은 정점색 그대로 그린다 */
-export const PAINTED = new Set(['av_medic']);
+export const PAINTED = new Set(['av_medic', 'av_trooper']);
 
 /** 무늬 파일 주소 */
 export function paintUrl(id) {
