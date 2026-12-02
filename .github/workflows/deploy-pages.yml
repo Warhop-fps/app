@@ -27,8 +27,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: npm ci
       - run: npm run check
-      - run: node tools/build-site.mjs
+      # 게임 코드를 esbuild 묶음(js/b/, 해시 이름·1년 캐시)으로 배포한다. 요청 수가 약 200개에서 몇 개로 준다
+      - run: node tools/build-site.mjs --bundle
       - name: Skip unconfigured deployment
         if: env.CF_API_TOKEN == '' || env.CF_ACCOUNT_ID == ''
         run: echo '::notice::Pages deployment skipped - configure CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets.'

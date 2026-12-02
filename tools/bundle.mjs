@@ -8,7 +8,8 @@
 /**
  * 묶는 규칙
  *   - 진입: js/main.js 하나. 동적 import(플러그인·맵·세션·cannon-es·GLTFLoader…)는 따로 조각이 되어 필요할 때 받는다(splitting).
- *   - 출력: <dist>/js/b/. 저장소의 js/<폴더>/파일.js와 같은 깊이라 `new URL('../../assets/…', import.meta.url)`이 그대로 맞는다.
+ *   - 출력: <dist>/js/b/. 파일 이름에 내용 해시가 붙는다(진입 main-<해시>.js, 조각 c-<해시>.js) → 1년 캐시해도 새 배포가 섞이지 않는다.
+ *     저장소의 js/<폴더>/파일.js와 같은 깊이라 `new URL('../../assets/…', import.meta.url)`이 그대로 맞는다.
  *   - three·cannon-es는 node_modules(devDependencies, 버전 고정)에서 가져온다. 묶기 전에 index.html importmap의 integrity(sha384)와
  *     내용이 같은지 확인한다 → CDN에서 받던 것과 한 글자도 다르지 않은 코드만 묶인다.
  *   - 목표 ES2022(맵 목록의 최상위 await). 축소(minify)하고, 법적 주석은 뺀다(three·cannon-es는 MIT, docs/ASSETS.md).
@@ -80,7 +81,7 @@ export async function bundleGame(root, dist) {
     legalComments: 'none',
     charset: 'utf8',
     outdir,
-    entryNames: '[name]',
+    entryNames: '[name]-[hash]',
     chunkNames: 'c-[hash]',
     metafile: true,
     logLevel: 'silent'
