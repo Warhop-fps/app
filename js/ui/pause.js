@@ -71,7 +71,7 @@ export function createPause(ctx) {
       resumeBtn,
       fullBtn,
       btn(t('settings.title'), () => { settingsPanel.refresh(); modal.open(settingsPanel.el); }),
-      btn(t('settings.pauseControls'), () => modal.open(controlsPanel.el)),
+      btn(t('settings.pauseControls'), () => { controlsPanel.refresh(); modal.open(controlsPanel.el); }),
       feedbackBtn,
       leaveBtn),
     confirmBox);

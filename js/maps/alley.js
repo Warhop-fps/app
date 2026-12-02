@@ -525,6 +525,10 @@ export default {
   ].map(withEn),
   pads: [...padsHalf, ...rotate180(padsHalf)],
   portals: [],
-  secrets: [{ id: 'alley_watertower', name: '물탱크 옥상', nameEn: 'Water Tower Roof', x: 0, y: TANK_TOP, z: 0, w: 5.4, h: 2.5, d: 5.4, points: 100 }],
+  secrets: [
+    { id: 'alley_watertower', name: '물탱크 옥상', nameEn: 'Water Tower Roof', x: 0, y: TANK_TOP, z: 0, w: 5.4, h: 2.5, d: 5.4, points: 100 },
+    // 이스터 에그: 우물 턱(0.9 m)에 올라서면 동전 소리가 난다. 바닥에 선 사람의 머리(1.8 m)는 닿지 않는 높이다(docs/MAP_SECRETS.md)
+    { id: 'alley_well', egg: true, points: 0, name: '소원 우물', nameEn: 'Wishing Well', say: '동전 하나를 던졌다. 첨벙!', sayEn: 'You toss in a coin. Plop!', icon: '🪙', sound: 'egg_plop', x: 0, y: 1.95, z: 0, w: 2.4, h: 1.2, d: 2.4, reach: 'jump' }
+  ],
   props: [...propsHalf, ...rotate180(propsHalf)]
 };

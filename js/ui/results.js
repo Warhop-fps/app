@@ -17,6 +17,28 @@ import { platform } from '../platform/index.js';
  */
 export const midgameOnLeave = (action) => action === 'results:back';
 
+/**
+ * 이 결과가 나의 큰 성취인가(포털 happytime을 보낼 때). 팀전·폭파: 내 팀 승리 · 개인전·배틀로얄: 내가 1위 · 좀비: 새 최고 기록.
+ * 무승부·관전·내 기록이 없는 결과는 아니다.
+ */
+export function resultIsWin(p) {
+  if (!p || typeof p !== 'object') return false;
+  const mode = modeKey(p.mode);
+  if (mode === 'zombie') return !!p.newBest;
+  if (mode === 'br') return p.winnerId != null && p.meId != null && p.winnerId === p.meId;
+  if (mode === 'ffa') {
+    if (p.reason === 'draw' || p.winnerId == null) return false;
+    const rows = normStatPlayers({ players: Array.isArray(p.ranking) && p.ranking.length ? p.ranking : p.players, meId: p.meId });
+    const me = rows.find((x) => x.me);
+    return !!me && me.id != null && String(me.id) === String(p.winnerId);
+  }
+  const winner = p.winner === 'draw' ? 'draw' : teamKey(p.winner);
+  if (!winner || winner === 'draw') return false;
+  const me = normStatPlayers(p).find((x) => x.me);
+  const myTeam = teamKey(p.myTeam) || (me ? me.team : '');
+  return !!myTeam && myTeam === winner;
+}
+
 const COUNT_UP_MS = 900;
 const COUNT_UP_STEP_MS = 30;
 const FFA_REASON = {
@@ -81,7 +103,9 @@ export function createResults(ctx) {
     summary.hidden = !me;
     if (!me) return;
     const rate = me.kills ? `${Math.round((me.head / me.kills) * 100)}%` : '—';
-    summary.replaceChildren(...[[t('results.kills'), me.kills], [t('results.deaths'), me.deaths], ['K/D', (me.kills / Math.max(1, me.deaths)).toFixed(2)], [t('results.hsRate'), rate]]
+    // 백샷 처치가 있으면 한 칸 더(없으면 예전 네 칸 그대로)
+    summary.replaceChildren(...[[t('results.kills'), me.kills], [t('results.deaths'), me.deaths], ['K/D', (me.kills / Math.max(1, me.deaths)).toFixed(2)], [t('results.hsRate'), rate],
+      ...(me.back > 0 ? [[t('results.backshots'), me.back]] : [])]
       .map(([k, v]) => h('div', { class: 'sk-res-sum' }, h('dt', { text: k }), h('dd', { text: v }))));
   }
 
@@ -347,7 +371,9 @@ export function createResults(ctx) {
         : h('tr', {}, h('td', { colspan: 5, class: 'sk-sb-empty', text: t('results.noRecordsShort') })))));
   }
 
+  let celebrated = false;   // 이번 결과 화면에서 happytime을 이미 보냈는가(같은 결과를 다시 그려도 한 번만)
   function render(p) {
+    if (!celebrated && resultIsWin(p)) { celebrated = true; platform.happytime(); }
     renderReward(p.reward);
     const mode0 = modeKey(p.mode);
     renderSummary(mode0 === 'zombie' || mode0 === 'br' ? null : normStatPlayers({ players: Array.isArray(p.ranking) && p.ranking.length && mode0 === 'ffa' ? p.ranking : p.players, meId: p.meId }).find((x) => x.me) || null);
@@ -441,5 +467,5 @@ export function createResults(ctx) {
         : h('tr', {}, h('td', { colspan: 5, class: 'sk-sb-empty', text: t('results.noRecordsShort') })))));
   }
 
-  return makeScreen(el, { render, onHide: () => { stopCount(); rewardSig = ''; }, onDispose: stopCount });
+  return makeScreen(el, { render, onHide: () => { stopCount(); rewardSig = ''; celebrated = false; }, onDispose: stopCount });
 }

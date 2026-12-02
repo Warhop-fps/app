@@ -7,7 +7,7 @@
  */
 import { EMOTES } from '../core/consts.js';
 
-// createAudio() → { unlock, setVolume, setListener, play, stopAll, setQuality, getStats, dispose }
+// createAudio() → { unlock, resume, setVolume, setListener, play, stopAll, setQuality, getStats, dispose }
 // 그래프: [보이스 풀: Gain → LowPass → Panner(HRTF)] → mix → Compressor → makeup → Limiter → SoftClip → Volume → out
 //                                          └→ reverb send → Convolver(합성 IR) → mix
 
@@ -457,6 +457,16 @@ const DEFS = {
       });
       S.ring({ t: 0.29, f: [1975.53, 2637.02, 3951.07, 5274.04], amp: [0.8, 1, 0.5, 0.25], dec: [0.24, 0.2, 0.14, 0.09], g: 0.42 });
     } },
+  // 이스터 에그(맵의 숨은 장난, docs/MAP_SECRETS.md): 작은 종, 물에 동전이 빠지는 소리, 자판기가 덜컹거리는 소리
+  egg_chime: { ui: 1, dur: 0.9, prio: 6, level: 0.5, max: 1, send: 0.25,
+    r: (S) => S.ring({ f: [1318.5, 2637, 3955.5], amp: [1, 0.5, 0.22], dec: [0.3, 0.2, 0.1], g: 0.5 })
+      .ring({ t: 0.16, f: [1760, 3520], amp: [0.9, 0.4], dec: [0.34, 0.2], g: 0.42 }) },
+  egg_plop: { ui: 1, dur: 0.6, prio: 6, level: 0.55, max: 1,
+    r: (S) => S.click(0, 0.35, 5200).tone({ t: 0.22, f: 520, f1: 1500, glide: 0.07, a: 0.004, d: 0.06, dur: 0.2, g: 0.6 })
+      .noise({ t: 0.22, dur: 0.16, a: 0.004, d: 0.05, bp: 1700, q: 1.2, g: 0.3 }) },
+  egg_clunk: { ui: 1, dur: 0.7, prio: 6, level: 0.6, max: 1,
+    r: (S) => S.tone({ f: 150, f1: 70, glide: 0.05, a: 0.002, d: 0.08, dur: 0.3, g: 0.9 }).noise({ dur: 0.07, d: 0.02, lp: 900, g: 0.7 })
+      .tone({ t: 0.26, f: 120, f1: 62, glide: 0.05, a: 0.002, d: 0.07, dur: 0.28, g: 0.7 }).click(0.27, 0.5, 1400) },
   // 구매: 금속 조각이 두 번 부딪히는 소리(비조화 배음) + 짧은 확인음
   purchase: { ui: 1, dur: 0.46, prio: 8, level: 0.56, max: 2, jit: 0.01,
     r: (S) => S.click(0, 0.3, 3500)
@@ -1416,6 +1426,14 @@ export function createAudio(opts = {}) {
       loadVoices();                                      // 안내 음성 — 받은 것을 디코드(비동기)
       if (ctx.state === 'suspended') return ctx.resume().then(() => ctx?.state === 'running', () => false);
       return Promise.resolve(ctx.state === 'running');
+    },
+    /**
+     * 멈춘 소리를 다시 켠다(사용자 입력 핸들러 안에서). iOS는 광고·탭 전환·전화 뒤 AudioContext를 멈추고(suspended·interrupted),
+     * 화면이 보이는 것만으로는 다시 켜지지 않는다(CrazyGames 기술 요건). 이미 돌고 있으면 아무것도 하지 않는다
+     */
+    resume() {
+      if (disposed || !ctx || ctx.state === 'running' || ctx.state === 'closed') return Promise.resolve(!!ctx && ctx.state === 'running');
+      return ctx.resume().then(() => ctx?.state === 'running', () => false);
     },
     /** 0..1 마스터 볼륨(리미터 뒤 → 볼륨을 올려도 클리핑 없음) */
     setVolume(v) {

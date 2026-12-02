@@ -17,13 +17,14 @@
  *   사격은 봇마다 weapons/logic arsenal → physics.traceShot → match.claimHit. 연출은 world.actorFire.
  * - 내 사격·칼·수류탄 판정은 World가 하고('hitClaim'·'explosion'), 여기서 match에 넣는다.
  *
- * params(enter): { mapId, mode('team'|'ffa'|'bomb'|'br'), ruleset('classic'|'knife'|'sniper'), size(팀전·폭파 미션 팀당 1~4), bots(개인전 봇 1~7 · 배틀로얄 봇 3~15),
+ * params(enter): { mapId, mode('team'|'ffa'|'bomb'|'zombie'|'br'|'jump'), ruleset('classic'|'knife'|'sniper'), size(팀전·폭파 미션 팀당 1~4), bots(개인전 봇 1~7 · 배틀로얄 봇 3~15),
  *                  difficulty('easy'|'normal'|'hard'), killTarget(개인전 5~50), timeScale(1~8, 시험용), botWeapon('mix' 또는 무기 id),
  *                  bombCarrier('me'|'bot', 시험용), bombSite('A'|'B', 시험용) }
  * URL(시험용, params가 우선): ?sandbox=<mapId>&mode=ffa&ruleset=knife&bots=3&killtarget=5&difficulty=hard&timescale=4&botweapon=ar_std&botemote=1
  *   (팀전·폭파 미션에서 bots = 팀당 인원, 개인전에서 bots = 봇 수) · 폭파 미션: &mode=bomb&bombcarrier=bot&bombsite=A
  * 폭파 미션(MODES.md 5절): 미션 칸이 있는 맵에서 클래식 규칙으로 돈다. 봇은 view.objective(구역·폭탄)를 따라가고, 설치·해체는 여기서 match.bombIntent로 한다.
  * 배틀로얄(MODES.md 15절): br 칸이 있는 맵에서 클래식 규칙의 개인전 엔진으로 돈다(부활 없음). 봉쇄·보급품·순위는 br/solo.js. 시험용: &mode=br&bots=11&seed=7&timescale=8
+ * 점프맵(MODES.md 16절): jump 칸이 있는 점프맵 전용 맵에서 혼자 달린다(봇·경기 없음, 칼만 든다). 시계·체크포인트·기록은 jump/solo.js. 시험용: ?sandbox=hopdock&mode=jump
  */
 import { PLAYER } from '../core/consts.js';
 import { AVATAR_IDS } from '../core/avatar-defs.js';
@@ -41,6 +42,7 @@ import { createBot, pickBotWeapon, botLoadout, loadoutKey } from './bots.js';
 import { BOMB, BOMB_REASON_LABELS, siteAt, within, otherTeam } from './mission.js';
 import { buildNavGrid } from './navgrid.js';
 import { meleeTrace } from './world.js';
+import { isBackshot } from './backshot.js';
 import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
 import { startHordeSolo } from './horde/solo.js';
 import { h, btn } from '../ui/dom.js';
@@ -51,6 +53,8 @@ import { t, loc, isEnglish } from '../core/i18n.js';
 import { createRoyaleRun } from './br/solo.js';
 import { BR, BR_MATCH, brMapData, spreadSpawns } from './br/rules.js';
 import { MEDKIT, botChannelInput } from './br/medkit.js';
+import { startJumpRun } from './jump/solo.js';
+import { normalizeCourse, bestOf, fmtRunTime, JUMP } from './jump/course.js';
 
 export const PRACTICE_DEFAULTS = Object.freeze({ mapId: 'alley', mode: 'ffa', ruleset: 'classic', size: 2, ffaBots: 5, brBots: BR.defaultBots, difficulty: 'normal', timeScale: 1 });
 /** 규칙을 고르면 먼저 선택되는 맵 */
@@ -61,10 +65,15 @@ const BOMB_MAP = 'relay';
 const FALLBACK_MAP = 'testyard';
 /** 맵 목록에 rulesets가 없을 때의 값(DESIGN 5절) */
 const DEFAULT_MAP_RULESETS = Object.freeze(['classic', 'sniper']);
-const MODE_NAME = Object.freeze({ team: t('game.mode.team'), ffa: t('game.mode.ffa'), bomb: t('game.mode.bomb'), zombie: t('game.mode.zombie'), br: t('game.mode.br') });
-const modeIn = (m) => (m === 'ffa' || m === 'bomb' || m === 'zombie' || m === 'br' ? m : 'team');
-/** World·맵 불러오기에 넘기는 모드: 배틀로얄은 개인전 화면(팀 없음) 위에서 돈다 */
-const worldMode = (m) => (m === 'br' ? 'ffa' : m);
+const MODE_NAME = Object.freeze({ team: t('game.mode.team'), ffa: t('game.mode.ffa'), bomb: t('game.mode.bomb'), zombie: t('game.mode.zombie'), br: t('game.mode.br'), jump: t('game.mode.jump') });
+const MODE_INPUTS = Object.freeze(['team', 'ffa', 'bomb', 'zombie', 'br', 'jump']);
+const modeIn = (m) => (MODE_INPUTS.includes(m) ? m : 'team');
+/** World·맵 불러오기에 넘기는 모드: 배틀로얄과 점프맵은 개인전 화면(팀 없음) 위에서 돈다 */
+const worldMode = (m) => (m === 'br' || m === 'jump' ? 'ffa' : m);
+/** 점프맵을 고르면 먼저 선택되는 맵(쉬움 코스) */
+const JUMP_MAP = 'hopdock';
+/** 규칙이 정해진 모드의 규칙: 폭파 미션·좀비 물량 막기·배틀로얄은 클래식, 점프맵은 칼전(칼만 든다). 그 밖은 null(고를 수 있다) */
+const fixedRuleset = (m) => (m === 'jump' ? JUMP.RULESET : m === 'bomb' || m === 'zombie' || m === 'br' ? 'classic' : null);
 /** 배틀로얄을 고르면 먼저 선택되는 맵(배틀로얄 전용 맵). 없으면 br 칸이 있는 첫 맵 */
 const BR_MAP = 'harbortown';
 /** 좀비 물량 막기를 고르면 먼저 선택되는 맵 */
@@ -106,7 +115,7 @@ export function loadPrefs() {
   try { p = JSON.parse(localStorage.getItem(PREF_KEY) || 'null'); } catch (e) { p = null; }
   const o = { ...PRACTICE_DEFAULTS, ...(p && typeof p === 'object' ? p : {}) };
   o.ruleset = normalizeRuleset(o.ruleset);
-  if (!['team', 'ffa', 'bomb', 'zombie', 'br'].includes(o.mode)) o.mode = PRACTICE_DEFAULTS.mode;
+  if (!MODE_INPUTS.includes(o.mode)) o.mode = PRACTICE_DEFAULTS.mode;
   o.mapId = String(o.mapId || PRACTICE_DEFAULTS.mapId);
   o.size = clamp(Math.round(num(o.size, PRACTICE_DEFAULTS.size)), 1, 4);
   o.ffaBots = clamp(Math.round(num(o.ffaBots, PRACTICE_DEFAULTS.ffaBots)), 1, 7);
@@ -138,20 +147,25 @@ function mapsFor(maps, ruleset, mode) {
     const get = (id) => (maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null);
     return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && !!brMapData(get(m.id)));
   }
+  // 점프맵은 점프맵 전용 맵에서만 한다(maps/index.js mapsForMode). 다른 모드의 목록에는 점프맵 전용 맵이 없다
+  if (mode === 'jump') {
+    if (maps && typeof maps.mapsForMode === 'function') return maps.mapsForMode('jump', JUMP.RULESET);
+    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && m.jump);
+  }
   if (maps && typeof maps.mapsForRuleset === 'function') return maps.mapsForRuleset(ruleset);
   const list = (maps && maps.MAP_LIST) || [];
-  return list.filter((m) => open(m) && !m.zombie && !m.brOnly && rulesOf(m).includes(ruleset));
+  return list.filter((m) => open(m) && !m.zombie && !m.brOnly && !m.jump && rulesOf(m).includes(ruleset));
 }
 /** 점검 중이라 고를 수 없지만 이 모드에서 자물쇠 카드로 보여 줄 맵. 배틀로얄은 맵 데이터로 고르므로 MAP_LIST 표시만으로는 가리지 못해 보여 주지 않는다 */
 function lockedMapsFor(maps, ruleset, mode) {
-  return mode === 'br' ? [] : lockedMapsForMode((maps && maps.MAP_LIST) || [], mode, ruleset);
+  return mode === 'br' || mode === 'jump' ? [] : lockedMapsForMode((maps && maps.MAP_LIST) || [], mode, ruleset);
 }
 /** wanted가 이 규칙(모드)에서 고를 수 있으면 그대로, 아니면 규칙의 대표 맵, 그것도 없으면 목록의 첫 맵 */
 function validMapFor(maps, ruleset, wanted, mode) {
   const list = mapsFor(maps, ruleset, mode);
   const has = (id) => list.some((m) => m.id === id);
   if (wanted && has(wanted)) return wanted;
-  const preferred = mode === 'bomb' ? BOMB_MAP : mode === 'zombie' ? ZOMBIE_MAP : mode === 'br' ? BR_MAP : RULESET_MAP[ruleset];
+  const preferred = mode === 'bomb' ? BOMB_MAP : mode === 'zombie' ? ZOMBIE_MAP : mode === 'br' ? BR_MAP : mode === 'jump' ? JUMP_MAP : RULESET_MAP[ruleset];
   if (has(preferred)) return preferred;
   return list.length ? list[0].id : wanted || preferred;
 }
@@ -167,8 +181,8 @@ export function practiceOptions(params = {}, maps = null) {
   // 우선순위: 직접 준 params → URL(시험용) → 지난 선택 → 기본값
   const mq = params.mode || q.get('mode') || prefs.mode;
   const mode = modeIn(mq);
-  // 폭파 미션·좀비 물량 막기·배틀로얄은 클래식 규칙 고정
-  const ruleset = mode === 'bomb' || mode === 'zombie' || mode === 'br' ? 'classic' : normalizeRuleset(params.ruleset || q.get('ruleset') || prefs.ruleset);
+  // 폭파 미션·좀비 물량 막기·배틀로얄은 클래식 규칙 고정, 점프맵은 칼전 고정
+  const ruleset = fixedRuleset(mode) || normalizeRuleset(params.ruleset || q.get('ruleset') || prefs.ruleset);
   const chosenMap = params.mapId || q.get('sandbox');
   const mapId = chosenMap ? String(chosenMap) : maps ? validMapFor(maps, ruleset, prefs.mapId, mode) : prefs.mapId;
   const size = clamp(Math.round(num(params.size, num(mode !== 'ffa' ? q.get('bots') : null, num(prefs.size, PRACTICE_DEFAULTS.size)))), 1, 4);
@@ -248,11 +262,18 @@ export function createPractice({ ctx, world, ui }) {
   /* ============================================================ 한 판 */
   function startRun(optsIn, info) {
     const map = info.map;
-    const nav = navFor(info.data);
+    // 점프맵은 봇이 없어 내비 그리드를 만들지 않는다(jump 칸이 없어 개인전으로 도는 경우만 만든다)
+    const nav = optsIn.mode === 'jump' && normalizeCourse(info.data) ? null : navFor(info.data);
     // 좀비 물량 막기(혼자): 봇·match.js 대신 좀비 시뮬레이션(horde/solo.js)
     if (optsIn.mode === 'zombie') return startHordeSolo({ ctx, world, ui, opts: { ...optsIn }, info, nav, onRestart: () => restart() });
+    // 점프맵(혼자): 봇·경기 없이 코스만 달린다(jump/solo.js). jump 칸이 없는 맵(파일을 못 열어 테스트 맵으로 대신한 경우 등)이면 개인전으로 돈다
+    if (optsIn.mode === 'jump') {
+      const jumpRun = startJumpRun({ ctx, world, ui, opts: { ...optsIn }, info, onRestart: () => restart() });
+      if (jumpRun) return jumpRun;
+    }
     const rng = mulberry32((Date.now() ^ 0x5f3759df) >>> 0);
     const opts = { ...optsIn };
+    if (opts.mode === 'jump') opts.mode = 'ffa';
     // 배틀로얄: br 칸이 없는 맵(파일을 못 열어 테스트 맵으로 대신한 경우 등)이면 개인전으로 돈다
     const brData = opts.mode === 'br' ? brMapData(info.data) : null;
     if (opts.mode === 'br' && !brData) opts.mode = 'ffa';
@@ -768,7 +789,7 @@ export function createPractice({ ctx, world, ui }) {
       }
       if (ev.attacker === me.id && ev.victim !== me.id) {
         if (ev.halfShot) myHalfShots++;
-        world.feedbackDamage({ amount: ev.amount, head: !!ev.head, kill: ev.hp <= 0, half: !!ev.halfShot, incoming: false });
+        world.feedbackDamage({ amount: ev.amount, head: !!ev.head, kill: ev.hp <= 0, half: !!ev.halfShot, back: !!ev.back, incoming: false });
       }
     }
     /** 배틀로얄 구급상자: match 'heal' → 체력 */
@@ -781,7 +802,7 @@ export function createPractice({ ctx, world, ui }) {
       if (ui) {
         if (ev.cause === 'zone') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'zone', weaponName: t('game.br.zoneName'), weaponIcon: '⛔', weaponShort: t('game.br.zoneShort'), mode: 'ffa' });
         else if (ev.cause === 'fall') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'fall', weaponName: t('game.br.fallName'), weaponIcon: '🪂', weaponShort: t('game.br.fallShort'), mode: 'ffa' });
-        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, weaponId: ev.weaponId, head: ev.head, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
+        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, weaponId: ev.weaponId, head: ev.head, back: !!ev.back, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
       }
       world.noteKill({ killer: ev.killer, victim: ev.victim, killerTeam: ev.killerTeam, victimTeam: ev.victimTeam });   // 연속 킬(내 킬만 센다)
       alive.set(ev.victim, false);
@@ -884,7 +905,7 @@ export function createPractice({ ctx, world, ui }) {
         const st = standings(view) || {};
         let ranking = Array.isArray(resultsEv && resultsEv.ranking) && resultsEv.ranking.length ? resultsEv.ranking
           : Array.isArray(st.ranking) && st.ranking.length ? st.ranking : ffaRanking();
-        ranking = ranking.map((r, i) => ({ rank: r.rank || i + 1, id: r.id, name: r.name || nameOf(r.id), kills: r.kills | 0, deaths: r.deaths | 0, head: (r.head ?? r.headshots) | 0, me: r.id === me.id, bot: r.bot ?? (r.id !== me.id) }));
+        ranking = ranking.map((r, i) => ({ rank: r.rank || i + 1, id: r.id, name: r.name || nameOf(r.id), kills: r.kills | 0, deaths: r.deaths | 0, head: (r.head ?? r.headshots) | 0, back: (r.back ?? r.backshots) | 0, me: r.id === me.id, bot: r.bot ?? (r.id !== me.id) }));
         const winnerId = resultsEv ? resultsEv.winner || null : st.winnerId || null;
         ui.show('results', {
           mode: 'ffa', ruleset: rs.id, ranking, winnerId, winnerName: winnerId ? nameOf(winnerId) : '', reason: resultsEv ? resultsEv.reason : '',
@@ -914,7 +935,7 @@ export function createPractice({ ctx, world, ui }) {
     /* ---------- 내 판정 → match ---------- */
     offs.push(world.on('hitClaim', (c) => {
       myProtectUntil = 0;                       // 먼저 공격하면 보호 끝(match와 같은 규칙)
-      apply(match.claimHit({ attackerId: me.id, victimId: c.victimId, weaponId: c.weaponId, part: c.part, dist: c.dist, kind: c.kind, count: c.count, shotId: c.shotId, t: c.t }));
+      apply(match.claimHit({ attackerId: me.id, victimId: c.victimId, weaponId: c.weaponId, part: c.part, dist: c.dist, kind: c.kind, count: c.count, shotId: c.shotId, t: c.t, back: c.back === true }));
     }));
     offs.push(world.on('explosion', (x) => {
       if (ffa) {                                // 수류탄도 '먼저 공격' → 던진 사람의 보호 끝(match와 같은 규칙)
@@ -1125,6 +1146,12 @@ export function createPractice({ ctx, world, ui }) {
       }
     }
 
+    /** 사격 대상 목록(targetsFor)에서 맞은 사람의 yaw를 찾아 백샷인지 본다 */
+    function backshotOf(list, victimId, d) {
+      const id = String(victimId);
+      const tgt = list.find((x) => x && String(x.id) === id);
+      return !!tgt && isBackshot(d, tgt.yaw);
+    }
     function botClaim(b, claim) {
       if (ffa && b.protectUntil > simMs) { b.protectUntil = 0; world.setActorProtect(b.id, 0); }   // 먼저 공격하면 보호 끝
       apply(match.claimHit(claim));
@@ -1145,7 +1172,7 @@ export function createPractice({ ctx, world, ui }) {
         if (!shown || (hit.kind === 'player' && shown.hit.kind !== 'player')) shown = { hit, d };
         if (hit.kind !== 'player') continue;
         const v = byVictim.get(hit.id);
-        if (!v) byVictim.set(hit.id, { hit, count: 1 });
+        if (!v) byVictim.set(hit.id, { hit, count: 1, d });
         else {
           v.count++;
           if (PART_ORDER.indexOf(hit.part) < PART_ORDER.indexOf(v.hit.part)) v.hit = hit;
@@ -1160,7 +1187,9 @@ export function createPractice({ ctx, world, ui }) {
       hear(e, b.id, b.team);
       const shotId = ++b.shotSeq;
       for (const [victimId, v] of byVictim) {
-        botClaim(b, { attackerId: b.id, victimId, weaponId: ev.weaponId, part: v.hit.part, dist: v.hit.dist, count: v.count, shotId });
+        // 백샷: 사람의 사격과 같은 규칙(game/backshot.js). 맞은 쪽이 바라보던 방향은 사격 대상 목록의 yaw
+        const back = backshotOf(list, victimId, v.d);
+        botClaim(b, { attackerId: b.id, victimId, weaponId: ev.weaponId, part: v.hit.part, dist: v.hit.dist, count: v.count, shotId, ...(back ? { back: true } : null) });
       }
     }
     function botWeaponEvent(b, ev) {
@@ -1169,11 +1198,14 @@ export function createPractice({ ctx, world, ui }) {
         case 'swing': world.actorFire({ id: b.id, weaponId: ev.weaponId, origin: eyeOf(b), dir: dirFromYawPitch(b.yaw, b.pitch), kind: ev.kind }); break;
         case 'melee': {
           const e = eyeOf(b);
-          const hit = meleeTrace(map.world, e, dirFromYawPitch(b.yaw, b.pitch), num(ev.range, 1.8), num(ev.arc, 0.6), targetsFor(b), b.id);
+          const f = dirFromYawPitch(b.yaw, b.pitch);
+          const list = targetsFor(b);
+          const hit = meleeTrace(map.world, e, f, num(ev.range, 1.8), num(ev.arc, 0.6), list, b.id);
           if (hit) {
             const def = getDef(ev.weaponId);
             if (def && def.hitSound) world.sound(def.hitSound, { pos: hit.point });
-            botClaim(b, { attackerId: b.id, victimId: hit.id, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind, count: 1, shotId: ++b.shotSeq });
+            const back = backshotOf(list, hit.id, f);
+            botClaim(b, { attackerId: b.id, victimId: hit.id, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind, count: 1, shotId: ++b.shotSeq, ...(back ? { back: true } : null) });
           }
           break;
         }
@@ -1267,7 +1299,9 @@ export function createPractice({ ctx, world, ui }) {
 /* ============================================================ 시작 설정 시트 = 작전 브리핑 (규칙 · 모드 · 맵 · 인원 · 난이도) */
 
 /** 브리핑 왼쪽 칸의 목표 한 줄 */
-const BRIEF_GOAL = Object.freeze({ team: t('game.brief.goalTeam'), ffa: t('game.brief.goalFfa'), bomb: t('game.brief.goalBomb'), zombie: t('game.brief.goalZombie'), br: t('game.brief.goalBr') });
+const BRIEF_GOAL = Object.freeze({ team: t('game.brief.goalTeam'), ffa: t('game.brief.goalFfa'), bomb: t('game.brief.goalBomb'), zombie: t('game.brief.goalZombie'), br: t('game.brief.goalBr'), jump: t('game.brief.goalJump') });
+/** 점프맵 코스 난이도 → 위험도 */
+const JUMP_THREAT = Object.freeze({ easy: 'low', medium: 'mid', hard: 'high' });
 /** 봇 난이도 → 위험도 */
 const BRIEF_THREAT = Object.freeze({ easy: 'low', normal: 'mid', hard: 'high' });
 const THREAT_LABEL = Object.freeze({ low: t('game.brief.threatLow'), mid: t('game.brief.threatMid'), high: t('game.brief.threatHigh') });
@@ -1304,9 +1338,12 @@ export function createPracticeSetup({ ui, maps, onStart }) {
     if (sel.mode === 'br' && !brOk) sel.mode = 'ffa';
     // 폭파 미션에서 다른 모드로 돌아가면 전에 고른 규칙을 다시 쓴다. 폭파 미션으로 출격해도 저장은 이 규칙으로 한다(출격은 클래식)
     let ruleBeforeBomb = sel.ruleset;
-    // 폭파 미션·좀비 물량 막기·배틀로얄은 클래식 규칙만 쓴다
-    const fixed = (m) => m === 'bomb' || m === 'zombie' || m === 'br';
-    if (fixed(sel.mode)) sel.ruleset = 'classic';
+    // 점프맵은 점프맵 전용 맵이 있을 때만 고를 수 있다
+    const jumpOk = mapsFor(maps, JUMP.RULESET, 'jump').length > 0;
+    if (sel.mode === 'jump' && !jumpOk) sel.mode = 'ffa';
+    // 폭파 미션·좀비 물량 막기·배틀로얄은 클래식 규칙만, 점프맵은 칼전 규칙만 쓴다
+    const fixed = (m) => !!fixedRuleset(m);
+    if (fixed(sel.mode)) sel.ruleset = fixedRuleset(sel.mode);
     const mapBox = h('div', { class: 'sk-mapcards', role: 'radiogroup', 'aria-label': t('game.brief.mapPick') });
     // 브리핑 요약: 고른 맵 평면도 · 목표 · 위험도 · 인원
     const intelMap = h('div', { class: 'sk-brief-map' });
@@ -1322,9 +1359,14 @@ export function createPracticeSetup({ ui, maps, onStart }) {
       intelName.textContent = m ? loc(m, 'name') : t('game.brief.noMap');
       intelEn.textContent = m && m.nameEn && !isEnglish() ? m.nameEn : '';
       const zombie = sel.mode === 'zombie';
-      const crew = zombie ? t('game.brief.solo') : sel.mode === 'ffa' ? t('game.brief.meBots', { n: sel.ffaBots }) : sel.mode === 'br' ? t('game.brief.meBotsBr', { n: sel.brBots, total: sel.brBots + 1 }) : `${sel.size} vs ${sel.size}`;
-      const threat = zombie ? 'high' : BRIEF_THREAT[sel.difficulty] || 'mid';
-      intelRows.replaceChildren(...[['goal', BRIEF_GOAL[sel.mode] || BRIEF_GOAL.team], ['threat', THREAT_LABEL[threat]], ['crew', crew], ['rule', loc(rulesetOf(sel.ruleset), 'name')]]
+      const jump = sel.mode === 'jump';
+      const course = jump && maps && typeof maps.getMap === 'function' ? normalizeCourse(maps.getMap(sel.mapId)) : null;
+      const crew = zombie || jump ? t('game.brief.solo') : sel.mode === 'ffa' ? t('game.brief.meBots', { n: sel.ffaBots }) : sel.mode === 'br' ? t('game.brief.meBotsBr', { n: sel.brBots, total: sel.brBots + 1 }) : `${sel.size} vs ${sel.size}`;
+      const threat = zombie ? 'high' : jump ? JUMP_THREAT[course ? course.difficulty : 'easy'] : BRIEF_THREAT[sel.difficulty] || 'mid';
+      // 점프맵: 규칙 줄 대신 이 기기의 최고 기록을 보인다
+      const best = jump ? bestOf(sel.mapId) : 0;
+      const last = jump ? ['best', best > 0 ? fmtRunTime(best) : t('game.jump.none')] : ['rule', loc(rulesetOf(sel.ruleset), 'name')];
+      intelRows.replaceChildren(...[['goal', BRIEF_GOAL[sel.mode] || BRIEF_GOAL.team], ['threat', THREAT_LABEL[threat]], ['crew', crew], last]
         .map(([k, v]) => h('div', { class: 'sk-brief-row' + (k === 'threat' ? ` is-${threat}` : '') }, h('dt', { text: t(`game.brief.${k}`) }), h('dd', { text: v }))));
     };
     const drawMaps = () => {
@@ -1336,14 +1378,14 @@ export function createPracticeSetup({ ui, maps, onStart }) {
     drawMaps();
     // 규칙을 바꾸면 그 규칙의 대표 맵으로 옮긴다
     const ruleHint = h('p', { class: 'sk-field-hint' });
-    const drawRuleHint = () => { ruleHint.textContent = fixed(sel.mode) ? t('game.brief.classicOnly', { mode: MODE_NAME[sel.mode] }) : loc(rulesetOf(sel.ruleset), 'desc'); };
+    const drawRuleHint = () => { ruleHint.textContent = sel.mode === 'jump' ? t('game.brief.jumpRule') : fixed(sel.mode) ? t('game.brief.classicOnly', { mode: MODE_NAME[sel.mode] }) : loc(rulesetOf(sel.ruleset), 'desc'); };
     drawRuleHint();
     const onRuleChange = () => {
       sel.mapId = validMapFor(maps, sel.ruleset, RULESET_MAP[sel.ruleset], sel.mode);
       drawMaps();
       drawRuleHint();
     };
-    const ruleBox = seg(() => (fixed(sel.mode) ? ['classic'] : RULESET_IDS).map((id) => [id, loc(RULESETS[id], 'name')]), 'ruleset', t('game.brief.rule'), onRuleChange);
+    const ruleBox = seg(() => (fixed(sel.mode) ? [fixedRuleset(sel.mode)] : RULESET_IDS).map((id) => [id, loc(RULESETS[id], 'name')]), 'ruleset', t('game.brief.rule'), onRuleChange);
     // 인원: 팀전 = 팀당 1~4명, 개인전 = 봇 1~7명(나까지 최대 8명), 배틀로얄 = 봇 3~15명(나까지 최대 16명)
     const countKey = () => (sel.mode === 'ffa' ? 'ffaBots' : sel.mode === 'br' ? 'brBots' : 'size');
     const countItems = () => (sel.mode === 'ffa'
@@ -1364,38 +1406,39 @@ export function createPracticeSetup({ ui, maps, onStart }) {
       team: t('game.brief.hintTeam'),
       bomb: t('game.brief.hintBomb'),
       zombie: t('game.brief.hintZombie'),
-      br: t('game.brief.hintBr')
+      br: t('game.brief.hintBr'),
+      jump: t('game.brief.hintJump')
     };
     let shownMode = sel.mode;
     const diff = field(t('game.brief.botDifficulty'), seg(() => [['easy', t('game.brief.easy')], ['normal', t('game.brief.normal')], ['hard', t('game.brief.hard')]], 'difficulty', t('game.brief.difficulty'), () => drawIntel()));
     const drawMode = () => {
       count.lab.textContent = sel.mode === 'ffa' ? t('game.brief.countFfa') : sel.mode === 'br' ? t('game.brief.countBr') : t('game.brief.countTeam');
       hint.textContent = HINTS[sel.mode] || HINTS.team;
-      // 좀비 물량 막기에는 봇이 없다
-      count.el.hidden = sel.mode === 'zombie';
-      diff.el.hidden = sel.mode === 'zombie';
+      // 좀비 물량 막기와 점프맵에는 봇이 없다
+      count.el.hidden = sel.mode === 'zombie' || sel.mode === 'jump';
+      diff.el.hidden = sel.mode === 'zombie' || sel.mode === 'jump';
       drawCount();
       drawIntel();
       if (sel.mode !== shownMode) {
         // 폭파 미션·좀비 ↔ 다른 모드: 규칙과 맵 목록이 달라진다
         if (fixed(sel.mode) && !fixed(shownMode)) ruleBeforeBomb = sel.ruleset;
-        if (fixed(sel.mode)) sel.ruleset = 'classic';
+        if (fixed(sel.mode)) sel.ruleset = fixedRuleset(sel.mode);
         else if (fixed(shownMode)) sel.ruleset = normalizeRuleset(ruleBeforeBomb);
         if (fixed(sel.mode) || fixed(shownMode)) {
           ruleBox.redraw();
           drawRuleHint();
-          sel.mapId = validMapFor(maps, sel.ruleset, sel.mode === 'bomb' ? BOMB_MAP : sel.mode === 'zombie' ? ZOMBIE_MAP : sel.mode === 'br' ? BR_MAP : sel.mapId, sel.mode);
+          sel.mapId = validMapFor(maps, sel.ruleset, sel.mode === 'bomb' ? BOMB_MAP : sel.mode === 'zombie' ? ZOMBIE_MAP : sel.mode === 'br' ? BR_MAP : sel.mode === 'jump' ? JUMP_MAP : sel.mapId, sel.mode);
           drawMaps();
         }
         shownMode = sel.mode;
       }
     };
-    const modeItems = () => [['team', MODE_NAME.team], ['ffa', MODE_NAME.ffa], ...(bombOk ? [['bomb', MODE_NAME.bomb]] : []), ['zombie', MODE_NAME.zombie], ...(brOk ? [['br', MODE_NAME.br]] : [])];
+    const modeItems = () => [['team', MODE_NAME.team], ['ffa', MODE_NAME.ffa], ...(bombOk ? [['bomb', MODE_NAME.bomb]] : []), ['zombie', MODE_NAME.zombie], ...(brOk ? [['br', MODE_NAME.br]] : []), ...(jumpOk ? [['jump', MODE_NAME.jump]] : [])];
     const modeBox = seg(modeItems, 'mode', t('game.brief.mode'), drawMode);
     drawMode();
     const start = btn(t('game.brief.deploy'), () => {
-      if (fixed(sel.mode)) sel.ruleset = 'classic';
-      // 폭파 미션·좀비는 클래식으로 출격하지만, 저장하는 규칙은 그 전 규칙이다(다음에 다른 모드로 바꾸면 그 규칙이 돌아온다)
+      if (fixed(sel.mode)) sel.ruleset = fixedRuleset(sel.mode);
+      // 폭파 미션·좀비는 클래식으로(점프맵은 칼전으로) 출격하지만, 저장하는 규칙은 그 전 규칙이다(다음에 다른 모드로 바꾸면 그 규칙이 돌아온다)
       savePrefs(fixed(sel.mode) ? { ...sel, ruleset: normalizeRuleset(ruleBeforeBomb) } : sel);
       modal.close();
       onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty });
@@ -1425,6 +1468,11 @@ export function createPracticeSetup({ ui, maps, onStart }) {
       if (opts && opts.mode === 'zombie' && sel.mode !== 'zombie') {
         sel.mode = 'zombie';
         sel.mapId = ZOMBIE_MAP;
+      }
+      // 점프맵을 고른 채로 연다(지난번에 고른 코스가 있으면 build가 그대로 둔다)
+      if (opts && opts.mode === 'jump' && sel.mode !== 'jump') {
+        sel.mode = 'jump';
+        sel.mapId = JUMP_MAP;
       }
       modal.open(build());
     },

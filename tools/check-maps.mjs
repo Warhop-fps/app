@@ -2,7 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 맵 데이터 검사기(npm run check:maps). 게임과 같은 물리 코드로 스폰, 발판 궤적, 포털, 비밀 스팟, 길 찾기, 폭파 미션 구역,
- *          움직이는 지형, 좀비 전용 맵의 좀비 문, 배틀로얄 칸(시작 자리·전리품 자리)을 시뮬레이션해 맵 제작 실수를 찾는다. 오류가 있으면 종료 코드 1. 사용법: node tools/check-maps.mjs [맵 id] [--json] [--file 경로]
+ *          움직이는 지형, 좀비 전용 맵의 좀비 문, 배틀로얄 칸(시작 자리·전리품 자리), 점프맵 코스(자동 주행으로 완주)를 시뮬레이션해 맵 제작 실수를 찾는다. 오류가 있으면 종료 코드 1. 사용법: node tools/check-maps.mjs [맵 id] [--json] [--file 경로]
  */
 import { existsSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -13,8 +13,10 @@ import { PAD_HEIGHT_TOL, stepTriggers } from '../js/engine/triggers.js';
 import { moverBox, moverSweep, moverPeakSpeed } from '../js/engine/movers.js';
 import { SITE_IDS, normalizeMission, placeMission, siteAt, siteContains } from '../js/game/mission.js';
 import { NAV_EDGE, buildNavGrid } from '../js/game/navgrid.js';
-import { CROWD, MIN_HORDE_GATES, buildCollision, hasBrData, isBrMap, isZombieMap, missionCrowd, validateMap } from '../js/maps/collision.js';
+import { CROWD, MIN_HORDE_GATES, buildCollision, hasBrData, isBrMap, isJumpMap, isZombieMap, missionCrowd, validateMap } from '../js/maps/collision.js';
 import { HORDE } from '../js/game/horde/rules.js';
+import { normalizeCourse, zoneContains } from '../js/game/jump/course.js';
+import { simulateCourse, jumpSpeedScale, flatJumpReach } from '../js/game/jump/sim.js';
 
 /** 새 맵 전용 요구 사항(팀 스폰 수, 개인전 스폰 수, 경고를 오류로 취급)을 적용할 id. rulesets가 있는 맵도 같다(테스트 맵 제외) */
 const NEW_MAPS = new Set(['alley', 'dojo', 'longshot', 'nexus', 'relay', 'railyard', 'observatory', 'cqb', 'sorthub', 'lot', 'schoolyard', 'karaoke', 'hanok']);
@@ -219,13 +221,13 @@ function explore(nav, seeds, links) {
 }
 
 /** 내비 노드가 비밀 상자 안에 있나 (칸 간격만큼 여유) */
-function walkableInto(reach, s) {
+function walkableInto(reach, s, height = H) {
   const { seen, debug: d } = reach;
   const m = d.cell / 2;
   for (let n = 0; n < seen.length; n++) {
     if (!seen[n]) continue;
     const x = d.x[n], y = d.y[n], z = d.z[n];
-    if (x >= s.minX - m && x <= s.maxX + m && z >= s.minZ - m && z <= s.maxZ + m && y < s.maxY && y + H > s.minY) return true;
+    if (x >= s.minX - m && x <= s.maxX + m && z >= s.minZ - m && z <= s.maxZ + m && y < s.maxY && y + height > s.minY) return true;
   }
   return false;
 }
@@ -454,6 +456,52 @@ export function checkBrMap(data, col, nav, out) {
     else if (!reach[n]) out.errors.push(`${at}: cannot be reached from any br spawn on the navgrid`);
   });
   return { grid: `${g.cols}x${g.rows}`, cell: +g.cell, loot: b.loot.length, rare, spawns: starts.length, minGap: Number.isFinite(minGap) ? r2(minGap) : null };
+}
+
+/**
+ * 점프맵 코스(docs/MAP_GUIDE.md 15절, 형식은 maps/collision.js validateMap): 출발 자리·체크포인트로 되돌아오는 자리·도착 상자 가운데에 사람이 설 수 있고,
+ * 길(route)이 출발 자리에서 시작해 모든 체크포인트를 차례로 지나 도착 상자에서 끝나며, 길의 모든 점이 그 구간의 낙하 높이보다 위다.
+ * 그리고 자동 주행(game/jump/autopilot.js)이 실제 플레이어 이동 코드로 한 번도 떨어지지 않고 완주한다 — 점프맵에서 드는 칼의 속도와, 여유를 보려고 배율 1.0 두 가지로 달린다.
+ * → { difficulty, checkpoints, route, seconds, slowSeconds, jumps, mantles, pads, longest, highest, reach, par }
+ */
+export function checkJumpMap(data, col, out) {
+  const course = normalizeCourse(data);
+  if (!course) { out.errors.push('jump: start { x, y, z } and finish { x, y, z, w, d } are required'); return null; }
+  const { world } = col;
+  const flat = (label, p) => {
+    const rest = checkStanding(world, label, p.x, p.y, p.z, out);
+    if (Math.abs(rest.y - p.y) > 0.1) out.errors.push(`${label}: y ${p.y} was given but the floor is at y ${r2(rest.y)}`);
+  };
+  flat('jump.start', course.start);
+  course.checkpoints.forEach((c, i) => flat(`jump.checkpoints[${i}] (${c.id}) respawn`, c));
+  flat('jump.finish centre', course.finish);
+  const route = course.route;
+  if (route.length >= 2) {
+    const a = route[0], z = route[route.length - 1];
+    if (Math.hypot(a.x - course.start.x, a.z - course.start.z) > 1.5) out.errors.push(`jump.route[0] ${fmt(a.x, a.y, a.z)} must be the start ${fmt(course.start.x, course.start.y, course.start.z)}`);
+    if (!zoneContains(course.finish, [z.x, z.y, z.z])) out.errors.push(`jump.route ends at ${fmt(z.x, z.y, z.z)}, outside the finish box`);
+    // 체크포인트를 차례로 지나는가, 길의 점이 그 구간의 낙하 높이보다 위인가
+    let cp = -1, at = 0;
+    let kill = course.killY;
+    route.forEach((p, i) => {
+      if (p.y <= kill) out.errors.push(`jump.route[${i}] ${fmt(p.x, p.y, p.z)} is not above the fall height ${kill} of that stretch`);
+      const next = course.checkpoints[cp + 1];
+      if (next && zoneContains(next, [p.x, p.y, p.z])) { cp++; at = i; if (next.killY != null) kill = next.killY; }
+    });
+    if (cp < course.checkpoints.length - 1) out.errors.push(`jump.route passes checkpoints 1..${cp + 1} in order but never enters checkpoint ${cp + 2} (${course.checkpoints[cp + 1].id}) after route[${at}]`);
+  }
+  const report = {
+    difficulty: course.difficulty, checkpoints: course.checkpoints.length, route: route.length, par: course.parMs / 1000,
+    reach: flatJumpReach(), seconds: null, slowSeconds: null, jumps: 0, mantles: 0, pads: 0, longest: 0, highest: 0
+  };
+  const fast = simulateCourse(data, { col, speedScale: jumpSpeedScale() });
+  if (!fast.ok) out.errors.push(`jump: the autopilot run ${fast.reason} (speed x${jumpSpeedScale()})`);
+  else Object.assign(report, { seconds: fast.seconds, jumps: fast.jumps, mantles: fast.mantles, pads: fast.pads, longest: fast.longest, highest: fast.highest });
+  const slow = simulateCourse(data, { col, speedScale: 1 });
+  if (!slow.ok) out.errors.push(`jump: the autopilot run ${slow.reason} (speed x1.0, the safety margin run)`);
+  else report.slowSeconds = slow.seconds;
+  if (fast.ok && course.parMs > 0 && fast.timeMs > course.parMs) out.warnings.push(`jump.par ${course.parMs / 1000} s is shorter than the autopilot run ${fast.seconds} s`);
+  return report;
 }
 
 function checkProps(data, world, out) {
@@ -705,8 +753,10 @@ export function checkMission(data, nav, out = { errors: [], warnings: [] }, col 
  */
 export function checkMap(id, data) {
   const strict = !EXEMPT_MAPS.has(id) && (NEW_MAPS.has(id) || Array.isArray(data && data.rulesets));
-  const out = { id, strict, ok: false, errors: [], warnings: [], counts: null, nav: null, pads: [], secrets: [], los: 0, mission: null, movers: [], horde: null, br: null };
+  const out = { id, strict, ok: false, errors: [], warnings: [], counts: null, nav: null, pads: [], secrets: [], los: 0, mission: null, movers: [], horde: null, br: null, jump: null };
   const zombie = isZombieMap(data);
+  // 점프맵 전용 맵은 혼자 달린다: 팀이 없어 스폰끼리 보이는지·16인방 보조 자리·스폰 사이 내비 길을 보지 않고, 대신 코스를 달려 본다
+  const jump = isJumpMap(data);
   const v = validateMap(data);
   out.errors.push(...v.errors);
   (strict ? out.errors : out.warnings).push(...v.warnings);
@@ -721,14 +771,15 @@ export function checkMap(id, data) {
     owner: col.spawns.owner.length, charterer: col.spawns.charterer.length, ffa: col.spawns.ffa.length
   };
 
-  out.los = checkSpawns(data, col, strict, out, zombie, isBrMap(data));
+  out.los = checkSpawns(data, col, strict, out, zombie, isBrMap(data) || jump);
   // 좀비 방은 4명까지라 16인방 보조 자리가 필요 없다
-  out.counts.crowd = EXEMPT_MAPS.has(id) || zombie ? null : checkCrowd(col, out);
-  const nav = checkWalkability(data, col, out);
+  out.counts.crowd = EXEMPT_MAPS.has(id) || zombie || jump ? null : checkCrowd(col, out);
+  const nav = jump ? buildNavGrid(data) : checkWalkability(data, col, out);
   out.nav = { nodes: nav.info.nodes, good: nav.info.good, ms: Math.round(nav.info.buildMs) };
   out.mission = checkMission(data, nav, out, col);
   if (zombie) out.horde = checkHordeMap(data, col, nav, out);
   if (hasBrData(data)) out.br = checkBrMap(data, col, nav, out);
+  if (jump) out.jump = checkJumpMap(data, col, out);
   out.movers = checkMovers(data, col, out);
   checkProps(data, world, out);
 
@@ -746,7 +797,9 @@ export function checkMap(id, data) {
     dist: pad.target ? r2(Math.hypot(sim.landing[0] - pad.target[0], sim.landing[2] - pad.target[2])) : null
   } : { index: pad.src, landing: null }));
 
-  if (triggers.empty) { out.ok = !out.errors.length; return out; }
+  // 점프맵은 발판 사이가 내비 길로 이어지지 않으므로 스폰에서 닿는지를 내비로 보지 않는다(코스 자동 주행이 대신 본다). 비밀 스팟은 아직 둘 수 없다
+  if (jump && triggers.secrets.length) out.errors.push('jump maps cannot have secrets yet (their reach check needs the navgrid)');
+  if (triggers.empty || jump) { out.ok = !out.errors.length; return out; }
 
   // 발판·포털·비밀 도달 분석: 칸을 줄이고, 플레이어는 어느 높이에서든 뛰어내릴 수 있으니 낙하 제한을 푼다
   const fine = buildNavGrid(data, { cell: FINE_CELL, maxDrop: 60, strategicSpacing: 0 });
@@ -771,9 +824,20 @@ export function checkMap(id, data) {
   for (const { pad } of padSims) if (!reach.reached.has(`pad:${pad.index}`)) out.warnings.push(`pads[${pad.src}] at ${fmt(pad.x, pad.y, pad.z)} cannot be reached from any spawn`);
   for (const { portal } of portalRests) if (!reach.reached.has(`portal:${portal.index}`)) out.warnings.push(`portals[${portal.src}] at ${fmt(portal.x, portal.y, portal.z)} cannot be reached from any spawn`);
 
+  let crouchReach = null;
   for (const s of triggers.secrets) {
     let via = walkableInto(reach, s) ? 'walk' : triggerInto(s, reach, padSims, portalRests);
-    if (!via && s.reach === 'jump') {
+    if (!via && s.reach === 'crouch') {
+      // 앉아서만 들어가는 곳: 키를 앉은키로 낮춘 내비에서 걸어 들어갈 수 있는지 본다
+      if (!crouchReach) {
+        const low = buildNavGrid(data, { cell: FINE_CELL, maxDrop: 60, strategicSpacing: 0, agentHeight: PLAYER.CROUCH_HEIGHT + 0.03 });
+        const from = [];
+        for (const team of [...TEAM_IDS, 'ffa']) for (const p of col.spawns[team] || []) from.push(low.nodeAt(p, false));
+        crouchReach = explore(low, from, []);
+      }
+      if (walkableInto(crouchReach, s, PLAYER.CROUCH_HEIGHT)) via = 'crouch';
+      else out.errors.push(`secrets[${s.src}] "${s.id}" has reach:'crouch' but no crouch-height route from any spawn enters its box`);
+    } else if (!via && s.reach === 'jump') {
       const probe = jumpProbe(world, reach, s);
       if (probe.ok) via = `jump x${probe.jumps}`;
       else out.errors.push(`secrets[${s.src}] "${s.id}" has reach:'jump' but ${probe.sims} simulated running jumps never entered its box`);
@@ -815,7 +879,7 @@ function printMission(m) {
 
 function printDetails(reports) {
   for (const r of reports) {
-    if (!r.errors.length && !r.warnings.length && !r.pads.length && !r.secrets.length && !r.mission && !r.movers.length && !r.horde && !r.br) continue;
+    if (!r.errors.length && !r.warnings.length && !r.pads.length && !r.secrets.length && !r.mission && !r.movers.length && !r.horde && !r.br && !r.jump) continue;
     console.log(`\n[${r.id}]${r.strict ? ' (new-map rules)' : ''}`);
     for (const p of r.pads) {
       console.log(p.landing
@@ -826,6 +890,10 @@ function printDetails(reports) {
     if (r.mission) printMission(r.mission);
     if (r.horde) console.log(`  horde: 사람 스폰 ${r.horde.people} · 좀비 문 ${r.horde.gates} · 사람에서 가장 가까운 문 ${r.horde.nearest} m, 가장 먼 문 ${r.horde.farthest} m`);
     if (r.br) console.log(`  br: 격자 ${r.br.grid} · 칸 ${r.br.cell} m · 전리품 ${r.br.loot}(희귀 ${r.br.rare}, ${Math.round((r.br.rare / Math.max(1, r.br.loot)) * 100)}%) · 시작 ${r.br.spawns}, 가장 가까운 두 시작 자리 ${r.br.minGap} m · 내비 ${r.nav ? `${r.nav.nodes}칸 ${r.nav.ms} ms` : '-'}`);
+    if (r.jump) {
+      const j = r.jump;
+      console.log(`  jump: ${j.difficulty} · 체크포인트 ${j.checkpoints} · 길 ${j.route}점 · 자동 주행 ${j.seconds ?? '실패'} s(배율 1.0으로 ${j.slowSeconds ?? '실패'} s) · 점프 ${j.jumps} · 턱 오르기 ${j.mantles} · 발판 ${j.pads} · 가장 먼 점프 ${j.longest} m(평지 한계 ${j.reach} m) · 가장 높은 점프 ${j.highest} m${j.par ? ` · 목표 ${j.par} s` : ''}`);
+    }
     for (const m of r.movers) {
       console.log(m.door
         ? `  door ${m.id}: ${m.axis} ${m.dist > 0 ? '+' : ''}${m.dist} m, opens within ${m.door.range} m in ${m.door.open} s, closes in ${m.door.close} s once nobody has been near for ${m.door.linger} s`
@@ -869,11 +937,11 @@ async function main() {
   const args = process.argv.slice(2);
   const targets = await loadTargets(args);
   const reports = targets.map((t) => {
-    if (t.error) return { id: t.id, strict: true, ok: false, errors: [t.error], warnings: [], counts: null, nav: null, pads: [], secrets: [], los: 0, mission: null, movers: [], horde: null, br: null };
+    if (t.error) return { id: t.id, strict: true, ok: false, errors: [t.error], warnings: [], counts: null, nav: null, pads: [], secrets: [], los: 0, mission: null, movers: [], horde: null, br: null, jump: null };
     try {
       return checkMap(t.id, t.data);
     } catch (err) {
-      return { id: t.id, strict: true, ok: false, errors: [`checker crashed: ${err && err.stack ? err.stack : err}`], warnings: [], counts: null, nav: null, pads: [], secrets: [], los: 0, mission: null, movers: [], horde: null, br: null };
+      return { id: t.id, strict: true, ok: false, errors: [`checker crashed: ${err && err.stack ? err.stack : err}`], warnings: [], counts: null, nav: null, pads: [], secrets: [], los: 0, mission: null, movers: [], horde: null, br: null, jump: null };
     }
   });
   const ok = reports.length > 0 && reports.every((r) => !r.errors.length);

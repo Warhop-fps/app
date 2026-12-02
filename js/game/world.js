@@ -36,6 +36,7 @@ import { normalizeMission, placeMission } from './mission.js';
 import { missionCrowd } from '../maps/collision.js';
 import { createBombView } from './bombview.js';
 import { createMultiKill, multiKillTier } from './multikill.js';
+import { isBackshot } from './backshot.js';
 import { t, loc } from '../core/i18n.js';
 import { createHordeView } from './horde/view.js';
 import { c4Offset, c4WorldPos } from './horde/contact.js';
@@ -499,6 +500,24 @@ function buildWorld(ctx, opts) {
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
   window.addEventListener('touchend', unlock, true);   // iOS Safari는 손을 뗄 때만 소리를 켜 준다
+  // iOS는 탭 전환·전화·광고 뒤 AudioContext를 멈추고, 화면이 다시 보이는 것만으로는 켜지 않는다(CrazyGames 기술 요건).
+  // 다시 보이면 다음 입력 한 번에서만 resume()을 부른다(입력마다 듣지 않는다)
+  const resumeOnce = () => {
+    disarmResume();
+    if (typeof audio.resume === 'function') audio.resume().catch(() => {});
+  };
+  const disarmResume = () => {
+    window.removeEventListener('pointerdown', resumeOnce, true);
+    window.removeEventListener('keydown', resumeOnce, true);
+    window.removeEventListener('touchend', resumeOnce, true);
+  };
+  const armResume = () => {
+    if (!unlocked || document.visibilityState !== 'visible') return;
+    window.addEventListener('pointerdown', resumeOnce, true);
+    window.addEventListener('keydown', resumeOnce, true);
+    window.addEventListener('touchend', resumeOnce, true);
+  };
+  document.addEventListener('visibilitychange', armResume);
 
   /* ---------- 입력 래치 ---------- */
   const onMouseDown = (e) => { if (e.button === 2 && input.locked && input.enabled && !emoteBusy()) { rmbDown = true; latch.rmb = true; } };
@@ -583,8 +602,8 @@ function buildWorld(ctx, opts) {
   }));
   offs.push(bus.on('player:secret', (e) => onSecret(e)));
   // 재장전·꺼내기·줌 중이면 뷰모델이 알아서 무시한다. 여기서는 조작할 수 있는 상태인지만 본다.
-  // 좀비 물량 막기에서 F에 다른 일(쓰러진 동료 살리기)이 걸려 있으면 무기 살펴보기를 하지 않는다
-  offs.push(bus.on('input:inspect', () => { if (active && localCanAct() && !hordeHint) vm.play({ type: 'inspect' }); }));
+  // 살펴보기(기본 V)와 상호작용(기본 E, 동료 살리기)은 키 배치가 겹치지 않으므로 좀비 물량 막기에서도 그대로 살펴본다
+  offs.push(bus.on('input:inspect', () => { if (active && localCanAct()) vm.play({ type: 'inspect' }); }));
 
   /* ---------- UI: 커서 · 일시정지 · 로드아웃 · 점수판 ---------- */
   /* ---------- 무기 교체(라운드가 시작되기 전 대기 시간) ----------
@@ -1020,7 +1039,7 @@ function buildWorld(ctx, opts) {
 
   /**
    * 좀비 물량 막기 상호작용 안내: o = { hint, touch } | null. hint는 HUD 안내 줄(잠금 안내 다음으로 먼저 보인다),
-   * touch가 켜지면 휴대폰 설치/해체 버튼을 '살리기'로 보인다(누르는 동안 input:use). 안내가 있는 동안 F는 무기 살펴보기를 하지 않는다.
+   * touch가 켜지면 휴대폰 설치/해체 버튼을 '살리기'로 보인다(누르는 동안 input:use).
    * loadMap·unloadMap이 지운다
    */
   function setHordeInteract(o) {
@@ -1525,6 +1544,14 @@ function buildWorld(ctx, opts) {
     emit('fire', { id: local.id, weaponId: ev.weaponId, origin: r3(eye), dir: r3(fwd), hitPoint: null, hitKind: 'none', dist: 0, t: performance.now(), kind: 'shot', quickscope: false, noscope: false });
   }
 
+  /** 사격 대상 목록에서 victimId가 바라보는 방향(yaw)을 찾아 쏜 방향 d가 등 뒤인지 본다(game/backshot.js) */
+  function backshotAt(list, victimId, d) {
+    if (!list || !d) return false;
+    const id = String(victimId);
+    const tgt = list.find((x) => x && String(x.id) === id);
+    return !!tgt && isBackshot(d, tgt.yaw);
+  }
+
   function localFire(ev) {
     const st = player.state;
     const eye = player.getEye();
@@ -1569,7 +1596,7 @@ function buildWorld(ctx, opts) {
       if (!shown || (hit.kind === 'player' && shown.hit.kind !== 'player')) shown = { hit, d };
       if (hit.kind === 'player') {
         const v = byVictim.get(hit.id);
-        if (!v) byVictim.set(hit.id, { hit, count: 1 });
+        if (!v) byVictim.set(hit.id, { hit, count: 1, d });
         else {
           v.count++;
           if (PART_RANK[hit.part] < PART_RANK[v.hit.part]) v.hit = hit;
@@ -1599,9 +1626,11 @@ function buildWorld(ctx, opts) {
     const claims = [...byVictim].sort((a, b) => a[1].hit.dist - b[1].hit.dist);
     for (const [victimId, v] of claims) {
       if (zombieMode) horde.noteHit(victimId);
+      // 백샷: 맞은 사람이 보던 방향(화면의 보간된 자세)과 쏜 방향이 60° 안으로 같으면. 헤드샷 부위처럼 주장에 싣고 방장이 기록한다
+      const back = !zombieMode && backshotAt(list, victimId, v.d);
       emit('hitClaim', {
         victimId, part: v.hit.part, weaponId: ev.weaponId, dist: round2(v.hit.dist), kind: 'shot', t,
-        point: r3(v.hit.point), origin: r3(eye), count: v.count, shotId
+        point: r3(v.hit.point), origin: r3(eye), count: v.count, shotId, ...(back ? { back: true } : null)
       });
     }
   }
@@ -1628,12 +1657,14 @@ function buildWorld(ctx, opts) {
       protectUntil = 0;
     }
     const back = [-fwd[0], -fwd[1], -fwd[2]];
+    const meleeList = zombie ? null : targets();
     for (const hit of hits) {
       if (zombie) horde.noteHit(hit.id);
       fx.slashSpark(hit.point, back);
+      const behind = !zombie && backshotAt(meleeList, hit.id, fwd);   // 칼도 등 뒤에서 베면 백샷
       emit('hitClaim', {
         victimId: hit.id, part: hit.part, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind === 'stab' ? 'stab' : 'slash',
-        t: performance.now(), point: hit.point, origin: r3(eye), count: 1, shotId
+        t: performance.now(), point: hit.point, origin: r3(eye), count: 1, shotId, ...(behind ? { back: true } : null)
       });
     }
     // 좀비 물량 막기 '검기': 우클릭 찌르기에만 검기가 나간다. 좌클릭 베기는 칼 타격만 한다. 칼에 이미 맞은 좀비는 검기가 건너뛴다
@@ -2123,7 +2154,8 @@ function buildWorld(ctx, opts) {
   /* ---------- 피드백 · 라운드 ---------- */
   /**
    * 내가 맞았거나(incoming, attackerPos) 내가 맞힌 결과의 표시.
-   * 맞힌 쪽: { amount, head, kill, half }. half(= match의 halfShot, 이 이름도 받는다)면 저격 반샷이다.
+   * 맞힌 쪽: { amount, head, kill, half, back }. half(= match의 halfShot, 이 이름도 받는다)면 저격 반샷이다.
+   * back이면 등 뒤에서 맞힌 백샷: 크로스헤어 아래에 '백샷!'을 한 줄 더 띄운다(헤드샷·반샷 글자와 함께 두 줄까지). 소리·피해는 그대로다
    */
   function feedbackDamage(o = {}) {
     if (!o) return;
@@ -2140,6 +2172,7 @@ function buildWorld(ctx, opts) {
       ui.hud.hitmarker(head, kill, { half });
       if (half) ui.hud.callout(t('game.world.halfShot', { amount: Math.round(num(o.amount)) }), 'half');
       else if (head) ui.hud.callout(t('game.world.headshot'), 'head');
+      if (o.back) ui.hud.callout(t(kill ? 'game.world.backshotKill' : 'game.world.backshot'), 'back');
     }
     // half_shot은 hit_marker 대신 난다. 반샷으로 끝낸 킬은 킬 소리와 겹친다
     play(kill ? 'kill' : head ? 'headshot' : half ? 'half_shot' : 'hit_marker');
@@ -2171,6 +2204,12 @@ function buildWorld(ctx, opts) {
   function onSecret(e) {
     if (!active || !local.alive || !map || !e || !e.secret) return;
     const secret = e.secret;
+    // 이스터 에그(secret.egg): 보상도 기록도 없이 한마디와 소리만 낸다(목숨마다 한 번)
+    if (secret.egg) {
+      if (ui) ui.hud.banner({ icon: secret.icon || '🥚', title: loc(secret, 'name'), sub: loc(secret, 'say') || t('game.world.eggFound'), ms: 2600 });
+      play(typeof secret.sound === 'string' ? secret.sound : 'egg_chime');
+      return;
+    }
     let res;
     if (ctx.account && typeof ctx.account.findSecret === 'function') res = ctx.account.findSecret(map.id, secret);
     else {
@@ -2449,6 +2488,23 @@ function buildWorld(ctx, opts) {
   }, 500));
 
   /* ---------- 공개 API ---------- */
+  /**
+   * 서버 판정 방(게임 서버): 서버가 본 내 위치 쪽으로 당긴다(js/game/serverlink.js takeCorrection의 값).
+   * { dx, dy, dz }면 그만큼 옮기고, { snap:true, pos }면 그 자리로 옮기고 속도를 멈춘다. 맵이 없거나 출격 전이면 하지 않는다
+   */
+  function correctLocal(c) {
+    if (!map || !c || !local.spawned || !local.alive) return false;
+    const st = player.state;
+    if (c.snap && Array.isArray(c.pos) && c.pos.every(Number.isFinite)) {
+      st.pos[0] = c.pos[0]; st.pos[1] = c.pos[1]; st.pos[2] = c.pos[2];
+      st.vel[0] = 0; st.vel[1] = 0; st.vel[2] = 0;
+      return true;
+    }
+    if (![c.dx, c.dy, c.dz].every(Number.isFinite)) return false;
+    st.pos[0] += c.dx; st.pos[1] += c.dy; st.pos[2] += c.dz;
+    return true;
+  }
+
   function getLocalState() {
     const st = player.state;
     const s = player.snapshot();
@@ -2473,6 +2529,8 @@ function buildWorld(ctx, opts) {
     offs.forEach((o) => { try { o(); } catch (e) { /* ignore */ } });
     offs.length = 0;
     removeUnlock();
+    disarmResume();
+    document.removeEventListener('visibilitychange', armResume);
     try { props.dispose(); } catch (e) { /* ignore */ }
     try { bombView.dispose(); } catch (e) { /* ignore */ }
     try { royaleView.dispose(); } catch (e) { /* ignore */ }
@@ -2519,6 +2577,7 @@ function buildWorld(ctx, opts) {
     removeActor,
     clearActors,
     setActorState,
+    correctLocal,
     actorFire,
     actorReload,
     actorGrenade,

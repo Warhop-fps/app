@@ -30,6 +30,9 @@ import { getMaterial, getGroundMaterial, matScale, hasMat, setWaterColor, animat
 import { buildDecor, buildTriggerVisuals } from '../engine/decor.js';
 import { buildCollision, normalizeTheme, validateMap } from './collision.js';
 import { stepMovers } from '../engine/movers.js';
+import { createDress } from '../engine/dress.js';
+import { setSurfaceLevel } from '../engine/surface.js';
+import { dressFor } from './dress/index.js';
 
 export { normalizeTheme, validateMap };
 
@@ -58,7 +61,7 @@ function borderTexture() {
 /**
  * @param {object} data 맵 데이터 (ARCHITECTURE 4절 + DESIGN 5절 형식)
  * @param {THREE.Scene|THREE.Object3D} scene 추가할 부모
- * @param {{ onWarn?: (msg:string)=>void }} [opts]
+ * @param {{ onWarn?: (msg:string)=>void, dress?: boolean, low?: boolean, lite?: boolean }} [opts] dress:false면 꾸밈(engine/dress.js)을 뺀 옛 모습, low면 저사양(꾸밈을 줄이고 표면 보정을 끈다), lite면 표면 보정만 끈다(중간 품질)
  */
 export function buildMap(data, scene, opts = {}) {
   const check = validateMap(data);
@@ -82,13 +85,25 @@ export function buildMap(data, scene, opts = {}) {
     if (!b) { b = new GeoBatch(); b.scale = matScale(mat); batches.set(mat, b); }
     return b;
   };
+  // 꾸밈(보기만 하는 것): 그늘·데칼·소품·먼 경치. 분위기 색도 여기서 고친다. 충돌에는 손대지 않는다
+  const dress = createDress(opts.dress === false ? null : dressFor(data), col, { id, group, batch, decor: data.decor, low: !!opts.low, warn });
+  dress.theme(theme);
+  setSurfaceLevel(dress.on && !opts.low && !opts.lite ? 'full' : 'off');
   for (const c of col.solidColliders) {
     if (c.mat === 'invisible') continue;   // clip 막이는 그리지 않는다
     const b = batch(c.mat);
+    const v0 = b.vcount;
     const skipBottom = c.minY <= 0.001;
-    if (c.kind === 'box') b.addBox(c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, b.scale, { skipBottom });
+    const skin = c.kind === 'box' ? dress.skin(c.mat) : null;   // 벽면에만 입히는 꾸밈 재질(윗면은 그대로)
+    if (skin) {
+      const sb = batch(skin), s0 = sb.vcount;
+      sb.addBox(c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, sb.scale, { skipTop: true, skipBottom: true });
+      dress.tag(sb, s0, c);
+      b.addBox(c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, b.scale, { skipBottom, skip: { px: 1, nx: 1, pz: 1, nz: 1 } });
+    } else if (c.kind === 'box') b.addBox(c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, b.scale, { skipBottom });
     else if (c.kind === 'ramp') b.addRamp(c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, c.dir, b.scale, { skipBottom });
     else b.addCylinder(c.x, c.minY, c.z, c.r, c.maxY - c.minY, b.scale, { skipBottom });
+    dress.tag(b, v0, c);
   }
 
   // --- 바닥 슬래브 (플레이 영역 − 구멍) ---
@@ -154,6 +169,7 @@ export function buildMap(data, scene, opts = {}) {
     const mat = new THREE.MeshBasicMaterial({
       color: 0x8fe6ff, map: tex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false
     });
+    dress.fadeBorder(mat);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'map-border';
     mesh.renderOrder = 5;
@@ -173,6 +189,7 @@ export function buildMap(data, scene, opts = {}) {
     return physGroundY(world, x, z);
   };
   const decor = buildDecor(data.decor || [], { batch, material: getMaterial, group, waterY, warn });
+  const dressed = dress.build();
 
   // --- 발판·포털 (실제 조명 없음) ---
   const triggerFx = buildTriggerVisuals(col.triggers, { group });
@@ -182,6 +199,7 @@ export function buildMap(data, scene, opts = {}) {
   for (const [mat, b] of batches) {
     if (b.empty) continue;
     const geo = b.build();
+    dress.attach(b, geo);
     const mesh = new THREE.Mesh(geo, getMaterial(mat));
     mesh.name = 'solids:' + mat;
     mesh.castShadow = !NO_SHADOW_MATS.has(mat);
@@ -253,7 +271,7 @@ export function buildMap(data, scene, opts = {}) {
     secrets: listOf(data.secrets),
     props: listOf(data.props),
     movers: world.movers,
-    stats: { solids: solids.length, colliders: world.colliders.length, drawCalls: drawCalls + decor.lightCount + triggerFx.drawCalls, triangles: Math.round(triangles), decor: decor.counts, lights: decor.lightCount, movers: moverMeshes.length },
+    stats: { solids: solids.length, colliders: world.colliders.length, drawCalls: drawCalls + decor.lightCount + triggerFx.drawCalls + dressed.stats.drawCalls, triangles: Math.round(triangles) + dressed.stats.triangles, decor: decor.counts, lights: decor.lightCount, movers: moverMeshes.length, dress: dressed.stats },
     getGroundY: (x, z, fromY) => physGroundY(world, x, z, fromY),
     findFloor: (x, z, o) => findFloor(world, x, z, o),
     raycastWorld: (o, d, max, op) => raycastWorld(world, o, d, max, op),
@@ -274,6 +292,7 @@ export function buildMap(data, scene, opts = {}) {
     update(dt, t, alpha = 1) {
       animateMaterials(dt);
       if (decor.animated) decor.update(dt, t);
+      if (dressed.animated) dressed.update(dt, t);
       triggerFx.update(dt, t);
       if (moverMeshes.length) placeMovers(alpha);
     },
@@ -283,6 +302,7 @@ export function buildMap(data, scene, opts = {}) {
       if (group.parent) group.parent.remove(group);
       for (const d of disposables) d.dispose();
       decor.dispose();
+      dressed.dispose();
       triggerFx.dispose();
     }
   };

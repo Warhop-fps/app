@@ -21,8 +21,8 @@ export const DECOR_TYPES = Object.freeze([
   'tree', 'bamboo', 'lantern', 'banner', 'rope', 'vent', 'crateStack', 'razorWire'
 ]);
 export const PROP_TYPES = Object.freeze(['crate', 'barrel']);
-/** 맵의 modes 칸이 적을 수 있는 모드(ui/dom.js MODE_IDS + 배틀로얄 'br'). 안 적으면 좀비 물량 막기·배틀로얄을 뺀 모든 모드 */
-export const MAP_MODE_NAMES = Object.freeze(['team', 'ffa', 'bomb', 'zombie', 'br']);
+/** 맵의 modes 칸이 적을 수 있는 모드(ui/dom.js MODE_IDS + 배틀로얄 'br' + 점프맵 'jump'). 안 적으면 좀비 물량 막기·배틀로얄·점프맵을 뺀 모든 모드 */
+export const MAP_MODE_NAMES = Object.freeze(['team', 'ffa', 'bomb', 'zombie', 'br', 'jump']);
 /** 좀비 전용 맵이 가져야 하는 좀비 문 수(= spawns.charterer) */
 export const MIN_HORDE_GATES = 4;
 
@@ -63,6 +63,20 @@ export function hasBrData(data) {
 /** 배틀로얄 전용 맵인가: modes가 'br' 하나뿐이고 br 칸이 있다. 이런 맵은 배틀로얄에서만 고를 수 있다 */
 export function isBrMap(data) {
   return hasBrData(data) && Array.isArray(data.modes) && data.modes.length === 1 && data.modes[0] === 'br';
+}
+
+/** 점프맵 코스 난이도(쉬움 · 보통 · 어려움) */
+export const JUMP_DIFFICULTIES = Object.freeze(['easy', 'medium', 'hard']);
+
+/** 점프맵 칸이 있는가: 대체 맵이 아니고 jump.start와 jump.finish가 있다(자세한 형식 검사는 validateMap과 check-maps가 한다) */
+export function hasJumpData(data) {
+  const j = data && !data.fallback ? data.jump : null;
+  return !!(j && typeof j === 'object' && j.start && typeof j.start === 'object' && j.finish && typeof j.finish === 'object');
+}
+
+/** 점프맵 전용 맵인가: modes가 'jump' 하나뿐이고 jump 칸이 있다. 이런 맵은 점프맵에서만 고를 수 있다(docs/MAP_GUIDE.md 15절) */
+export function isJumpMap(data) {
+  return hasJumpData(data) && Array.isArray(data.modes) && data.modes.length === 1 && data.modes[0] === 'jump';
 }
 
 /** 보이지 않는 막이. 충돌만 있고 총알·시야는 통과한다 */
@@ -196,7 +210,7 @@ function checkSecrets(secrets, size, warnings) {
     for (const k of ['x', 'y', 'z']) if (!isNum(s[k])) warnings.push(`${tag} ${k} must be a number`);
     for (const k of ['w', 'h', 'd']) if (!isPos(s[k])) warnings.push(`${tag} ${k} must be > 0`);
     if (s.points !== undefined && !(isNum(s.points) && +s.points >= 0)) warnings.push(`${tag} points must be >= 0`);
-    if (s.reach !== undefined && s.reach !== 'jump') warnings.push(`${tag} reach "${s.reach}" unknown (only 'jump')`);
+    if (s.reach !== undefined && s.reach !== 'jump' && s.reach !== 'crouch') warnings.push(`${tag} reach "${s.reach}" unknown (only 'jump' or 'crouch')`);
     if (outOfBounds(size, s.x, s.z)) warnings.push(`${tag} is outside size`);
   });
 }
@@ -361,6 +375,47 @@ function checkBr(data, size, warnings) {
 }
 
 /**
+ * 점프맵 칸(docs/MAP_GUIDE.md 15절): 출발 자리, 차례로 밟는 체크포인트 상자, 도착 상자, 떨어진 것으로 치는 높이(killY), 길(route: 차례로 서는 자리)이
+ * 숫자로 적혀 있고 맵 크기 안이다. 실제로 끝까지 갈 수 있는지는 check-maps가 플레이어 이동 코드로 달려 본다
+ */
+function checkJump(data, size, warnings) {
+  const j = data.jump;
+  if (!j || typeof j !== 'object') { warnings.push('jump must be an object { difficulty, killY, start, checkpoints, finish, route }'); return; }
+  if (!(Array.isArray(data.modes) && data.modes.includes('jump'))) warnings.push("jump: a map with a jump block needs 'jump' in modes");
+  if (!JUMP_DIFFICULTIES.includes(j.difficulty)) warnings.push(`jump.difficulty "${j.difficulty}" must be ${JUMP_DIFFICULTIES.join(' | ')}`);
+  if (!isNum(j.killY)) warnings.push('jump.killY must be a number (feet below it count as a fall)');
+  const point = (p, tag) => {
+    if (!p || typeof p !== 'object' || !['x', 'y', 'z'].every((k) => isNum(p[k]))) { warnings.push(`${tag} needs x, y and z`); return false; }
+    if (outOfBounds(size, p.x, p.z)) warnings.push(`${tag} is outside size`);
+    if (isNum(j.killY) && +p.y <= +j.killY) warnings.push(`${tag} stands at y ${p.y}, not above killY ${j.killY}`);
+    return true;
+  };
+  const zone = (z, tag) => {
+    if (!point(z, tag)) return;
+    for (const k of ['w', 'd']) if (!isPos(z[k])) warnings.push(`${tag} ${k} must be > 0`);
+    if (z.h !== undefined && !isPos(z.h)) warnings.push(`${tag} h must be > 0`);
+  };
+  point(j.start, 'jump.start');
+  zone(j.finish, 'jump.finish');
+  if (!Array.isArray(j.checkpoints) || !j.checkpoints.length) warnings.push('jump.checkpoints must be a non-empty array');
+  else {
+    const ids = new Set();
+    j.checkpoints.forEach((c, i) => {
+      zone(c, `jump.checkpoints[${i}]`);
+      if (c && c.id != null) { if (ids.has(String(c.id))) warnings.push(`jump.checkpoints[${i}]: id "${c.id}" is used twice`); ids.add(String(c.id)); }
+      if (c && c.killY !== undefined && !isNum(c.killY)) warnings.push(`jump.checkpoints[${i}] killY must be a number`);
+    });
+  }
+  if (!Array.isArray(j.route) || j.route.length < 2) warnings.push('jump.route needs two or more points [x, y, z] from start to finish');
+  else j.route.forEach((p, i) => {
+    const v = vec3(p && !Array.isArray(p) && p.p ? p.p : p);
+    if (!v) warnings.push(`jump.route[${i}] must be [x, y, z] or { p: [x, y, z], pad }`);
+    else if (outOfBounds(size, v[0], v[2])) warnings.push(`jump.route[${i}] is outside size`);
+  });
+  if (j.par !== undefined && !isPos(j.par)) warnings.push('jump.par must be > 0 (seconds)');
+}
+
+/**
  * 맵 데이터 검사. 치명적이면 errors(한도 초과 포함), 고칠 수 있으면 warnings.
  * @returns {{ ok:boolean, errors:string[], warnings:string[] }}
  */
@@ -401,6 +456,7 @@ export function validateMap(data) {
   }
   if (data.horde !== undefined) checkHorde(data, size, warnings);
   if (data.br !== undefined || (Array.isArray(data.modes) && data.modes.includes('br'))) checkBr(data, size, warnings);
+  if (data.jump !== undefined || (Array.isArray(data.modes) && data.modes.includes('jump'))) checkJump(data, size, warnings);
   const ground = data.theme && (data.theme.ground ?? data.theme.floor);
   if (ground !== undefined && ground !== null && ground !== 'none' && !MATS.includes(ground)) warnings.push(`theme.ground unknown "${ground}" → asphalt`);
 

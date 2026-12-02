@@ -8,6 +8,8 @@ import { h, btn, setText, clamp } from './dom.js';
 import { sheet } from './parts.js';
 import { t, getLang } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
+import { setActiveBindings, storedBindings } from '../core/keybinds.js';
+import { keyBindRow } from './keys.js';
 
 export const SETTINGS_KEY = 'skalafps.settings.v1'; // core/settings.js와 같은 키
 
@@ -32,6 +34,7 @@ export function clampSetting(key, value) {
   }
   if (key === 'zoomMode') return value === 'toggle' ? 'toggle' : 'hold';
   if (key === 'fullscreen') return value === 'on' ? 'on' : 'off';
+  if (key === 'keys') return storedBindings(value);   // 키 배치: 바뀐 동작만(core/keybinds.js)
   return value;
 }
 
@@ -55,6 +58,7 @@ export function createLocalSettings() {
   const data = { ...DEFAULT_SETTINGS };
   const stored = read();
   for (const k of Object.keys(stored)) data[k] = clampSetting(k, stored[k]);
+  setActiveBindings(data.keys);
   return {
     get: (k) => data[k],
     all: () => ({ ...data }),
@@ -64,6 +68,7 @@ export function createLocalSettings() {
       const cur = read();
       cur[k] = val;
       lsSet(SETTINGS_KEY, JSON.stringify(cur));
+      if (k === 'keys') setActiveBindings(val);
       return val;
     },
   };
@@ -154,6 +159,8 @@ export function createSettingsPanel(ctx, { onClose, inGame = false }) {
       hint: () => t('settings.langHint'),
       onPick: (v) => { if (v !== getLang()) location.reload(); },
     })]),
+    // 키 배치(PC만): 접어 두는 칸. 펼치면 동작마다 키를 바꾼다(ui/keys.js)
+    ...(isTouch ? [] : [keyBindRow(ctx)]),
   ];
   function refresh() {
     const s = ctx.getSettings();

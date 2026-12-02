@@ -20,6 +20,8 @@
  *
  * URL: ?sandbox=<mapId>  메뉴 없이 연습장 · &debug=1  window.__skalafps = ctx, 디버그 패널
  *      &plugins=0  플러그인 끄기 · &autoplay=1  (자동 테스트용) 포인터 잠금 없이도 입력·화면 진행, 닉네임 게이트 건너뜀
+ *      &nowebgl=1  WebGL이 없는 것처럼 안내 화면을 띄운다(QA용)
+ *      &dress=0  맵 꾸밈(engine/dress.js)을 뺀 옛 모습으로 연다(전후 비교·성능 측정용)
  */
 import * as THREE from 'three';
 import * as consts from './core/consts.js';
@@ -39,7 +41,7 @@ import { createSandbox } from './engine/sandbox.js';
 import { createDevGun } from './engine/devgun.js';
 import { createFallbackMenu, createFallbackHud } from './engine/fallback-ui.js';
 import { buildMap } from './maps/builder.js';
-import { t, applyDocumentLang } from './core/i18n.js';
+import { t, applyDocumentLang, adoptLocale } from './core/i18n.js';
 import { platform } from './platform/index.js';
 
 const params = new URLSearchParams(location.search);
@@ -48,6 +50,7 @@ const FLAGS = {
   autoplay: params.has('autoplay') && params.get('autoplay') !== '0',
   plugins: params.get('plugins') !== '0',
   sandbox: params.get('sandbox') || null,
+  dress: params.get('dress') !== '0',   // &dress=0: 맵 꾸밈(engine/dress.js)을 뺀 옛 모습. 전후 비교와 성능 측정용
   devgun: false,
   touch: detectTouch({ flag: params.get('touch'), coarse: !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches), maxTouchPoints: navigator.maxTouchPoints || 0 })
 };
@@ -74,12 +77,62 @@ const nextFrame = () => new Promise((res) => {
   setTimeout(fin, 60);
 });
 
+/** 첫 로딩 화면의 진행 막대(js/boot.js). 0..1, 뒤로 가지 않는다 */
+function bootProgress(f) {
+  try { if (typeof window.__bootProgress === 'function') window.__bootProgress(f); } catch (e) { /* 로딩 화면 없음 */ }
+}
+
 /** 첫 로딩 화면(index.html #pc-boot)을 흐리며 지운다 */
 function hideBoot() {
+  bootProgress(1);
   const boot = document.getElementById('pc-boot');
   if (!boot || boot.classList.contains('is-done')) return;
   boot.classList.add('is-done');
   setTimeout(() => boot.remove(), 400);
+}
+
+/** WebGL2나 WebGL1 문맥을 만들 수 있는가(?nowebgl=1이면 없는 것처럼: QA용) */
+function webglAvailable() {
+  if (params.get('nowebgl') === '1') return false;
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return false;
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();   // 확인용 문맥은 바로 돌려준다(브라우저의 문맥 수 한도)
+    return true;
+  } catch (e) { return false; }
+}
+
+/**
+ * WebGL을 쓸 수 없을 때의 안내. 오류 내용(스택) 대신 할 수 있는 일을 보여 주고 다시 시도 단추를 둔다(외부 링크 없음)
+ */
+function webglUnavailable(err) {
+  hideBoot();
+  console.warn('[skalafps] WebGL을 쓸 수 없어요', err && err.message ? err.message : err);
+  const ui = document.getElementById('pc-ui') || document.body;
+  const box = document.createElement('div');
+  box.className = 'core-fatal core-nogl';
+  box.setAttribute('role', 'alert');
+  const h = document.createElement('h2');
+  h.textContent = t('common.webglTitle');
+  const p = document.createElement('p');
+  p.textContent = t('common.fatalWebgl');
+  const tips = document.createElement('ul');
+  tips.style.cssText = 'text-align:left;margin:0 auto 16px;max-width:520px;line-height:1.6;color:var(--sk-muted,#8a97a6)';
+  for (const key of ['common.webglTip1', 'common.webglTip2', 'common.webglTip3']) {
+    const li = document.createElement('li');
+    li.textContent = t(key);
+    tips.append(li);
+  }
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'core-btn primary';
+  retry.textContent = t('common.retry');
+  retry.addEventListener('click', () => location.reload());
+  box.append(h, p, tips, retry);
+  ui.append(box);
+  document.documentElement.dataset.webgl = 'off';
 }
 
 function fatal(msg, err) {
@@ -141,7 +194,7 @@ function createMapHost({ maps, renderer, avatars, bodies }) {
     await nextFrame();
     try {
       const t0 = performance.now();
-      const built = buildMap(data, renderer.scene, { onWarn: (m) => console.warn(`[map:${id}]`, m) });
+      const built = buildMap(data, renderer.scene, { onWarn: (m) => console.warn(`[map:${id}]`, m), dress: FLAGS.dress, low: renderer.quality === 'low', lite: renderer.quality !== 'high' });
       built.setMoverBodies(bodies);   // World가 맵을 받으면 자기 목록(스폰 전·죽은 뒤를 뺀다)으로 바꾼다
       renderer.setTheme(built.theme);
       map = built;
@@ -341,6 +394,7 @@ function wireWindow(ctx) {
     if (inGame() && !input.locked) input.requestLock();
   });
   // 품질(그림자 켬·끔)이 바뀌면 셰이더가 다시 만들어지므로, 그 자리(안전한 때)에서 아바타·리그 셰이더도 함께 준비한다
+  bus.on('renderer:quality', (e) => { materials.setSurfaceLevel(FLAGS.dress && e && e.level === 'high' ? 'full' : 'off'); });   // 품질이 내려가면 표면 보정을 끈다
   bus.on('renderer:quality', () => { if (ctx.map) avatars.compileWarm(renderer.three, renderer.camera); });
   // 게임 화면에서는 포인터 잠금 = 조작 가능 (autoplay 테스트 모드는 잠금 없이도 허용)
   bus.on('input:lock', (e) => { if (inGame()) input.setEnabled(e.locked || FLAGS.autoplay); });
@@ -398,19 +452,31 @@ function wireTeardown(ctx, machine, fallback) {
 
 async function boot() {
   applyDocumentLang();
+  bootProgress(0.8);   // 여기까지 오면 첫 모듈을 다 받았다(js/boot.js가 받은 바이트로 0.8까지 채운다)
   // 포털 SDK는 부팅 첫머리에서 초기화한다(문서: 로딩 화면에서 init). 3초 넘게 걸리거나 막히면 기다리지 않고 SDK 없이 뜬다(platform/index.js)
   const platformReady = platform.init();
-  if (platform.isPortal) await Promise.race([platformReady, new Promise((res) => setTimeout(res, 3000))]);
+  if (platform.isPortal) {
+    await Promise.race([platformReady, new Promise((res) => setTimeout(res, 3000))]);
+    // 포털: 언어는 SDK의 locale(없으면 영어), 기기는 SDK의 device.type을 따른다(문서: 터치 감지로 휴대폰 조작을 정하지 말 것).
+    // 설정에서 고른 언어와 ?touch= 플래그가 앞선다
+    adoptLocale(platform.locale || 'en');
+    const device = platform.deviceType;
+    if (device && params.get('touch') == null) FLAGS.touch = device !== 'desktop';
+  }
   platform.loadingStart();
+  bootProgress(0.83);
   const app = document.getElementById('pc-app');
   const view = document.getElementById('pc-view');
   const uiRoot = document.getElementById('pc-ui');
   const settings = createSettings(bus);
   const account = createAccount({ bus });
 
+  // WebGL이 없으면 three.js가 콘솔 오류를 남기며 실패하므로 먼저 확인하고 안내 화면을 띄운다
+  if (!webglAvailable()) { platform.loadingStop(); webglUnavailable(new Error('no webgl context')); return; }
   let renderer;
   try { renderer = createRenderer({ container: view, settings, bus, preferLow: FLAGS.touch }); }
-  catch (err) { fatal(t('common.fatalWebgl'), err); return; }
+  catch (err) { platform.loadingStop(); webglUnavailable(err); return; }
+  bootProgress(0.86);
 
   const input = createInput({ element: renderer.domElement, bus, settings, touch: FLAGS.touch });
   input.setEnabled(false);
@@ -424,6 +490,7 @@ async function boot() {
   player.state.name = session.name;
 
   const maps = await import('./maps/index.js');
+  bootProgress(0.9);
   // 문(가까이 오면 열리는 움직이는 지형)이 볼 사람들: 살아 있는 내 몸과 사격 대상(다른 사람·봇)의 발 위치
   const doorBodies = [];
   const moverBodies = () => {
@@ -502,6 +569,7 @@ async function boot() {
 
   /* ---------------- 플러그인 ---------------- */
   if (FLAGS.plugins) await installPlugins(ctx);
+  bootProgress(0.97);
   const fallback = [];
   if (!ctx.provided.has('menu')) fallback.push(createFallbackMenu(ctx));
   if (!ctx.provided.has('hud')) fallback.push(createFallbackHud(ctx));
@@ -511,6 +579,8 @@ async function boot() {
   wireTeardown(ctx, machine, fallback);
 
   loop.start();
+  // 익명 사용 기록(net/telemetry.js). API 주소가 없거나 시험·localhost면 스스로 꺼진다. 못 불러와도 게임은 그대로 뜬다
+  import('./net/telemetry.js').then((m) => m.installTelemetry({ bus })).catch(() => {});
   bus.emit('app:ready', { ctx });
   await machine.set('menu');
   hideBoot();

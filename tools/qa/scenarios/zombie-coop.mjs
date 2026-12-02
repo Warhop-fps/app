@@ -5,7 +5,7 @@
  *          한 번으로 공개 좀비 방을 만들어 대기실로 가고, 손님은 로비 목록에서 들어간다(손님은 로비 방 만들기 시트의 좀비 설정도 본다).
  *          방장이 돌리는 좀비가 손님 화면에도 그려지는지, 손님의 사격과 탄창 줍기(수류탄도 채움)를 방장이 확정하는지, 팀 레벨이 오르면 둘 다 증강을
  *          고르고 고르는 사람은 무적이며 좀비가 노리지 않는지(20초 제한 · 카드 입력 잠금 · [확인] · 고른 뒤 3초 무적), 쓰러진 손님을 방장이 옆에서
- *          F를 3초 눌러 그 자리에서 체력 10으로 살리는지(바닥 표식 · 이름표 · 살리기 막대), 살리지 않으면 다음 스테이지에 절반 체력으로 일어나는지 본다.
+ *          E를 3초 눌러 그 자리에서 체력 10으로 살리는지(바닥 표식 · 이름표 · 살리기 막대), 살리지 않으면 다음 스테이지에 절반 체력으로 일어나는지 본다.
  *          --relay node면 실시간 메시지를 Node 중계 서버로 보낸다(운영 설정과 같은 길).
  */
 import { startRelay } from '../../../server/relay/src/node.js';
@@ -251,11 +251,12 @@ export default {
         () => t.check(true, '손님이 닿은 탄창을 방장이 확정해 바닥에서 치운다'),
         (err) => t.check(false, '손님이 닿은 탄창을 방장이 확정해 바닥에서 치운다', err.message));
       await guest.waitFor(`__qa.arsenal.getAmmo('ar_std').reserve > 15`, 6000, { label: '손님 예비 탄' }).then(
-        async () => t.check((await guest.eval(`__qa.arsenal.getAmmo('ar_std').reserve`)) === 15 + 30, '손님의 예비 탄이 탄창 하나(30발)만큼 는다'),
-        (err) => t.check(false, '손님의 예비 탄이 탄창 하나(30발)만큼 는다', err.message));
+        // 탄창 보급품은 가진 총의 탄창과 예비 탄을 모두 최대까지 채운다(horde/client.js onLoot → arsenal.refillAmmo)
+        async () => { const am = await guest.eval(`__qa.arsenal.getAmmo('ar_std')`); t.check(am.mag === am.magSize && am.reserve === am.reserveMax && am.reserveMax > 15, '손님의 탄창과 예비 탄이 최대까지 찬다', am); },
+        (err) => t.check(false, '손님의 탄창과 예비 탄이 최대까지 찬다', err.message));
       const gn = await guest.eval(`({ nade: __qa.arsenal.getAmmo('gr_frag'), callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent) })`);
       t.check(gn.nade.mag === gn.nade.magSize && gn.nade.magSize >= 1, '손님의 수류탄도 최대까지 찬다', gn.nade);
-      t.check(gn.callouts.some((x) => /탄창 \+30발 · 💣 수류탄 가득/.test(x)), '손님 알림: 탄창 +30발 · 수류탄 가득', gn.callouts);
+      t.check(gn.callouts.some((x) => /모든 총 탄 가득 · 💣 투척 장비 가득/.test(x)), '손님 알림: 모든 총 탄 가득 · 투척 장비 가득', gn.callouts);
 
       t.setSection('팀 레벨 업 → 둘 다 증강 · 고르는 사람은 무적이고 좀비가 노리지 않는다');
       await host.eval(FREEZE);
@@ -309,11 +310,16 @@ export default {
         () => t.check(true, '다 고른 손님을 좀비가 다시 노린다'), (err) => t.check(false, '다 고른 손님을 좀비가 다시 노린다', err.message));
       await guest.waitFor(`/무적/.test(__qa.text('.sk-hz-warn') || '')`, 3000, { label: '손님 무적 표시' }).then(
         () => t.check(true, '손님 HUD에 고른 뒤 무적 표시'), (err) => t.check(false, '손님 HUD에 고른 뒤 무적 표시', err.message));
+      // 위 두 기다림(다시 노림·HUD 표시)이 바쁜 PC에서 2초 무적을 다 써 버리면 휘두름이 무적 뒤에 온다(main에서도 가끔 실패).
+      // 이 검사는 "무적인 동안 맞아도 피해가 없다"이므로 휘두름을 기다리기 전에 남은 무적을 고른 직후 값으로 다시 채운다
+      const arm = await host.eval(`(() => { const P = ${PL(gid)}, S = ${DIRECTOR}.internals.S; P.invulnUntil = Math.max(P.invulnUntil, S.clock + ${HORDE.pickInvulnMs}); return { hp: P.hp }; })()`);
       const swing0 = await host.eval(`(${DIRECTOR}.internals.zombies.get(${pz}) || {}).attackReady`);
-      await host.waitFor(`(${DIRECTOR}.internals.zombies.get(${pz}) || {}).attackReady > ${swing0} || ${PL(gid)}.hp < ${inv.hp}`, 3000, { label: '좀비가 휘두름' }).catch(() => {});
-      const mid = await host.eval(`({ hp: ${PL(gid)}.hp, left: ${PL(gid)}.invulnUntil - ${DIRECTOR}.internals.S.clock, swung: (${DIRECTOR}.internals.zombies.get(${pz}) || {}).attackReady > ${swing0} })`);
-      t.check(mid.swung && mid.left > 0 && mid.hp === inv.hp, '무적인 동안 좀비에게 맞아도 피해가 없다', mid);
-      await host.waitFor(`${PL(gid)}.hp < ${inv.hp}`, 5000, { label: '무적이 끝나고 맞음' }).then(
+      await host.waitFor(`(${DIRECTOR}.internals.zombies.get(${pz}) || {}).attackReady > ${swing0} || ${PL(gid)}.hp < ${arm.hp}`, 3000, { label: '좀비가 휘두름' }).catch(() => {});
+      // 휘두름이 닿은 시각 = 다음 공격 가능 시각 - 공격 간격(director.js). 읽는 순간 무적이 막 끝났어도 닿은 때가 무적 안이면 된다
+      const mid = await host.eval(`(() => { const Z = ${DIRECTOR}.internals.zombies.get(${pz}) || {}, P = ${PL(gid)};
+        return { hp: P.hp, left: P.invulnUntil - ${DIRECTOR}.internals.S.clock, swung: Z.attackReady > ${swing0}, hitBeforeEnd: Z.attackReady - (Z.attackMs || 0) <= P.invulnUntil }; })()`);
+      t.check(mid.swung && mid.hitBeforeEnd && mid.hp === arm.hp, '무적인 동안 좀비에게 맞아도 피해가 없다', mid);
+      await host.waitFor(`${PL(gid)}.hp < ${arm.hp}`, 5000, { label: '무적이 끝나고 맞음' }).then(
         () => t.check(true, '무적이 끝나면 다시 맞는다'), (err) => t.check(false, '무적이 끝나면 다시 맞는다', err.message));
       await host.fn(parkZombie, pz);
       // 20초 제한: 마감이 지나면 제안 중 하나를 무작위로 받는다(시험용으로 마감을 당긴다)
@@ -327,7 +333,7 @@ export default {
       for (const page of [host, guest]) { t.page = page; t.errorsOk(page === host ? '방장: 증강' : '손님: 증강'); }
       t.page = host;
 
-      t.setSection('쓰러진 손님을 방장이 옆에서 F를 3초 눌러 살린다');
+      t.setSection('쓰러진 손님을 방장이 옆에서 E를 3초 눌러 살린다');
       await host.eval(FREEZE);
       await ensureZombies(host, 1);
       // 방장 시뮬레이션의 좀비 공격으로 손님을 쓰러뜨린다(시험용: 체력 1)
@@ -338,8 +344,8 @@ export default {
       const down = await host.eval(`({ pos: ${PL(gid)}.downPos, phase: ${DIRECTOR}.phase })`);
       t.check(Array.isArray(down.pos) && down.phase === 'wave', '좀비에게 쓰러진 자리(downPos)를 방장이 기억하고 경기는 이어진다', down);
       await guest.waitFor(`!__qa.world.localAlive`, 8000, { label: '손님 쓰러짐' }).then(() => t.check(true, '손님 화면도 쓰러진다'), (err) => t.check(false, '손님 화면도 쓰러진다', err.message));
-      const gsub = await guest.waitFor(`/동료가 F를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
-      t.check(/동료가 F를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 F를 3초 누르면 · 아니면 다음 스테이지', gsub);
+      const gsub = await guest.waitFor(`/동료가 E 키를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
+      t.check(/동료가 E 키를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 E 키를 3초 누르면 · 아니면 다음 스테이지', gsub);
       await host.waitFor(`__qa.world.horde.downs.length === 1`, 4000, { label: '방장 화면의 쓰러진 동료 표시' });
       const mark = await host.eval(`({ downs: __qa.world.horde.downs, stats: __qa.world.horde.stats, team: [...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent) })`);
       const md = mark.downs[0];
@@ -361,13 +367,13 @@ export default {
         c.player.state.pitch = -0.45;
         return true;
       })()`);
-      await host.waitFor(`/F 길게 눌러 🩹 손님 살리기 \\(3초\\)/.test(__qa.text('.sk-hint') || '')`, 4000, { label: '살리기 안내' }).then(
-        () => t.check(true, '쓰러진 동료 옆에 서면 안내: F 길게 눌러 🩹 손님 살리기 (3초)'), async (err) => t.check(false, '쓰러진 동료 옆에 서면 살리기 안내', { err: err.message, hint: await host.eval(`__qa.text('.sk-hint')`) }));
+      await host.waitFor(`/E 길게 눌러 🩹 손님 살리기 \\(3초\\)/.test(__qa.text('.sk-hint') || '')`, 4000, { label: '살리기 안내' }).then(
+        () => t.check(true, '쓰러진 동료 옆에 서면 안내: E 길게 눌러 🩹 손님 살리기 (3초)'), async (err) => t.check(false, '쓰러진 동료 옆에 서면 살리기 안내', { err: err.message, hint: await host.eval(`__qa.text('.sk-hint')`) }));
       const hbox = await host.eval(BOXES);
       if (hbox.warnHit) t.note(`방장 화면(${hbox.vw}x${hbox.vh}): 살리기 안내 줄과 무적 표시(.sk-hz-warn)가 겹친다 ${JSON.stringify({ hint: hbox.hint, warn: hbox.warn })}`);
       await t.shot('revive-marker');
       const t0 = Date.now();
-      await host.key('KeyF', 'down');
+      await host.key('KeyE', 'down');
       await sleep(1400);
       const hold = await host.eval(`(() => {
         const r = ${DIRECTOR}.internals.revives.get(${JSON.stringify(gid)});
@@ -375,7 +381,7 @@ export default {
         return { rv: r ? { by: r.by, ms: r.ms } : null, bar: __qa.visible('.sk-hz-revive') ? __qa.text('.sk-hz-revive-t') : '', fill: fill ? Number(fill[1]) : 0,
           hint: __qa.text('.sk-hint'), downs: __qa.world.horde.downs, team: [...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent), interact: __qa.ctx.input.state.interact };
       })()`);
-      t.check(hold.interact && hold.rv && hold.rv.by === hid && hold.rv.ms > 500, 'F를 누르고 있는 동안 방장이 살리기 시간을 센다', hold);
+      t.check(hold.interact && hold.rv && hold.rv.by === hid && hold.rv.ms > 500, 'E를 누르고 있는 동안 방장이 살리기 시간을 센다', hold);
       t.check(/🩹 손님 살리는 중/.test(hold.bar) && hold.fill > 0.1 && hold.fill < 0.95, '방장 화면: 크로스헤어 아래 살리기 막대가 찬다', hold);
       t.check(/🩹 손님 살리는 중…/.test(hold.hint), '안내 줄: 🩹 손님 살리는 중…', hold.hint);
       t.check(hold.downs.length === 1 && hold.downs[0].by === hid && hold.downs[0].progress > 0.1, '쓰러진 자리 표식에 살리는 사람과 진행이 실린다(이름표 %)', hold.downs);
@@ -391,13 +397,17 @@ export default {
       t.page = guest;
       await t.shot('revive-guest');
       t.page = host;
-      await host.waitFor(`${PL(gid)}.alive`, 5000, { intervalMs: 50, label: '손님이 일어남(방장)' }).then(
-        () => t.check(true, 'F를 3초 누르고 있으면 손님이 일어난다'), (err) => t.check(false, 'F를 3초 누르고 있으면 손님이 일어난다', err.message));
+      // 일어난 순간의 남은 무적을 같은 확인에서 읽는다(뒤에서 따로 읽으면 바쁜 PC에서 2초 무적이 이미 끝나 있다)
+      let invAtUp = null;
+      await host.waitFor(`${PL(gid)}.alive && JSON.stringify({ inv: ${PL(gid)}.invulnUntil - ${DIRECTOR}.internals.S.clock })`, 5000, { intervalMs: 50, label: '손님이 일어남(방장)' }).then(
+        (v) => { invAtUp = JSON.parse(v).inv; }).then(
+        () => t.check(true, 'E를 3초 누르고 있으면 손님이 일어난다'), (err) => t.check(false, 'E를 3초 누르고 있으면 손님이 일어난다', err.message));
       const took = Date.now() - t0;
-      await host.key('KeyF', 'up');
+      await host.key('KeyE', 'up');
       t.check(took >= HORDE.reviveHoldMs - 300 && took < HORDE.reviveHoldMs + 2500, `살리는 데 걸린 시간이 ${HORDE.reviveHoldMs / 1000}초쯤`, took);
       const up = await host.eval(`({ hp: ${PL(gid)}.hp, inv: ${PL(gid)}.invulnUntil - ${DIRECTOR}.internals.S.clock, downPos: ${PL(gid)}.downPos, revives: ${DIRECTOR}.internals.revives.size })`);
-      t.check(up.hp === HORDE.reviveHp && up.inv > 0 && up.inv <= HORDE.reviveInvulnMs && !up.downPos && up.revives === 0, `살아난 손님: 체력 ${HORDE.reviveHp} · ${HORDE.reviveInvulnMs / 1000}초 무적(방장)`, up);
+      up.invAtUp = invAtUp;
+      t.check(up.hp === HORDE.reviveHp && invAtUp > 0 && invAtUp <= HORDE.reviveInvulnMs && !up.downPos && up.revives === 0, `살아난 손님: 체력 ${HORDE.reviveHp} · ${HORDE.reviveInvulnMs / 1000}초 무적(방장)`, up);
       await guest.waitFor(`__qa.world.localAlive && __qa.ctx.player.state.hp === ${HORDE.reviveHp}`, 5000, { label: '손님 화면에서 일어남' }).then(
         () => t.check(true, `손님 화면도 그 자리에서 체력 ${HORDE.reviveHp}으로 일어난다`), (err) => t.check(false, '손님 화면도 일어난다', err.message));
       const gup = await guest.eval(`({ pos: __qa.ctx.player.state.pos.slice(), main: __qa.text('.sk-center-main'), sub: __qa.text('.sk-center-sub') })`);

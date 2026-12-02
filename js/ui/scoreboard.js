@@ -21,6 +21,7 @@ export function normStatPlayers(p) {
     kills: Math.max(0, Math.floor(num(x.kills, 0))),
     deaths: Math.max(0, Math.floor(num(x.deaths, 0))),
     head: Math.max(0, Math.floor(num(x.head != null ? x.head : x.headshots, 0))),
+    back: Math.max(0, Math.floor(num(x.back != null ? x.back : x.backshots, 0))),   // 백샷(등 뒤에서 처치) 수 — 결과 화면 요약에만 쓴다
     ping: x.ping,
     alive: x.alive !== false,
     bot: !!x.bot,

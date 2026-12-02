@@ -40,6 +40,7 @@ const world = await createWorld({ root, ui, settings, ctx });
 | `killLocal(info?)` | 쓰러지는 카메라 → 1.6초 뒤 같은 팀 생존 액터 3인칭 관전(좌클릭으로 대상 바꾸기). `info = { killerId?, dir?:[x,z] }`. `localDeath` 발생 |
 | `addActor({ id, name, team, kind:'remote'\|'bot', avatar? })` / `removeActor(id)` / `clearActors()` | 원격 플레이어·봇 아바타. `avatar` = 캐릭터 id(`core/avatar-defs.js`, 모르는 값은 기본 캐릭터). `setActorState(id, { avatar })`로 바꿔도 된다 |
 | `setActorState(id, state)` | 매 프레임(또는 틱) **보간이 끝난 상태를 그대로** 그린다(World는 다시 보간하지 않는다 → avatars 지연 0). `state = { pos:[x,y,z], yaw, pitch, alive, moving?, walking?, onGround?, hp?, slot?, weaponId? }`. `slot`·`weaponId`는 아바타의 든 무기 표시로 간다(슬롯 3이면 칼 모형). 안 주면 마지막으로 안 값(`actorFire` 포함)을 쓴다. 죽어 있던 액터가 `alive:true`로 오면 그 자리로 순간이동하며 일어선다. 걷는 액터는 3D 발소리가 난다(Shift 걷기는 조용) |
+| `correctLocal({ dx, dy, dz } \| { snap:true, pos })` | 서버 판정 방(게임 서버)에서만: 서버가 본 내 위치 쪽으로 내 발 위치를 옮긴다(`game/serverlink.js` `takeCorrection`의 값). snap이면 그 자리로 옮기고 속도를 멈춘다. 맵이 없거나 죽어 있으면 하지 않는다(false) |
 | `actorFire({ id, weaponId, origin, dir, hitPoint?, hitKind?, victimId?, normal?, mat?, kind? })` | 원격 사격 연출: FX 섬광·예광탄·탄착·3D 총성(`def.sound`, `def.fxKind`). `hitKind:'player'`면 피격 퍼프(내가 맞은 경우는 생략). `normal/mat`이 없으면 탄착점에서 월드 레이로 찾는다. 산탄은 예광탄을 몇 줄 더 그린다(연출 전용). 칼은 어떤 칼이든 휘두르는 소리만(`kind:'stab'`이면 `heavySound`) |
 | `actorGrenade({ id, pos, vel, fuse?, t?, grenadeId? })` | 결정론 수류탄(1/120 고정 스텝)을 같은 초기값으로 시뮬레이션하고 바운스 소리·폭발 연출. `t`(ms, `performance.now()` 기준)가 과거면 그만큼 앞당겨 진행. 던진 사람 아바타는 던지는 팔 동작(`throwNade`). `actorFire`도 총이면 반동(`recoil`), 칼이면 휘두르기(`swing`)를 아바타에 건다 |
 | `actorReload({ id, duration? })` | 원격·봇 재장전 연출: 아바타가 탄창을 갈아 끼우는 팔 동작(`duration`초, 기본 2). 소리는 부르는 쪽이 낸다(연습장 봇의 `reloadStart`). 멀티 원격은 재장전 소식이 전송에 없어 아직 부르지 않는다 |
@@ -89,7 +90,7 @@ const world = await createWorld({ root, ui, settings, ctx });
   - 이동속도 `player.setSpeedScale(arsenal.getMoveMul())`.
   - 사격: `ev.pellets`를 모두 트레이스한다. 예광탄은 3줄까지, 탄착과 판정은 펠릿 전부. 소리·이펙트는 `def.sound`, `def.fxKind`.
   - 칼: 판정 순간(`melee` 이벤트) 눈 앞 사거리(`ev.range`)·원뿔(`ev.arc`) 안 + 시선이 통하는 가장 가까운 액터. 무기는 `ev.weaponId`, 휘두를 때 `def.sound`(강타·찌르기는 `def.heavySound`), 맞으면 `def.hitSound`와 `fx.slashSpark`.
-  - F 키(`input:inspect`): 조작할 수 있을 때 `vm.play({ type: 'inspect' })`. 재장전·교체·줌 중이면 뷰모델이 무시한다.
+  - 살펴보기 키(기본 V, `input:inspect`): 조작할 수 있을 때 `vm.play({ type: 'inspect' })`. 재장전·교체·줌 중이면 뷰모델이 무시한다.
   - 1인칭 섬광은 뷰모델 것만, 원격 섬광은 `fx.muzzleFlash`.
 - **규칙**: `setRuleset` → `arsenal.setAllowedSlots(rulesetOf(id).slots)`. 칼전은 뷰모델이 처음부터 칼이고 1·2·4번 키는 아무 일도 하지 않는다. 스나전의 주무기는 항상 저격총이다. `loadout:pick`은 `setLocalLoadout`과 같은 규칙으로 거른다.
 - **이동 연출**: core player가 발판·포털·비밀 스팟을 판정한다(스폰할 때 상태도 거기서 비운다). World는 연출과 보상을 맡는다.

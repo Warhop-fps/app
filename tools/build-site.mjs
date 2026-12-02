@@ -8,17 +8,21 @@
  *   node tools/build-site.mjs                              dist/ (Cloudflare Pages)
  *   node tools/build-site.mjs --portal crazygames          dist-crazygames/ + dist-crazygames.zip (기본 출시: 광고 꺼짐)
  *   node tools/build-site.mjs --portal crazygames --ads    정식 출시(Full Launch) 제출본: 광고(중간·보상) 켬
+ *   node tools/build-site.mjs --bundle                     dist/를 esbuild 묶음으로(tools/bundle.mjs). 기본은 지금처럼 묶지 않는다
+ *   node tools/build-site.mjs --portal crazygames --no-bundle   묶지 않은 제출본(비교·문제 찾기용)
  *
  * CrazyGames 제출본(docs/PORTAL.md):
  *   - 파일은 CrazyGames CDN(https://<게임>.game-files.crazygames.com/<게임>/<버전>/index.html)에서 열린다. 모든 경로는 상대 경로다.
  *   - index.html <head>에 SDK 스크립트 태그를 넣고, js/config.js에 portal: { id: 'crazygames', ads } 를 더한다(js/platform이 읽는다).
  *   - _headers(Pages 전용)·.nojekyll은 넣지 않는다. 문서·시험·도구·서버·dev도 넣지 않는다.
+ *   - 게임 코드는 esbuild 묶음(js/b/)이다. three.js·cannon-es까지 묶어 CDN(jsDelivr)에 기대지 않는다. js/에는 config.js·boot.js와 묶음만 들어간다.
  *   - 문서 한도: 파일 1500개, 전체 250MB, 처음 받는 크기 50MB(모바일 홈 20MB). 넘으면 실패한다.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
+import { BUNDLE_DIR, bundleGame, bundleHtml, bootBytesOf } from './bundle.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const SHIPPED = Object.freeze(['index.html', 'privacy.html', '_headers', 'css', 'js', 'audio', 'assets', 'fonts', '.nojekyll']);
@@ -85,7 +89,33 @@ export function addModulePreload(html, modules) {
 
 function preloadIndex(root, dir) {
   const indexPath = join(dir, 'index.html');
-  writeFileSync(indexPath, addModulePreload(readFileSync(indexPath, 'utf8'), moduleGraph(root)));
+  const html = addModulePreload(readFileSync(indexPath, 'utf8'), moduleGraph(root));
+  writeFileSync(indexPath, withBootBytes(html, bootBytesOf(dir, html, [])));
+}
+
+/** <html data-boot-bytes>(js/boot.js 진행 막대의 100% 기준)를 적는다 */
+function withBootBytes(html, bytes) {
+  if (!(bytes > 0) || /data-boot-bytes=/.test(html)) return html;
+  return html.replace(/<html([^>]*)>/, (m, attrs) => `<html${attrs} data-boot-bytes="${Math.round(bytes)}">`);
+}
+
+/** 묶지 않은 js/ 대신 묶음과 그 앞에 읽는 일반 스크립트만 둔다 */
+export const BUNDLE_KEEP_JS = Object.freeze(['js/config.js', 'js/boot.js']);
+
+/**
+ * dir(이미 복사한 배포 폴더)의 게임 코드를 묶음으로 바꾼다. js/는 BUNDLE_KEEP_JS와 js/b/만 남는다.
+ * @returns {Promise<object>} bundleGame 결과
+ */
+async function bundleInto(root, dir) {
+  rmSync(join(dir, 'js'), { recursive: true, force: true });
+  mkdirSync(join(dir, 'js'), { recursive: true });
+  for (const f of BUNDLE_KEEP_JS) cpSync(resolve(root, f), resolve(dir, f));
+  const bundle = await bundleGame(root, dir);
+  const indexPath = join(dir, 'index.html');
+  let html = bundleHtml(readFileSync(indexPath, 'utf8'), bundle);
+  html = withBootBytes(html, bootBytesOf(dir, html, bundle.initial));
+  writeFileSync(indexPath, html);
+  return bundle;
 }
 
 export function buildSite(root = ROOT) {
@@ -93,6 +123,13 @@ export function buildSite(root = ROOT) {
   const copied = copyList(root, dist, SHIPPED);
   if (copied.includes('index.html') && existsSync(join(dist, 'js', 'main.js'))) preloadIndex(root, dist);
   return copied;
+}
+
+/** dist/를 묶음으로 만든다(--bundle). _headers의 CSP는 jsDelivr를 더 허용할 뿐이라 그대로 둔다 */
+export async function buildSiteBundled(root = ROOT) {
+  const copied = copyList(root, resolve(root, 'dist'), SHIPPED);
+  const bundle = await bundleInto(root, resolve(root, 'dist'));
+  return { copied, bundle };
 }
 
 /** 폴더 안 파일 목록(상대 경로 '/' 구분, 정렬) */
@@ -126,15 +163,16 @@ export function addPortalConfig(src, ads) {
 /**
  * CrazyGames 제출 폴더와 zip을 만든다.
  * @param {string} [root]
- * @param {{ ads?: boolean, zip?: boolean }} [opt]
- * @returns {{ dir:string, zip:string|null, files:number, bytes:number, copied:string[] }}
+ * @param {{ ads?: boolean, zip?: boolean, bundle?: boolean, dir?: string, zipPath?: string }} [opt]
+ *   bundle(기본 true): esbuild 묶음. dir·zipPath: 출력 위치(기본 저장소의 dist-crazygames/, dist-crazygames.zip. QA는 임시 폴더를 준다)
+ * @returns {Promise<{ dir:string, zip:string|null, files:number, bytes:number, copied:string[], bundle:object|null }>}
  */
-export function buildPortal(root = ROOT, { ads = false, zip = true } = {}) {
-  const dir = resolve(root, 'dist-crazygames');
+export async function buildPortal(root = ROOT, { ads = false, zip = true, bundle = true, dir: outDir = null, zipPath: outZip = null } = {}) {
+  const dir = outDir ? resolve(outDir) : resolve(root, 'dist-crazygames');
   const copied = copyList(root, dir, PORTAL_SHIPPED);
   const indexPath = join(dir, 'index.html');
   writeFileSync(indexPath, addSdkTag(readFileSync(indexPath, 'utf8')));
-  preloadIndex(root, dir);
+  const bundled = bundle ? await bundleInto(root, dir) : (preloadIndex(root, dir), null);
   const configPath = join(dir, 'js', 'config.js');
   writeFileSync(configPath, addPortalConfig(readFileSync(configPath, 'utf8'), ads));
   const files = listFiles(dir);
@@ -143,10 +181,10 @@ export function buildPortal(root = ROOT, { ads = false, zip = true } = {}) {
   if (bytes > PORTAL_LIMITS.totalBytes) throw new Error(`전체 크기가 한도를 넘습니다: ${bytes}`);
   let zipPath = null;
   if (zip) {
-    zipPath = resolve(root, 'dist-crazygames.zip');
+    zipPath = outZip ? resolve(outZip) : resolve(root, 'dist-crazygames.zip');
     writeFileSync(zipPath, makeZip(files.map((f) => ({ name: f, data: readFileSync(join(dir, f)) }))));
   }
-  return { dir, zip: zipPath, files: files.length, bytes, copied };
+  return { dir, zip: zipPath, files: files.length, bytes, copied, bundle: bundled };
 }
 
 /* ---------------- zip(작은 구현: deflate, zip64 없음. 4GB보다 훨씬 작은 제출본용) ---------------- */
@@ -204,14 +242,24 @@ export function makeZip(entries) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const portal = args.includes('--portal') ? args[args.indexOf('--portal') + 1] : '';
-  if (!portal) console.log('dist/ 배포 파일: ' + buildSite().join(', '));
-  else if (portal === 'crazygames') {
-    const r = buildPortal(ROOT, { ads: args.includes('--ads') });
-    const mb = (r.bytes / 1024 / 1024).toFixed(2);
-    console.log(`dist-crazygames/: 파일 ${r.files}개, ${mb} MB (한도 ${PORTAL_LIMITS.files}개 · 250 MB, 처음 받는 크기 50 MB · 모바일 홈 20 MB)`);
-    console.log(`광고: ${args.includes('--ads') ? '켬(정식 출시 제출본)' : '끔(기본 출시 제출본)'} · zip: ${r.zip}`);
-  } else {
-    console.error('알 수 없는 포털: ' + portal);
-    process.exitCode = 1;
-  }
+  const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
+  const report = (b) => { if (b) console.log(`묶음 ${BUNDLE_DIR}/: 조각 ${b.files.length}개 ${kb(b.bytes)} · 처음 받는 조각 ${b.initial.length}개 ${kb(b.initialBytes)} · three·cannon-es는 importmap integrity와 같은지 확인함(${b.vendored.length}개)`); };
+  const run = async () => {
+    if (!portal && args.includes('--bundle')) {
+      const r = await buildSiteBundled();
+      console.log('dist/ 배포 파일(묶음): ' + r.copied.join(', '));
+      report(r.bundle);
+    } else if (!portal) console.log('dist/ 배포 파일: ' + buildSite().join(', '));
+    else if (portal === 'crazygames') {
+      const r = await buildPortal(ROOT, { ads: args.includes('--ads'), bundle: !args.includes('--no-bundle') });
+      const mb = (r.bytes / 1024 / 1024).toFixed(2);
+      console.log(`dist-crazygames/: 파일 ${r.files}개, ${mb} MB (한도 ${PORTAL_LIMITS.files}개 · 250 MB, 처음 받는 크기 50 MB · 모바일 홈 20 MB)`);
+      report(r.bundle);
+      console.log(`광고: ${args.includes('--ads') ? '켬(정식 출시 제출본)' : '끔(기본 출시 제출본)'} · zip: ${r.zip}`);
+    } else {
+      console.error('알 수 없는 포털: ' + portal);
+      process.exitCode = 1;
+    }
+  };
+  run().catch((err) => { console.error(err && err.message ? err.message : err); process.exitCode = 1; });
 }

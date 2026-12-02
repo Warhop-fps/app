@@ -359,15 +359,49 @@ export async function waitLive(page, timeoutMs = 30000) {
   await page.waitFor('__qa.run && __qa.run.phase === "live"', timeoutMs, { label: '경기 live 단계' });
 }
 
-/** 캔버스를 눌러 포인터 잠금을 건다. 입력이 켜질 때까지 기다린다 */
+/**
+ * 페이지에서: 잠금을 거는 클릭이 사격이 되지 않게 막는 문지기. 창의 캡처 단계에서 가장 먼저 받아,
+ * 그 순간 이미 잠겨 있으면(앞 클릭의 잠금이 늦게 걸렸다) 마우스 누름·뗌·클릭을 게임에 보내지 않는다.
+ * 잠기기 전의 클릭은 그대로 보내 잠금을 요청하게 한다(잠기지 않은 동안의 누름은 게임이 사격으로 받지 않는다)
+ */
+function lockGuard(on) {
+  const w = window;
+  const types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'];
+  if (on) {
+    if (w.__qaLockGuard) return;
+    w.__qaLockGuard = (e) => {
+      const input = w.__qa && w.__qa.ctx && w.__qa.ctx.input;
+      if (input && input.locked) { e.stopImmediatePropagation(); e.preventDefault(); }
+    };
+    for (const type of types) w.addEventListener(type, w.__qaLockGuard, true);
+  } else if (w.__qaLockGuard) {
+    for (const type of types) w.removeEventListener(type, w.__qaLockGuard, true);
+    w.__qaLockGuard = null;
+  }
+}
+
+/**
+ * 캔버스를 눌러 포인터 잠금을 건다. 입력이 켜질 때까지 기다린다.
+ * 잠금은 클릭 뒤 늦게 걸릴 수 있다. 다시 누르는 클릭이 잠긴 뒤에 닿으면 첫 발이 나가 탄창이 하나 빈 채로 시작하므로(ar_std 29발),
+ * 누르는 동안 문지기(lockGuard)를 세우고, 다시 누르기 전에 잠금이 걸리기를 넉넉히 기다린다
+ */
 export async function lockPointer(page, timeoutMs = 8000) {
   const end = Date.now() + timeoutMs;
-  for (;;) {
-    if (await page.eval('__qa.ctx.input.locked && __qa.ctx.input.enabled')) return;
-    if (Date.now() > end) throw new Error('포인터 잠금을 걸지 못했어요');
-    const c = await page.eval(`(() => { const r = __qa.ctx.renderer.domElement.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    await page.mouseClick(c.x, c.y);
-    await sleep(250);
+  await page.fn(lockGuard, true);
+  try {
+    for (;;) {
+      if (await page.eval('__qa.ctx.input.locked && __qa.ctx.input.enabled')) return;
+      if (Date.now() > end) throw new Error('포인터 잠금을 걸지 못했어요');
+      if (!(await page.eval('__qa.ctx.input.locked'))) {
+        const c = await page.eval(`(() => { const r = __qa.ctx.renderer.domElement.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        await page.mouseClick(c.x, c.y);
+      }
+      // 잠금(또는 입력 켜짐)을 기다린다. 이 사이에 다시 누르지 않는다
+      await page.waitFor('__qa.ctx.input.locked', 600, { intervalMs: 25, label: '포인터 잠금' }).catch(() => {});
+      await sleep(30);
+    }
+  } finally {
+    await page.fn(lockGuard, false).catch(() => {});
   }
 }
 

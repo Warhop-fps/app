@@ -206,10 +206,10 @@ warmup ──start()──▶ loadout(5s) ─▶ live(2:00) ─▶ roundEnd(4s) 
 |---|---|
 | `phase` | `phase`, `round`, `durationMs`(warmup·matchEnd는 `null`). live일 때 `loadouts: { [id]: weaponId }` = **확정 무기**(규칙의 `pickSlot` 무기. 칼전이면 칼이다. 클라이언트는 `world.setLocalLoadout`으로 장착) |
 | `roundStart` | `round`, `replay`(직전 라운드가 무승부), `spawns: { [id]: { x, z, rotY, y? } }`(이번 라운드 참가자만), `score`, `ruleset` |
-| `damage` | `attacker`, `victim`, `amount`(실제 적용량), `part`(총만, 아니면 `null`), `hp`(남은 체력), `weaponId`, `kind`(칼만), `head`, `halfShot`, `count?`(펠릿 2발 이상), `self?`, `center?` |
-| `kill` | `killer`, `victim`, `weaponId`, `part`, `head`(헤드샷 킬), `halfShot`(반샷으로 끝남), `killerName`, `victimName`, `killerTeam`, `victimTeam`. 자폭이면 `killer === victim` |
+| `damage` | `attacker`, `victim`, `amount`(실제 적용량), `part`(총만, 아니면 `null`), `hp`(남은 체력), `weaponId`, `kind`(칼만), `head`, `halfShot`, `back?`(백샷일 때만 `true`), `count?`(펠릿 2발 이상), `self?`, `center?` |
+| `kill` | `killer`, `victim`, `weaponId`, `part`, `head`(헤드샷 킬), `halfShot`(반샷으로 끝남), `back?`(등 뒤에서 처치, 있을 때만 `true`), `killerName`, `victimName`, `killerTeam`, `victimTeam`. 자폭이면 `killer === victim` |
 | `roundEnd` | `round`, `winner`(`'owner'`\|`'charterer'`\|`null`), `reason`(`elimination`\|`time`\|`hp`\|`draw`), `score`, `final`(이 라운드로 승부가 났는지), `alive: {owner, charterer}`, `hp: {owner, charterer}` |
-| `matchEnd` | `winner`(`null`이면 무승부), `reason`(`wins`\|`maxRounds`\|`roundCap`\|`forfeit`\|`abandoned`), `score`, `mvpId`, `stats: [[id, kills, deaths, headshots, damage, halfShots], …]`(MVP 순, 최대 12줄, **압축형**) |
+| `matchEnd` | `winner`(`null`이면 무승부), `reason`(`wins`\|`maxRounds`\|`roundCap`\|`forfeit`\|`abandoned`), `score`, `mvpId`, `stats: [[id, kills, deaths, headshots, damage, halfShots, backshots], …]`(MVP 순, 최대 12줄, **압축형**) |
 | `join` | `id`, `name`, `team`, `playing`(false면 다음 라운드까지 관전), `rejoin` |
 | `leave` | `id`, `name`, `team`, `wasAlive` |
 | `team` | `id`, `team` |
@@ -219,6 +219,8 @@ warmup ──start()──▶ loadout(5s) ─▶ live(2:00) ─▶ roundEnd(4s) 
 통계 규칙:
 - `headshots`는 헤드샷 **킬** 수다.
 - `halfShots`는 저격 반샷 **명중** 수다(그 발로 죽었어도 센다).
+- `backshots`는 백샷 **킬** 수다. 백샷은 `claimHit`의 `back: true`(쏜 사람 화면이 `game/backshot.js`로 판정: 쏜 방향이 맞은 사람이 보는 방향과 60° 안)를 헤드샷 부위처럼 그대로 받는다.
+  알아보기 기능이라 피해·포인트·MVP 순서는 바꾸지 않는다. 스냅샷 행 끝 칸(팀전 12번째, 개인전 14번째)과 `standings`·`ranking`에 `backshots`로 실린다.
 - `damage`는 적에게 실제로 준 피해 합이다(넘친 피해·자해 제외).
 - `deaths`는 죽은 횟수다(퇴장은 데스가 아님).
 - **MVP**는 킬 → 헤드샷 → 데미지 순으로 정한다. 동률이면 데스 적은 순, 그다음 먼저 들어온 순이다. 모두 0이면 `mvpId: null`이다.

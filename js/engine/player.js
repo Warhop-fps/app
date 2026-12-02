@@ -37,6 +37,9 @@
  *   머리 위가 막혀 있으면 키를 떼도 앉은 채 유지. 앉은 채 Space = 일어설 수 있으면 일어서며 점프(착지 뒤 키가
  *   눌려 있으면 다시 앉음), 막혀 있으면 점프하지 않음. 바뀔 때 bus 'player:crouch' { crouch }.
  *
+ * 뒤로 돌기: input:quickTurn(기본 F, 휴대폰 버튼) 또는 player.quickTurn() → 시점(yaw)을 180° 돌린다. QUICK_TURN_S(0.12초) 동안 부드럽게,
+ *   움직임 줄이기 설정이면 한 번에. 위아래(pitch)는 그대로. 죽었거나 이모트 중·휠이 열려 있으면 돌지 않는다(→ false). bus: player:quickTurn { instant }
+ *
  * 턱 오르기·넘기(engine/mantle.js): 앞으로 가며(W) 점프를 누를 때 0.5~2.0 m 턱이 바로 앞에 있으면 점프 대신 짧은 동작으로 오르거나 넘는다.
  *   공중에서는 Space를 누르고 있으면, 높이는 발밑 바닥 기준. 달리면 더 멀리(5.2 m/s에 약 1 m) 본다. 동작 중에는 물리 대신 정해진 길을 따라가고 카메라가 들린다.
  *   bus: player:mantle { kind:'climb'|'vault', height, pos } · player.mantling(진행 중인지)
@@ -63,6 +66,11 @@ const HOP_LAND_DIP = 0.3;
 const LAND_SPRING_STEP = 0.02;
 /** 머리 흔들림 주기를 정하는 속도의 상한(m/s). 빠른 무기(걷기의 1.1배)까지는 그대로 두고, 버니합 속도에서 발걸음 주기가 치솟지 않게 자른다 */
 const BOB_SPEED_LIMIT = PLAYER.WALK * 1.2;
+/** 뒤로 돌기(input:quickTurn, 기본 F)에 걸리는 시간(초). 움직임 줄이기(prefers-reduced-motion)면 한 번에 돈다 */
+export const QUICK_TURN_S = 0.12;
+/** 뒤로 돌기의 진행 비율 0..1 → 돈 비율(부드럽게 시작하고 멈춘다) */
+export const quickTurnEase = (k) => { const x = Math.max(0, Math.min(1, k)); return x * x * (3 - 2 * x); };
+const prefersReducedMotion = () => typeof matchMedia === 'function' && !!matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function createPlayerState(init = {}) {
   return Object.assign({
@@ -122,6 +130,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
   let tpBlend = 0, tpTarget = 0, tpDist = ORBIT.dist, viewMode = 'first';
   let orbitYaw = ORBIT.yaw, orbitPitch = ORBIT.pitch;
   let wheelOpen = false, autoEmote = true;
+  let turn = null;          // 뒤로 돌기 진행 { t(초), done(이미 돈 라디안) }
   const fpEye = [0, 0, 0], renderPos = [0, 0, 0];
   const emit = (e, d) => { if (bus) bus.emit(e, d); };
   const offs = [];
@@ -140,12 +149,14 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
     offs.push(bus.on('input:cycle', () => endEmote('weapon')));
     offs.push(bus.on('input:fire', (e) => { if (e && e.down) endEmote('fire'); }));
     offs.push(bus.on('input:aim', (e) => { if (e && e.active && e.source === 'user') endEmote('aim'); }));
+    offs.push(bus.on('input:quickTurn', () => { quickTurn(); }));
   }
   if (bus) offs.push(bus.on('camera:shake', (e) => addShake((e && e.amount) || 0.3)));
   if (bus) offs.push(bus.on('camera:kick', (e) => kick((e && e.pitch) || 0, (e && e.yaw) || 0)));
 
   function spawn(sp = {}) {
     spawnPoint = { x: +sp.x || 0, y: +sp.y || 0, z: +sp.z || 0, rotY: +sp.rotY || 0 };
+    turn = null;
     state.pos[0] = spawnPoint.x; state.pos[1] = spawnPoint.y; state.pos[2] = spawnPoint.z;
     prev[0] = state.pos[0]; prev[1] = state.pos[1]; prev[2] = state.pos[2];
     state.vel[0] = state.vel[1] = state.vel[2] = 0;
@@ -424,6 +435,25 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
     emit('player:death', Object.assign({ id: state.id }, info));
   }
 
+  /** 시점을 180° 돌린다. 돌 수 없으면 false(죽음·관전·이모트·휠·이미 도는 중) */
+  function quickTurn() {
+    if (!state.alive || state.emote || wheelOpen || turn) return false;
+    const instant = prefersReducedMotion();
+    if (instant) state.yaw += Math.PI;
+    else turn = { t: 0, done: 0 };
+    emit('player:quickTurn', { instant });
+    return true;
+  }
+  function stepTurn(dt) {
+    if (!turn) return;
+    if (!state.alive || state.emote) { turn = null; return; }
+    turn.t += Math.max(0, +dt || 0);
+    const want = Math.PI * quickTurnEase(turn.t / QUICK_TURN_S);
+    state.yaw += want - turn.done;
+    turn.done = want;
+    if (turn.t >= QUICK_TURN_S) turn = null;
+  }
+
   // 시점 + 카메라
   function noise(t, seed) { return Math.sin(t * 1.0 + seed) * 0.6 + Math.sin(t * 2.3 + seed * 1.7) * 0.3 + Math.sin(t * 5.1 + seed * 0.3) * 0.1; }
 
@@ -439,6 +469,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
         state.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, state.pitch - look.dy));
       }
     } else if (input) input.consumeLook();
+    stepTurn(dt);
     if (state.yaw > Math.PI * 4 || state.yaw < -Math.PI * 4) state.yaw %= Math.PI * 2;
     if (!camera) return;
 
@@ -569,6 +600,9 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
     kill,
     getEye,
     getAimDir,
+    quickTurn,
+    /** 뒤로 돌기가 진행 중인가 */
+    get turning() { return !!turn; },
     forward,
     snapshot,
     setFrozen(v) { state.frozen = !!v; },
