@@ -210,7 +210,7 @@
 9. **문서**: 이 문서 3절, `docs/DESIGN.md` 7절 캐릭터 표, `docs/PRODUCT_PLAN.md` 4.4절.
 10. main에 들어간 뒤 소유자가 그 번호 파일을 실행한다(`docs/CHARACTER_SOP.md` 3절). 그 전에는 상점에 "구매 준비 중"으로 닫혀 있다.
 
-QA 시나리오의 다른 거르개: `--filter lineup`(줄 세운 사진과 초상), `--filter emote`(모든 이모트 동작 사진), `--filter emote:<id>`, `--filter shop`(상점 캐릭터 탭), `--filter intel`(전투 분석 장비). 사진은 개발용 페이지 `dev/operators-demo.html`에서 찍는다. 이 페이지의 `__demo.only(id, team)`이 한 대원만 남기고, `__demo.posOf(id, team)`이 선 자리를 알려 주고, `__demo.strip(n, 길이)`가 동작을 n컷으로 나눠 한 장에 모은다(동작 필름).
+QA 시나리오의 다른 거르개: `--filter lineup`(줄 세운 사진과 초상), `--filter emote`(모든 이모트 동작 사진), `--filter emote:<id>`, `--filter shop`(상점 캐릭터 탭), `--filter intel`(전투 분석 장비), `--filter voxel`·`--filter voxel:<id>`(좀비 모드 블록 대원, 11절). 사진은 개발용 페이지 `dev/operators-demo.html`에서 찍는다. 이 페이지의 `__demo.only(id, team)`이 한 대원만 남기고, `__demo.posOf(id, team)`이 선 자리를 알려 주고, `__demo.strip(n, 길이)`가 동작을 n컷으로 나눠 한 장에 모은다(동작 필름).
 
 ## 9. 예산
 
@@ -238,3 +238,25 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 - 실서버 상점에서는 소유자가 `supabase/migrations/0004_characters.sql`을 실행한 뒤에 새 대원 7명과 새 이모트 4종이 열린다(`docs/CHARACTER_SOP.md`).
 
 다음 단계로 볼 것: 머리카락·망토의 흔들림, 이모트 전송 칸 넓히기.
+
+## 11. 좀비 모드 블록 대원
+
+좀비 물량 막기에서는 대원이 상자로 쌓은 블록 모양이 된다. 좀비 무리(`js/game/horde/view.js`)가 상자 몸이라, 사실적인 대원이 그 사이에 서면 두 그림이 따로 논다. 블록 모양은 장르일 뿐이고 다른 게임의 스킨·배치·자산을 옮기지 않았다. 상자 크기와 대원별 장비 모양은 모두 직접 정한 것이다.
+
+**설계**
+- **같은 뼈대.** 상자 하나를 뼈 하나에 통째로 붙인다(무게 1). 그래서 이동 클립·조준 자세·총 든 팔·앉기·이모트·쓰러짐을 그대로 쓴다. 바뀌는 것은 몸 지오메트리와 재질뿐이고 판정은 `HITBOX` 그대로다.
+- **비율.** 머리는 한 변 0.36 m 정육면체(가운데 1.632 m, 히트박스 머리 구 1.62 m ± 0.14를 덮는다), 몸통은 골반·배·가슴 세 상자, 팔은 위팔·아래팔·손, 다리는 허벅지·정강이·군화 목·발. 팔 상자는 뼈 선보다 3 cm 위에 둬서 팔을 내리면 몸통 바깥으로 나온다. 여성 체형은 어깨·허리를 10% 좁히고 팔다리를 8% 가늘게 한다.
+- **머리 실루엣이 먼저(2절 1번).** 대원마다 머리 윤곽 하나를 상자로 다시 만든다: 보병 헬멧과 바이저, 정찰병 앞이 트인 후드와 고글, 공병 안전모와 넓은 챙, 통신병 정찰모와 헤드셋, 사막 레인저 챙 넓은 모자, 야간 작전병 복면과 올린 투시경, 중장갑병 머리를 감싼 헬멧과 볏, 의무병 기운 베레모와 묶은 머리, 저격수 야구 모자와 긴 포니테일, 파일럿 비행 헬멧과 올린 바이저, 스펙터 후드와 한 줄 바이저, 기계병 감지기 통과 외눈·안테나, 노바 비대칭 단발과 홀로 바이저 틀, 백호 호랑이 귀 투구와 줄무늬 가리개. 등 장비(물주머니·무전기와 안테나·구급 배낭·낙하산 팩·망토)도 상자 하나씩 둔다.
+- **팀 색(2절 2번).** 전투복 상자는 팀 칸 2(어두운 팀 색), 완장·허리띠·허벅지 띠와 헬멧·모자 띠, 배낭 띠는 팀 칸 1(밝은 팀 색), 빛나는 부분은 팀 칸 3(표시등)만 쓴다. 등을 가리는 배낭에는 팀 색 띠가 있다.
+- **표면 종류(4절).** 정점마다 `fx`를 그대로 싣는다(전투복 천·장비 천·살·머리카락·금속·유리·발광). 셰이더는 보통 대원과 같다.
+- **예산.** 상자 하나 = 정점 24 · 삼각형 12. 대원 한 명 1,500 삼각형 아래(시험), 지금은 대원마다 372(보병)~576(백호)개.
+
+**API**
+- `js/engine/operator-voxel-boxes.js`(three.js 없음): `voxelBoxes(id, joints)` 상자 목록, `voxelArrays(id, joints, boneIndex)` 정점 배열(position·normal·color·fx·tm·skinIndex·skinWeight·index), `voxelTeamColors(arrays, team)` 팀 색으로 다시 칠하기(`'neutral'`은 기준 사진용 중립 색), `VOXEL_HEAD`, `VOXEL_TRIANGLE_BUDGET`. 좌표는 대원 모양(`shapeOf`)과 같은 바인드 공간(아바타 공간·발바닥 원점·정면 -Z·T자세)이고, 팔다리 자리는 `tpl.rest`의 뼈 위치로 정한다.
+- `js/engine/operator-voxel.js`: `voxelBindGeometry(tpl, id, team = 'neutral')`(기준 사진용), `voxelGeometry(tpl, id, team)`(게임용, 대원 × 팀 캐시), `voxelMaterialOf(tpl, id)`, `VOXEL_KIT`, `VOXEL_PAINTED`, `voxelGlassesGeometry()`(블록 얼굴에 맞춘 AI 안경).
+- `OperatorBody.setVoxel(VOXEL_KIT | null)`: 지오메트리·재질만 바꾼다. 켜 둔 동안 `setLook`(팀·대원 바꾸기)도 블록 모양을 고른다.
+- `avatars.setVoxel(on)`: 다른 사람·봇·내 3인칭 몸·쓰러진 몸까지 모든 몸에 옮기고, 나중에 생기는 몸도 따른다. AI 안경은 블록 머리용 모양으로 바꾼다. `game/world.js`의 `setMode`가 `mode === 'zombie'`로 부르고, `unloadMap`이 끈다. 상점·마이페이지 초상과 이모트 미리 보기는 보통 대원 그대로다.
+
+**덧칠 무늬.** 무늬 한 장의 아래 오른쪽 칸(`ATLAS.voxel`)이 블록 대원 자리다. `node tools/paint/capture.mjs <폴더> --voxel <id>`가 블록 대원 기준 사진(`<id>.vox.ref.png`, 팀 칸은 중립 색)을 찍고, `tools/paint/bake.py --voxel`이 그 칸에 굽는다. 블록 칸까지 구운 대원은 `operator-voxel.js`의 `VOXEL_PAINTED`에 id를 넣어야 블록 칸 무늬(`operatorMaterial(id, true)`)를 쓴다. 넣지 않으면 정점색으로 그린다. 실사 칸만 구운 무늬는 블록 칸이 빈 회색이라 그대로 쓰면 회색 한 덩어리가 되기 때문이다(지금 의무병 무늬가 그렇다).
+
+**확인.** `tests/operator-voxel.test.mjs`(속성 크기·뼈 무게·삼각형 예산·면 방향·덧칠 범위·머리 높이·팀 칸·대원별 머리 실루엣, 뼈 위치는 GLB에서 직접 계산), `npm run qa:hidden -- --only character-art --filter voxel`(줄 세운 앞·뒤, 대원마다 앞·뒤·옆·얼굴, 뛰기·앉아 걷기·위 조준·AI 안경·쓰러짐·이모트, 끄면 보통 몸으로 돌아오는지).

@@ -6,6 +6,8 @@
  *          --filter <대원 id 앞머리>(예: av_medic)면 그 대원 사진만, --filter emote 또는 emote:<이모트 id>면 이모트 사진만,
  *          --filter lineup이면 줄 세운 사진과 초상만, --filter intel이면 전투 분석 장비(맞힌 적의 남은 체력·입힌 피해 표시) 절만 돈다.
  *          --filter shop이면 상점 캐릭터 탭의 등급 표시·특전 설명·코인 전용 카드만 본다.
+ *          --filter voxel 또는 voxel:<대원 id>면 좀비 모드의 블록 대원(engine/operator-voxel.js) 사진만 찍는다: 줄 세운 앞·뒤, 대원마다 앞·뒤·옆,
+ *          걷기·앉기·쓰러짐·이모트 자세, 블록을 끄면 보통 몸으로 돌아오는지.
  *          전투 분석 절은 연습장에서 그 특전이 있는 캐릭터와 없는 캐릭터로 봇을 한 번씩 쏴 HUD 표시가 뜨는지·안 뜨는지 본다.
  */
 import { AVATARS, AVATAR_IDS } from '../../../js/core/avatar-defs.js';
@@ -101,6 +103,87 @@ async function emoteSection(t, page, only) {
     await page.eval(`${D}.strip(0), ${D}.emote(0), ${D}.step(0.3, 2)`);
   }
   await page.eval(`${D}.pause(false), ${D}.only(null)`);
+}
+
+/** 좀비 모드 블록 대원: 같은 뼈대에 상자 몸을 입혀 줄 세운 사진, 대원마다 앞·뒤·옆, 동작 자세를 찍는다 */
+async function voxelSection(t, page, only) {
+  t.setSection('좀비 모드 블록 대원');
+  const n = AVATAR_IDS.length;
+  await page.eval(`${D}.voxel(true), ${D}.only(null), ${D}.mode('idle'), ${D}.emote(0), ${D}.pause(false)`);
+  await sleep(150);
+  t.check((await page.eval(`${D}.voxelCount()`)) === n * 2, `모든 몸(${n * 2})이 블록 대원이다`, await page.eval(`${D}.voxelCount()`));
+  for (const id of AVATAR_IDS) {
+    const tris = await page.eval(`${D}.trianglesOf(${JSON.stringify(id)})`);
+    t.check(tris > 0 && tris < 1500, `${id}: 블록 삼각형 ${tris}개(상한 1500)`, tris);
+  }
+  if (!only) {
+    for (const team of await page.eval(`${D}.teams`)) {
+      await page.eval(`${D}.only(null, ${JSON.stringify(team)})`);
+      const cx = await page.eval(`${D}.rowCenter(${JSON.stringify(team)})`);
+      const half = Math.ceil(n / 2);
+      for (const [part, off] of [['a', -(n - half) * 0.95 / 2 - 0.2], ['b', half * 0.95 / 2 + 0.2]]) {
+        await look(page, 0, 7.4, 1.25, [cx + off, 0.95, 0], 38);
+        await t.shot(`voxel-lineup-${team}-front-${part}`);
+        await look(page, Math.PI, 7.4, 1.25, [cx + off, 0.95, 0], 38);
+        await t.shot(`voxel-lineup-${team}-back-${part}`);
+      }
+    }
+  }
+  const ids = AVATAR_IDS.filter((id) => !only || id === only);
+  for (const id of ids) {
+    await page.eval(`${D}.only(${JSON.stringify(id)}, 'owner'), ${D}.mode('idle')`);
+    const p = await page.eval(`${D}.posOf(${JSON.stringify(id)}, 'owner')`);
+    await look(page, 0.55, 3.3, 1.25, [p[0], 0.95, 0]);
+    await t.shot(`voxel-${id}-blue-front`);
+    await look(page, Math.PI - 0.6, 3.3, 1.35, [p[0], 0.95, 0]);
+    await t.shot(`voxel-${id}-blue-back`);
+    await look(page, -1.45, 2.6, 1.4, [p[0], 1.1, 0]);
+    await t.shot(`voxel-${id}-blue-side`);
+    await look(page, 0.45, 1.4, 1.62, [p[0], 1.52, 0], 36);
+    await t.shot(`voxel-${id}-blue-face`);
+    if (only) {
+      await page.eval(`${D}.only(${JSON.stringify(id)}, 'charterer')`);
+      const q = await page.eval(`${D}.posOf(${JSON.stringify(id)}, 'charterer')`);
+      await look(page, -0.5, 3.3, 1.25, [q[0], 0.95, 0]);
+      await t.shot(`voxel-${id}-red-front`);
+    }
+  }
+  // 동작 자세: 대원 둘(블루·레드)로 걷기·앉아 걷기·쓰러짐·이모트를 찍는다
+  const pick = only || 'av_trooper';
+  await page.eval(`${D}.only(${JSON.stringify(pick)}, 'owner')`);
+  const p = await page.eval(`${D}.posOf(${JSON.stringify(pick)}, 'owner')`);
+  for (const m of ['run', 'crouchWalk']) {
+    await page.eval(`${D}.mode('${m}')`);
+    await sleep(500);
+    await look(page, 0.9, 3.3, 1.2, [p[0], 0.85, 0]);
+    await t.shot(`voxel-pose-${m}`);
+  }
+  await page.eval(`${D}.mode('idle'), ${D}.pitch(0.6)`);
+  await sleep(300);
+  await look(page, 1.2, 3.0, 1.3, [p[0], 1.0, 0]);
+  await t.shot('voxel-pose-aim-up');
+  await page.eval(`${D}.pitch(0), ${D}.glasses(true)`);
+  await sleep(200);
+  await look(page, 0.45, 1.4, 1.62, [p[0], 1.52, 0], 36);
+  await t.shot('voxel-pose-ai-glasses');
+  await page.eval(`${D}.glasses(false), ${D}.bodies.forEach(({ b }) => b.kill([0, 1]))`);
+  await sleep(1400);
+  await look(page, 0.7, 3.4, 1.6, [p[0], 0.3, 0]);
+  await t.shot('voxel-pose-dead');
+  await page.eval(`${D}.bodies.forEach(({ b }) => b.revive())`);
+  const e = EMOTES.find((x) => x.id === 'shuffle') || EMOTES[0];
+  const len = e.loop ? (60 / e.bpm) * 8 : e.duration;
+  await page.eval(`${D}.pause(true), ${D}.emote(0), ${D}.step(0.4, 2), ${D}.emote(${e.code})`);
+  await look(page, 0.5, 3.5, 1.35, [p[0], 1.02, 0], 44);
+  await page.eval(`${D}.strip(8, ${len.toFixed(3)})`);
+  await sleep(80);
+  await t.shot(`voxel-emote-${e.id}`);
+  await page.eval(`${D}.strip(0), ${D}.emote(0), ${D}.step(0.3, 2), ${D}.pause(false)`);
+  // 끄면 보통 몸으로 돌아온다
+  await page.eval(`${D}.voxel(false), ${D}.only(null)`);
+  t.check((await page.eval(`${D}.voxelCount()`)) === 0, '블록을 끄면 모든 몸이 보통 대원으로 돌아온다', await page.eval(`${D}.voxelCount()`));
+  const tris = await page.eval(`${D}.trianglesOf('av_trooper')`);
+  t.check(tris > 1500, '보통 몸 삼각형이 다시 원래 값이다', tris);
 }
 
 /** 상점 캐릭터 탭: 정예·특수·코인 전용 카드에 등급 표시와 전투 분석 설명이 있고, 코인 전용은 포인트로 살 수 없다 */
@@ -244,6 +327,7 @@ export default {
     const page = await openDemo(t);
     const err = async () => String(await page.eval(`document.querySelector('#err').textContent`));
     t.check((await page.eval(`${D}.ids.join()`)) === AVATAR_IDS.join(), '데모의 대원 목록 = 캐릭터 목록', await page.eval(`${D}.ids.join()`));
+    if (f.startsWith('voxel')) await voxelSection(t, page, f.includes(':') ? f.split(':')[1] : '');
     if (!f || f === 'lineup') await lineupSection(t, page);
     if (!f || f.startsWith('av_')) await operatorSection(t, page, f.startsWith('av_') ? f : '');
     if (!f || f.startsWith('emote')) await emoteSection(t, page, f.includes(':') ? f.split(':')[1] : '');

@@ -54,6 +54,8 @@
     import { createRenderer } from '../js/engine/renderer.js';
     import { loadOperators, OperatorBody, OPERATOR_MODEL_URL } from '../js/engine/operator-model.js';
     import { createAvatarPortraits } from '../js/engine/avatars.js';
+    import { VOXEL_KIT, voxelGeometry, voxelGlassesGeometry } from '../js/engine/operator-voxel.js';
+    import { glassesGeometry } from '../js/engine/operator-gear.js';
     import { createEmoteFx } from '../js/engine/emote-fx.js';
     import { OPERATOR_IDS } from '../js/engine/operator-look.js';
     import { AVATARS } from '../js/core/avatar-defs.js';
@@ -111,7 +113,7 @@
       fx.update(dt);
     };
 
-    const state = { mode: 'idle', emote: 0, pitch: 0, crouch: 0, crouchTarget: 0, hit: false, paused: false, spin: false };
+    const state = { mode: 'idle', emote: 0, pitch: 0, crouch: 0, crouchTarget: 0, hit: false, paused: false, spin: false, voxel: false };
     const MODES = {
       idle: { mx: 0, mz: 0 }, walk: { mx: 0, mz: -1.8 }, run: { mx: 0, mz: -5.2 }, back: { mx: 0, mz: 4 },
       left: { mx: -4.5, mz: 0 }, right: { mx: 4.5, mz: 0 }, diag: { mx: 3.4, mz: -3.4 },
@@ -136,6 +138,7 @@
     btn($('views'), '히트박스', (e) => { api.hitbox(!state.hit); e.classList.toggle('on', state.hit); });
     btn($('views'), '초상', (e) => { const p = $('portraits'); p.style.display = p.style.display === 'grid' ? 'none' : 'grid'; e.classList.toggle('on', p.style.display === 'grid'); });
     btn($('views'), '멈춤', (e) => { state.paused = !state.paused; e.classList.toggle('on', state.paused); });
+    btn($('views'), '블록(좀비)', (e) => { api.voxel(!state.voxel); e.classList.toggle('on', state.voxel); });
     const all = (fn) => bodies.forEach(({ b }, i) => fn(b, i));
 
     // 초상(상점과 같은 함수)
@@ -198,7 +201,13 @@
       fov(deg) { R.camera.fov = deg; R.camera.updateProjectionMatrix(); },
       heldKey(key) { all((b) => b.setHeldKey(key)); },
       ids: OPERATOR_IDS, teams: TEAM_IDS, renderInfo: () => ({ calls: R.three.info.render.calls, triangles: R.three.info.render.triangles }),
-      trianglesOf: (id) => tpl.geometry(id, 'owner').userData.triangles,
+      trianglesOf: (id) => (state.voxel ? voxelGeometry(tpl, id, 'owner') : tpl.geometry(id, 'owner')).userData.triangles,
+      /** 좀비 모드의 블록 대원 켜기·끄기(게임의 avatars.setVoxel과 같은 OperatorBody.setVoxel) */
+      voxel(on) { state.voxel = !!on; all((b) => { b.setVoxel(state.voxel ? VOXEL_KIT : null); if (b.glasses) b.glasses.geometry = state.voxel ? voxelGlassesGeometry() : glassesGeometry(); }); },
+      /** 좀비 증강 AI 안경(게임의 avatars.js fitGlasses처럼 블록 머리면 블록 얼굴에 맞춘 모양) */
+      glasses(on) { all((b) => { b.setAiGlasses(!!on); if (b.glasses) b.glasses.geometry = state.voxel ? voxelGlassesGeometry() : glassesGeometry(); }); },
+      /** 지금 몸이 블록 대원인 대원 수 */
+      voxelCount: () => bodies.filter(({ b }) => b.mesh.geometry.userData.voxel === true).length,
       step(sec, n = 1) { for (let i = 0; i < n; i++) { for (const { b } of bodies) { const m = MODES[state.mode]; b.update(sec, { moveX: m.mx, moveZ: m.mz, crouch: state.crouch, pitch: state.pitch, emote: state.emote }); } drainFx(sec); } },
       fx,
       /**
