@@ -1497,9 +1497,9 @@ export function createHordeView(o) {
     const sdGlass = new THREE.BoxGeometry(half - 0.08, H - 0.36, 0.02);
     sdGlass.translate(0, 0.28 + (H - 0.36) / 2, 0);
     trainGeos.push(sdGlass);
-    // 선로 침목(움직이지 않음)
+    // 선로 침목(움직이지 않음): 선 열차 양 끝에서 12 m 더(굴 속까지)
     const bed = vcBatch();
-    for (const tk of c.tracks) for (let x = -34; x <= 34; x += 0.65) bed.box(x - 0.12, c.y, tk.z - 1.25, x + 0.12, c.y + 0.07, tk.z + 1.25, 0x5f5a54);
+    for (const tk of c.tracks) for (let x = c.x0 - 12; x <= c.x1 + 12; x += 0.65) bed.box(x - 0.12, c.y, tk.z - 1.25, x + 0.12, c.y + 0.07, tk.z + 1.25, 0x5f5a54);
     trainRoot.add(new THREE.Mesh(bed.build(), bodyMat));
     const nLeaves = c.doors.length * 2;
     const sdFrames = new THREE.InstancedMesh(sdGeo, bodyMat, nLeaves * c.tracks.length);
