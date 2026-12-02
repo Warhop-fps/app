@@ -36,3 +36,6 @@ __pycache__/
 # 서버 의존성(server/package.json의 ws)은 npm --prefix server ci로 받는다. 사이트의 npm 패키지(esbuild·three 묶음용)는 npm ci로 받는다
 server/node_modules/
 node_modules/
+
+# 대원 덧칠 작업 폴더(기준 사진·그림 도구 결과 원본). 구운 무늬만 assets/models/operators/paint에 올린다
+.paint-work/

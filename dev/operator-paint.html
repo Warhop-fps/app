@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!--
+  Date: 06NOV2026
+  Author: Minkyu Jung
+  Purpose: 대원 덧칠(실사 무늬) 기준 사진을 찍는 개발용 페이지. 대원을 바인드 자세(T자)로 세워 앞·뒤·왼쪽·오른쪽을 직교 카메라로
+           한 장(2752×1536, 자홍 바탕)에 찍고, 칸마다 카메라 범위를 함께 돌려준다. tools/paint/capture.mjs가 부르고,
+           그림 도구가 덧칠한 결과를 tools/paint/bake.py가 이 범위로 잘라 대원 무늬(assets/models/operators/paint)로 굽는다.
+-->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <title>대원 덧칠 기준 사진</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">{"imports":{
+    "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+  }}</script>
+  <style>html, body { margin: 0; background: #222; color: #ddd; font: 12px system-ui, sans-serif; } canvas { max-width: 100%; }</style>
+</head>
+<body>
+  <div id="msg">불러오는 중</div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { loadOperators } from '../js/engine/operator-model.js';
+    import { PAINT_SHEET, paintViews, sheetLayout } from '../js/engine/operator-paint.js';
+
+    const msg = document.getElementById('msg');
+    const tpl = await loadOperators();
+    const W = PAINT_SHEET.width, H = PAINT_SHEET.height;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    renderer.setScissorTest(true);
+    renderer.localClippingEnabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    /** 점토 모형처럼 보이게: 정점색 + 카메라 쪽에서 오는 빛 하나 + 바닥 밝기 */
+    const clay = (clip) => new THREE.ShaderMaterial({
+      vertexColors: true,
+      clipping: true,
+      clippingPlanes: clip || [],
+      vertexShader: `
+        #include <common>
+        #include <clipping_planes_pars_vertex>
+        varying vec3 vC; varying vec3 vN;
+        void main() {
+          vC = color; vN = normal;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          #include <clipping_planes_vertex>
+          gl_Position = projectionMatrix * mvPosition;
+        }`,
+      fragmentShader: `
+        #include <common>
+        #include <clipping_planes_pars_fragment>
+        uniform vec3 uLight;
+        varying vec3 vC; varying vec3 vN;
+        void main() {
+          #include <clipping_planes_fragment>
+          float d = max(dot(normalize(vN), uLight), 0.0);
+          float up = normalize(vN).y * 0.5 + 0.5;
+          vec3 c = pow(vC, vec3(1.0 / 2.2));
+          gl_FragColor = vec4(c * (0.42 + 0.5 * d + 0.12 * up), 1.0);
+        }`,
+      uniforms: { uLight: { value: new THREE.Vector3(0, 0, -1) } }
+    });
+
+    /**
+     * 기준 사진 한 장. geometry: 바인드 자세 위치·법선·정점색이 있는 지오메트리(대원 모양 또는 블록 대원)
+     * 돌려줌: { png: dataURL, layout } — layout은 칸마다 카메라 범위(operator-paint.js sheetLayout)
+     */
+    function shoot(geometry) {
+      const layout = sheetLayout(geometry.attributes.position.array);
+      const scene = new THREE.Scene();
+      renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H);
+      renderer.setClearColor(new THREE.Color(PAINT_SHEET.key), 1);
+      renderer.clear();
+      for (const v of layout.views) {
+        // 옆 사진은 팔을 잘라 낸다(T자 팔이 몸통 옆을 가린다). 셰이더도 같은 폭에서 옆 사진을 쓰지 않는다
+        const clip = v.side ? [new THREE.Plane(new THREE.Vector3(-1, 0, 0), PAINT_SHEET.armX), new THREE.Plane(new THREE.Vector3(1, 0, 0), PAINT_SHEET.armX)] : null;
+        const mat = clay(clip);
+        mat.uniforms.uLight.value.set(-v.dir[0], 0.35, -v.dir[2]).normalize();
+        const mesh = new THREE.Mesh(geometry, mat);
+        scene.clear(); scene.add(mesh);
+        const cam = new THREE.OrthographicCamera(v.u0, v.u1, v.v1, v.v0, 0.1, 20);
+        cam.position.set(-v.dir[0] * 8, 0, -v.dir[2] * 8);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(cam.position.x + v.dir[0], 0, cam.position.z + v.dir[2]);
+        cam.updateMatrixWorld();
+        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+        if (right.distanceTo(new THREE.Vector3(...v.right)) > 1e-4) throw new Error('카메라 오른쪽 축이 layout과 달라요: ' + v.name); // i18n-ok: 개발자용 오류
+        const [x, y, w, h] = v.px;
+        renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h);
+        renderer.render(scene, cam);
+        mat.dispose();
+      }
+      return { png: renderer.domElement.toDataURL('image/png'), layout };
+    }
+
+    window.__paint = {
+      ready: true,
+      views: paintViews,
+      /** 대원 id → 기준 사진(팀 색은 'owner' 모양) */
+      avatar(id) {
+        // 팀 색 칸은 중립 색으로 찍는다(그림 도구가 팀 색을 무늬에 그려 넣지 않게. 게임에서 팀 표식은 무늬 대신 팀 색으로 남는다)
+        const g0 = tpl.geometry(id, 'owner'), shape = tpl.shape(id);
+        const g = g0.clone();
+        const col = g.attributes.color.array;
+        const NEUTRAL = { 1: new THREE.Color(0x77705e), 2: new THREE.Color(0x5b6064), 3: new THREE.Color(0xd8d8d0) };
+        for (let i = 0; i < shape.team.length; i++) {
+          const c = NEUTRAL[shape.team[i]];
+          if (c) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+        }
+        const r = shoot(g);
+        g.dispose();
+        return r;
+      },
+      /** 다른 지오메트리(블록 대원 등)를 찍는다 */
+      geometry(g) { return shoot(g); },
+      tpl, THREE
+    };
+    msg.textContent = '준비됨';
+  </script>
+</body>
+</html>

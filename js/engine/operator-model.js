@@ -31,6 +31,7 @@ import { hairOf } from './operator-hair.js';
 import { solveTwoBone } from './limb-ik.js';
 import { sampleEmote, fk, sideRot, emoteEvents, emoteProp } from './emoteanim.js';
 
+import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, PAINTED } from './operator-paint.js';
 export const OPERATOR_MODEL_URL = new URL('../../assets/models/operators/operators.glb', import.meta.url).href;
 export const MODEL_SCALE = 0.96;
 /**
@@ -77,7 +78,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
  *   - 장비 천(WEAVE)·머리카락(HAIR): 결. 유리(GLOSS)·금속(METAL)·머리카락: 하이라이트. 살(SKIN): 따뜻한 테두리. 발광(GLOW): 조명과 상관없이 밝다.
  * 손에 든 무기·안경처럼 fx 속성이 없는 메시는 0(무광)으로 읽혀 테두리 빛만 받는다.
  */
-const OP_VERT_DECL = 'attribute float fx;\nvarying float vFx;\nvarying vec3 vBind;';
+const OP_VERT_DECL = 'attribute float fx;\nattribute float tm;\nvarying float vFx;\nvarying vec3 vBind;\nvarying vec3 vBindN;\nvarying float vTm;';
 const OP_FRAG_DECL = [
   'varying float vFx;',
   'varying vec3 vBind;',
@@ -91,7 +92,10 @@ const OP_FRAG_DECL = [
 ].join('\n');
 const OP_FRAG_COLOR = [
   'float opFx = floor(vFx + 0.5);',
-  'if (opFx == 1.0) {',
+  PAINT_FRAG_COLOR,
+  // 덧칠한 대원은 무늬에 천 결·얼룩이 이미 있다. 셰이더 무늬는 칠하지 않은 조각(팀 표식 등)에만 준다
+  'if (opPainted) {',
+  '} else if (opFx == 1.0) {',
   '  float opA = smoothstep(0.55, 0.585, opNoise(vBind * vec3(10.0, 7.5, 10.0)));',
   '  float opB = smoothstep(0.6, 0.635, opNoise(vBind * vec3(17.0, 13.0, 17.0) + 31.7)) * (1.0 - opA);',
   '  diffuseColor.rgb *= (1.0 - 0.24 * opA + 0.2 * opB) * (0.95 + 0.1 * opNoise(vBind * 85.0));',
@@ -116,19 +120,34 @@ const OP_FRAG_LIGHT = [
   'else if (opFx == 3.0) outgoingLight = opBase * 1.9 + vec3(opRim * 0.35);'
 ].join('\n');
 
-/** 대원 재질(모든 대원·팀·든 무기가 함께 쓴다) */
-function operatorMaterial() {
+/** 덧칠 무늬가 없을 때 묶는 1×1 무늬(셰이더는 opPaintOn이 0이면 읽지 않는다) */
+let blankPaint = null;
+function blankTexture() {
+  if (!blankPaint) { blankPaint = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blankPaint.needsUpdate = true; }
+  return blankPaint;
+}
+
+/**
+ * 대원 재질. paintId가 없으면 모든 대원·팀·든 무기가 함께 쓰는 기본 재질이고, 있으면 그 대원의 덧칠 무늬(operator-paint.js)를 투영한다.
+ * voxel이면 같은 무늬의 블록 대원 칸(좀비 모드)을 쓴다. 셰이더 프로그램은 하나라(같은 캐시 키) 대원마다 재질이 달라도 컴파일은 한 번이다.
+ * 무늬를 받기 전에는 정점색으로 그린다.
+ */
+export function operatorMaterial(paintId = null, voxel = false) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const uniforms = { opPaint: { value: blankTexture() }, opPaintOn: { value: 0 }, opVoxel: { value: voxel ? 1 : 0 } };
+  m.userData.paint = uniforms;
+  if (paintId) paintTexture(paintId, (t) => { uniforms.opPaint.value = t; uniforms.opPaintOn.value = 1; });
   m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + OP_VERT_DECL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = fx;\nvBind = position;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = fx;\nvTm = tm;\nvBind = position;\nvBindN = normal;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + OP_FRAG_DECL)
+      .replace('#include <common>', '#include <common>\n' + OP_FRAG_DECL + '\n' + paintFragDecl())
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + OP_FRAG_COLOR)
       .replace('#include <opaque_fragment>', OP_FRAG_LIGHT + '\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'operator-v2';
+  m.customProgramCacheKey = () => 'operator-v3';
   return m;
 }
 
@@ -268,6 +287,8 @@ function buildTemplate(gltf) {
     shapes: new Map(), geos: new Map()
   };
   tpl.geometry = (id, team) => geometryOf(tpl, id, team);
+  tpl.shape = (id) => shapeOf(tpl, id);
+  tpl.paintMaterials = new Map();
   mesh.geometry = tpl.geometry(OPERATOR_IDS[0], 'owner');
   tpl.sockets = socketsOf(tpl);
   measureClips(tpl);
@@ -398,7 +419,7 @@ function shapeOf(tpl, id) {
   const shape = {
     position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3),
     skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(sw, 4), fx: new THREE.BufferAttribute(fx, 1),
-    index: new THREE.BufferAttribute(index, 1), color, team, triangles: ic / 3
+    index: new THREE.BufferAttribute(index, 1), color, team, tm: new THREE.BufferAttribute(Float32Array.from(team), 1), triangles: ic / 3
   };
   tpl.shapes.set(key, shape);
   return shape;
@@ -424,12 +445,23 @@ function geometryOf(tpl, id, team) {
   g.setAttribute('skinIndex', shape.skinIndex);
   g.setAttribute('skinWeight', shape.skinWeight);
   g.setAttribute('fx', shape.fx);
+  g.setAttribute('tm', shape.tm);
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.setIndex(shape.index);
   g.boundingSphere = tpl.cullSphere.clone();
   g.userData.triangles = shape.triangles;
   tpl.geos.set(k, g);
   return g;
+}
+
+/** 대원 몸 재질: 덧칠 무늬가 있는 대원은 대원마다 하나(두 팀이 함께 쓴다), 없으면 공용 재질 */
+function paintMaterialOf(tpl, id) {
+  const look = lookOf(id);
+  const key = OPERATOR_IDS.find((k) => lookOf(k) === look);
+  if (!PAINTED.has(key)) return tpl.material;
+  let m = tpl.paintMaterials.get(key);
+  if (!m) { m = operatorMaterial(key); tpl.paintMaterials.set(key, m); }
+  return m;
 }
 
 /* ---------------- 회전 도우미 ---------------- */
@@ -525,6 +557,8 @@ export class OperatorBody {
   setLook(avatarId, team) {
     const geo = this.tpl.geometry(avatarId, team);
     if (this.mesh.geometry !== geo) this.mesh.geometry = geo;
+    const mat = paintMaterialOf(this.tpl, avatarId);
+    if (this.mesh.material !== mat) this.mesh.material = mat;
     this.avatarId = avatarId; this.team = team;
   }
 
