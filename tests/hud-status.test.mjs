@@ -39,15 +39,16 @@ describe('hordeStatusList', () => {
     assert.equal(s.leftMs, undefined);
   });
 
-  test('광란: 겹 수와 마지막 겹이 끝날 때까지의 시간, 7초 기준', () => {
+  test('광란: 지금 겹 수와 더 못 맞히면 다 빠질 때까지의 시간(5초 기다림 + 초당 30겹)', () => {
     const now = 10000;
-    const list = hordeStatusList({ me: ME, stage: 2, now, perks: { frenzy: 0.01 }, frenzy: [9000, now + 3000, now + 6500] });
-    const f = byId(list, 'frenzy');
-    assert.equal(f.stacks, 2, '이미 끝난 겹은 세지 않는다');
-    assert.equal(f.leftMs, 6500);
-    assert.equal(f.totalMs, 7000);
-    assert.match(f.desc, /연사 \+2%/);
-    assert.ok(!byId(hordeStatusList({ me: ME, now, frenzy: [now - 1] }), 'frenzy'));
+    const waiting = byId(hordeStatusList({ me: ME, stage: 2, now, perks: { frenzy: 0.01 }, frenzy: { n: 2, at: now - 1000 } }), 'frenzy');
+    assert.equal(waiting.stacks, 2, '5초 안에는 줄지 않는다');
+    assert.ok(Math.abs(waiting.totalMs - (5000 + 2000 / 30)) < 1e-6);
+    assert.ok(Math.abs(waiting.leftMs - (waiting.totalMs - 1000)) < 1e-6);
+    const draining = byId(hordeStatusList({ me: ME, stage: 2, now, perks: { frenzy: 0.01 }, frenzy: { n: 40, at: now - 6000 } }), 'frenzy');
+    assert.equal(draining.stacks, 10, '5초 뒤 1초 동안 30겹이 빠졌다');
+    assert.match(draining.desc, /연사 \+10%/);
+    assert.ok(!byId(hordeStatusList({ me: ME, now, frenzy: { n: 3, at: now - 6000 } }), 'frenzy'), '다 빠지면 보이지 않는다');
   });
 
   test('두 번째 기회·배수의 진은 카드와 조건이 있을 때만', () => {

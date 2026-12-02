@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   zoomMode: 'hold',     // 'hold' | 'toggle'
   invertY: false,
   fov: 75,              // 기본 FOV (60 ~ 100)
+  shake: 1,             // 화면 흔들림 배율 (0 끔 ~ 1 기본). 맞을 때·폭발 등 카메라 흔들림에 곱한다(engine/player.js, game/world.js)
   quality: 'auto',      // 'auto' | 'high' | 'low'  (low = 그림자 끔·pixelRatio 1)
   showFps: false,
   volume: 0.8,          // 0 ~ 1 (FX 담당이 사용)
@@ -38,6 +39,7 @@ function clampSetting(key, value) {
     }
     case 'fov': { const n = Number(value); return Number.isFinite(n) ? Math.min(100, Math.max(60, n)) : 75; }
     case 'volume': { const n = Number(value); return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.8; }
+    case 'shake': { const n = Number(value); return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 1; }
     case 'zoomMode': return value === 'toggle' ? 'toggle' : 'hold';
     case 'quality': return value === 'high' || value === 'low' ? value : 'auto';
     case 'fullscreen': return value === 'on' ? 'on' : 'off';

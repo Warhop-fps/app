@@ -65,7 +65,7 @@ export const PERK_BASE = Object.freeze({
   pierce: 0,       // C  탄이 좀비를 뚫고 뒤의 좀비까지 맞는 수(뚫을 때마다 피해 70%, 최소 30%). 99 = 무제한
   killAmmo: 0,     // C  처치마다 탄창으로 돌아오는 탄
   ammoRegen: 0,    // C  초당 예비 탄 회복(탄창 크기의 비율)
-  frenzy: 0,       // C  총으로 좀비를 맞힐 때마다 7초 동안 연사 +%(겹마다, 최대 300번 겹침. client.js)
+  frenzy: 0,       // C  총으로 좀비를 맞힐 때마다 연사 +%(겹마다, 최대 300겹). 5초 동안 못 맞히면 초당 30겹씩 줄어든다(client.js frenzyStacks)
   thrift: 0,       // C  쏴도 탄이 줄지 않을 확률
   medDrop: 0,      // H  내가 잡은 좀비가 구급 상자를 떨어뜨릴 확률 +(기본 5%)
   medHeal: 0,      // H  내가 주운 구급 상자 회복량 +(기본 10)
@@ -101,7 +101,7 @@ const fx = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : 
 const FAMILIES = [
   { key: 'hp', name: t('horde.card.hp'), icon: '❤️', stat: 'maxHp', vals: [15, 25, 40, 60], text: (v) => t('horde.cardDesc.hp', { v: v }), instant: (v) => ({ heal: v }) },
   { key: 'regen', name: t('horde.card.regen'), icon: '💚', stat: 'regen', vals: [0.8, 1.5, 2.5, 4], text: (v) => t('horde.cardDesc.regen', { v: fx(v) }) },
-  { key: 'leech', name: t('horde.card.leech'), icon: '🩸', stat: 'lifesteal', vals: [0.001, 0.002, 0.003, 0.004], text: (v) => t('horde.cardDesc.leech', { v: fx(v * 100) }) },
+  { key: 'leech', name: t('horde.card.leech'), icon: '🩸', stat: 'lifesteal', vals: [0.003, 0.006, 0.009, 0.012], text: (v) => t('horde.cardDesc.leech', { v: fx(v * 100) }) },
   { key: 'armor', name: t('horde.card.armor'), icon: '🦺', stat: 'armor', vals: [0.05, 0.1, 0.15, 0.2], text: (v) => t('horde.cardDesc.armor', { pct: pc(v) }) },
   { key: 'ration', name: t('horde.card.ration'), icon: '🍖', stat: 'killHeal', vals: [3, 6, 9, 12], text: (v) => t('horde.cardDesc.ration', { v: v }) },
   { key: 'power', name: t('horde.card.power'), icon: '💥', stat: 'dmg', vals: [0.1, 0.2, 0.3, 0.4], text: (v) => t('horde.cardDesc.power', { pct: pc(v) }) },
@@ -165,7 +165,7 @@ const SPECIALS = [
   { key: 'chain', name: t('horde.card.chain'), icon: '🎆', tier: 'legend', max: 2, fx: { explosive: 0.25 }, desc: t('horde.cardDesc.chain'), minStage: 4 },
   { key: 'luck', name: t('horde.card.luck'), icon: '🍀', tier: 'rare', max: 3, fx: { rerolls: 1 }, desc: t('horde.cardDesc.luck') },
   { key: 'wide', name: t('horde.card.wide'), icon: '🃏', tier: 'epic', max: 1, fx: { offers: 1 }, desc: t('horde.cardDesc.wide') },
-  { key: 'medkit', name: t('horde.card.medkit'), icon: '🚑', tier: 'common', instant: { healPct: 1 }, desc: t('horde.cardDesc.medkit') },
+  { key: 'medkit', name: t('horde.card.medkit'), icon: '🚑', tier: 'common', instant: { healPct: 1, shield: 200 }, desc: t('horde.cardDesc.medkit') },
   { key: 'syringe', name: t('horde.card.syringe'), icon: '💉', tier: 'common', instant: { healPct: 0.5 }, fx: { regen: 0.5 }, desc: t('horde.cardDesc.syringe') },
   { key: 'drop', name: t('horde.card.drop'), icon: '🪂', tier: 'rare', max: 1, desc: t('horde.cardDesc.drop') },
   { key: 'hunter', name: t('horde.card.hunter'), icon: '🐺', tier: 'rare', fx: { dmg: 0.24, move: 0.12 }, desc: t('horde.cardDesc.hunter') },
@@ -220,8 +220,8 @@ const ADDED = [
   // 제우스의 번개(요청 2026-11-20): 주무기가 번개를 던지는 무기로 바뀐다. 맞으면 근처 좀비로 다섯 번 튀고 피해가 줄지 않는다
   { key: 'zeus', name: t('horde.card.zeus'), icon: '🌩️', tier: 'legend', max: 1, minStage: 3,
     instant: { primary: 'zs_bolt' }, desc: t('horde.cardDesc.zeus') },
-  // 질풍검(요청 2026-11-20): 좌·우클릭이 같은 칼 판정 찌르기. 두 번 맞히면 다음 공격이 바닥을 타고 앞으로 가는 충격파
-  { key: 'yasuoSword', name: t('horde.card.yasuoSword'), icon: '💨', tier: 'legend', max: 1, minStage: 3,
+  // 어느 검사의 검(요청 2026-11-20, 2026-12-02에 옛 동작을 되살림): 좌·우클릭이 같은 칼 판정 찌르기. 두 번 맞히면 다음 공격이 회오리, 회오리가 보스에 닿으면 공중 연타
+  { key: 'yasuoSword', name: t('horde.card.yasuoSword'), icon: '🌪️', tier: 'legend', max: 1, minStage: 3,
     instant: { melee: 'ml_yasuo' }, desc: t('horde.cardDesc.yasuoSword') },
   // 근력팔(요청 2026-11-20): 투척무기(수류탄·도끼)를 던진 뒤 딜레이 −45%. 두 장까지(−90%)
   { key: 'strongArm', name: t('horde.card.strongArm'), icon: '💪', tier: 'rare', max: 2, fx: { throwCut: 0.45 }, desc: t('horde.cardDesc.strongArm') },
@@ -324,7 +324,7 @@ export function cardAvailable(card, taken = []) {
 /**
  * 카드 제안. 같은 입력이면 늘 같은 결과다(방장이 바뀌어도 스냅샷의 제안을 그대로 쓰지만, 시험에서 재현하기 위해).
  * { seed, playerId, stage, roll(다시 뽑은 횟수), round(이번 판의 몇 번째 제안), taken: 고른 카드 id들, count, exclude: 이번 제안에서 빼고 싶은 id들,
- *   high: 보물 상자 제안이면 true → 첫 장은 영웅 이상 }
+ *   high: 보물 상자 제안이면 true → 모든 장이 영웅 이상(남은 영웅·전설 카드가 모자라면 희귀로 채우고, 일반 카드는 절대 내지 않는다. 희귀도 없으면 장 수가 줄어든다) }
  * → 카드 id 배열(겹치지 않는다).
  */
 export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round = 0, taken = [], count = 3, exclude = [], high = false } = {}) {
@@ -335,15 +335,17 @@ export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round 
   const chosen = [];
   const need = Math.max(1, Math.min(6, count | 0));
   const tierWeights = Object.values(TIERS).map((t) => ({ id: t.id, weight: t.weight * (t.id === 'legend' && s < 4 ? 0 : 1) }));
+  // 보물 상자 제안(처음·다시 뽑기 모두)은 영웅 이상, 모자라면 희귀. 일반은 내지 않는다
+  const tw = high ? tierWeights.filter((t) => t.id === 'epic' || t.id === 'legend') : tierWeights;
   let guard = 0;
   while (chosen.length < need && guard++ < 200) {
     const left = pool.filter((c) => !chosen.includes(c.id));
     if (!left.length) break;
-    // 보물 상자 제안의 첫 장은 영웅 이상
-    const forceHigh = !!high && chosen.length === 0;
-    const tw = forceHigh ? tierWeights.filter((t) => t.id === 'epic' || t.id === 'legend') : tierWeights;
     const tier = pickWeighted(tw, rng);
     let cands = left.filter((c) => c.tier === (tier && tier.id));
+    if (!cands.length && high) cands = left.filter((c) => c.tier === 'epic' || c.tier === 'legend');
+    if (!cands.length && high) cands = left.filter((c) => c.tier === 'rare');
+    if (!cands.length && high) break;
     if (!cands.length) cands = left;
     // 같은 묶음(family) 카드가 한 제안에 두 장 나오지 않게
     const fams = new Set(chosen.map((id) => cardById(id).family));

@@ -382,7 +382,7 @@ movers: [
 
 좀비 물량 막기는 좀비 전용 맵에서만 하고, 좀비 전용 맵은 다른 모드의 목록에 나오지 않는다. 예시는 `js/maps/restarea.js`(고속도로 휴게소)와 `js/maps/subway.js`(지하철 환승역)다.
 
-맵을 잠시 막으려면 `js/maps/index.js`의 `MAINTENANCE_MAP_IDS`에 id를 넣는다. 그 맵은 `mapsForRuleset`·`mapsForMode`에서 빠져 방장·연습장이 고르거나 시작할 수 없고, 맵 고르기 목록 끝에는 자물쇠와 '점검 중' 카드로 보인다(`ui/lobby.js` `lockedMapsForMode`, `ui/parts.js` `mapCard`). 지금은 `subway`가 점검 중이다.
+맵을 잠시 막으려면 `js/maps/index.js`의 `MAINTENANCE_MAP_IDS`에 id를 넣는다. 그 맵은 `mapsForRuleset`·`mapsForMode`에서 빠져 방장·연습장이 고르거나 시작할 수 없고, 맵 고르기 목록 끝에는 자물쇠와 '점검 중' 카드로 보인다(`ui/lobby.js` `lockedMapsForMode`, `ui/parts.js` `mapCard`). 지금 점검 중인 맵은 없다.
 
 ```js
 modes: ['zombie'],                       // 이 칸이 'zombie' 하나뿐이면 좀비 전용(maps/collision.js isZombieMap)
@@ -398,6 +398,7 @@ spawns: {
 
 - 좀비는 `spawns.charterer`(= `horde.gates`, 바닥 높이 포함)에서만 나온다. 방장 시뮬레이션이 문 둘레 1 m 안의 같은 높이 걷기 칸으로 흩어 세우고, 사람에게서 먼 문을 고른다.
 - `horde.wire`(선택): 가시 철조망 상자 `[{ x0, x1, z0, z1, y0, y1, dps }]`. 사람 발이 상자 안에 있는 동안 0.5초마다 `dps × 피해 배율`의 고정 피해를 받는다(방어·방패·회피와 관계없음). 보이는 철조망은 `razorWire` 장식으로 따로 얹는다.
+- `horde.train`(선택): 스테이지마다 들어오는 열차 `{ tracks: [{ z, dir }], edge, doors: [x], doorW, doorH, x0, x1, y, arriveMs, openMs, waitMs, closeMs, departMs }`. 열차가 들어와(arriveMs) 문을 연(openMs) 동안에만 좀비가 좀비 문에서 나오고(걸어 나오는 상태로 태어난다), 그 스테이지의 좀비가 다 나오고 waitMs 뒤 문을 닫고(closeMs) 떠난다(departMs). 열차 맵은 사람과의 거리·시선을 따지지 않고 좀비마다 좀비 문 하나를 무작위로 고른다. 열차·스크린 도어는 보이기만 하므로 선로는 `clip`으로 막고, 좀비 문은 문간 바로 앞 승강장에 둔다. `tracks[].z`는 선로 가운데, `dir`은 들어오는 쪽(+1이면 -x에서 +x로), `edge`는 승강장 끝(스크린 도어) |z|, `x0`~`x1`은 서 있는 열차의 길이다. 예시는 `js/maps/subway.js`.
 - 좀비 문은 벽·울타리·가림벽·굴 뒤에 두어 사람 스폰에서 바로 보이지 않게 한다(검사기의 `los`가 0이어야 한다). 문 앞 길은 1.8 m 넘게 비운다(좀비 무리가 빠져나올 폭).
 - 사람 스폰은 지키기 좋은 한가운데에 두고, 둘레에 앉아서 가리는 낮은 엄폐물과 몸을 다 가리는 큰 엄폐물을 섞는다. 높은 곳(옥상 등)은 계단 하나처럼 좁은 길로만 오르게 하면 좀비가 몰리는 길목이 된다.
 - 좀비도 사람처럼 0.45 m 턱과 계단·경사로로만 오르내린다(점프로만 가는 곳은 좀비가 못 간다). 0.4 m 낮은 선로처럼 낮은 단은 어디서든 지나간다.
@@ -406,7 +407,7 @@ spawns: {
 |---|---|
 | 형식 | `modes`는 알려진 모드만, `horde.gates`는 4곳 이상이고 `spawns.charterer`와 같은 자리·같은 수, 맵 안 |
 | 스폰 | 사람 스폰 4곳 이상(개인전 스폰은 보지 않는다), 16인방 보조 자리는 보지 않는다 |
-| 좀비 문 | 모든 사람 스폰에서 16 m(`HORDE.spawnSafeM`) 넘게 떨어져 있고, 내비 길로 사람 스폰에 닿는다 |
+| 좀비 문 | 모든 사람 스폰에서 걸어서 16 m(`HORDE.spawnSafeM`, 내비 길 길이) 넘게 떨어져 있고, 내비 길로 사람 스폰에 닿는다. 위층 스폰이 바로 위에 있어도 계단을 돌아가는 길이를 잰다 |
 | 출력 | `horde: 사람 스폰 6 · 좀비 문 6 · 사람에서 가장 가까운 문 22.76 m, 가장 먼 문 31.7 m` |
 
 메뉴는 `js/maps/index.js`의 `MAP_LIST` 항목 `zombie`와 `mapsForMode('zombie')`로 좀비 전용 맵을 거르고, `mapsForRuleset`은 좀비 전용 맵을 뺀다.

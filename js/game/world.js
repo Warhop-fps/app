@@ -34,7 +34,7 @@ import { avatarIdOf, avatarHasIntel } from '../core/avatar-defs.js';
 import { DEFAULT_RULESET, normalizeRuleset, rulesetOf, pickableWeapons, isWeaponAllowed, shotTargets } from './modes.js';
 import { createDrops, DROP_RADIUS, DROP_MAX, SUPPLY_KINDS } from './drops.js';
 import { normalizeMission, placeMission } from './mission.js';
-import { missionCrowd } from '../maps/collision.js';
+import { missionCrowd, hordeTrain } from '../maps/collision.js';
 import { createBombView } from './bombview.js';
 import { createMultiKill, multiKillTier } from './multikill.js';
 import { isBackshot } from './backshot.js';
@@ -765,6 +765,7 @@ function buildWorld(ctx, opts) {
     built.setMoverClock(() => { const t = moverClock ? moverClock() : NaN; return Number.isFinite(t) ? t : clock; });
     built.setMoverBodies(doorBodies);
     bombView.load(built.data);
+    horde.setTrain(hordeTrain(built.data));      // 지하철처럼 열차가 드나드는 좀비 맵(아니면 null)
     props.load(built.data, built.colliders);     // 기다리지 않는다: 표시 전용이고 cannon-es는 CDN에서 온다
     if (nades) nades.dispose();
     nades = createGrenadeSystem({ world: built.world });
@@ -808,6 +809,7 @@ function buildWorld(ctx, opts) {
     clearDrops();
     bombView.unload();
     horde.setActive(false);
+    horde.setTrain(null);
     setHordePerks(null);
     setRoyale(null);
     if (nades) { nades.dispose(); nades = null; }
@@ -847,6 +849,7 @@ function buildWorld(ctx, opts) {
   /** 라운드 전환: 투사체·이펙트·예약 소리·관전 정리(액터는 유지) */
   function reset() {
     closeSwap();
+    swordHold = null; swordLook = null;
     if (nades) nades.clear();
     c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical();
     for (const m of nadeMeshes) { m.visible = false; m.userData.pillar.visible = false; }
@@ -868,6 +871,7 @@ function buildWorld(ctx, opts) {
   function spawnLocal(o = {}) {
     if (!map) throw new Error('spawnLocal: 먼저 loadMap()을 부르세요');   // i18n-ok: 개발자용 오류
     cancelLocalEmote('spawn');
+    swordHold = null; swordLook = null;
     if (o.id != null && String(o.id)) { local.id = String(o.id); player.state.id = local.id; }
     if (o.name) { local.name = String(o.name); player.state.name = local.name; }
     // 팀전: owner/charterer. 개인전: 팀 없음(null) — 아군 이름표 없음, 뷰모델 소매는 남색
@@ -2308,7 +2312,20 @@ function buildWorld(ctx, opts) {
   }
 
   /* ---------- 루프 ---------- */
-  const localCanMove = () => controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && local.alive && !(stunUntil > performance.now());
+  // 어느 검사의 검 공중 연타: 방장이 정한 보스 뒤 공중 자리 [x, y, z]. 그동안 움직이지 못하고 그 자리에 묶인다(hordeSwordPosition).
+  // swordLook = 그동안 시선이 고정되는 보스 가슴 [x, y, z](없으면 시선은 자유)
+  let swordHold = null, swordLook = null;
+  /** 시선을 swordLook으로 돌린다(마우스로 돌려도 틱마다 되돌린다) */
+  function faceSwordLook() {
+    if (!swordLook) return;
+    const p = player.state.pos, eye = [p[0], p[1] + PLAYER.EYE, p[2]];   // 순간이동 직후에도 맞게 카메라가 아닌 몸 자리에서 잰다
+    const dx = swordLook[0] - eye[0], dy = swordLook[1] - eye[1], dz = swordLook[2] - eye[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.05) return;
+    player.state.yaw = Math.atan2(-dx, -dz);
+    player.state.pitch = clamp(Math.asin(dy / len), -1.45, 1.45);
+  }
+  const localCanMove = () => !swordHold && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && local.alive && !(stunUntil > performance.now());
   /** 무기 입력을 받을 수 있는가: 움직일 수 있고, 입력이 켜져 있고, 커서가 필요한 화면·이모트·휠이 없을 때 */
   const localCanAct = () => localCanMove() && input.enabled && !(ui && ui.needsCursor()) && !emoteLocal && !wheel.open;
   /**
@@ -2331,6 +2348,7 @@ function buildWorld(ctx, opts) {
     clock += dt;
     runScheduled();
     const st = player.state;
+    if (swordHold) { player.teleport({ x: swordHold[0], y: swordHold[1], z: swordHold[2] }); faceSwordLook(); }
     syncFrozen();
     syncLocalEmote();
     const canAct = localCanAct();
@@ -2444,10 +2462,11 @@ function buildWorld(ctx, opts) {
       if (ui) ui.scope.set(0);
       if (local.spawned) updateSpectate(dt);
     }
-    const sh = fx.getShake();
-    cam.rotation.x += sh.pitch;
-    cam.rotation.y += sh.yaw;
-    cam.rotation.z += sh.roll;
+    // 폭발 흔들림: 설정의 화면 흔들림 배율(0 끔 ~ 1 기본)만큼 더한다
+    const sh = fx.getShake(), shk = num(settings.get('shake'), 1);
+    cam.rotation.x += sh.pitch * shk;
+    cam.rotation.y += sh.yaw * shk;
+    cam.rotation.z += sh.roll * shk;
     audio.setListener(cam.position, cam.rotation.y, cam.rotation.x);
     // 좀비를 먼저 그린다: 좀비에 붙은 C4를 이번 프레임 좀비 자리에 그린다. 일시정지 중에는 검기가 멈춰 있는다
     if (mode === 'zombie') horde.frame(dt, performance.now(), simPaused);
@@ -2699,6 +2718,20 @@ function buildWorld(ctx, opts) {
       const ok = arsenal.equipWith(id);
       if (ok) { settleArsenal(); play('switch', { gain: 0.8 }); }
       return ok;
+    },
+    /**
+     * (좀비 물량 막기 어느 검사의 검) 방장이 확인한 2초 공중 연타: hold면 그 자리에 묶고(입력 묶음), 아니면 풀고 그 자리(착지)로 옮긴다.
+     * 풀 때 pos가 없으면 지금 자리에서 풀기만 한다
+     */
+    hordeSwordPosition(pos, hold = false, look = null) {
+      const ok = Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite);
+      if (!hold) { swordHold = null; swordLook = null; if (ok && local.spawned && local.alive) player.teleport({ x: pos[0], y: pos[1], z: pos[2] }); syncFrozen(); return; }
+      if (mode !== 'zombie' || !local.spawned || !local.alive || !ok) return;
+      swordHold = pos.slice();
+      swordLook = Array.isArray(look) && look.length === 3 && look.every(Number.isFinite) ? look.slice() : null;
+      player.teleport({ x: pos[0], y: pos[1], z: pos[2] });
+      faceSwordLook();
+      syncFrozen();
     },
     /** 비명·얼음 가시: ms 동안 이동 속도 ×mul */
     slowLocal(mul, ms) {

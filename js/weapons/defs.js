@@ -858,14 +858,14 @@ const WEAPON_TABLE = {
     spread: null, recoil: null, zoom: null,
   }),
 
-  // GL-1 질풍검: 좀비 증강 카드 전용. 좌우 클릭 모두 같은 칼 판정 찌르기이고, 두 번 맞힌 뒤 다음 공격으로 바닥을 타고 가는 충격파를 낸다.
+  // 어느 검사의 검(요청 2026-12-02에 옛 동작을 되살림): 좀비 증강 카드 전용. 좌우 클릭 모두 같은 칼 판정 찌르기이고, 두 번 맞힌 뒤 다음 공격으로 회오리를 날린다.
   ml_yasuo: blade({
     id: 'ml_yasuo', slot: 3, kind: 'melee', category: 'melee', fire: 'melee', price: 0, zombieOnly: true, cardOnly: true,
-    name: 'GL-1 질풍검', nameEn: 'GL-1 Gale Blade', short: 'GALE', role: '질풍 검술', roleEn: 'Gale Swordplay',
+    name: '어느 검사의 검', nameEn: 'A Swordsman\'s Blade', short: 'BLADE', role: '회오리 검술', roleEn: 'Whirlwind Swordplay',
     icon: '🗡️', color: '#70e8e3', sound: 'katana_swing', fxKind: null,
     heavySound: 'katana_swing', hitSound: 'katana_hit',
-    tagline: '두 번 맞히면 다음 찌르기가 바닥을 가르는 충격파가 된다.', taglineEn: 'Land two hits and the next stab becomes a ground-splitting shockwave.',
-    desc: '좌우 클릭 모두 0.7초마다 같은 칼 판정으로 찌른다. 10초 안에 두 번 맞히면 다음 공격은 빗나가도 바라보는 쪽 바닥을 따라 14 m 충격파를 보낸다. 갈수록 넓어지는 충격파에 맞은 좀비는 칼 피해를 받고 0.6초 비틀거린 뒤 2초 동안 느려진다. 처음 맞은 보스 하나는 칼 피해 10배를 받는다.', descEn: 'Both clicks stab every 0.7s with the same blade hitbox. Land two hits within 10s and your next attack, even a miss, sends a 14 m shockwave along the ground ahead. The widening wave deals blade damage, staggers zombies for 0.6s, then slows them for 2s. The first boss hit takes 10x blade damage.',
+    tagline: '두 번 맞히면 다음 찌르기가 회오리가 된다. 보스에 닿으면 공중 연타.', taglineEn: 'Land two hits and the next stab becomes a whirlwind. Reach a boss for an aerial combo.',
+    desc: '좌우 클릭 모두 0.7초마다 같은 칼 판정으로 찌른다. 10초 안에 두 번 맞히면 다음 공격은 빗나가도 앞으로 14 m 회오리를 날린다. 회오리에 맞은 좀비는 칼 피해를 받고 공중에 떠 1.5초 묶인다. 보스에 닿으면 그 보스 뒤로 날아가 2초 동안 무적으로 공중 연타(칼 피해 합계 10배)를 한 뒤 내려선다.', descEn: 'Both clicks stab every 0.7s with the same blade hitbox. Land two hits within 10s and your next attack, even a miss, sends a 14 m whirlwind ahead. Zombies caught take blade damage and are lifted and held for 1.5s. If it reaches a boss, you leap behind it for a 2s invulnerable aerial combo (10x blade damage in total), then land.',
     bars: { power: 82, rate: 58, accuracy: 70, mobility: 94 },
 
     damage: null,
@@ -1130,11 +1130,11 @@ const WEAPON_TABLE = {
     name: 'FL-12 화염 방사기', nameEn: 'FL-12 Flamethrower', short: 'FL-12', role: '근거리 화염', roleEn: 'Close-Range Flame',
     icon: '🔥', color: '#ff7427', sound: 'flame', fxKind: 'flame',
     tagline: '가까운 좀비 떼를 불길로 밀어낸다.', taglineEn: 'Pushes back zombie hordes with fire.',
-    desc: '화염을 초당 8번 연속 분사한다. 한 번에 불꽃 5갈래가 12 m까지 퍼지며 가까울수록 강하다. 연료 100을 다 쓰면 3초 동안 다시 채운다.', descEn: 'Sprays fire 8 times a second. Each burst spreads 5 flames up to 12 m, stronger up close. Running out of 100 fuel takes 3s to refill.',
-    bars: { power: 68, rate: 80, accuracy: 20, mobility: 75 },
+    desc: '화염을 초당 16번 연속 분사한다. 한 번에 불꽃 5갈래가 12 m까지 퍼지며 가까울수록 강하다. 연료 100을 다 쓰면 3초 동안 다시 채운다.', descEn: 'Sprays fire 16 times a second. Each burst spreads 5 flames up to 12 m, stronger up close. Running out of 100 fuel takes 3s to refill.',
+    bars: { power: 68, rate: 95, accuracy: 20, mobility: 75 },
     damage: { head: 16, body: 8, legs: 6, hand: 4, foot: 4 },
     pellets: 5, falloff: { start: 5, end: 12, min: 0.45 }, maxRange: 12,
-    rpm: 480, fireInterval: 0.125,
+    rpm: 960, fireInterval: 60 / 960,   // 요청(2026-12-02): 초당 8회 → 16회
     mag: 100, reserve: 200, reload: 3, reloadEmpty: 3,
     drawTime: 0.65, moveMul: 0.9,
     spread: { hip: 4.5, move: 1.1, air: 2.5, bloomPerShot: 0.05, bloomMax: 0.7, bloomDecay: 5, max: 7 },

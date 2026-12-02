@@ -8,7 +8,7 @@
  *   node tools/build-site.mjs                              dist/ (Cloudflare Pages)
  *   node tools/build-site.mjs --portal crazygames          dist-crazygames/ + dist-crazygames.zip (기본 출시: 광고 꺼짐)
  *   node tools/build-site.mjs --portal crazygames --ads    정식 출시(Full Launch) 제출본: 광고(중간·보상) 켬
- *   node tools/build-site.mjs --bundle                     dist/를 esbuild 묶음으로(tools/bundle.mjs). 기본은 지금처럼 묶지 않는다
+ *   node tools/build-site.mjs --bundle                     dist/를 esbuild 묶음으로(tools/bundle.mjs). 실제 배포(.github/workflows/deploy-pages.yml)는 이것을 쓴다
  *   node tools/build-site.mjs --portal crazygames --no-bundle   묶지 않은 제출본(비교·문제 찾기용)
  *
  * CrazyGames 제출본(docs/PORTAL.md):
@@ -125,10 +125,34 @@ export function buildSite(root = ROOT) {
   return copied;
 }
 
-/** dist/를 묶음으로 만든다(--bundle). _headers의 CSP는 jsDelivr를 더 허용할 뿐이라 그대로 둔다 */
+/** 묶음 배포의 캐시 규칙: 이름이 바뀌지 않는 두 스크립트만 매번 확인하고, 해시 이름의 묶음(js/b/)은 1년 캐시한다 */
+export const BUNDLED_JS_HEADERS = Object.freeze([
+  '/js/config.js', '  Cache-Control: no-cache',
+  '/js/boot.js', '  Cache-Control: no-cache',
+  `/${BUNDLE_DIR}/*`, '  Cache-Control: public, max-age=31536000, immutable'
+]);
+
+/**
+ * _headers의 '/js/*: no-cache' 규칙을 묶음용 규칙(BUNDLED_JS_HEADERS)으로 바꾼다.
+ * Pages는 한 주소에 맞는 규칙들의 같은 헤더 값을 쉼표로 이어 붙이므로, '/js/*'를 남긴 채 '/js/b/*'를 더하면 안 된다.
+ * @param {string} text _headers 내용
+ */
+export function bundledHeaders(text) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const re = /^\/js\/\*\r?\n[ \t]+Cache-Control: no-cache\r?\n/m;
+  if (!re.test(text)) throw new Error("_headers에서 '/js/*' no-cache 규칙을 찾지 못했습니다");
+  const out = text.replace(re, BUNDLED_JS_HEADERS.join(eol) + eol);
+  if (/^\/js\/\*/m.test(out)) throw new Error("_headers에 '/js/*' 규칙이 남았습니다");
+  return out;
+}
+
+/** dist/를 묶음으로 만든다(--bundle). _headers의 CSP는 jsDelivr를 더 허용할 뿐이라 그대로 두고, 캐시 규칙만 묶음에 맞춘다 */
 export async function buildSiteBundled(root = ROOT) {
-  const copied = copyList(root, resolve(root, 'dist'), SHIPPED);
-  const bundle = await bundleInto(root, resolve(root, 'dist'));
+  const dist = resolve(root, 'dist');
+  const copied = copyList(root, dist, SHIPPED);
+  const bundle = await bundleInto(root, dist);
+  const headersPath = join(dist, '_headers');
+  writeFileSync(headersPath, bundledHeaders(readFileSync(headersPath, 'utf8')));
   return { copied, bundle };
 }
 

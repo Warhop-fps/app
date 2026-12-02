@@ -159,14 +159,15 @@ const BOSS_TABLE = [
   },
   {
     // 요청(2026-12-01): 50스테이지마다 홀로 나오는 보스 중의 보스. 사람 머리 높이로 떠다니며 낫을 쓴다. 체력은 일반 보스(약 2600)의 25배.
-    // 회전 베기(가까이) · 해골 유도탄(체력 50, 쏘면 부서짐, 3~10개) · 낫 칼날(회전하는 보라 원판, 1초 간격 1~5발) · 돌진. 낫 칼날·회전 베기·해골의 피해는 고정값
+    // 회전 베기(가까이) · 해골 유도탄(체력 50, 쏘면 부서짐, 3~10개) · 낫 칼날(회전하는 보라 원판, 1초 간격 1~5발) · 돌진.
+    // 피해는 모두 고정값(스테이지·성남 배율 없음, 요청 2026-12-03 너프): 근접(평타·회전 베기·돌진) 100, 원거리(낫 칼날·해골) 70
     id: 'reaper', code: 13, name: t('horde.boss.reaper'), title: t('horde.bossTitle.reaper'), icon: '☠️', flying: true, cruise: 1, final: true,
-    color: 0x3a2f4d, accent: 0xb04cff, hp: 65000, speed: 3.6, scale: 2.6, radius: 0.5, damage: 30, attackMs: 1400, windupMs: 500, range: 2.4,
+    color: 0x3a2f4d, accent: 0xb04cff, hp: 65000, speed: 3.6, scale: 2.6, radius: 0.5, damage: 100, fixedDamage: true, attackMs: 1400, windupMs: 500, range: 2.4,
     skills: [
-      { kind: 'reap', cd: 4500, windup: 900, spinMs: 650, radius: 5.5, dmg: 1000, knock: 10, fixed: true },
+      { kind: 'reap', cd: 4500, windup: 900, spinMs: 650, radius: 5.5, dmg: 100, knock: 10, fixed: true },
       { kind: 'skulls', cd: 11000, windup: 800, min: 3, max: 10, cap: 20, fixed: true },
-      { kind: 'disc', cd: 6000, windup: 700, every: 1000, max: 5, speed: 16, range: 40, dmg: 500, r: 1, fixed: true },
-      { kind: 'charge', cd: 9000, windup: 800, speed: 20, maxMs: 1100, dmg: 40, width: 2.2, knock: 12 }
+      { kind: 'disc', cd: 6000, windup: 700, every: 1000, max: 5, speed: 16, range: 40, dmg: 70, r: 1, fixed: true },
+      { kind: 'charge', cd: 9000, windup: 800, speed: 20, maxMs: 1100, dmg: 100, width: 2.2, knock: 12, fixed: true }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   }

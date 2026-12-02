@@ -19,6 +19,7 @@ const MAX_LOOT = HORDE.maxLoot + 4;
 const LOOT_BLINK_MS = 5000;     // 사라지기 이만큼 전부터 깜박인다
 // 보급품 몸체는 같은 상자/원통 인스턴스 풀에 부품별로 채운다.
 const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff });
+const LOOT_GRAVITY = 12;        // 떨어지는 보급품의 화면 중력(m/s², director.js GRAVITY와 같은 크기)
 const MAX_BARS = 48;            // 한 번에 그리는 체력바(다친 좀비·분신)
 const BAR_RANGE = 40;           // 이 거리 안의 다친 좀비만 체력바를 띄운다
 const MAX_NUMS = 28;            // 한 번에 떠 있는 피해 숫자
@@ -211,6 +212,20 @@ export function createHordeView(o) {
   wisps.setColorAt(0, new THREE.Color(1, 1, 1));
   wisps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   scene.add(wisps);
+  // 어느 검사의 검 칼날 폭풍(공중 연타): 보스 둘레에 가늘고 긴 빛 칼날이 원을 그리며 수없이 번쩍인다(가산 혼합, 인스턴스 색으로 밝기)
+  const MAX_BLADES = 400;
+  const bladeGeo = new THREE.BufferGeometry();
+  bladeGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 0, 0.08, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, 0, -0.08, 0], 3));
+  bladeGeo.computeBoundingSphere();
+  const bladeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const blades = new THREE.InstancedMesh(bladeGeo, bladeMat, MAX_BLADES);
+  blades.frustumCulled = false; blades.count = 0; blades.name = 'horde:blade-storm'; blades.renderOrder = 4;
+  blades.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  blades.setColorAt(0, new THREE.Color(1, 1, 1));
+  blades.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  scene.add(blades);
+  const bladeQ = new THREE.Quaternion(), bladeE = new THREE.Euler(0, 0, 0, 'YXZ'), bladeP = new THREE.Vector3(), bladeS = new THREE.Vector3(), bladeM = new THREE.Matrix4(), bladeC = new THREE.Color();
+  let bladeCount = 0;
   const fxRings = decalPool(ringGeo, 12, 0xffffff, 0.6);
   // 질풍검 충격파: 바닥을 타고 앞으로 가는 넓은 빛 띠(앞머리 하나 + 흐려지는 꼬리 둘)
   const fxStrips = decalPool(planeGeo, 6, 0xbdeeff, 0.7);
@@ -299,6 +314,8 @@ export function createHordeView(o) {
   const ents = new Map();            // 좀비 번호 → { hist: [{t, pos, yaw, f, hp}], ... }
   let lastPushAt = 0, interval = 100, delay = 120;
   let bosses = [], projectiles = [], projAt = 0, hazards = [], hazAt = 0, loot = [], lootAt = 0, fields = [], fieldAt = 0, decoys = [], decoyAt = 0;
+  const lootFall = new Map();   // 보급품 번호 → 화면에 그리는 높이와 낙하 속도 { y, vy }
+  let lootDrawAt = 0;
   let wispCount = 0;
   const seenFx = new Set();
   const fxAnims = [];                // { kind, pos, r, at, color }
@@ -319,7 +336,9 @@ export function createHordeView(o) {
     chainMesh.visible = active;
     for (const m of lootMeshes) m.visible = active;
     wisps.visible = active;
+    blades.visible = active;
     barBg.visible = barFg.visible = active;
+    if (trainRoot) trainRoot.visible = active;
   }
 
   /** 방장 뷰(applyHordeSnapshot) 하나를 받은 시각 t(performance.now 기준)에 넣는다. meId = 내 id(내 쓰러진 자리 표시는 띄우지 않는다) */
@@ -367,9 +386,11 @@ export function createHordeView(o) {
     }
     for (const [id, e] of ents) if (!seen.has(id)) { if (!e.goneAt) e.goneAt = t; }
     bosses = view.bosses || [];
+    if (trainCfg) { trainLast = view.train || null; trainAt = t; }
     projectiles = view.projectiles || []; projAt = t;
     hazards = view.hazards || []; hazAt = t;
     loot = view.loot || []; lootAt = t;
+    if (lootFall.size) { const ids = new Set(loot.map((L) => L.id)); for (const id of lootFall.keys()) if (!ids.has(id)) lootFall.delete(id); }
     fields = view.fields || []; fieldAt = t;
     decoys = view.decoys || []; decoyAt = t;
     for (const x of view.fx || []) {
@@ -414,10 +435,18 @@ export function createHordeView(o) {
   function event(ev) {
     if (!active || !ev) return;
     if (ev.type === 'yasuo' && Array.isArray(ev.pos)) {
-      if (ev.kind === 'shockwave') {
-        const dir = Array.isArray(ev.dir) ? ev.dir : [0, 0, -1];
-        fxAnims.push({ kind: 'shockwave', pos: ev.pos, dir, yaw: Math.atan2(-dir[0], -dir[2]), range: Number(ev.range) || 14, at: performance.now(), dur: ev.ms || 700, color: 0xbdeeff });
-        play('katana_heavy', { pos: ev.pos });
+      // 어느 검사의 검: 회오리(앞으로 날아가는 고리 기둥), 공중 연타 시작(큰 고리)·착지(작은 고리)
+      if (ev.kind === 'tornado') {
+        fxAnims.push({ kind: 'tornado', pos: ev.pos, dir: Array.isArray(ev.dir) ? ev.dir : [0, 0, -1], r: 1.2, at: performance.now(), dur: ev.ms || 900, color: 0xbdeeff });
+        play('katana_swing', { pos: ev.pos });
+      } else {
+        fxAnims.push({ kind: 'ring', pos: ev.pos, r: ev.kind === 'ult' ? 2 : 1.2, at: performance.now(), dur: 500, color: 0x9edbff });
+        if (ev.kind === 'ult') {
+          play('katana_heavy', { pos: ev.pos });
+          // 칼날 폭풍: 보스 가슴(ev.at)을 가운데로 공중 연타 동안 칼날이 휘몰아치고, 타격마다 고리가 퍼진다
+          const c = Array.isArray(ev.at) ? ev.at : ev.pos;
+          fxAnims.push({ kind: 'blades', pos: c.slice(), g: Number.isFinite(ev.g) ? ev.g : c[1] - 1.1, r: ev.r || 6, at: performance.now(), dur: ev.ms || 2000, seed: Math.random() * 1000, done: 0, color: 0xbfe9ff });
+        }
       }
       return;
     }
@@ -937,6 +966,7 @@ export function createHordeView(o) {
     drawLoot(now);
     drawRevives(now);
     drawFx(now);
+    drawTrain(now);
     drawBars();
     drawNumbers(now);
   }
@@ -1087,18 +1117,33 @@ export function createHordeView(o) {
     if (color != null) mesh.setColorAt(index, C.setHex(color));
   }
 
+  /**
+   * 떨어지는 보급품의 화면 높이. 스냅샷(10~20 Hz) 사이에도 중력으로 매끄럽게 내려가되, 스냅샷 높이보다 아래로는 가지 않는다.
+   * 방장이 바닥에 닿게 멈추면 스냅샷 높이도 멈추므로 화면도 거기서 멈춘다
+   */
+  function lootDrawY(L, dt) {
+    let s = lootFall.get(L.id);
+    if (!s) { s = { y: L.pos[1], vy: 0 }; lootFall.set(L.id, s); }
+    if (s.y > L.pos[1]) { s.vy += LOOT_GRAVITY * dt; s.y = Math.max(L.pos[1], s.y - s.vy * dt); }
+    else s.y = L.pos[1];
+    return s.y;
+  }
+
   /** 바닥 보급품: 탄환/십자/뚜껑이 서로 다른 실루엣, 소멸 직전에는 모두 깜박인다. */
   function drawLoot(now) {
+    const dt = Math.min(0.1, Math.max(0, (now - lootDrawAt) / 1000));
+    lootDrawAt = now;
     lootRings.begin();
     let boxes = 0, rounds = 0, tips = 0, beacons = 0, sparks = 0;
     let drawn = 0;
     for (const L of loot) {
       if (drawn >= MAX_LOOT) break;
+      const ly = lootDrawY(L, dt);
       const left = L.leftMs - (now - lootAt);
       if (left <= 0 || (left < LOOT_BLINK_MS && Math.floor(now / 180) % 2)) continue;
       drawn++;
       const bob = 0.045 * Math.sin(now / 320 + L.id);
-      const y = L.pos[1] + 0.29 + bob;
+      const y = ly + 0.29 + bob;
       M.makeTranslation(L.pos[0], y, L.pos[2]);
       Rm.makeRotationY(now / 650 + L.id);
       M.multiply(Rm);
@@ -1122,7 +1167,7 @@ export function createHordeView(o) {
         lootPart(lootBoxes, boxes++, M, 0.22, 0.01, 0, 0.07, 0.47, 0.54, 0xe5b857);
         lootPart(lootBoxes, boxes++, M, 0, 0.10, -0.265, 0.12, 0.18, 0.035, 0xffe287);
         // 투명한 세로 빛기둥은 상자 위에 고정돼 먼 곳에서도 위치를 알 수 있다.
-        T.makeTranslation(L.pos[0], L.pos[1] + 3.15, L.pos[2]);
+        T.makeTranslation(L.pos[0], ly + 3.15, L.pos[2]);
         S.makeScale(1, 6.3, 1);
         P.copy(T).multiply(S);
         lootBeacon.setMatrixAt(beacons++, P);
@@ -1137,7 +1182,7 @@ export function createHordeView(o) {
       const r = lootRings.take();
       if (r) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 210 + L.id);
-        r.position.set(L.pos[0], L.pos[1] + 0.03, L.pos[2]);
+        r.position.set(L.pos[0], ly + 0.03, L.pos[2]);
         r.scale.setScalar(L.kind === 'med' ? 0.39 + 0.16 * pulse : L.kind === 'chest' ? 0.52 : 0.42);
         r.material.color.setHex(LOOT_RING[L.kind] || LOOT_RING.mag);
         r.material.opacity = 0.42 + 0.32 * pulse;
@@ -1311,24 +1356,272 @@ export function createHordeView(o) {
     hazDiscs.end(); hazRings.end();
   }
 
+  /* ---------- 열차·스크린 도어(지하철 horde.train) ----------
+   * 방장의 열차 단계(스냅샷 train: { state, ms })에 맞춰 양쪽 선로의 열차가 들어오고(arrive) 서서 문을 열고(open) 닫고(close) 떠난다(depart).
+   * 승강장 쪽 스크린 도어 미닫이 유리와 열차 문도 함께 열린다. 충돌은 맵의 보이지 않는 막이(clip)가 맡으므로 이 그림은 보이기만 한다.
+   * 열차는 3칸(스테인리스 차체·초록 띠·불 켜진 창·운전실·대차·바퀴·지붕 냉방기)이고, 같은 재질끼리 정점 색으로 한 지오메트리에 합쳐
+   * 열차 하나가 그리기 호출 서넛이다(문짝은 InstancedMesh). 선로 침목도 여기서 함께 그린다 */
+  let trainCfg = null, trainRoot = null, trainGeos = [], trainMats = [];
+  let trains = [], screen = null, trainLast = null, trainAt = 0, trainShown = null;
+  const TRAIN_TRAVEL = 95;            // 들어오기 전·떠난 뒤 열차 가운데가 서는 자리에서 떨어진 거리(m, 굴 속)
+  const CAR_HW = 1.45;                // 차체 반폭(m)
+  const trainM4 = new THREE.Matrix4();
+  function disposeTrain() {
+    if (trainRoot) scene.remove(trainRoot);
+    for (const g of trainGeos) g.dispose();
+    for (const m of trainMats) m.dispose();
+    trainRoot = null; trainGeos = []; trainMats = []; trains = []; screen = null; trainLast = null; trainShown = null;
+  }
+  /** 정점 색 지오메트리 합치기: box(x0,y0,z0,x1,y1,z1,색) · cyl(가운데, 반지름, 길이, 축 'x'|'z', 색) → build() */
+  function vcBatch() {
+    const pos = [], nor = [], col = [];
+    const c = new THREE.Color();
+    const add = (g, m, color) => {
+      const ng = g.index ? g.toNonIndexed() : g;
+      ng.applyMatrix4(m);
+      const p = ng.attributes.position.array, n = ng.attributes.normal.array;
+      c.set(color);
+      for (let i = 0; i < p.length; i += 3) { pos.push(p[i], p[i + 1], p[i + 2]); nor.push(n[i], n[i + 1], n[i + 2]); col.push(c.r, c.g, c.b); }
+      if (ng !== g) ng.dispose();
+      g.dispose();
+    };
+    return {
+      box(x0, y0, z0, x1, y1, z1, color) {
+        add(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)), trainM4.makeTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), color);
+      },
+      cyl(x, y, z, r, len, axis, color, seg = 14) {
+        const g = new THREE.CylinderGeometry(r, r, len, seg);
+        if (axis === 'z') g.rotateX(Math.PI / 2); else g.rotateZ(Math.PI / 2);
+        add(g, trainM4.makeTranslation(x, y, z), color);
+      },
+      build() {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.computeBoundingSphere();
+        trainGeos.push(g);
+        return g;
+      }
+    };
+  }
+  /** 열차 한 대(선로 tk)의 차체(빛 받는 것)·불빛(창·등)을 선로 좌표에 만든다. 문짝은 따로 */
+  function buildTrainBody(c, tk, p) {
+    const body = vcBatch(), lit = vcBatch();
+    const z0 = tk.z, yR = c.y + 0.12, half = c.doorW / 2;
+    const front = tk.dir > 0 ? c.x1 : c.x0;          // 들어오는 쪽 끝이 앞(전조등), 반대 끝은 미등
+    const cuts = [c.x0, c.x0 + (c.x1 - c.x0) / 3, c.x0 + (2 * (c.x1 - c.x0)) / 3, c.x1];
+    const STEEL = 0xc9cfd5, STEEL_D = 0xaab2b9, GREEN = 0x23a046, DARK = 0x22272c, UNDER = 0x34383d;
+    for (let k = 0; k < 3; k++) {
+      const a = cuts[k] + (k ? 0.2 : 0), b = cuts[k + 1] - (k < 2 ? 0.2 : 0);
+      // 차체: 치마(어두운 아랫단) · 몸통 · 지붕 두 단
+      body.box(a + 0.15, -0.12, z0 - CAR_HW + 0.07, b - 0.15, 0.22, z0 + CAR_HW - 0.07, UNDER);
+      body.box(a, 0.22, z0 - CAR_HW, b, 3.05, z0 + CAR_HW, STEEL);
+      body.box(a + 0.05, 3.05, z0 - CAR_HW + 0.08, b - 0.05, 3.2, z0 + CAR_HW - 0.08, STEEL_D);
+      body.box(a + 0.1, 3.2, z0 - CAR_HW + 0.32, b - 0.1, 3.32, z0 + CAR_HW - 0.32, STEEL_D);
+      // 초록 띠 두 줄(양옆)
+      for (const s of [-1, 1]) {
+        const zf = z0 + s * (CAR_HW + 0.012);
+        body.box(a, 0.86, zf - 0.008, b, 1.1, zf + 0.008, GREEN);
+        body.box(a, 2.55, zf - 0.008, b, 2.61, zf + 0.008, GREEN);
+      }
+      // 지붕 냉방기 둘
+      for (const u of [0.27, 0.73]) {
+        const xm = a + (b - a) * u;
+        body.box(xm - 1.3, 3.32, z0 - 0.85, xm + 1.3, 3.56, z0 + 0.85, 0xb9c0c6);
+        for (let g = -1; g <= 1; g++) body.box(xm - 1.1, 3.56, z0 + g * 0.45 - 0.12, xm + 1.1, 3.58, z0 + g * 0.45 + 0.12, DARK);
+      }
+      // 대차 둘: 틀 · 바퀴 넷 · 축상자
+      for (const bx of [a + 2.7, b - 2.7]) {
+        body.box(bx - 1.35, yR + 0.22, z0 - 1.05, bx + 1.35, yR + 0.48, z0 + 1.05, 0x2b2f33);
+        for (const wx of [-0.95, 0.95]) for (const s of [-1, 1]) {
+          body.cyl(bx + wx, yR + 0.3, z0 + s * 0.72, 0.3, 0.12, 'z', 0x3b3e41);
+          body.box(bx + wx - 0.16, yR + 0.2, z0 + s * 0.88, bx + wx + 0.16, yR + 0.42, z0 + s * 1.0, 0x55595d);
+        }
+      }
+      // 바닥 밑 기기 상자(대차 사이)
+      body.box(a + 4.6, -0.3, z0 - 1.0, a + (b - a) * 0.45, -0.12, z0 + 1.0, UNDER);
+      body.box(a + (b - a) * 0.55, -0.26, z0 - 0.9, b - 4.6, -0.12, z0 + 0.9, UNDER);
+      // 창: 문간 사이 구간마다 검은 고무 틀 + 불 켜진 유리 + 창살. 양옆 모두(승강장 반대쪽 문은 닫힌 문 그림)
+      const doorsIn = c.doors.filter((d) => d > a && d < b);
+      const edges = [a + 0.7, ...doorsIn.flatMap((d) => [d - half - 0.35, d + half + 0.35]), b - 0.7];
+      for (const s of [-1, 1]) {
+        const zf = z0 + s * CAR_HW;
+        for (let i = 0; i + 1 < edges.length; i += 2) {
+          const w0 = edges[i], w1 = edges[i + 1];
+          if (w1 - w0 < 0.6) continue;
+          body.box(w0 - 0.06, 1.24, zf - s * 0.01, w1 + 0.06, 2.36, zf + s * 0.012, DARK);
+          lit.box(w0, 1.3, zf + s * 0.012, w1, 2.3, zf + s * 0.016, 0xd6e4e8);
+          const panes = Math.max(1, Math.round((w1 - w0) / 1.6));
+          for (let q = 1; q < panes; q++) { const xm = w0 + ((w1 - w0) * q) / panes; body.box(xm - 0.05, 1.3, zf + s * 0.016, xm + 0.05, 2.3, zf + s * 0.02, DARK); }
+        }
+        for (const d of doorsIn) {
+          // 문 위 표시등, 승강장 반대쪽은 닫힌 문(틈·창). 승강장 쪽 문간 안은 불 켜진 객실 바닥과 벽
+          lit.box(d - 0.12, 2.2, zf + s * 0.01, d + 0.12, 2.3, zf + s * 0.03, 0xffb340);
+          if (s === p) {
+            lit.box(d - half, 0.05, zf - s * 0.02, d + half, 2.07, zf + s * 0.006, 0xa9b6bb);
+            body.box(d - half - 0.05, 0.02, zf - s * 0.005, d + half + 0.05, 0.05, zf + s * 0.03, 0x8d949a);
+          } else {
+            body.box(d - half - 0.04, 0.05, zf - s * 0.005, d + half + 0.04, 2.1, zf + s * 0.01, 0xbcc3c9);
+            body.box(d - 0.015, 0.05, zf + s * 0.01, d + 0.015, 2.1, zf + s * 0.016, DARK);
+            for (const t of [-1, 1]) lit.box(d + t * half / 2 - 0.3, 1.15, zf + s * 0.01, d + t * half / 2 + 0.3, 1.95, zf + s * 0.016, 0xd6e4e8);
+          }
+        }
+      }
+    }
+    // 칸 사이 연결 막(주름)
+    for (const x of [cuts[1], cuts[2]]) body.box(x - 0.22, 0.15, z0 - 1.12, x + 0.22, 2.9, z0 + 1.12, 0x2a2e33);
+    // 운전실 두 끝: 앞판 · 앞창 · 행선 표시 · 등 · 연결기
+    for (const end of [c.x0, c.x1]) {
+      const o = end === c.x1 ? 1 : -1, f = end + o * 0.32;
+      const xa = Math.min(end, f), xb = Math.max(end, f);
+      body.box(xa, 0.1, z0 - CAR_HW + 0.05, xb, 3.0, z0 + CAR_HW - 0.05, 0xe2e6e9);
+      body.box(xa, 0.86, z0 - CAR_HW + 0.04, xb, 1.1, z0 + CAR_HW - 0.04, GREEN);
+      body.box(f - o * 0.01, 1.45, z0 - 1.15, f + o * 0.01, 2.6, z0 + 1.15, 0x10161b);
+      lit.box(f - o * 0.005, 2.68, z0 - 0.8, f + o * 0.015, 2.9, z0 + 0.8, 0xffa733);
+      const head = end === front;
+      for (const s of [-1, 1]) {
+        lit.box(f, 0.5, z0 + s * 0.82, f + o * 0.02, 0.72, z0 + s * 1.12, head ? 0xfff6dc : 0x5a1410);
+        lit.box(f, 0.5, z0 + s * 0.55, f + o * 0.02, 0.72, z0 + s * 0.75, head ? 0x5a1410 : 0xff2a1c);
+      }
+      body.box(Math.min(f, f + o * 0.35), -0.05, z0 - 0.22, Math.max(f, f + o * 0.35), 0.25, z0 + 0.22, DARK);
+    }
+    return { body: body.build(), lit: lit.build() };
+  }
+  /** 맵의 열차(maps/collision.js hordeTrain)를 받는다. null이면 지운다 */
+  function setTrain(cfg) {
+    disposeTrain();
+    trainCfg = cfg || null;
+    if (!trainCfg) return;
+    const mat = (m) => { trainMats.push(m); return m; };
+    const bodyMat = mat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const litMat = mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
+    const glassMat = mat(new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.26, depthWrite: false }));
+    const c = trainCfg, half = c.doorW / 2;
+    trainRoot = new THREE.Group();
+    trainRoot.name = 'horde:train';
+    trainRoot.visible = active;
+    // 열차 문짝: 판 · 창(객실 불빛) · 양쪽 고무 틀
+    const leaf = vcBatch();
+    leaf.box(-half / 2, -1.01, -0.02, half / 2, 1.01, 0.02, 0xc4cbd1);
+    leaf.box(-half / 2 + 0.14, 0.12, 0.02, half / 2 - 0.14, 0.9, 0.028, 0xa9c0c9);
+    for (const s of [-1, 1]) leaf.box(s * half / 2 - 0.025, -1.01, -0.025, s * half / 2 + 0.025, 1.01, 0.03, 0x23272b);
+    const leafGeo = leaf.build();
+    // 스크린 도어 문짝: 철 틀(아래 발판 판) + 유리
+    const sd = vcBatch(), H = c.doorH;
+    sd.box(-half / 2 + 0.01, 0, -0.03, half / 2 - 0.01, 0.28, 0.03, 0x8e979f);
+    sd.box(-half / 2 + 0.01, H - 0.08, -0.03, half / 2 - 0.01, H, 0.03, 0x8e979f);
+    for (const s of [-1, 1]) sd.box(s * (half / 2 - 0.01) - 0.03, 0, -0.035, s * (half / 2 - 0.01) + 0.03, H, 0.035, 0x8e979f);
+    sd.box(-half / 2 + 0.1, 1.0, -0.035, half / 2 - 0.1, 1.08, 0.035, 0xd23a2a);   // 유리에 붙은 빨간 주의 띠
+    const sdGeo = sd.build();
+    const sdGlass = new THREE.BoxGeometry(half - 0.08, H - 0.36, 0.02);
+    sdGlass.translate(0, 0.28 + (H - 0.36) / 2, 0);
+    trainGeos.push(sdGlass);
+    // 선로 침목(움직이지 않음): 선 열차 양 끝에서 12 m 더(굴 속까지)
+    const bed = vcBatch();
+    for (const tk of c.tracks) for (let x = c.x0 - 12; x <= c.x1 + 12; x += 0.65) bed.box(x - 0.12, c.y, tk.z - 1.25, x + 0.12, c.y + 0.07, tk.z + 1.25, 0x5f5a54);
+    trainRoot.add(new THREE.Mesh(bed.build(), bodyMat));
+    const nLeaves = c.doors.length * 2;
+    const sdFrames = new THREE.InstancedMesh(sdGeo, bodyMat, nLeaves * c.tracks.length);
+    const sdPanes = new THREE.InstancedMesh(sdGlass, glassMat, nLeaves * c.tracks.length);
+    const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.1, 0.04), mat(new THREE.MeshBasicMaterial({ color: 0xffffff })), c.doors.length * c.tracks.length);
+    trainGeos.push(lamps.geometry);
+    for (const m of [sdFrames, sdPanes, lamps]) { m.frustumCulled = false; trainRoot.add(m); }
+    screen = { frames: sdFrames, panes: sdPanes, lamps, slots: [], lampSlots: [] };
+    for (const tk of c.tracks) {
+      // 승강장은 두 선로 사이에 있으므로 승강장 쪽은 선로 z의 반대 부호 쪽
+      const p = tk.z < 0 ? 1 : -1;
+      const g = new THREE.Group();
+      const parts = buildTrainBody(c, tk, p);
+      g.add(new THREE.Mesh(parts.body, bodyMat), new THREE.Mesh(parts.lit, litMat));
+      const leaves = new THREE.InstancedMesh(leafGeo, bodyMat, nLeaves);
+      leaves.frustumCulled = false;
+      g.add(leaves);
+      trainRoot.add(g);
+      const slots = [];
+      for (const d of c.doors) for (const s of [-1, 1]) slots.push({ x: d + s * half / 2, s });
+      trains.push({ g, dir: tk.dir, z: tk.z, p, leaves, slots, leafZ: tk.z + p * (CAR_HW + 0.03) });
+      const ez = -p * c.edge;
+      for (const d of c.doors) {
+        for (const s of [-1, 1]) screen.slots.push({ x: d + s * half / 2, s, z: ez });
+        screen.lampSlots.push({ x: d + 0.62, z: ez + p * 0.17 });
+      }
+    }
+    scene.add(trainRoot);
+  }
+  const trainColor = new THREE.Color();
+  /** 열차 그리기: 단계와 그 단계에 들어간 지 지난 시간으로 자리·문 열림을 잰다. 단계가 바뀌면 소리를 낸다 */
+  function drawTrain(now) {
+    if (!trainCfg || !trainRoot) return;
+    const c = trainCfg;
+    const st = trainLast ? trainLast.state : 'gone';
+    const since = trainLast ? trainLast.ms + (now - trainAt) : 0;
+    if (st !== trainShown) {
+      if (st === 'arrive' || st === 'depart') for (const t of trains) play('train_rumble', { pos: [0, 1.6, t.z] });
+      else if ((st === 'open' || st === 'close') && trainShown) play('door_chime', { pos: [0, 2.2, 0] });
+      trainShown = st;
+    }
+    const k = (ms) => clamp(since / Math.max(1, ms), 0, 1);
+    const doorF = st === 'open' ? k(c.openMs) : st === 'close' ? 1 - k(c.closeMs) : 0;
+    const ease = doorF * doorF * (3 - 2 * doorF);
+    const slide = ease * (c.doorW / 2 - 0.06);
+    const doorY = 0.05 + 1.01;
+    for (const t of trains) {
+      let off = 0;
+      if (st === 'arrive') { const u = k(c.arriveMs); off = -t.dir * TRAIN_TRAVEL * (1 - u) * (1 - u); }
+      else if (st === 'depart') { const u = k(c.departMs); off = t.dir * TRAIN_TRAVEL * u * u; }
+      t.g.visible = st !== 'gone' && !(st === 'depart' && k(c.departMs) >= 1);
+      t.g.position.x = off;
+      // 문짝 창(+z 면)이 승강장 쪽을 보게 남쪽 선로는 반 바퀴 돌린다(문짝은 좌우 대칭)
+      t.slots.forEach((L, i) => { trainM4.makeRotationY(t.p > 0 ? 0 : Math.PI).setPosition(L.x + L.s * slide, doorY, t.leafZ); t.leaves.setMatrixAt(i, trainM4); });
+      t.leaves.instanceMatrix.needsUpdate = true;
+    }
+    screen.slots.forEach((L, i) => {
+      trainM4.makeTranslation(L.x + L.s * slide, 0, L.z);
+      screen.frames.setMatrixAt(i, trainM4);
+      screen.panes.setMatrixAt(i, trainM4);
+    });
+    screen.frames.instanceMatrix.needsUpdate = true;
+    screen.panes.instanceMatrix.needsUpdate = true;
+    // 문 위 표시등: 열리고 닫히는 동안 주황으로 깜박이고, 열려 있으면 켜져 있다. 그 밖에는 꺼진 빨강
+    const moving = (st === 'open' && doorF < 1) || st === 'close';
+    const on = moving ? Math.floor(now / 250) % 2 === 0 : st === 'open';
+    trainColor.setHex(on ? 0xffb02e : 0x3a1410);
+    screen.lampSlots.forEach((L, i) => {
+      trainM4.makeTranslation(L.x, c.doorH + 0.22, L.z);
+      screen.lamps.setMatrixAt(i, trainM4);
+      screen.lamps.setColorAt(i, trainColor);
+    });
+    screen.lamps.instanceMatrix.needsUpdate = true;
+    if (screen.lamps.instanceColor) screen.lamps.instanceColor.needsUpdate = true;
+  }
   function drawFx(now) {
-    fxRings.begin(); fxStrips.begin();
+    fxRings.begin();
+    bladeCount = 0;
     for (let i = fxAnims.length - 1; i >= 0; i--) {
       const a = fxAnims[i];
       const u = (now - a.at) / a.dur;
       if (u >= 1) { fxAnims.splice(i, 1); continue; }
-      if (a.kind === 'shockwave') {
-        // 방장 판정과 같은 모양: 출발점 반폭 1 m에서 끝 2.2 m로 넓어지며 바닥을 따라 range만큼 나아간다
-        const travel = u * a.range, half = 1 + 1.2 * u;
-        for (let j = 0; j < 3; j++) {
-          const r = fxStrips.take();
+      if (a.kind === 'blades') {
+        drawBladeStorm(a, u);
+        // 공중 연타 다섯 번(방장 타격 간격과 같다): 타격마다 보스 발밑에 고리가 퍼지고 칼 소리가 난다
+        const s = Math.min(5, Math.floor(u * 5 + 0.2));
+        while (a.done < s) {
+          a.done++;
+          fxAnims.push({ kind: 'ring', pos: [a.pos[0], a.g, a.pos[2]], r: a.r, at: now, dur: 380, color: a.color });
+          play(a.done === 5 ? 'katana_heavy' : 'katana_swing', { pos: a.pos });
+        }
+      } else if (a.kind === 'tornado') {
+        // 회오리: 위로 갈수록 넓어지는 고리 다섯 겹이 돌며 방장 판정처럼 14 m 앞으로 나아간다
+        const travel = u * 14;
+        for (let j = 0; j < 5; j++) {
+          const r = fxRings.take();
           if (!r) break;
-          const d = Math.max(0, travel - j * 1.1);
-          r.position.set(a.pos[0] + a.dir[0] * d, a.pos[1] + 0.06, a.pos[2] + a.dir[2] * d);
-          r.rotation.set(0, a.yaw, 0);
-          r.scale.set(half * 2 * (1 - 0.18 * j), 1, 0.9);
+          const sway = Math.sin(now * 0.02 + j * 1.3) * 0.18;
+          r.position.set(a.pos[0] + a.dir[0] * travel + sway, a.pos[1] - 0.6 + j * 0.55, a.pos[2] + a.dir[2] * travel + Math.cos(now * 0.02 + j * 1.3) * 0.18);
+          r.scale.setScalar((0.45 + j * 0.28) * (1 - 0.2 * u));
           r.material.color.setHex(a.color);
-          r.material.opacity = 0.75 * (1 - u) * (1 - 0.3 * j);
+          r.material.opacity = 0.8 * (1 - u);
         }
       } else {
         const r = fxRings.take();
@@ -1339,7 +1632,33 @@ export function createHordeView(o) {
         r.material.opacity = 0.8 * (1 - u);
       }
     }
-    fxRings.end(); fxStrips.end();
+    fxRings.end();
+    blades.count = bladeCount;
+    blades.instanceMatrix.needsUpdate = true;
+    if (blades.instanceColor) blades.instanceColor.needsUpdate = true;
+  }
+  /**
+   * 칼날 폭풍 한 프레임: 칼날 200개가 폭풍 시간 동안 차례로 나타나(하나가 폭풍의 25% 동안 산다, 한때 50개쯤) 보스 둘레 반지름 r 안의 원 위를 돌며
+   * 제 길이 방향으로 긋고 사라진다. 자리·기울기는 폭풍마다 다른 씨앗으로 정해져 프레임 사이에 튀지 않는다
+   */
+  function drawBladeStorm(a, u) {
+    const N = 200, life = 0.25;
+    const h = (k, n) => { const x = Math.sin(a.seed + k * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+    for (let k = 0; k < N && bladeCount < MAX_BLADES; k++) {
+      const t = (u - (k / N) * (1 - life)) / life;
+      if (t < 0 || t > 1) continue;
+      const ang = h(k, 1) * Math.PI * 2 + t * 0.8;
+      const rad = 0.6 + Math.sqrt(h(k, 2)) * (a.r - 0.6);
+      const slide = (t - 0.5) * 2.2;                        // 칼날이 제 방향으로 긋고 지나간다
+      const tx = -Math.sin(ang), tz = Math.cos(ang);
+      bladeP.set(a.pos[0] + Math.cos(ang) * rad + tx * slide, a.g + 0.2 + h(k, 3) * 2.8, a.pos[2] + Math.sin(ang) * rad + tz * slide);
+      bladeE.set((h(k, 4) - 0.5) * 1.2, -ang - Math.PI / 2, (h(k, 5) - 0.5) * 1.8);   // 길이 축(x)이 원의 접선을 따른다
+      const b = Math.sin(Math.PI * t);
+      bladeS.set((0.8 + h(k, 6) * 1.1) * (0.5 + 0.5 * b), 1.4 + h(k, 7), 1);
+      bladeM.compose(bladeP, bladeQ.setFromEuler(bladeE), bladeS);
+      blades.setMatrixAt(bladeCount, bladeM);
+      blades.setColorAt(bladeCount++, bladeC.setRGB(0.7 * b, 0.93 * b, b));
+    }
   }
 
   /* ---------- 쓰러진 동료 표시 ---------- */
@@ -1732,12 +2051,15 @@ export function createHordeView(o) {
     chainMesh.count = 0;
     for (const m of lootMeshes) m.count = 0;
     wisps.count = 0;
+    blades.count = 0;
     for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) { pool.begin(); pool.end(); }
   }
 
   function dispose() {
+    disposeTrain();
     clear();
     scene.remove(wisps); wispGeo.dispose(); wispMat.dispose();
+    scene.remove(blades); bladeGeo.dispose(); bladeMat.dispose(); blades.dispose();
     for (const m of Object.values(parts)) { scene.remove(m); m.geometry.dispose(); m.dispose && m.dispose(); }
     scene.remove(projMesh); projMesh.geometry.dispose(); projMesh.material.dispose();
     for (const m of [discBody, discTeeth]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
@@ -1760,7 +2082,9 @@ export function createHordeView(o) {
   }
 
   return {
-    setActive, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    setActive, setTrain, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    /** 시험용: 지금 그린 열차 단계 */
+    get trainState() { return trainShown; },
     get active() { return active; },
     get count() { return rendered.length; },
     get delay() { return delay; },

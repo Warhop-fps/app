@@ -16,10 +16,21 @@ import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
 import { t, loc } from '../../core/i18n.js';
 import { pickableWeapons } from '../modes.js';
 
-const FRENZY_MS = 7000;          // 광란: 총으로 좀비를 맞힐 때마다 쌓이는 연사가 이만큼 이어진다(맞힐 때마다 한 겹씩, 겹마다 따로 끝난다)
 const FRENZY_MAX = 300;          // 광란 최대 겹 수
+const FRENZY_IDLE_MS = 5000;     // 광란: 총으로 좀비를 이만큼 못 맞히면 그때부터 겹이 줄어든다(맞히면 다시 이만큼 기다린다)
+const FRENZY_DECAY_PER_S = 30;   // 줄어들기 시작하면 초당 이만큼 겹이 빠진다(300겹이 10초 만에 다 빠진다)
+
+/**
+ * 광란의 지금 겹 수. f = { n: 마지막으로 맞혔을 때의 겹 수, at: 그 시각 }. 맞힌 뒤 FRENZY_IDLE_MS가 지나면 초당 FRENZY_DECAY_PER_S겹씩 준다
+ */
+export function frenzyStacks(f, now) {
+  if (!f || !(f.n > 0)) return 0;
+  const idle = Math.max(0, now - f.at - FRENZY_IDLE_MS);
+  return Math.max(0, Math.min(FRENZY_MAX, f.n) - Math.floor((idle * FRENZY_DECAY_PER_S) / 1000));
+}
 const REVIVE_SEND_MS = 300;      // 살리기를 누르고 있는 동안 방장에게 다시 알리는 간격(방장은 reviveKeepMs 동안 소식이 없으면 끊는다)
 const REVIVE_KEEP_M = 0.5;       // 살리던 동료는 reviveTouchM보다 이만큼 멀어져도 이어 간다(경계에서 켜졌다 꺼졌다 하지 않게)
+const CODEX_FLUSH_MS = 5000;     // 도감에 모은 것을 이 간격으로 보낸다(저장소 쓰기를 줄인다. 판이 끝나거나 닫을 때는 바로)
 /** 보스 이름은 이 화면의 말로(방장이 보낸 이름은 방장의 말이다) */
 const bossName = (b) => { const d = b && bossById(b.id || b.boss); return d ? d.name : (b && b.name) || t('horde.bossFallback'); };
 const HAZARD_LABEL = Object.freeze({
@@ -60,7 +71,7 @@ export const noAutoRevive = (stage) => (Number(stage) || 0) + 1 >= HORDE.noAutoR
  * @param {boolean} [o.solo]   혼자 하기(쓰러지면 바로 끝이라 '자동 부활 없음'을 보이지 않는다)
  * @param {number} [o.since]   그 스냅샷 뒤 흐른 ms(남은 시간을 줄인다)
  * @param {object} [o.perks]   내 능력치(computePerks): frenzy·lastStand·secondChance
- * @param {number[]} [o.frenzy] 광란 겹마다 끝나는 시각(o.now와 같은 시계)
+ * @param {{ n: number, at: number }} [o.frenzy] 광란(마지막으로 맞혔을 때의 겹 수와 그 시각, o.now와 같은 시계). frenzyStacks로 지금 겹 수를 센다
  * @param {number} [o.now]
  * @param {{ slowMs, slowMul, stunMs, grabbed }} [o.local]  World.hordeLocalStatus(): 내 화면의 느려짐·기절·좀비 몸에 붙잡힘
  * @param {boolean} [o.grabStun]    지금 기절이 사슬꾼 그랩에 끌려온 것인가('grabbed' 이벤트와 같이 온 기절)
@@ -93,14 +104,16 @@ export function hordeStatusList(o) {
     const n = Math.round(me.shield);
     out.push({ id: 'shield', kind: 'buff', icon: '💠', name: t('horde.st.shield'), desc: t('horde.st.shieldDesc', { n }), value: n });
   }
-  const fz = Array.isArray(o.frenzy) ? o.frenzy : [];
-  const fzLast = fz.length ? fz[fz.length - 1] - now : 0;
-  if (fzLast > 0) {
-    const n = Math.min(FRENZY_MAX, fz.filter((t) => t > now).length);
+  const fzN = frenzyStacks(o.frenzy, now);
+  if (fzN > 0) {
+    // 남은 시간: 기다리는 5초 + 남은 겹이 다 빠지는 시간(한 번 더 맞히면 다시 늘어난다)
+    const f = o.frenzy, perStack = 1000 / FRENZY_DECAY_PER_S;
+    const totalMs = FRENZY_IDLE_MS + Math.min(FRENZY_MAX, f.n) * perStack;
+    const leftMs = Math.max(0, f.at + totalMs - now);
     const per = (k.frenzy || 0) * 100;
     out.push({
-      id: 'frenzy', kind: 'buff', icon: '🌀', name: t('horde.st.frenzy'), stacks: n, leftMs: fzLast, totalMs: FRENZY_MS,
-      desc: t('horde.st.frenzyDesc', { secs: FRENZY_MS / 1000, max: FRENZY_MAX, per: +per.toFixed(2), n, total: +(per * n).toFixed(1) })
+      id: 'frenzy', kind: 'buff', icon: '🌀', name: t('horde.st.frenzy'), stacks: fzN, leftMs, totalMs,
+      desc: t('horde.st.frenzyDesc', { idle: FRENZY_IDLE_MS / 1000, rate: FRENZY_DECAY_PER_S, max: FRENZY_MAX, per: +per.toFixed(2), n: fzN, total: +(per * fzN).toFixed(1) })
     });
   }
   if (o.secondReady && (k.secondChance || 0) > 0) out.push({ id: 'second', kind: 'buff', icon: '🪽', name: t('horde.st.second'), desc: t('horde.st.secondDesc') });
@@ -140,6 +153,7 @@ export function hordeStatusList(o) {
  * @param {(id) => void} [o.onActorDown]
  * @param {(line) => void} [o.onFeed]     카드·보스 소식(채팅 줄)
  * @param {boolean} [o.solo]
+ * @param {(delta) => void} [o.onCodex]   도감에 더할 것 { z|b|c: { [id]: 더할 수 } }(account.noteCodex). 몇 초마다 모아서, 판이 끝날 때와 닫을 때 한 번 더
  */
 export function createHordeClient(o) {
   const { world, ui } = o;
@@ -150,9 +164,16 @@ export function createHordeClient(o) {
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
   let cardsSig = '', appliedCards = 0, perks = computePerks([]), maxHp = HORDE.baseHp;
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
-  let frenzy = [];                 // 끝나는 시각들
+  let frenzy = { n: 0, at: 0 };    // 광란: 마지막으로 맞혔을 때의 겹 수와 그 시각(frenzyStacks)
+  let frenzyOn = 0;                // 무기에 걸어 둔 광란 겹 수(줄어들면 다시 건다)
+  let swordUlt = false;            // 어느 검사의 검 공중 연타로 내 몸이 묶여 있는가(이벤트를 놓쳐도 스냅샷으로 맞춘다)
+  let swordUltCd = 0;              // 지난 스냅샷의 공중 연타 재사용 대기(ms). 0이 되는 순간 준비 알림
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
   const killSeen = new Set();
+  // 도감: 이 판에서 이미 알린 것(z·b·c + id), 아직 보내지 않은 몫, 마지막으로 보낸 때, 지난 스냅샷의 내 카드 수
+  const codexSeen = new Set();
+  let codexDelta = null, codexAt = 0;
+  const codexCards = new Map();
   let pickSent = null;             // 보낸 카드(방장 확인을 기다리는 동안 다시 보내지 않는다)
   let pickSentAt = 0;
   let cardsUiSig = '';
@@ -198,7 +219,7 @@ export function createHordeClient(o) {
 
   function applyPerks() {
     W('setHordePerks', {
-      mods: modsFromPerks(perks, frenzy.length), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
+      mods: modsFromPerks(perks, frenzyOn), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
       pierce: perks.pierce, maxHp, nadeMulti: Math.round(perks.nadeMulti || 0), guard: perks.guard || 0,
       // 수류탄 폭발 반경은 던진 사람의 증강을 따른다(방장 화면이 남의 수류탄 피해도 잰다)
       nadeRadiusOf: (owner) => { const k = perksOf(owner); return 1 + ((k && k.nadeRadius) || 0); },
@@ -336,7 +357,13 @@ export function createHordeClient(o) {
       case 'bash': onCrit(ev); if (String(ev.by) === meId && H) H.callout(t('horde.c.shieldBash')); break;
       case 'yasuo':
         W('hordeEvent', ev);
-        if (String(ev.by) === meId && ev.kind === 'shockwave' && H) H.callout(t('horde.c.yasuoWave'));
+        // 어느 검사의 검: 회오리, 보스에 닿으면 공중 연타(방장이 정한 보스 뒤 자리에 묶인다) → 착지
+        if (String(ev.by) === meId) {
+          if (ev.kind === 'ult') { swordUlt = true; W('hordeSwordPosition', ev.pos, true, ev.at); if (H) H.callout(t('horde.c.yasuoUlt')); }
+          else if (ev.kind === 'land') { swordUlt = false; W('hordeSwordPosition', ev.pos, false); }
+          else if (ev.kind === 'tornado' && H) H.callout(t('horde.c.yasuoTornado'));
+          else if (ev.kind === 'ultCd' && H) H.callout(t('horde.c.yasuoUltCd', { s: Math.ceil((ev.leftMs || 0) / 1000) }));
+        }
         break;
       case 'skill': case 'enrage': case 'bossSpawn': W('hordeEvent', ev); break;
       case 'over': overAt = performance.now(); break;
@@ -666,6 +693,20 @@ export function createHordeClient(o) {
     W('hordePush', lootPending.size ? { ...v, loot: (v.loot || []).filter((L) => { const s = lootPending.get(L.id); return !(s && at - s < LOOT_HIDE_MS); }) } : v, at);
     const me = v.players.find((p) => p.id === meId);
     if (me) {
+      // 공중 연타: 스냅샷의 내 행으로 묶기·풀기를 맞춘다('ult'·'land' 이벤트를 놓쳤을 때. 풀 때 자리를 모르면 그 자리에서 풀기만 한다)
+      if (me.yasuoUlt && Array.isArray(me.yasuoUlt.pos)) {
+        if (!swordUlt) {
+          swordUlt = true;
+          const B = v.zombies.find((z) => z.id === me.yasuoUlt.z);
+          W('hordeSwordPosition', me.yasuoUlt.pos, true, B ? [B.pos[0], B.pos[1] + 1.1 * ((B.boss && B.boss.scale) || 1), B.pos[2]] : null);
+        }
+      } else if (swordUlt) {
+        swordUlt = false;
+        W('hordeSwordPosition', null, false);
+      }
+      // 공중 연타 재사용 대기가 끝나면 알린다(어느 검사의 검을 든 사람만)
+      if (swordUltCd > 0 && !me.yasuoUltCdMs && me.cards.includes('yasuoSword') && H) H.callout(t('horde.c.yasuoUltReady'));
+      swordUltCd = me.yasuoUltCdMs || 0;
       // 카드 → 능력치(바뀔 때만)
       const sig = me.cards.join(',');
       if (sig !== cardsSig || me.maxHp !== maxHp) {
@@ -717,8 +758,10 @@ export function createHordeClient(o) {
       if (!z.dead || killSeen.has(z.id)) continue;
       killSeen.add(z.id);
       if (z.killer === meId) W('feedbackDamage', { amount: 0, kill: true, incoming: false });
+      if (z.killer === meId) codexAdd(z.boss ? 'b' : 'z', z.boss ? z.boss.id : z.type && z.type.id, 1);
     }
     if (killSeen.size > 2000) { const keep = [...killSeen].slice(-500); killSeen.clear(); for (const k of keep) killSeen.add(k); }
+    noteCodexView(v, me);
     hud(at);
     if (v.phase === 'over' && !overShown) {
       if (!overAt) overAt = at;
@@ -726,11 +769,44 @@ export function createHordeClient(o) {
     }
   }
 
+  /* ---------- 도감(account.noteCodex) ---------- */
+  /** 도감에 하나 더한다. n = 0이면 처음 본 것만(이 판에서 이미 알렸으면 건너뛴다) */
+  function codexAdd(kind, id, n = 0) {
+    if (typeof o.onCodex !== 'function' || !id) return;
+    const key = kind + ':' + id;
+    if (!n && codexSeen.has(key)) return;
+    codexSeen.add(key);
+    if (!codexDelta) codexDelta = { z: {}, b: {}, c: {} };
+    codexDelta[kind][id] = (codexDelta[kind][id] || 0) + n;
+  }
+  /** 스냅샷 하나: 맵 위의 좀비·보스, 나에게 온 증강 제안, 새로 고른 증강(내 카드 수가 는 만큼). 몇 초마다 모아 보낸다 */
+  function noteCodexView(v, me) {
+    if (typeof o.onCodex !== 'function') return;
+    for (const z of v.zombies) codexAdd(z.boss ? 'b' : 'z', z.boss ? z.boss.id : z.type && z.type.id);
+    if (me) {
+      for (const id of me.offer) codexAdd('c', id);
+      const now = new Map();
+      for (const id of me.cards) now.set(id, (now.get(id) || 0) + 1);
+      for (const [id, n] of now) { const was = codexCards.get(id) || 0; if (n > was) codexAdd('c', id, n - was); }
+      codexCards.clear();
+      for (const [id, n] of now) codexCards.set(id, n);
+    }
+    codexFlush(v.phase === 'over');
+  }
+  function codexFlush(force) {
+    if (!codexDelta || (!force && performance.now() - codexAt < CODEX_FLUSH_MS)) return;
+    const d = codexDelta;
+    codexDelta = null;
+    codexAt = performance.now();
+    try { o.onCodex(d); } catch (e) { console.error('[horde] codex', e); }
+  }
+
   function frame(dt) {
     if (disposed || !last) return;
     const now = performance.now();
-    // 광란이 끝나면 연사를 되돌린다
-    if (frenzy.length && frenzy[0] <= now) { frenzy = frenzy.filter((x) => x > now); applyPerks(); }
+    // 광란: 5초 동안 못 맞히면 겹이 줄어든다. 줄어든 만큼 연사를 되돌린다
+    const fzNow = frenzyStacks(frenzy, now);
+    if (fzNow !== frenzyOn) { frenzyOn = fzNow; applyPerks(); }
     // 탄약 제조: 1초마다 탄창 크기의 일정 비율을 예비 탄에
     if (perks.ammoRegen > 0 && myAlive && phase === 'wave' && world.internals) {
       ammoAcc += dt;
@@ -789,10 +865,11 @@ export function createHordeClient(o) {
     const me = last && last.players.find((p) => p.id === meId);
     const hit = zombieHitDamage(c, perks, { boss: !!(z && z.boss), hpFrac: z ? z.hpFrac : 1 }, { myHpFrac: me ? me.hp / Math.max(1, me.maxHp) : 1, nth: wave ? 0 : myShot.n, air: airNow() });
     if (!hit) return;
-    // 광란: 총으로 맞힐 때마다 한 겹(칼·검기·수류탄은 쌓지 않는다). 가장 오래된 겹부터 7초 뒤에 끝난다
+    // 광란: 총으로 맞힐 때마다 한 겹(칼·검기·수류탄은 쌓지 않는다). 맞히면 5초 기다림이 처음부터 다시 시작한다
     if (perks.frenzy > 0 && !wave && !hit.melee) {
-      frenzy.push(performance.now() + FRENZY_MS);
-      if (frenzy.length > FRENZY_MAX) frenzy.shift();
+      const now = performance.now();
+      frenzy = { n: Math.min(FRENZY_MAX, frenzyStacks(frenzy, now) + 1), at: now };
+      frenzyOn = frenzy.n;
       applyPerks();
     }
     const at = Array.isArray(c.point) ? c.point : z ? [z.pos[0], z.pos[1] + 1.7, z.pos[2]] : null;
@@ -819,6 +896,7 @@ export function createHordeClient(o) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    codexFlush(true);
     for (const f of offs) { try { f(); } catch (e) { /* ignore */ } }
     if (offHit) offHit();
     if (offBlast) offBlast();

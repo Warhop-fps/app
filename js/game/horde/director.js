@@ -37,7 +37,7 @@ import { computePerks, perkMaxHp, makeOffer, encodeCards, cardById } from './car
 import { BOSSES, bossById, pickBosses, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { BLAST_MUL, targetDamageMul, nadeDamage, zombieHitDamage } from './damage.js';
 import {
-  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, applyHordeSnapshot, hordeSummary
+  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
 } from './wire.js';
 
 const DECOY_PREFIX = '#d';        // 분신 표적 번호(사람 id와 겹치지 않게)
@@ -79,16 +79,15 @@ const HOP_MIN_UP = 1.3;        // 러너가 뛰어오르는 높이 차이의 최
 const HOP_ARC = 2.2;           // 뛰어오를 때 출발점과 내려설 자리를 잇는 직선보다 가운데에서 더 솟는 높이(m). 벽 앞에서 뛰어도 위 모서리를 넘는다
 const VEL_MAX = 12;            // 사람 속도 추정의 상한(m/s). 부활·끌려감 같은 순간 이동이 튀지 않게
 const NADE_RADIUS = (getDef('gr_frag') && getDef('gr_frag').explosion && getDef('gr_frag').explosion.radius) || 5;
-// 질풍검(ml_yasuo): 10초 안에 두 번 맞히면 세 번째 공격이 바닥을 타고 앞으로 가는 충격파가 된다
+// 어느 검사의 검(ml_yasuo, 요청 2026-12-02로 옛 동작을 되살림): 10초 안에 두 번 맞히면 세 번째 공격이 회오리가 된다.
+// 회오리는 맞은 좀비를 띄우고 잠깐 묶는다. 보스에 닿으면 그 보스 뒤 공중으로 옮겨 2초 무적 · 공중 연타(칼 찌르기 피해 합계 10배) 뒤 착지
 const YASUO_STACK_MS = 10000;
-const SWORD_WAVE_SPEED = 20;       // 충격파가 바닥을 타고 나아가는 속도(m/s)
-const SWORD_WAVE_RANGE = 14;       // 충격파가 가는 거리(m)
-const SWORD_WAVE_HALF0 = 1.0;      // 출발점의 반폭(m). 갈수록 넓어져 부채꼴로 퍼진다
-const SWORD_WAVE_HALF1 = 2.2;      // 끝의 반폭(m)
-const SWORD_WAVE_BOSS_MUL = 10;    // 충격파에 처음 맞은 보스 하나만 칼 피해 10배(나머지는 칼 피해 그대로)
-const SWORD_WAVE_STAGGER_MS = 600; // 맞은 좀비가 비틀거려 멈추는 시간(보스는 절반)
-const SWORD_WAVE_SLOW_MS = 2000;   // 그 뒤 느려지는 시간
-const SWORD_WAVE_SLOW_MUL = 0.5;   // 느려지는 동안의 이동 속도 배율
+const YASUO_TORNADO_SPEED = 16;    // 회오리가 나아가는 속도(m/s)
+const YASUO_TORNADO_RANGE = 14;    // 회오리가 가는 거리(m)
+const YASUO_TORNADO_RADIUS = 1.1;  // 회오리가 맞히는 반지름(m, 좀비 몸 반지름을 더한다)
+const YASUO_ULT_MS = 2000;         // 공중 연타 시간(그동안 무적, 보스는 묶인다)
+const YASUO_ULT_COOLDOWN_MS = 60000;   // 공중 연타를 다시 쓰기까지(요청 2026-12-03). 그동안 회오리는 보스에게 보통 피해만 준다
+const YASUO_ULT_AOE_R = 6;         // 공중 연타 칼날 폭풍: 보스 둘레 이 반지름(m) 안의 다른 좀비도 타격마다 함께 벤다
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const num = (v, d = 0) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : d);
@@ -119,6 +118,7 @@ const rangedOf = (Z) => (Z.t ? Z.t.ranged : Z.boss ? Z.boss.ranged : null) || nu
  * @param {number} [o.startStage=1]  시험용: 이 스테이지부터
  * @param {Array<{x,y,z}>} [o.gates]  좀비 문(좀비 전용 맵의 spawns.charterer, 바닥 높이 y 포함). 주면 좀비는 여기서만 나온다
  * @param {Array<object>} [o.wire]  가시 철조망 상자(maps/collision.js hordeWire). 안에 선 사람은 0.5초마다 dps × 피해 배율로 닳는다
+ * @param {object} [o.train]  열차(maps/collision.js hordeTrain, 지하철). 있으면 좀비는 열차가 서서 문이 열린 동안에만 좀비 문으로 나온다
  */
 export function createHorde(o = {}) {
   const R = Object.freeze({ ...HORDE, ...(o.rules || {}) });
@@ -129,6 +129,7 @@ export function createHorde(o = {}) {
     .filter((g) => g && Number.isFinite(+g.x) && Number.isFinite(+g.z))
     .map((g) => [+g.x, Number.isFinite(+g.y) ? +g.y : NaN, +g.z]);
   const wire = Array.isArray(o.wire) ? o.wire : [];
+  const train = o.train && typeof o.train === 'object' ? o.train : null;
   const getPositions = typeof o.getPositions === 'function' ? o.getPositions : () => ({});
   const seed = (num(o.seed, 0) >>> 0) || ((Math.random() * 4294967296) >>> 0) || 1;
   const rng = makeRng(hashSeed(seed, 'run'));
@@ -137,7 +138,10 @@ export function createHorde(o = {}) {
   const S = {
     phase: 'warmup', stage: Math.max(0, (num(o.startStage, 1) | 0) - 1), firstStage: Math.max(1, num(o.startStage, 1) | 0), clock: 0, phaseEnd: 0, startedAt: null, endedAt: null,
     queue: [], spawnAt: 0, total: 0, killedStage: 0, nextZ: 1, nextFx: 1, nextProj: 1, nextHaz: 1, nextLoot: 1, nextField: 1, nextDecoy: 1,
-    birdAt: [],                       // 이번 스테이지에 공중 자폭 새가 나올 시각(앞이 빠르다). 그때 살아 있는 사람마다 한 마리
+    birdAt: [],                       // 이번 스테이지에 공중 자폭 새가 나올 시각(앞이 빠르다)
+    // 열차(train이 있는 맵): state = gone(없음) · arrive(들어오는 중) · open(서서 문을 열었다, 좀비가 나온다) · close(문을 닫는 중) · depart(떠나는 중),
+    // at = 그 단계에 들어간 시각, emptyAt = 열린 채로 나올 좀비가 다 나온 시각
+    train: { state: 'gone', at: 0, emptyAt: null },
     flowAt: -Infinity, flowOk: false, recentBosses: [], over: null, disposed: false,
     // 스테이지 시간(stageEnd = 끝나는 시각). 증강을 고르는 동안은 시계(clock)가 멈추므로 남은 시간도 그대로다
     stageEnd: 0, cardsLeft: 0, offerRound: 0,
@@ -155,7 +159,7 @@ export function createHorde(o = {}) {
   const fxList = [];                  // { id, kind, x, y, z, r, at }
   const shotCounts = new Map();       // 사수 → { shotId, n } (관통 순서)
   const waveCounts = new Map();       // 사수 → Map(검기 shotId → 맞힌 수). 최근 검기 몇 개만 기억한다
-  const swordWaves = [];              // 방장 판정 질풍검 충격파 { owner, pos, dir, left, hit, bossDone }
+  const yasuoTornadoes = [];          // 방장 판정 회오리 { owner, pos, dir, left, hit }
 
   const revives = new Map();          // 쓰러진 사람 id → { by: 살리는 사람 id, ms: 누른 시간, seen: 마지막 신호 시각 } (멀티)
   let acc = 0;
@@ -175,7 +179,7 @@ export function createHorde(o = {}) {
       vel: [0, 0, 0], movedAt: 0,     // 위치가 바뀐 간격으로 잰 수평 속도(m/s)와 마지막으로 움직인 시각. 보스 도약·침이 앞질러 노린다
       knockSeq: 0, knockAt: -Infinity, knockV: null,   // 좀비에게 맞아 밀려남: 번호, 시각, 속도 [x, y, z](m/s). 스냅샷에 knockKeepMs 동안 싣는다
       downPos: null, downAt: 0,       // 쓰러진 자리 [x, y, z]와 시각(멀티에서 동료가 여기서 살린다)
-      yasuoHits: 0, yasuoExpires: 0, yasuoSwing: null, yasuoLastAt: -Infinity, yasuoLastShot: 0,
+      yasuoHits: 0, yasuoExpires: 0, yasuoSwing: null, yasuoLastAt: -Infinity, yasuoLastShot: 0, yasuoUlt: null, yasuoUltReadyAt: 0,
       joinedStage: S.stage
     };
     return P;
@@ -218,7 +222,8 @@ export function createHorde(o = {}) {
     for (const P of players.values()) {
       const r = raw[P.id];
       const p = pos3(r);
-      if (p) { trackVelocity(P, p); P.pos = p; }
+      // 공중 연타 중에는 방장이 정한 보스 뒤 자리에 묶여 있다(화면이 보낸 자리를 쓰지 않는다)
+      if (p && !P.yasuoUlt) { trackVelocity(P, p); P.pos = p; }
       // 방패(바라보는 방향·든 무기 슬롯)와 공중 강타(점프 중)가 읽는다. 모르면 비워 둔다(방패는 쓰이지 않는다)
       if (p && r && !Array.isArray(r)) {
         P.yaw = Number.isFinite(+r.yaw) ? +r.yaw : null;
@@ -258,7 +263,7 @@ export function createHorde(o = {}) {
     P.hitUntil = 0;
     P.burnUntil = P.burnNext = P.noHealUntil = 0;
     P.downPos = null;
-    P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
+    P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null;
     P.yasuoLastAt = -Infinity; P.yasuoLastShot = 0;
     revives.delete(P.id);
     const sp = playerSpawn(i);
@@ -283,15 +288,14 @@ export function createHorde(o = {}) {
     return ev;
   }
 
-  /** 인원이 많을수록 좀비가 늘고 보스가 단단해진다(혼자 1배, 4명이면 좀비 2.35배·보스 체력 3.1배) */
-  const crowd = () => Math.max(1, Math.min(R.maxPlayers, connected().length));
   function buildQueue(stage) {
     const q = [];
     // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나
     const final = FINAL_BOSS && isFinalStage(stage, R);
     const nb = final ? 0 : bossCount(stage, R);
     const mix = zombieMix(stage);
-    let n = Math.round(zombieCount(stage) * (1 + 0.45 * (crowd() - 1)));
+    // 좀비 수·체력은 인원과 상관없이 혼자 할 때와 같다(요청 2026-12-02)
+    let n = zombieCount(stage);
     if (final || nb) n = Math.round(n * 0.5);
     if (final) q.push({ boss: FINAL_BOSS.id });
     if (nb) {
@@ -310,13 +314,15 @@ export function createHorde(o = {}) {
     S.total = S.queue.length;
     S.killedStage = 0;
     S.spawnAt = S.clock + 900;
+    trainArrive();
     S.stageEnd = S.clock + R.stageMs;
     S.birdAt = birdTimes(S.stage, R).map((ms) => S.clock + ms);
     for (const Z of zombies.values()) if (isBird(Z) && Z.state !== 'dead') vanishBird(Z);
     if (S.startedAt == null) S.startedAt = S.clock;
-    swordWaves.length = 0;
+    yasuoTornadoes.length = 0;
     for (const P of players.values()) {
       P.secondUsed = false;
+      if (P.yasuoUlt) landYasuo(P, ev);
       P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
     }
     const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final }; });
@@ -373,7 +379,7 @@ export function createHorde(o = {}) {
     ev.push({ type: 'levelUp', level: S.level, ups });
   }
 
-  /** 증강 제안 하나를 만든다. 보물 상자 몫이 남아 있으면 첫 장은 영웅 이상 */
+  /** 증강 제안 하나를 만든다. 보물 상자 몫이 남아 있으면 모든 장이 영웅 이상 */
   function giveOffer(P) {
     const count = 3 + Math.round(P.perks.offers || 0);
     const chest = P.chestPicks > 0;
@@ -391,7 +397,7 @@ export function createHorde(o = {}) {
   const randomCard = (P) => P.offer.cards[Math.floor(rng() * P.offer.cards.length)];
 
   /** 증강을 고르는 중이거나 고른 직후라 무적인가(동료가 살려 일어난 직후도) */
-  const invulnerable = (P) => !!(P && (P.offer || S.clock < P.invulnUntil));
+  const invulnerable = (P) => !!(P && (P.offer || P.yasuoUlt || S.clock < P.invulnUntil));
 
   /** 좀비가 노릴 수 있는가: 살아 있고 자리를 알며, 증강을 고르는 중이 아니다(멀티에서 고르는 사람은 좀비가 쫓지 않는다). 분신도 같은 검사를 쓴다 */
   const targetable = (T) => !!(T && T.alive && T.pos && !T.offer);
@@ -457,8 +463,8 @@ export function createHorde(o = {}) {
       cleared: Math.max(0, S.stage - S.firstStage)
     };
     zombies.clear();
-    swordWaves.length = 0;
-    for (const P of players.values()) { P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; }
+    yasuoTornadoes.length = 0;
+    for (const P of players.values()) { P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null; }
     projectiles.length = 0;
     hazards.length = 0;
     revives.clear();
@@ -477,6 +483,7 @@ export function createHorde(o = {}) {
     if (P.alive) {
       if (inst.heal) healPlayer(P, inst.heal);
       if (inst.healPct) healPlayer(P, P.maxHp * inst.healPct);
+      if (inst.shield) P.shield += inst.shield;   // 응급 처치: 고른 순간 보호막을 더한다(스테이지 시작의 채우기는 더 큰 값을 남긴다)
       // 최대 체력이 늘면 늘어난 만큼 함께 차오른다(체력 카드가 아니어도)
       if (P.maxHp > beforeMax && !inst.heal) healPlayer(P, P.maxHp - beforeMax);
     } else if (P.maxHp > beforeMax) P.hp = Math.min(P.maxHp, P.hp + (P.maxHp - beforeMax));
@@ -530,13 +537,14 @@ export function createHorde(o = {}) {
     }
     return out;
   }
-  /** 사람에게서 떨어진, 될 수 있으면 보이지 않는 자리. minDist를 못 맞추면 가장 먼 후보 */
+  /** 사람에게서 떨어진, 될 수 있으면 보이지 않는 자리. minDist를 못 맞추면 가장 먼 후보. 열차 맵은 열차 문 중 아무 곳(요청 2026-12-03) */
   function pickSpawnPoint(minDist) {
     const alive = aliveList().map((P) => P.pos).filter(Boolean);
     const cands = spawnCandidates();
     if (!cands.length) return [0, 0, 0];
-    let best = null, bestScore = -Infinity;
-    for (let i = 0; i < cands.length; i++) {
+    const random = !!(train && gates.length);
+    let best = random ? cands[Math.floor(rng() * cands.length) % cands.length] : null, bestScore = -Infinity;
+    for (let i = 0; i < cands.length && !random; i++) {
       const c = cands[(i + Math.floor(rng() * cands.length)) % cands.length];
       let dmin = Infinity;
       for (const p of alive) dmin = Math.min(dmin, hyp2(c[0] - p[0], c[2] - p[2]));
@@ -550,6 +558,7 @@ export function createHorde(o = {}) {
       }
       if (score > bestScore) { bestScore = score; best = c; }
     }
+    if (!best) best = cands[0];   // 점수가 모두 NaN일 때만
     const y = Number.isFinite(best[1]) ? best[1] : world ? getGroundY(world, best[0], best[2], 2) : 0;
     // 좀비 문: 한 자리에 겹쳐 서지 않게 문 둘레 1 m 안의 같은 높이 걷기 칸으로 흩는다
     if (gates.length && nav && typeof nav.nearestWalkable === 'function') {
@@ -567,12 +576,13 @@ export function createHorde(o = {}) {
     const jitter = 0.92 + rng() * 0.16;
     const base = boss || t;
     const fly = !!base.flying;
-    const maxHp = Math.round((boss ? boss.hp * bossHpMul(stage) * (1 + 0.7 * (crowd() - 1)) : t.fixedHp ? t.hp : t.hp * hpMul(stage)) * (extra.hpMul || 1));
+    const maxHp = Math.round((boss ? boss.hp * bossHpMul(stage) : t.fixedHp ? t.hp : t.hp * hpMul(stage)) * (extra.hpMul || 1));
     const Z = {
       id, t, boss, fly, code: boss ? BOSS_CODE_BASE + boss.code : t.code,
       body: { pos: [at[0], at[1] + (fly ? FLY_HEIGHT : 0), at[2]], vel: [0, 0, 0], onGround: !fly },
       yaw: rng() * Math.PI * 2, hp: maxHp, maxHp,
-      dmg: base.damage * dmgMul(stage), speed: base.speed * (boss ? 1 : speedMul(stage)) * (boss ? 1 : jitter),
+      // fixedDamage(사신): 평타 피해가 스테이지 배율 없이 정해져 있다
+      dmg: base.damage * (boss && boss.fixedDamage ? 1 : dmgMul(stage)), speed: base.speed * (boss ? 1 : speedMul(stage)) * (boss ? 1 : jitter),
       range: base.range, radius: Math.min(0.5, base.radius), scale: base.scale,
       attackMs: base.attackMs, windupMs: base.windupMs,
       state: 'rise', until: S.clock + (boss ? 1800 : 650), attackReady: S.clock + 900,
@@ -588,8 +598,35 @@ export function createHorde(o = {}) {
     return Z;
   }
 
+  /** 열차 단계 바꾸기. again = 떠난 뒤 곧바로 다시 들어온다(떠나는 중에 다음 스테이지가 시작됨) */
+  function setTrain(state, again = false) { S.train = { state, at: S.clock, emptyAt: null, again }; }
+  /**
+   * 스테이지가 시작할 때 열차: 없으면 새로 들어오고, 들어오는 중이거나 서 있으면 그대로(새 스테이지 좀비도 그 문으로 나온다),
+   * 문을 닫거나 떠나는 중이면 다 떠난 뒤 다시 들어온다
+   */
+  function trainArrive() {
+    if (!train) return;
+    const st = S.train.state;
+    if (st === 'gone') setTrain('arrive');
+    else if (st === 'open') S.train.emptyAt = null;
+    else if (st === 'close' || st === 'depart') S.train.again = true;
+  }
+  /** 열차 한 간격: 들어와 서면 문을 열고, 그 스테이지의 좀비가 다 나온 뒤 waitMs가 지나면 문을 닫고 떠난다 */
+  function stepTrain() {
+    const tr = S.train, since = S.clock - tr.at;
+    if (tr.state === 'arrive' && since >= train.arriveMs) setTrain('open');
+    else if (tr.state === 'open') {
+      if (S.queue.length) tr.emptyAt = null;
+      else if (tr.emptyAt == null) tr.emptyAt = S.clock;
+      else if (S.clock - tr.emptyAt >= train.waitMs) setTrain('close');
+    } else if (tr.state === 'close' && since >= train.closeMs) setTrain('depart', tr.again);
+    else if (tr.state === 'depart' && since >= train.departMs) setTrain(tr.again ? 'arrive' : 'gone');
+  }
+  /** 좀비가 나올 수 있는가: 열차가 없는 맵은 늘, 열차 맵은 열차가 서서 문이 다 열린 동안만 */
+  const doorsOpen = () => !train || (S.train.state === 'open' && S.clock - S.train.at >= train.openMs);
+
   function spawnTick(ev) {
-    if (S.clock < S.spawnAt || !S.queue.length) return;
+    if (S.clock < S.spawnAt || !S.queue.length || !doorsOpen()) return;
     let alive = 0;
     for (const Z of zombies.values()) if (Z.state !== 'dead' && !Z.boss && !Z.summoned && !isBird(Z)) alive++;
     const cap = S.queue.some((x) => x.boss) || [...zombies.values()].some((Z) => Z.boss && Z.state !== 'dead') ? R.maxAliveBoss : R.maxAlive;
@@ -600,6 +637,7 @@ export function createHorde(o = {}) {
       S.queue.shift();
       const at = pickSpawnPoint(next.boss ? R.spawnSafeM + 6 : R.spawnSafeM);
       const Z = makeZombie(next, at);
+      if (train) Z.state = 'move';   // 열차 문에서 걸어 나온다(땅에서 솟지 않는다)
       if (Z.boss) ev.push({ type: 'bossSpawn', z: Z.id, boss: Z.boss.id, name: Z.boss.name });
       else alive++;
     }
@@ -614,22 +652,31 @@ export function createHorde(o = {}) {
     return false;
   }
   /**
-   * 새가 나올 시각이 되면 그때 살아 있는 사람마다 한 마리씩, 그 사람만 노리게 내보낸다(쓰러진 사람 몫은 나오지 않는다).
+   * 새가 노릴 사람: 살아 있는 사람 중 가장 높은 곳(발 높이)에 있는 사람. 0.3 m 안으로 비슷하면 그중 무작위. 없으면 null
+   */
+  function birdPrey() {
+    let top = -Infinity;
+    const list = aliveList().filter((P) => P.pos);
+    for (const P of list) top = Math.max(top, P.pos[1]);
+    const tied = list.filter((P) => P.pos[1] >= top - 0.3);
+    return tied.length ? tied[Math.floor(rng() * tied.length) % tied.length].id : null;
+  }
+  /**
+   * 새가 나올 시각이 되면 한 마리가 그때 가장 높은 곳에 있는 사람을 노리고 나온다(인원과 상관없이 시각마다 한 마리).
    * 그 전에 스테이지의 좀비를 다 잡았으면 건너뛴다
    */
   function birdTick() {
     while (S.birdAt.length && S.clock >= S.birdAt[0]) {
       S.birdAt.shift();
       if (!stageBusy()) continue;
-      for (const P of aliveList()) {
-        if (!P.pos) continue;
-        const Z = makeZombie({ type: 'bird' }, pickSpawnPoint(R.spawnSafeM));
-        Z.prey = P.id;
-        Z.state = 'move';   // 공중에서 나온다(땅에서 솟아오르지 않는다)
-      }
+      const prey = birdPrey();
+      if (!prey) continue;
+      const Z = makeZombie({ type: 'bird' }, pickSpawnPoint(R.spawnSafeM));
+      Z.prey = prey;
+      Z.state = 'move';   // 공중에서 나온다(땅에서 솟아오르지 않는다)
     }
   }
-  /** 자폭 새가 터지지 않고 사라진다(노리던 사람이 쓰러짐·나감·스테이지가 넘어감). 처치가 아니라 경험치·보급품이 없다 */
+  /** 자폭 새·해골이 터지지 않고 사라진다(노릴 사람이 없음·스테이지가 넘어감). 처치가 아니라 경험치·보급품이 없다 */
   function vanishBird(Z) {
     Z.hp = 0; Z.state = 'dead'; Z.deadAt = S.clock; Z.killer = null; Z.exploded = true;
   }
@@ -639,8 +686,14 @@ export function createHorde(o = {}) {
    */
   function stepBird(Z, dt, ev) {
     const k = Z.t.kamikaze;
-    const T = players.get(Z.prey);
-    if (!T || !T.connected || !T.alive || !T.pos) { vanishBird(Z); return; }
+    let T = players.get(Z.prey);
+    if (!T || !T.connected || !T.alive || !T.pos) {
+      // 새는 그때 가장 높은 곳의 사람을 다시 노리고, 해골은 사라진다
+      const next = k.seek === 'highest' ? birdPrey() : null;
+      T = next ? players.get(next) : null;
+      if (!T) { vanishBird(Z); return; }
+      Z.prey = T.id;
+    }
     if (S.clock - Z.bornAt > k.lifeMs) { birdBlast(Z, ev); return; }
     const p = Z.body.pos;
     const lift = BIRD_BODY * Z.scale;
@@ -810,7 +863,7 @@ export function createHorde(o = {}) {
   function downPlayer(P, ev) {
     if (!P.alive) return;
     P.alive = false;
-    P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
+    P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null;
     P.hp = 0;
     P.downs++;
     // 쓰러진 자리(멀티에서 동료가 여기서 살린다). 이 사람이 하던 살리기는 끊긴다.
@@ -911,6 +964,12 @@ export function createHorde(o = {}) {
       if (P.perks.lifesteal > 0) healPlayer(P, real * P.perks.lifesteal * area);
       if (P.perks.hitHeal > 0) healPlayer(P, P.perks.hitHeal * area);
       if (P.perks.slow > 0) { Z.slowUntil = S.clock + frostSlowMs(P.perks.slow, R); Z.slowMul = 1 - clamp(P.perks.slow, 0, 0.6); }
+      // 최종 보스(사신): 누가 주든 피해 R.finalXpDmg마다 팀 경험치 1(남은 몫은 보스에 쌓아 둔다)
+      if (Z.boss && Z.boss.final && R.finalXpDmg > 0) {
+        Z.xpDmg = (Z.xpDmg || 0) + real;
+        const n = Math.floor(Z.xpDmg / R.finalXpDmg);
+        if (n > 0) { Z.xpDmg -= n * R.finalXpDmg; addXp(n, ev); }
+      }
     }
     if (Z.hp <= 0) killZombie(Z, P, info, ev);
     return real;
@@ -951,6 +1010,7 @@ export function createHorde(o = {}) {
   /* ------------------------------------------------------------------ 바닥 보급품 */
   /**
    * 쓰러진 좀비가 보급품을 떨어뜨린다: 일반 좀비는 구급 상자 5%·탄창 5%(잡은 사람의 증강만큼 더), 보스는 보물 상자 하나, 보스가 불러낸 좀비는 없음.
+   * 공중에서 쓰러지면(비행 좀비·보스) 그 자리에서 떨어져 아래 바닥에 닿으면 멈춘다(fallLoot).
    * 상한을 넘으면 가장 오래된 것부터 치운다(보물 상자는 치우지 않는다)
    */
   function dropLoot(Z, P) {
@@ -959,12 +1019,28 @@ export function createHorde(o = {}) {
     const kind = Z.boss ? 'chest' : rollDrop(rng, R.medChance + (k ? k.medDrop : 0), R.magChance + (k ? k.ammoDrop : 0));
     if (!kind) return;
     const p = Z.body.pos;
-    let y = p[1];
-    if (world) { const g = getGroundY(world, p[0], p[2], p[1] + 1.2); if (Number.isFinite(g) && g > p[1] - 3) y = g; }
-    const L = { id: S.nextLoot++, kind, x: p[0], y, z: p[2], until: S.clock + (kind === 'chest' ? R.chestMs : R.lootMs) };
+    const L = { id: S.nextLoot++, kind, x: p[0], y: p[1], z: p[2], until: S.clock + (kind === 'chest' ? R.chestMs : R.lootMs) };
+    settleLoot(L);
     loot.set(L.id, L);
     if (loot.size > R.maxLoot) {
       for (const [id, old] of loot) { if (loot.size <= R.maxLoot) break; if (old.kind !== 'chest') loot.delete(id); }
+    }
+  }
+  /** 보급품 아래 바닥을 찾는다. 조금 묻혔으면 바닥 위로 올리고, 떠 있으면 떨어질 바닥(fallY)과 낙하 속도(vy)를 단다 */
+  function settleLoot(L) {
+    if (!world) return;
+    const g = getGroundY(world, L.x, L.z, L.y + 1.2);
+    if (!Number.isFinite(g)) return;
+    if (g >= L.y - 0.05) L.y = g;
+    else { L.fallY = g; L.vy = 0; }
+  }
+  /** 떨어지는 보급품: 중력으로 내려가다 바닥(fallY)에 닿으면 멈춘다 */
+  function fallLoot(dt) {
+    for (const L of loot.values()) {
+      if (L.fallY == null) continue;
+      L.vy += GRAVITY * dt;
+      L.y += L.vy * dt;
+      if (L.y <= L.fallY) { L.y = L.fallY; delete L.fallY; delete L.vy; }
     }
   }
   function expireLoot() {
@@ -986,7 +1062,7 @@ export function createHorde(o = {}) {
     const e = { type: 'loot', id: L.id, kind: L.kind, by: P.id };
     if (L.kind === 'med') e.heal = Math.round(healPlayer(P, R.medHeal + (P.perks.medHeal || 0)));
     const ev = [e];
-    // 보물 상자: 주운 사람이 증강 하나를 고른다(첫 장은 영웅 이상). 바로 증강 고르기로 간다
+    // 보물 상자: 주운 사람이 증강 하나를 고른다(모든 장이 영웅 이상). 바로 증강 고르기로 간다
     if (L.kind === 'chest') { P.picks++; P.chestPicks++; maybeCards(ev); }
     return ev;
   }
@@ -1152,7 +1228,7 @@ export function createHorde(o = {}) {
     if (S.phase !== 'wave') return [{ type: 'reject', reason: 'not_wave' }];
     const P = players.get(String(c.attackerId));
     const def = getDef('ml_yasuo');
-    if (!P || !P.connected || !P.alive || P.offer) return [{ type: 'reject', reason: 'dead_attacker' }];
+    if (!P || !P.connected || !P.alive || P.offer || P.yasuoUlt) return [{ type: 'reject', reason: 'dead_attacker' }];
     if (c.weaponId !== 'ml_yasuo' || !P.cards.includes('yasuoSword') || !def?.melee || c.kind !== 'yasuoSwing') return [{ type: 'reject', reason: 'bad_weapon' }];
     const shot = c.shotId;
     if (!Number.isSafeInteger(shot) || shot <= P.yasuoLastShot) return [{ type: 'reject', reason: 'bad_shot' }];
@@ -1168,10 +1244,10 @@ export function createHorde(o = {}) {
     P.yasuoLastAt = S.clock;
     if (!finisher) return [];
     P.yasuoHits = 0; P.yasuoExpires = 0;
-    const pos = [P.pos[0], P.pos[1] + 0.6, P.pos[2]];
-    const ms = Math.round(SWORD_WAVE_RANGE / SWORD_WAVE_SPEED * 1000);
-    swordWaves.push({ owner: P.id, pos, dir, left: SWORD_WAVE_RANGE, hit: new Set(), bossDone: false });
-    return [{ type: 'yasuo', kind: 'shockwave', by: P.id, pos: P.pos.slice(), dir: dir.slice(), ms, range: SWORD_WAVE_RANGE }];
+    const pos = [P.pos[0], P.pos[1] + 0.9, P.pos[2]];
+    const ms = Math.round(YASUO_TORNADO_RANGE / YASUO_TORNADO_SPEED * 1000);
+    yasuoTornadoes.push({ owner: P.id, pos: pos.slice(), dir, left: YASUO_TORNADO_RANGE, hit: new Set() });
+    return [{ type: 'yasuo', kind: 'tornado', by: P.id, pos, dir: dir.slice(), ms }];
   }
 
   function claimHit(c = {}) {
@@ -1191,8 +1267,8 @@ export function createHorde(o = {}) {
     const yasuo = def.id === 'ml_yasuo';
     if (yasuo) {
       const sw = P.yasuoSwing;
-      // 칼은 광역이라 한 번 휘두르기로 여러 좀비를 맞힐 수 있다(질풍검 연속 적중은 휘두르기마다 한 번만 센다)
-      if (P.offer || !sw || sw.id !== c.shotId || S.clock - sw.at > 1200 || (c.kind !== 'slash' && c.kind !== 'stab')) return [{ type: 'reject', reason: 'bad_swing' }];
+      // 칼은 광역이라 한 번 휘두르기로 여러 좀비를 맞힐 수 있다(연속 적중은 휘두르기마다 한 번만 센다). 공중 연타 중에는 휘두르지 않는다
+      if (P.offer || P.yasuoUlt || !sw || sw.id !== c.shotId || S.clock - sw.at > 1200 || (c.kind !== 'slash' && c.kind !== 'stab')) return [{ type: 'reject', reason: 'bad_swing' }];
       const zp = Z.body.pos, op = sw.origin;
       const dx = zp[0] - op[0], dz = zp[2] - op[2], d = hyp2(dx, dz);
       const reach = Math.max(def.melee.slash.range, def.melee.stab.range) + MELEE_SLACK + (Z.boss ? 1.2 : 0);
@@ -1245,45 +1321,109 @@ export function createHorde(o = {}) {
     maybeCards(ev);
     return ev;
   }
-  /** 질풍검 충격파가 맞힌 좀비: 칼 찌르기 피해(처음 맞은 보스 하나는 10배), 잠깐 비틀거림, 그 뒤 느려짐. 띄우거나 밀지 않는다 */
-  function swordWaveHit(P, Z, w, ev) {
-    const boss = !!Z.boss;
-    const hit = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
-      { boss, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
-    const mul = boss && !w.bossDone ? SWORD_WAVE_BOSS_MUL : 1;
-    if (boss) w.bossDone = true;
-    const stagger = boss ? SWORD_WAVE_STAGGER_MS / 2 : SWORD_WAVE_STAGGER_MS;
-    Z.frozenUntil = Math.max(Z.frozenUntil || 0, S.clock + stagger);
-    if (!boss && Z.state === 'wind') Z.state = 'move';
-    Z.slowUntil = Math.max(Z.slowUntil || 0, S.clock + stagger + SWORD_WAVE_SLOW_MS);
-    Z.slowMul = Math.min(Z.slowMul || 1, SWORD_WAVE_SLOW_MUL);
-    if (hit) hurtZombie(Z, hit.dmg * mul, P, { kind: 'melee' }, ev);
+  /** 보스 뒤 1.7 m · 2.4 m 위의 공중 연타 자리. 방장 위치와 보스 방향으로만 계산한다 */
+  function yasuoBehind(Z) {
+    const p = Z.body.pos;
+    return [p[0] + Math.sin(Z.yaw) * 1.7, p[1] + 2.4, p[2] + Math.cos(Z.yaw) * 1.7];
   }
 
-  /** 충격파는 적중 주장 없이 방장이 직접 이동·충돌 판정한다. 바닥을 타고 앞으로 가며 갈수록 넓어진다. 벽 너머의 좀비는 맞지 않는다. */
-  function stepSwordWaves(dt, ev) {
-    for (let i = swordWaves.length - 1; i >= 0; i--) {
-      const w = swordWaves[i];
-      const P = players.get(w.owner);
-      if (!P || !P.alive || !P.connected || w.left <= 0) { swordWaves.splice(i, 1); continue; }
-      const step = Math.min(w.left, SWORD_WAVE_SPEED * dt);
-      const gone = SWORD_WAVE_RANGE - w.left;
-      const x0 = w.pos[0], z0 = w.pos[2], x1 = x0 + w.dir[0] * step, z1 = z0 + w.dir[2] * step;
-      if (world && !lineOfSight(world, [x0, w.pos[1], z0], [x1, w.pos[1], z1])) { swordWaves.splice(i, 1); continue; }
-      w.pos[0] = x1; w.pos[2] = z1; w.left -= step;
-      const feet = w.pos[1] - 0.6;
-      for (const Z of zombies.values()) {
-        if (Z.state === 'dead' || w.hit.has(Z.id)) continue;
-        const zp = Z.body.pos, along = clamp((zp[0] - x0) * w.dir[0] + (zp[2] - z0) * w.dir[2], 0, step);
-        const half = SWORD_WAVE_HALF0 + (SWORD_WAVE_HALF1 - SWORD_WAVE_HALF0) * clamp((gone + along) / SWORD_WAVE_RANGE, 0, 1);
-        if (hyp2(zp[0] - x0 - w.dir[0] * along, zp[2] - z0 - w.dir[2] * along) > half + Z.radius ||
-          Math.abs(zp[1] - feet) > (Z.boss ? 2.4 : 1.6)) continue;
-        if (world && !lineOfSight(world, [x0 + w.dir[0] * along, w.pos[1], z0 + w.dir[2] * along],
-          [zp[0], zp[1] + 1, zp[2]])) continue;
-        w.hit.add(Z.id);
-        swordWaveHit(P, Z, w, ev);
+  /**
+   * 회오리가 보스에 닿았다: 그 보스 뒤 공중으로 옮겨 YASUO_ULT_MS 동안 무적·보스 묶기, 그동안 YASUO_ULT_STRIKES번 나눠 칼 찌르기 피해 합계 10배.
+   * 타격마다 보스 둘레 YASUO_ULT_AOE_R 안의 다른 좀비도 함께 벤다(합계 칼 찌르기 10배). 다시 쓰려면 YASUO_ULT_COOLDOWN_MS를 기다린다
+   */
+  function startYasuoUlt(P, Z, ev) {
+    if (P.yasuoUlt || !P.alive || Z.state === 'dead' || S.clock < P.yasuoUltReadyAt) return false;
+    const stab = (boss, hpFrac) => zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
+      { boss, hpFrac }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
+    const base = stab(true, Z.hp / Z.maxHp);
+    if (!base) return false;
+    const aoe = stab(false, 1);
+    const pos = yasuoBehind(Z);
+    P.yasuoUlt = { z: Z.id, until: S.clock + YASUO_ULT_MS, next: 1, damage: base.dmg * 10 / YASUO_ULT_STRIKES, aoe: aoe ? aoe.dmg * 10 / YASUO_ULT_STRIKES : 0, pos };
+    P.yasuoUltReadyAt = S.clock + YASUO_ULT_COOLDOWN_MS;
+    P.invulnUntil = Math.max(P.invulnUntil, P.yasuoUlt.until);
+    P.pos = pos.slice();
+    Z.frozenUntil = Math.max(Z.frozenUntil || 0, P.yasuoUlt.until);
+    if (Z.state === 'wind') Z.state = 'move';
+    if (Z.skill && Z.skill.phase === 'wind') Z.skill = null;
+    // at = 보스 가슴(시선·칼날 폭풍 가운데), g = 보스 발 높이, r = 칼날 폭풍 반지름
+    ev.push({ type: 'yasuo', kind: 'ult', by: P.id, z: Z.id, pos: pos.slice(), ms: YASUO_ULT_MS, at: yasuoAim(Z), g: Z.body.pos[1], r: YASUO_ULT_AOE_R });
+    return true;
+  }
+  /** 공중 연타 중 시선이 향할 보스 가슴 높이 */
+  function yasuoAim(Z) {
+    const p = Z.body.pos;
+    return [p[0], p[1] + 1.1 * (Z.scale || 1), p[2]];
+  }
+  /** 칼날 폭풍 한 번: 보스 둘레의 다른 좀비(벽 너머·다른 층 제외) */
+  function yasuoAoe(P, Z, dmg, ev) {
+    if (!(dmg > 0)) return;
+    const c = yasuoAim(Z);
+    for (const O of zombies.values()) {
+      if (O === Z || O.state === 'dead') continue;
+      const op = O.body.pos;
+      if (hyp2(op[0] - c[0], op[2] - c[2]) > YASUO_ULT_AOE_R + O.radius || Math.abs(op[1] - Z.body.pos[1]) > 3) continue;
+      if (world && !lineOfSight(world, c, [op[0], op[1] + 1, op[2]])) continue;
+      hurtZombie(O, dmg, P, { kind: 'melee' }, ev);
+    }
+  }
+
+  /** 공중 연타가 끝났다: 보스 뒤(보스가 쓰러졌으면 마지막 자리) 바닥에 내려선다 */
+  function landYasuo(P, ev) {
+    const ult = P.yasuoUlt;
+    if (!ult) return;
+    const Z = zombies.get(ult.z);
+    const air = Z && Z.state !== 'dead' ? yasuoBehind(Z) : ult.pos;
+    const gy = world ? getGroundY(world, air[0], air[2], air[1] + 1) : air[1] - 2.4;
+    const pos = [air[0], Number.isFinite(gy) ? gy : air[1] - 2.4, air[2]];
+    P.yasuoUlt = null;
+    P.pos = pos;
+    ev.push({ type: 'yasuo', kind: 'land', by: P.id, z: ult.z, pos: pos.slice() });
+  }
+
+  /** 다섯 번에 나눠 정확히 칼 기본 피해 10배. 보스가 먼저 쓰러지면 남은 타격은 생략한다 */
+  function stepYasuoUlts(ev) {
+    for (const P of players.values()) {
+      const ult = P.yasuoUlt;
+      if (!ult || !P.alive) continue;
+      const Z = zombies.get(ult.z);
+      if (Z && Z.state !== 'dead') { ult.pos = yasuoBehind(Z); P.pos = ult.pos.slice(); }
+      while (ult.next <= YASUO_ULT_STRIKES && S.clock >= ult.until - YASUO_ULT_MS + (YASUO_ULT_MS / YASUO_ULT_STRIKES) * ult.next) {
+        ult.next++;
+        if (Z && Z.state !== 'dead') { yasuoAoe(P, Z, ult.aoe, ev); hurtZombie(Z, ult.damage, P, { kind: 'melee' }, ev); }
       }
-      if (w.left <= 0) swordWaves.splice(i, 1);
+      if (S.clock >= ult.until) landYasuo(P, ev);
+    }
+  }
+
+  /** 회오리는 적중 주장 없이 방장이 직접 이동·충돌 판정한다. 맞은 좀비는 띄워 묶고(보스는 공중 연타), 벽 너머의 좀비는 맞지 않는다 */
+  function stepYasuoTornadoes(dt, ev) {
+    for (let i = yasuoTornadoes.length - 1; i >= 0; i--) {
+      const t = yasuoTornadoes[i];
+      const P = players.get(t.owner);
+      if (!P || !P.alive || !P.connected || t.left <= 0) { yasuoTornadoes.splice(i, 1); continue; }
+      const step = Math.min(t.left, YASUO_TORNADO_SPEED * dt);
+      const x0 = t.pos[0], z0 = t.pos[2], x1 = x0 + t.dir[0] * step, z1 = z0 + t.dir[2] * step;
+      if (world && !lineOfSight(world, [x0, t.pos[1], z0], [x1, t.pos[1], z1])) { yasuoTornadoes.splice(i, 1); continue; }
+      t.pos[0] = x1; t.pos[2] = z1; t.left -= step;
+      for (const Z of zombies.values()) {
+        if (Z.state === 'dead' || t.hit.has(Z.id)) continue;
+        const zp = Z.body.pos, along = clamp((zp[0] - x0) * t.dir[0] + (zp[2] - z0) * t.dir[2], 0, step);
+        if (hyp2(zp[0] - x0 - t.dir[0] * along, zp[2] - z0 - t.dir[2] * along) > YASUO_TORNADO_RADIUS + Z.radius ||
+          Math.abs(zp[1] + 0.9 - t.pos[1]) > (Z.boss ? 3.2 : 2.2)) continue;
+        if (world && !lineOfSight(world, [x0 + t.dir[0] * along, t.pos[1], z0 + t.dir[2] * along],
+          [zp[0], zp[1] + 1, zp[2]])) continue;
+        t.hit.add(Z.id);
+        knockZombie(Z, [zp[0] - t.dir[0], zp[1], zp[2] - t.dir[2]], { speed: 10, up: 65 });
+        // 보스: 공중 연타(재사용 대기 중이면 보통 회오리 피해, 대기 시간을 알린다)
+        if (Z.boss && startYasuoUlt(P, Z, ev)) continue;
+        if (Z.boss && !P.yasuoUlt) ev.push({ type: 'yasuo', kind: 'ultCd', by: P.id, leftMs: Math.max(0, Math.round(P.yasuoUltReadyAt - S.clock)) });
+        if (!Z.boss) Z.frozenUntil = Math.max(Z.frozenUntil || 0, S.clock + 1500);
+        const hit = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
+          { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
+        if (hit) hurtZombie(Z, hit.dmg, P, { kind: 'melee' }, ev);
+      }
+      if (t.left <= 0) yasuoTornadoes.splice(i, 1);
     }
   }
 
@@ -1584,7 +1724,7 @@ export function createHorde(o = {}) {
       // 맞으면 좀비 반대쪽으로 밀려난다(큰 좀비일수록 멀리). 사슬꾼의 평타는 기절시키며 공중에 띄운다
       if (d <= reach * 1.3 && Math.abs(dy) < 1.8) {
         const before = T.hitUntil;
-        hurtTarget(T, Z.dmg * (rage ? rage.dmg : 1), Z, ev, { melee: true, knock: clamp(Z.scale, 0.8, 1.8) });
+        hurtTarget(T, Z.dmg * (rage && !(Z.boss && Z.boss.fixedDamage) ? rage.dmg : 1), Z, ev, { melee: true, knock: clamp(Z.scale, 0.8, 1.8) });
         if (Z.t && Z.t.stun && !T.decoy && T.hitUntil !== before) stunPlayer(T, Z.t.stun, ev);
       }
       return;
@@ -2237,6 +2377,7 @@ export function createHorde(o = {}) {
     S.clock += ms;
     if (loot.size) expireLoot();
     const dt = ms / 1000;
+    if (loot.size) fallLoot(dt);
     if (S.phase === 'prep' && S.clock >= S.phaseEnd) beginStage(ev);
     if (!connected().length) { if (S.phase !== 'over' && S.phase !== 'warmup') gameOver(ev, 'left'); return; }
     if (S.phase === 'wave') readPositions();
@@ -2268,9 +2409,11 @@ export function createHorde(o = {}) {
     if (S.phase !== 'wave') return;
     if (revives.size) stepRevives(ms, ev);
     updateFlow();
+    if (train) stepTrain();
     spawnTick(ev);
     birdTick();
-    if (swordWaves.length) stepSwordWaves(dt, ev);
+    if (yasuoTornadoes.length) stepYasuoTornadoes(dt, ev);
+    stepYasuoUlts(ev);
     rebuildGrid();
     for (const Z of zombies.values()) {
       if (S.phase !== 'wave') break;
@@ -2331,7 +2474,7 @@ export function createHorde(o = {}) {
     const ev = [{ type: 'leave', id: P.id }];
     if (P.alive) { P.alive = false; }
     P.offer = null; P.picks = 0; P.chestPicks = 0;
-    P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
+    P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null;
     // 나간 사람은 쓰러진 몸도 없다(다시 들어오면 다음 스테이지에 나온다). 이 사람이 하던 살리기, 이 사람을 살리던 것도 끝
     P.downPos = null;
     revives.delete(P.id);
@@ -2365,7 +2508,10 @@ export function createHorde(o = {}) {
         kn, dn,
         Math.max(0, Math.round((P.burnUntil || 0) - now)), Math.max(0, Math.round((P.burnNext || 0) - now)),
         Math.max(0, Math.round((P.noHealUntil || 0) - now)),
-        [P.yasuoHits, Math.max(0, Math.round(P.yasuoExpires - now)), P.yasuoLastShot, P.yasuoLastShot ? Math.max(0, Math.round(now - P.yasuoLastAt)) : 0]
+        [P.yasuoHits, Math.max(0, Math.round(P.yasuoExpires - now)), P.yasuoLastShot, P.yasuoLastShot ? Math.max(0, Math.round(now - P.yasuoLastAt)) : 0],
+        // 공중 연타: [보스 번호, 남은 ms, 자리 x·y·z(cm), 다음 타격 번호, 한 번 피해, 한 번 칼날 폭풍 피해](없으면 0)
+        P.yasuoUlt ? [P.yasuoUlt.z, Math.max(0, Math.round(P.yasuoUlt.until - now)), ...P.yasuoUlt.pos.map(cm), P.yasuoUlt.next, P.yasuoUlt.damage, P.yasuoUlt.aoe] : 0,
+        Math.max(0, Math.round(P.yasuoUltReadyAt - now))   // 공중 연타 재사용까지 ms
       ]);
     }
     const z = [];
@@ -2402,8 +2548,10 @@ export function createHorde(o = {}) {
     // 불길: [번호, 종류, x, y, z, 반지름(cm), 남은 ms, 전체 ms] · 분신: [번호, x, y, z, 체력 %, 주인 번호(p 순서), 남은 ms]
     const af = fields.map((f) => [f.id, f.kind, cm(f.x), cm(f.y), cm(f.z), cm(f.r), Math.max(0, Math.round(f.until - now)), f.ms]);
     const dc = [...decoys.values()].map((D) => [D.n, cm(D.pos[0]), cm(D.pos[1]), cm(D.pos[2]), Math.ceil((D.hp / D.maxHp) * 100), pids.indexOf(D.owner), Math.max(0, Math.round(D.until - now))]);
-    // 진행 중인 질풍검 충격파는 방장 이전 뒤에도 같은 적을 두 번 맞히지 않도록 적중 번호와 보스 10배를 썼는지를 싣는다.
-    const yt = swordWaves.map((w) => [pids.indexOf(w.owner), cm(w.pos[0]), cm(w.pos[1]), cm(w.pos[2]), w.dir[0], w.dir[2], cm(w.left), [...w.hit], w.bossDone ? 1 : 0]);
+    // 진행 중인 회오리는 방장 이전 뒤에도 같은 적을 두 번 맞히지 않도록 적중 번호를 싣는다.
+    const yt = yasuoTornadoes.map((t) => [pids.indexOf(t.owner), cm(t.pos[0]), cm(t.pos[1]), cm(t.pos[2]), t.dir[0], t.dir[2], cm(t.left), [...t.hit]]);
+    // 열차: [단계 번호(wire.js TRAIN_STATES), 그 단계에 들어간 지 ms](열차 맵만)
+    const tn = train ? [TRAIN_STATES.indexOf(S.train.state), Math.max(0, Math.round(now - S.train.at))] : 0;
     let alive = 0;
     for (const Z of zombies.values()) if (Z.state !== 'dead' && !isBird(Z)) alive++;
     const stageLeft = S.phase === 'wave' || S.phase === 'cards' ? Math.max(0, Math.round(S.stageEnd - now)) : null;
@@ -2415,11 +2563,11 @@ export function createHorde(o = {}) {
       sl: stageLeft, xp: [S.level, S.xp, xpNeed(S.level, R), S.xpTotal],
       el: S.startedAt == null ? 0 : Math.round((S.endedAt != null ? S.endedAt : now) - S.startedAt),
       sd: seed, left: S.queue.length + alive, tot: S.total, kd: S.killedStage, rb: S.recentBosses.slice(0, 10), fs: S.firstStage,
-      p, z, kz: killers, b, pr, hz, fx, lt, af, dc, yt, over: S.over
+      p, z, kz: killers, b, pr, hz, fx, lt, af, dc, yt, tn, over: S.over
     };
   }
 
-  function dispose() { S.disposed = true; zombies.clear(); players.clear(); loot.clear(); decoys.clear(); revives.clear(); fields.length = 0; projectiles.length = 0; hazards.length = 0; swordWaves.length = 0; }
+  function dispose() { S.disposed = true; zombies.clear(); players.clear(); loot.clear(); decoys.clear(); revives.clear(); fields.length = 0; projectiles.length = 0; hazards.length = 0; yasuoTornadoes.length = 0; }
 
   /** 방장 이전: 스냅샷의 단계·사람·좀비를 이어받는다(좀비 판단·보스 스킬 시간은 처음부터) */
   function restoreFrom(view) {
@@ -2452,6 +2600,13 @@ export function createHorde(o = {}) {
       P.yasuoExpires = S.clock + (vp.yasuoStackMs || 0);
       P.yasuoLastShot = vp.yasuoLastShot || 0;
       P.yasuoLastAt = P.yasuoLastShot ? S.clock - (vp.yasuoLastAgo || 0) : -Infinity;
+      if (P.alive && vp.yasuoUlt && vp.yasuoUlt.leftMs > 0) {
+        const u = vp.yasuoUlt;
+        P.yasuoUlt = { z: u.z, until: S.clock + u.leftMs, next: u.next, damage: u.damage, aoe: u.aoe, pos: u.pos.slice() };
+        P.pos = u.pos.slice();
+        P.invulnUntil = Math.max(P.invulnUntil, P.yasuoUlt.until);
+      }
+      P.yasuoUltReadyAt = S.clock + (vp.yasuoUltCdMs || 0);
       // 쓰러진 자리는 잇는다(동료가 그 자리에서 살린다. 하던 살리기는 처음부터). 아직 화면에 실리는 밀려남은 같은 번호로 이어 싣는다
       P.downPos = !P.alive && P.connected && vp.down ? vp.down.pos.slice() : null;
       if (vp.knock && vp.knock.ago < R.knockKeepMs) { P.knockSeq = vp.knock.seq | 0; P.knockV = vp.knock.v.slice(); P.knockAt = S.clock - vp.knock.ago; }
@@ -2461,7 +2616,9 @@ export function createHorde(o = {}) {
     }
     // 바닥 보급품은 번호와 남은 시간을 그대로 잇는다(화면의 보급품이 바뀌지 않게)
     for (const vl of view.loot || []) {
-      loot.set(vl.id, { id: vl.id, kind: vl.kind, x: vl.pos[0], y: vl.pos[1], z: vl.pos[2], until: S.clock + vl.leftMs });
+      const L = { id: vl.id, kind: vl.kind, x: vl.pos[0], y: vl.pos[1], z: vl.pos[2], until: S.clock + vl.leftMs };
+      settleLoot(L);
+      loot.set(vl.id, L);
       S.nextLoot = Math.max(S.nextLoot, vl.id + 1);
     }
     const phase = view.phase;
@@ -2481,17 +2638,24 @@ export function createHorde(o = {}) {
         Z.hp = Math.max(1, Math.round(Z.maxHp * vz.hpFrac));
         Z.state = 'move'; Z.yaw = vz.yaw;
         if (Z.boss) { const vb = view.bosses.find((x) => x.id === vz.id); if (vb) { Z.maxHp = vb.maxHp; Z.hp = Math.max(1, vb.hp); } }
-        // 자폭 새가 노리던 사람은 스냅샷에 없다: 가장 가까운 살아 있는 사람을 노린다(없으면 다음 틱에 사라진다)
-        if (isBird(Z)) { Z.prey = nearestAlive(Z.body.pos); continue; }
+        // 자폭 새·해골이 노리던 사람은 스냅샷에 없다: 새는 가장 높은 곳의 사람, 해골은 가장 가까운 사람을 노린다(없으면 다음 틱에 사라진다)
+        if (isBird(Z)) { Z.prey = Z.t.kamikaze.seek === 'highest' ? birdPrey() : nearestAlive(Z.body.pos); continue; }
         alive++;
       }
       // 이번 스테이지에 아직 나오지 않은 자폭 새 시각(스테이지가 시작한 시각 기준)
       S.birdAt = birdTimes(S.stage, R).map((ms) => S.stageEnd - R.stageMs + ms).filter((t) => t > S.clock);
       const mix = zombieMix(S.stage);
-      for (const w of view.swordWaves || []) if (players.get(w.owner)?.alive && w.left > 0)
-        swordWaves.push({ owner: w.owner, pos: w.pos.slice(), dir: w.dir.slice(), left: w.left, hit: new Set(w.hit), bossDone: w.bossDone });
+      // 공중 연타 중인 보스는 남은 시간만큼 묶어 두고, 날아가던 회오리는 이어서 간다
+      for (const P of players.values()) if (P.yasuoUlt) {
+        const Z = zombies.get(P.yasuoUlt.z);
+        if (Z) Z.frozenUntil = Math.max(Z.frozenUntil || 0, P.yasuoUlt.until);
+      }
+      for (const t of view.yasuoTornadoes || []) if (players.get(t.owner)?.alive && t.left > 0)
+        yasuoTornadoes.push({ owner: t.owner, pos: t.pos.slice(), dir: t.dir.slice(), left: t.left, hit: new Set(t.hit) });
       for (let i = Math.max(0, view.left - alive); i > 0; i--) S.queue.push({ type: pickWeighted(mix, rng).type.id });
       S.spawnAt = S.clock + 1500;
+      // 열차: 나올 좀비가 남았으면 문을 연 채로, 다 나왔으면 떠난 것으로 이어 간다
+      if (train) S.train = S.queue.length ? { state: 'open', at: S.clock - train.openMs, emptyAt: null } : { state: 'gone', at: S.clock, emptyAt: null };
       if (phase === 'cards') { S.phase = 'cards'; S.cardsLeft = Math.max(5000, view.timeLeftMs || R.cardMs); }
       else S.phase = 'wave';
     } else if (phase === 'prep') { S.phase = 'prep'; S.phaseEnd = S.clock + Math.max(1500, view.timeLeftMs || R.prepMs); }

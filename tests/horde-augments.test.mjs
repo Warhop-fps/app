@@ -8,7 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CARDS, computePerks, perkMaxHp, makeOffer, cardById, cardAvailable } from '../js/game/horde/cards.js';
 import { HORDE, zombieMix, ZOMBIE_TYPES, frostSlowMs, hordeAmmo } from '../js/game/horde/rules.js';
-import { createHorde, zombieHitDamage, nadeDamage } from '../js/game/horde/director.js';
+import { createHorde, zombieHitDamage, nadeDamage, applyHordeSnapshot } from '../js/game/horde/director.js';
 import { modsFromPerks } from '../js/game/horde/client.js';
 import { WEAPONS } from '../js/weapons/defs.js';
 import { createArsenal } from '../js/weapons/logic.js';
@@ -284,7 +284,7 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     assert.equal(cardById('zeus').instant.primary, 'zs_bolt');
   });
 
-  test('질풍검: 두 번 맞힌 뒤 세 번째 공격은 빗나가도 바닥 충격파, 맞은 좀비는 비틀거리고 느려지며 처음 맞은 보스만 칼 피해 10배(순간이동·무적·띄우기 없음)', () => {
+  test('어느 검사의 검: 두 번 맞힌 뒤 세 번째 공격은 빗나가도 회오리, 일반 좀비는 띄워 묶고 칼 피해, 보스는 2초 무적 공중 연타로 칼 피해 10배·둘레 칼날 폭풍 뒤 착지', () => {
     const { d, p } = makeFlat({ p1: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, slot: 3 } }, ['yasuoSword']);
     const Z = zombieAt(d, 1.5);
     const swing = (id) => d.claimSwordSwing({ attackerId: 'p1', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId: id });
@@ -297,38 +297,92 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     assert.equal(hit(2, 'stab').some((e) => e.type === 'reject'), false, '우클릭도 같은 칼 판정');
     assert.equal(p.yasuoHits, 2);
     step(d, Math.ceil(700 / STEP));
-    Z.body.pos[0] = 50;   // 빗나가도 나간다(충격파는 14 m까지라 50 m의 좀비는 맞지 않는다)
+    Z.body.pos[0] = 50;   // 빗나가도 나간다(회오리는 14 m까지라 50 m의 좀비는 맞지 않는다)
 
     const [boss, mob] = alive(d).filter((z) => z !== Z);
     boss.boss = { id: 'test', skills: [], enrage: { at: 0 } };
     boss.skillReady = []; boss.attackReady = Infinity;
     boss.state = 'move'; boss.hp = boss.maxHp = 1e6;
-    boss.body.pos[0] = 3; boss.body.pos[1] = 0; boss.body.pos[2] = 0;
+    boss.body.pos[0] = 6; boss.body.pos[1] = 0; boss.body.pos[2] = 0;
     mob.state = 'move'; mob.hp = mob.maxHp = 1e6;
-    mob.body.pos[0] = 9; mob.body.pos[1] = 0; mob.body.pos[2] = 1.6;   // 9 m 앞의 반폭은 약 1.77 m: 옆으로 비켜 서도 넓어진 충격파에 맞는다
+    mob.body.pos[0] = 3; mob.body.pos[1] = 0; mob.body.pos[2] = 0.8;
     const farHp = Z.hp;
-    const before = p.pos.slice();
     const t = swing(3);
     assert.equal(t[0].type, 'yasuo');
-    assert.equal(t[0].kind, 'shockwave');
+    assert.equal(t[0].kind, 'tornado');
     assert.ok(Math.abs(t[0].dir[0] - 1) < 1e-9 && Math.abs(t[0].dir[2]) < 1e-9, '바라보는 쪽(+x)으로 나간다');
     assert.equal(p.yasuoHits, 0);
 
-    const evs = [];
-    for (let i = 0; i < Math.ceil(700 / STEP); i++) evs.push(...d.tick(STEP));
     const S = d.internals.S;
+    const evs = [];
+    let midUlt = null;
+    for (let i = 0; i < Math.ceil(2800 / STEP); i++) {
+      evs.push(...d.tick(STEP));
+      if (!midUlt && p.yasuoUlt) midUlt = { pos: p.pos.slice(), invuln: p.invulnUntil > S.clock, mobKnocked: mob.knockUntil > S.clock };
+    }
     const base = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, p.perks, { boss: true }).dmg;
     const mobBase = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, p.perks, { boss: false }).dmg;
+    assert.ok(Math.abs(mob.maxHp - mob.hp - mobBase * 11) < 1e-6, `보스 3 m 옆 일반 좀비: 회오리 1배 + 칼날 폭풍 10배, 피해 ${mob.maxHp - mob.hp}`);
+    assert.ok(midUlt && midUlt.mobKnocked, '회오리에 맞은 일반 좀비는 띄워진다');
+    assert.ok(midUlt.invuln, '공중 연타 동안 무적');
+    assert.ok(midUlt.pos[1] > 2, `보스 뒤 공중에 묶인다(높이 ${midUlt.pos[1]})`);
+    assert.ok(evs.some((e) => e.type === 'yasuo' && e.kind === 'ult'), '보스에게 맞으면 뒤로 이동');
+    assert.ok(evs.some((e) => e.type === 'yasuo' && e.kind === 'land'), '2초 뒤 착지');
     assert.ok(Math.abs(boss.maxHp - boss.hp - base * 10) < 1e-6, `보스 피해 ${boss.maxHp - boss.hp}`);
-    assert.ok(Math.abs(mob.maxHp - mob.hp - mobBase) < 1e-6, `일반 좀비 피해 ${mob.maxHp - mob.hp}`);
-    assert.equal(Z.hp, farHp, '사거리(14 m) 밖 좀비는 충격파에 맞지 않는다');
-    for (const z of [boss, mob]) {
-      assert.ok(z.slowUntil > S.clock && z.slowMul === 0.5, '맞은 좀비는 느려진다');
-      assert.ok(!(z.knockUntil > S.clock), '띄우거나 밀지 않는다');
-    }
-    assert.ok(!evs.some((e) => e.type === 'yasuo'), '순간이동·착지 같은 후속 이벤트가 없다');
-    assert.deepEqual(p.pos, before, '사람은 제자리에 있다');
-    assert.ok(!(p.invulnUntil > S.clock), '무적이 되지 않는다');
+    assert.equal(Z.hp, farHp, '사거리(14 m) 밖 좀비는 회오리에 맞지 않는다');
+    assert.equal(p.yasuoUlt, null);
+    assert.ok(!(p.invulnUntil > S.clock), '착지하면 무적이 끝난다');
+  });
+
+  test('어느 검사의 검 공중 연타는 스냅샷으로 이어진다(방장이 바뀌어도 남은 시간·타격이 그대로)', () => {
+    const { d, p } = makeFlat({ p1: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, slot: 3 } }, ['yasuoSword']);
+    const boss = alive(d)[0];
+    boss.boss = { id: 'test', skills: [], enrage: { at: 0 } };
+    boss.skillReady = []; boss.attackReady = Infinity; boss.state = 'move'; boss.hp = boss.maxHp = 1e6;
+    p.yasuoUlt = { z: boss.id, until: d.internals.S.clock + 1200, next: 3, damage: 42, aoe: 7, pos: [1, 2.4, 2] };
+    p.yasuoUltReadyAt = d.internals.S.clock + 30000;
+    const v = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot())));
+    const me = v.players.find((x) => x.id === 'p1');
+    assert.deepEqual(me.yasuoUlt, { z: boss.id, leftMs: 1200, pos: [1, 2.4, 2], next: 3, damage: 42, aoe: 7 });
+    assert.equal(me.yasuoUltCdMs, 30000, '재사용 대기도 실린다');
+  });
+
+  test('어느 검사의 검 공중 연타는 1분에 한 번: 그 안에 회오리가 보스에 닿으면 보통 칼 피해만 주고 남은 시간을 알린다. 칼날 폭풍은 6 m 안만 벤다', () => {
+    const { d, p } = makeFlat({ p1: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, slot: 3 } }, ['yasuoSword']);
+    const S = d.internals.S;
+    const [boss, near, far, ...rest] = alive(d);
+    for (const z of rest) z.body.pos[0] = 200;
+    boss.boss = { id: 'test', skills: [], enrage: { at: 0 } };
+    for (const z of [boss, near, far]) { z.skillReady = []; z.attackReady = Infinity; z.state = 'move'; z.hp = z.maxHp = 1e6; z.speed = 0; }
+    const place = () => {
+      boss.body.pos = [6, 0, 0]; near.body.pos = [6, 0, 4]; far.body.pos = [6, 0, -8.5];
+      p.yasuoHits = 2; p.yasuoExpires = S.clock + 5000;
+    };
+    let shot = 0;
+    const tornado = () => {
+      place();
+      step(d, Math.ceil(800 / STEP));
+      place();
+      d.claimSwordSwing({ attackerId: 'p1', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId: ++shot });
+      const evs = [];
+      for (let i = 0; i < Math.ceil(2600 / STEP); i++) evs.push(...d.tick(STEP));
+      return evs;
+    };
+    const stab = (boss) => zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, p.perks, { boss }).dmg;
+    const lost = () => [boss, near, far].map((z) => z.maxHp - z.hp);
+    const e1 = tornado();
+    assert.ok(e1.some((e) => e.type === 'yasuo' && e.kind === 'ult'), '처음은 공중 연타');
+    const [b1, n1, f1] = lost();
+    assert.ok(Math.abs(b1 - stab(true) * 10) < 1e-6, `보스 10배 ${b1}`);
+    assert.ok(Math.abs(n1 - stab(false) * 10) < 1e-6, `보스 4 m 옆 좀비는 칼날 폭풍 10배 ${n1}`);
+    assert.equal(f1, 0, '8.5 m 밖은 베지 않는다');
+    const e2 = tornado();
+    assert.ok(!e2.some((e) => e.type === 'yasuo' && e.kind === 'ult'), '1분 안에는 공중 연타가 없다');
+    const cd = e2.find((e) => e.type === 'yasuo' && e.kind === 'ultCd');
+    assert.ok(cd && cd.leftMs > 50000 && cd.leftMs < 60000, `남은 대기 ${cd && cd.leftMs}`);
+    assert.ok(Math.abs(lost()[0] - b1 - stab(true)) < 1e-6, '보스는 회오리 보통 피해만');
+    step(d, Math.ceil(60000 / STEP));
+    assert.ok(tornado().some((e) => e.type === 'yasuo' && e.kind === 'ult'), '1분 지나면 다시 공중 연타');
   });
 
   test('제우스의 번개는 좀비 모드의 프리미엄 탄창 제한(finiteMags)을 받지 않고 예비가 무제한이다', () => {
@@ -624,5 +678,26 @@ describe('여덟 번째 요청 증강', () => {
     const shot = { attackerId: 'p1', victimId: 'z' + b.id, weaponId: 'pt_std', part: 'body', dist: 5, kind: 'shot', shotId: 2 };
     d.claimHit(shot);
     assert.equal(p.shield, 40, '총은 보호막을 쓰지 않는다');
+  });
+});
+
+describe('광란 · FL-12 연사', () => {
+  /** 1초 동안 쏘고 있으면 나가는 발 수(연료는 넉넉하다) */
+  const shots = (weapon, cards, stacks) => {
+    const a = createArsenal({ primary: weapon, rng: () => 0.5 });
+    a.setMods(modsFromPerks(computePerks(cards), stacks));
+    a.resetRound({});
+    let n = 0;
+    for (let i = 0; i < 60; i++) for (const e of a.update(1 / 60, { fireDown: true }, { speed: 0, onGround: true })) if (e.type === 'fire') n++;
+    return n;
+  };
+  test('FL-12는 초당 16번 분사한다(예전 8번의 2배)', () => {
+    assert.equal(shots('fl_horde', [], 0), 16);
+  });
+  test('광란 겹만큼 실제 사격 간격이 줄어든다(광란 IV 100겹 = 연사 2배, 300겹 = 4배)', () => {
+    assert.equal(shots('fl_horde', ['frenzy4'], 100), 32);
+    const max = shots('fl_horde', ['frenzy4'], 300);
+    assert.ok(Math.abs(max - 64) <= 1, `300겹: 1초에 ${max}발(64발, 프레임 경계에서 한 발 차이)`);
+    assert.equal(shots('ar_std', ['frenzy4'], 100), 20);
   });
 });

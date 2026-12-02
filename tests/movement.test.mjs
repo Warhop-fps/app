@@ -622,7 +622,7 @@ describe('봇 경로(moveCharacter 기본값)', () => {
 
 /* ---------- player.js: 입력 규칙 ---------- */
 
-function makePlayer(world, spawn = { x: 0, y: 0, z: 0 }) {
+function makePlayer(world, spawn = { x: 0, y: 0, z: 0 }, settings = null) {
   const bus = createBus();
   const events = [];
   bus.on('*', (name, data) => { events.push({ name, data }); });
@@ -632,8 +632,8 @@ function makePlayer(world, spawn = { x: 0, y: 0, z: 0 }) {
     consumeLook: () => ({ dx: 0, dy: 0 }),
     setEmoteLock() {}
   };
-  const cam = { position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, rotation: { set() {} } };
-  const player = createLocalPlayer({ bus, input, camera: cam, getWorld: () => world });
+  const cam = { position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }, rotation: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } };
+  const player = createLocalPlayer({ bus, input, camera: cam, settings, getWorld: () => world });
   player.spawn(spawn);
   events.length = 0;
   const run = (ticks, fn) => { for (let i = 0; i < ticks; i++) { player.tick(DT); if (fn) fn(i); } };
@@ -1238,5 +1238,28 @@ describe('player: 뒤로 돌기', () => {
     g.player.spawn({ x: 0, y: 0, z: 0, rotY: 0.2 });
     g.player.frame(0.5);
     assert.equal(g.state.yaw, 0.2);
+  });
+});
+
+describe('player: 화면 흔들림 설정', () => {
+  /** 흔들림(트라우마 1)을 주고 몇 프레임 동안 카메라가 조준에서 가장 크게 벗어난 각(라디안) */
+  const maxShake = (shake) => {
+    const settings = shake == null ? null : { get: (k) => (k === 'shake' ? shake : undefined) };
+    const g = makePlayer(flatWorld(), { x: 0, y: 0, z: 0 }, settings);
+    g.state.pitch = 0; g.state.yaw = 0;
+    g.player.addShake(1);
+    let max = 0;
+    for (let i = 0; i < 20; i++) {
+      g.player.frame(1 / 60, 1);
+      max = Math.max(max, Math.abs(g.cam.rotation.x), Math.abs(g.cam.rotation.y), Math.abs(g.cam.rotation.z));
+    }
+    return max;
+  };
+  test('0%면 흔들리지 않고, 50%면 기본(100%)의 절반만 흔들린다', () => {
+    const full = maxShake(1);
+    assert.ok(full > 0.005, `기본 흔들림 ${full}`);
+    assert.ok(Math.abs(maxShake(null) - full) < 1e-9, '설정이 없으면 기본');
+    assert.ok(maxShake(0) < 1e-3, `0%: ${maxShake(0)}`);
+    assert.ok(Math.abs(maxShake(0.5) - full / 2) < full * 0.05, `50%: ${maxShake(0.5)} / ${full}`);
   });
 });

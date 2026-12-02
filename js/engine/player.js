@@ -6,7 +6,7 @@
 /**
  * Warhop — 로컬 플레이어
  *
- *   const player = createLocalPlayer({ bus, input, camera, getWorld: () => map && map.world });
+ *   const player = createLocalPlayer({ bus, input, camera, settings, getWorld: () => map && map.world });   // settings: 'shake'(화면 흔들림 배율)를 읽는다
  *   player.state            // PlayerState (아래)
  *   player.spawn({ x, y, z, rotY })
  *   player.tick(dt)         // 고정 틱: 입력 → 물리 이동
@@ -17,6 +17,7 @@
  *   player.damage(amount, { from, part, weapon, dir }) → { hp, killed }
  *   player.getEye(out?) / player.getAimDir(out?)   // 사격 원점·방향 (카메라 기준, 흔들림 제외)
  *   player.snapshot()       // 네트워크 전송용 작은 객체 (crouch 포함)
+ *   player.teleport({ x, y, z, rotY? })  // 순간이동(속도 0, 카메라 보간 없이)
  *
  * PlayerState = { id, name, team, pos:[x,y,z](발), vel:[x,y,z], speed(수평 m/s), yaw, pitch, onGround, hp, alive,
  *                 slot, weapon, moving, walking, crouch, aiming, speedScale, frozen, kills, deaths }
@@ -103,7 +104,9 @@ export function createPlayerState(init = {}) {
 
 const PITCH_LIMIT = (89 * Math.PI) / 180;
 
-export function createLocalPlayer({ bus, input, camera, getWorld, state: initState } = {}) {
+export function createLocalPlayer({ bus, input, camera, getWorld, settings = null, state: initState } = {}) {
+  /** 설정의 화면 흔들림 배율(0 끔 ~ 1 기본) */
+  const shakeScale = () => { const v = settings ? Number(settings.get('shake')) : 1; return Number.isFinite(v) ? v : 1; };
   const state = createPlayerState(initState);
   const prev = [0, 0, 0];
   let jumpBuffer = 0;
@@ -499,7 +502,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
     kickP *= kd; kickY *= kd;
     trauma = Math.max(0, trauma - dt * 1.4);
     shakeT += dt * 22;
-    const sh = trauma * trauma;
+    const sh = trauma * trauma * shakeScale();
     const shP = sh * 0.035 * noise(shakeT, 1.3), shY = sh * 0.035 * noise(shakeT, 7.1), shR = sh * 0.05 * noise(shakeT, 4.2);
 
     // 앉기 자세 전환(0.12초, 부드럽게)
@@ -605,6 +608,8 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
     get turning() { return !!turn; },
     forward,
     snapshot,
+    /** 순간이동(속도 0, 보간 없이). to = { x, y, z, rotY? }. 좀비 모드 어느 검사의 검 공중 연타가 쓴다(world hordeSwordPosition) */
+    teleport,
     setFrozen(v) { state.frozen = !!v; },
     setSpeedScale(s) { state.speedScale = Number.isFinite(s) && s > 0 ? s : 1; },
     /** 낙하 피해(배틀로얄): 켜면 착지 때 'player:fall'을 낸다 */
