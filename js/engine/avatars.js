@@ -15,6 +15,7 @@
  *   avatars.get(id).swing(kind) / .recoil() / .reload(sec) / .throwNade()   // 칼 휘두르기 · 사격 반동 · 재장전 · 투척
  *   avatars.setLocalTeam(team)               // 아군 이름표는 벽 너머로도 보임. 적(개인전은 모두)은 이름을 숨기고 상태 표시만 35 m 안에서
  *   avatars.setLocalBody({ visible, pos, yaw, team, name, emote, crouch, slot, weaponId, avatar })  // 3인칭(이모트) 때 내 몸 (player.getBodyState())
+ *   avatars.setVoxel(on)                     // 좀비 모드: 모든 몸(다른 사람·봇·내 3인칭 몸·쓰러진 몸)을 블록 대원으로(engine/operator-voxel.js). 초상은 그대로
  *   avatars.remove(id) / clear() / dispose()
  *   await avatars.prewarm(fn)                // 맵 로드 때: 모델을 기다리고(실패하면 던진다) 모든 대원 × 두 팀 몸·든 무기를 장면에 잠깐 넣고 fn(컴파일·한 번 그리기)
  *   avatars.compileWarm(webglRenderer, camera) // 그림자 켬·끔 등 품질이 바뀐 뒤 셰이더만 다시 준비
@@ -42,6 +43,7 @@ import { OPERATOR_IDS } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
 import { OperatorBody, loadOperators, operatorsReady, paintIdOf } from './operator-model.js';
 import { paintState, paintTexture } from './operator-paint.js';
+import { VOXEL_KIT, voxelGlassesGeometry } from './operator-voxel.js';
 import { corpseState } from './corpse.js';
 import { createEmoteFx } from './emote-fx.js';
 
@@ -132,7 +134,8 @@ class Avatar {
     this.root.add(b.root);
     b.setHeldKey(this.heldKey);
     if (this.held) b.setHeld(this.held);
-    if (this.aiGlasses) b.setAiGlasses(true);
+    this.applyVoxel();
+    if (this.aiGlasses) this.setAiGlasses(true);
     if (this.death) b.kill(this.localDir(this.death.dir));
   }
 
@@ -178,7 +181,20 @@ class Avatar {
   }
   setAiGlasses(on) {
     this.aiGlasses = !!on;
-    if (this.body) this.body.setAiGlasses(this.aiGlasses);
+    if (this.body) { this.body.setAiGlasses(this.aiGlasses); this.fitGlasses(); }
+  }
+  /** 블록 대원(좀비 모드) 켜고 끄기를 몸에 옮긴다(mgr.voxel) */
+  applyVoxel() {
+    if (!this.body) return;
+    this.body.setVoxel(this.mgr.voxel ? VOXEL_KIT : null);
+    this.fitGlasses();
+  }
+  /** AI 안경을 지금 머리(블록 · 보통)에 맞는 모양으로 */
+  fitGlasses() {
+    const g = this.body && this.body.glasses;
+    if (!g) return;
+    const geo = this.mgr.voxel ? voxelGlassesGeometry() : glassesGeometry();
+    if (g.geometry !== geo) g.geometry = geo;
   }
   /** 무기 담당의 3인칭 모형으로 교체(null이면 기본 모양). obj는 손 소켓 기준(총구 = -Z) */
   setHeld(obj) {
@@ -302,7 +318,7 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
   const projView = new THREE.Matrix4();
   const sphere = new THREE.Sphere(new THREE.Vector3(), 1.3);
   const mgr = {
-    scene, camera, localTeam: null, tpl: operatorsReady(), frustum: null,
+    scene, camera, localTeam: null, tpl: operatorsReady(), frustum: null, voxel: false,
     inView(p) { sphere.center.set(p[0], p[1] + 0.9, p[2]); return frustum.intersectsSphere(sphere); }
   };
   let interpDelay = delay;
@@ -472,6 +488,15 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
       mgr.localTeam = team;
       for (const a of map.values()) a.applyTagMode();
     },
+    /** 좀비 모드의 블록 대원 켜기·끄기(game/world.js setMode가 부른다). 지금 있는 몸과 나중에 생길 몸 모두 */
+    setVoxel(on) {
+      if (!!on === mgr.voxel) return;
+      mgr.voxel = !!on;
+      for (const a of map.values()) a.applyVoxel();
+      if (local) local.applyVoxel();
+    },
+    /** 블록 대원이 켜져 있는가 */
+    get voxel() { return mgr.voxel; },
     setCamera(cam) { mgr.camera = cam; },
     setDelay(ms) { interpDelay = Math.max(0, +ms || 0); },
     get delay() { return interpDelay; },

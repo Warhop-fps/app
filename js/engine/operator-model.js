@@ -11,6 +11,7 @@
  *   scene.add(body.root)                  // root = 아바타 공간(발바닥 원점, 정면 -Z). 위치·yaw는 부르는 쪽이 root에 넣는다
  *   body.update(dt, { moveX, moveZ, crouch, pitch, emote })   // moveX·moveZ = 로컬 속도(m/s, -Z = 앞), crouch 0..1, emote = 번호(0 = 없음)
  *   body.setLook(id, team) / setHeldKey(key) / setHeld(obj) / setAiGlasses(on)
+ *   body.setVoxel(VOXEL_KIT | null)       // 좀비 모드의 블록 대원(engine/operator-voxel.js). 같은 뼈대에 지오메트리·재질만 바꾼다
  *   body.swing(kind) / recoil() / reload(sec) / throwNade() / kill(dirLocal) / revive()
  *
  * 좌표: GLB 원본은 +Z를 보고 1.85 m다. 모델 묶음(model)을 Y축으로 π 돌리고 MODEL_SCALE배 해서 아바타 공간에 맞춘다
@@ -520,6 +521,7 @@ export class OperatorBody {
       r.lpos.toArray(this.animPose, o); r.lq.toArray(this.animPose, o + 3); r.lscale.toArray(this.animPose, o + 7);
     });
     this.avatarId = null; this.team = null;
+    this.voxel = null;        // 블록 대원 묶음(setVoxel). null이면 보통 몸
     this.setLook(avatarId, team);
 
     this.mixer = new THREE.AnimationMixer(this.model);
@@ -567,11 +569,21 @@ export class OperatorBody {
 
   /** 대원·팀 모양 바꾸기(지오메트리만 바꾼다. 뼈·동작은 그대로) */
   setLook(avatarId, team) {
-    const geo = this.tpl.geometry(avatarId, team);
+    const v = this.voxel;
+    const geo = v ? v.geometry(this.tpl, avatarId, team) : this.tpl.geometry(avatarId, team);
     if (this.mesh.geometry !== geo) this.mesh.geometry = geo;
-    const mat = paintMaterialOf(this.tpl, avatarId);
+    const mat = v ? v.material(this.tpl, avatarId) : paintMaterialOf(this.tpl, avatarId);
     if (this.mesh.material !== mat) this.mesh.material = mat;
     this.avatarId = avatarId; this.team = team;
+  }
+  /**
+   * 블록 대원(좀비 모드)으로 바꾸기. kit = engine/operator-voxel.js VOXEL_KIT({ geometry(tpl, id, team), material(tpl, id) }), null이면 보통 몸.
+   * 지오메트리·재질만 바꾼다. 뼈대·동작·조준 자세·이모트·히트박스는 그대로다
+   */
+  setVoxel(kit) {
+    if ((kit || null) === this.voxel) return;
+    this.voxel = kit || null;
+    this.setLook(this.avatarId, this.team);
   }
 
   /** 기본 든 무기(heldGeometry 이름: gun·knife·katana·…) */

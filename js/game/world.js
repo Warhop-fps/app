@@ -831,6 +831,7 @@ function buildWorld(ctx, opts) {
     syncQuickTouch(false);
     multiKill.reset();
     mode = 'team';
+    avatars.setVoxel(false);
     local.loadout = null;
     setRuleset(DEFAULT_RULESET);
     player.setFrozen(false);
@@ -966,6 +967,7 @@ function buildWorld(ctx, opts) {
   function setMode(m) {
     mode = m === 'ffa' || m === 'bomb' || m === 'zombie' ? m : 'team';
     avatars.setLocalTeam(mode === 'ffa' ? null : local.team);
+    avatars.setVoxel(mode === 'zombie');           // 좀비 모드: 대원이 상자로 쌓은 블록 모양이 되어 블록 좀비와 어울린다
     for (const a of actors.values()) refreshAvatar(a);
     horde.setActive(mode === 'zombie' && active);
     return mode;
