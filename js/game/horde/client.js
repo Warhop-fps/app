@@ -30,6 +30,7 @@ export function frenzyStacks(f, now) {
 }
 const REVIVE_SEND_MS = 300;      // 살리기를 누르고 있는 동안 방장에게 다시 알리는 간격(방장은 reviveKeepMs 동안 소식이 없으면 끊는다)
 const REVIVE_KEEP_M = 0.5;       // 살리던 동료는 reviveTouchM보다 이만큼 멀어져도 이어 간다(경계에서 켜졌다 꺼졌다 하지 않게)
+const CODEX_FLUSH_MS = 5000;     // 도감에 모은 것을 이 간격으로 보낸다(저장소 쓰기를 줄인다. 판이 끝나거나 닫을 때는 바로)
 /** 보스 이름은 이 화면의 말로(방장이 보낸 이름은 방장의 말이다) */
 const bossName = (b) => { const d = b && bossById(b.id || b.boss); return d ? d.name : (b && b.name) || t('horde.bossFallback'); };
 const HAZARD_LABEL = Object.freeze({
@@ -152,6 +153,7 @@ export function hordeStatusList(o) {
  * @param {(id) => void} [o.onActorDown]
  * @param {(line) => void} [o.onFeed]     카드·보스 소식(채팅 줄)
  * @param {boolean} [o.solo]
+ * @param {(delta) => void} [o.onCodex]   도감에 더할 것 { z|b|c: { [id]: 더할 수 } }(account.noteCodex). 몇 초마다 모아서, 판이 끝날 때와 닫을 때 한 번 더
  */
 export function createHordeClient(o) {
   const { world, ui } = o;
@@ -168,6 +170,10 @@ export function createHordeClient(o) {
   let swordUltCd = 0;              // 지난 스냅샷의 공중 연타 재사용 대기(ms). 0이 되는 순간 준비 알림
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
   const killSeen = new Set();
+  // 도감: 이 판에서 이미 알린 것(z·b·c + id), 아직 보내지 않은 몫, 마지막으로 보낸 때, 지난 스냅샷의 내 카드 수
+  const codexSeen = new Set();
+  let codexDelta = null, codexAt = 0;
+  const codexCards = new Map();
   let pickSent = null;             // 보낸 카드(방장 확인을 기다리는 동안 다시 보내지 않는다)
   let pickSentAt = 0;
   let cardsUiSig = '';
@@ -752,13 +758,47 @@ export function createHordeClient(o) {
       if (!z.dead || killSeen.has(z.id)) continue;
       killSeen.add(z.id);
       if (z.killer === meId) W('feedbackDamage', { amount: 0, kill: true, incoming: false });
+      if (z.killer === meId) codexAdd(z.boss ? 'b' : 'z', z.boss ? z.boss.id : z.type && z.type.id, 1);
     }
     if (killSeen.size > 2000) { const keep = [...killSeen].slice(-500); killSeen.clear(); for (const k of keep) killSeen.add(k); }
+    noteCodexView(v, me);
     hud(at);
     if (v.phase === 'over' && !overShown) {
       if (!overAt) overAt = at;
       if (ui && ui.hud) ui.hud.center(t('horde.c.wiped'), 0, { sub: t('horde.c.wipedSub', { stage: v.over ? v.over.stage : v.stage, time: fmtClock(v.over ? v.over.ms : v.elapsedMs) }), tone: 'charterer' });
     }
+  }
+
+  /* ---------- 도감(account.noteCodex) ---------- */
+  /** 도감에 하나 더한다. n = 0이면 처음 본 것만(이 판에서 이미 알렸으면 건너뛴다) */
+  function codexAdd(kind, id, n = 0) {
+    if (typeof o.onCodex !== 'function' || !id) return;
+    const key = kind + ':' + id;
+    if (!n && codexSeen.has(key)) return;
+    codexSeen.add(key);
+    if (!codexDelta) codexDelta = { z: {}, b: {}, c: {} };
+    codexDelta[kind][id] = (codexDelta[kind][id] || 0) + n;
+  }
+  /** 스냅샷 하나: 맵 위의 좀비·보스, 나에게 온 증강 제안, 새로 고른 증강(내 카드 수가 는 만큼). 몇 초마다 모아 보낸다 */
+  function noteCodexView(v, me) {
+    if (typeof o.onCodex !== 'function') return;
+    for (const z of v.zombies) codexAdd(z.boss ? 'b' : 'z', z.boss ? z.boss.id : z.type && z.type.id);
+    if (me) {
+      for (const id of me.offer) codexAdd('c', id);
+      const now = new Map();
+      for (const id of me.cards) now.set(id, (now.get(id) || 0) + 1);
+      for (const [id, n] of now) { const was = codexCards.get(id) || 0; if (n > was) codexAdd('c', id, n - was); }
+      codexCards.clear();
+      for (const [id, n] of now) codexCards.set(id, n);
+    }
+    codexFlush(v.phase === 'over');
+  }
+  function codexFlush(force) {
+    if (!codexDelta || (!force && performance.now() - codexAt < CODEX_FLUSH_MS)) return;
+    const d = codexDelta;
+    codexDelta = null;
+    codexAt = performance.now();
+    try { o.onCodex(d); } catch (e) { console.error('[horde] codex', e); }
   }
 
   function frame(dt) {
@@ -856,6 +896,7 @@ export function createHordeClient(o) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    codexFlush(true);
     for (const f of offs) { try { f(); } catch (e) { /* ignore */ } }
     if (offHit) offHit();
     if (offBlast) offBlast();

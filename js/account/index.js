@@ -57,6 +57,7 @@ import { createRemote } from './remote.js';
 import { FEEDBACK_MESSAGES, feedbackInfo, feedbackResult, normalizeFeedbackItems, validateFeedback } from './feedback.js';
 import { t } from '../core/i18n.js';
 import { createOnline } from './online.js';
+import { createCodexStore } from './codex.js';
 import {
   LOADOUT_SLOTS, PROFILE_KEY, TOKEN_KEY, createStore, defaultProfile, generateToken, isSecretId, mergeProfiles, normalizeOwned,
   normalizeProfile, normalizeStats, sameProfile, sameProgress, secretEntry
@@ -113,6 +114,7 @@ export function createAccount({
   bus = null, storage, fetch: fetchImpl, config, target = globalThis.window, apiConfig, session, location, history
 } = {}) {
   const store = createStore({ storage });
+  const codex = createCodexStore({ storage });                // 좀비 물량 막기 도감(이 기기에만, 서버에 싣지 않는다)
   const remote = createRemote({ fetch: fetchImpl, config });
   const restored = store.load();
 
@@ -706,6 +708,7 @@ export function createAccount({
     retryTimer = null;
     retryDelay = RETRY_MIN_MS;
     store.clear();
+    codex.clear();
     profile = defaultProfile();
     dirty = false;
     base = profile.points;
@@ -888,6 +891,10 @@ export function createAccount({
     grantAdBonus,
     spendPoints,
     findSecret,
+    /** 좀비 물량 막기 도감(codex.js 형식, 얼린 값). 이 기기에만 있고 계정을 바꿔도 남는다(초기화하면 지워진다) */
+    get codex() { return codex.get(); },
+    /** 판에서 만난 좀비·보스·증강과 잡은 수·고른 수를 더한다(horde/client.js). 바뀌면 'account:codex' */
+    noteCodex(delta) { if (codex.note(delta)) emit('account:codex', {}); },
     resetLocal,
     syncFromRemote,
     flush: () => flush(),

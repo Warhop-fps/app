@@ -75,7 +75,8 @@ export function startHordeSolo(o) {
       reroll: () => queue(director.cardAction(me.id, 'reroll'), true),
       loot: (id) => queue(director.claimLoot(me.id, id), true)
     },
-    onOver: (v) => showResults(v)
+    onOver: (v) => showResults(v),
+    onCodex: (d) => { if (ctx.account && typeof ctx.account.noteCodex === 'function') ctx.account.noteCodex(d); }
   });
 
   /** 이벤트를 모았다가 다음 스냅샷과 함께 넘긴다. now면 바로 넘긴다 */
