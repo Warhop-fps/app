@@ -283,15 +283,14 @@ export function createHorde(o = {}) {
     return ev;
   }
 
-  /** 인원이 많을수록 좀비가 늘고 보스가 단단해진다(혼자 1배, 4명이면 좀비 2.35배·보스 체력 3.1배) */
-  const crowd = () => Math.max(1, Math.min(R.maxPlayers, connected().length));
   function buildQueue(stage) {
     const q = [];
     // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나
     const final = FINAL_BOSS && isFinalStage(stage, R);
     const nb = final ? 0 : bossCount(stage, R);
     const mix = zombieMix(stage);
-    let n = Math.round(zombieCount(stage) * (1 + 0.45 * (crowd() - 1)));
+    // 좀비 수·체력은 인원과 상관없이 혼자 할 때와 같다(요청 2026-12-02)
+    let n = zombieCount(stage);
     if (final || nb) n = Math.round(n * 0.5);
     if (final) q.push({ boss: FINAL_BOSS.id });
     if (nb) {
@@ -567,7 +566,7 @@ export function createHorde(o = {}) {
     const jitter = 0.92 + rng() * 0.16;
     const base = boss || t;
     const fly = !!base.flying;
-    const maxHp = Math.round((boss ? boss.hp * bossHpMul(stage) * (1 + 0.7 * (crowd() - 1)) : t.fixedHp ? t.hp : t.hp * hpMul(stage)) * (extra.hpMul || 1));
+    const maxHp = Math.round((boss ? boss.hp * bossHpMul(stage) : t.fixedHp ? t.hp : t.hp * hpMul(stage)) * (extra.hpMul || 1));
     const Z = {
       id, t, boss, fly, code: boss ? BOSS_CODE_BASE + boss.code : t.code,
       body: { pos: [at[0], at[1] + (fly ? FLY_HEIGHT : 0), at[2]], vel: [0, 0, 0], onGround: !fly },

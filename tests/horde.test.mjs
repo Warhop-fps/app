@@ -2330,3 +2330,12 @@ describe('최종 보스 사신', () => {
     });
   }
 });
+
+describe('인원과 상관없는 좀비', () => {
+  test('혼자와 4명이 같은 스테이지면 좀비 수와 보스 체력이 같다', () => {
+    const one = makeFlat({ ids: ['p1'], startStage: 6 });
+    const four = makeFlat({ ids: ['p1', 'p2', 'p3', 'p4'], startStage: 6 });
+    assert.equal(four.d.internals.S.total, one.d.internals.S.total);
+    assert.equal(bossAt(four.d, 'butcher', [0, 0, 20], null).maxHp, bossAt(one.d, 'butcher', [0, 0, 20], null).maxHp);
+  });
+});
