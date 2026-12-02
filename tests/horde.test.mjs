@@ -210,6 +210,17 @@ describe('카드', () => {
     }
   });
 
+  test('보물 상자 제안(처음·다시 뽑기)은 영웅·전설이 모자라면 희귀로 채우고 일반은 절대 내지 않는다', () => {
+    const ids = (tiers) => CARDS.filter((c) => tiers.includes(c.tier)).map((c) => c.id);
+    for (let s = 0; s < 20; s++) {
+      const rare = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 1, taken: [], exclude: ids(['epic', 'legend']), high: true });
+      assert.equal(rare.length, 3);
+      assert.ok(rare.every((id) => cardById(id).tier === 'rare'), rare.join());
+      const none = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 2, taken: [], exclude: ids(['rare', 'epic', 'legend']), high: true });
+      assert.deepEqual(none, [], '일반만 남으면 내지 않는다');
+    }
+  });
+
   test('짧은 글자로 싣고 다시 푼다', () => {
     const ids = ['mag1', 'second', 'ammo2', 'mag1'];
     assert.deepEqual(decodeCards(encodeCards(ids)), ids);
