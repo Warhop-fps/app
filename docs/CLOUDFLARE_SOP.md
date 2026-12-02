@@ -153,7 +153,7 @@ git switch -c feature/relay-on main
    - 주소는 `https://`로 시작하고 뒤에 경로를 붙이지 않는다. 시험이 이 형식을 확인한다. 클라이언트가 이 주소를 `wss://…/ws`로 바꿔 붙는다.
 2. `index.html` CSP의 `connect-src`에 주소 두 개(`https://`, `wss://`)를 더한다.
    ```
-   connect-src 'self' https://tvsoacvbjvggqdgnzijc.supabase.co wss://tvsoacvbjvggqdgnzijc.supabase.co https://skala-relay.<sub>.workers.dev wss://skala-relay.<sub>.workers.dev;
+   connect-src 'self' https://zqlsrkxxibfnsfahkogn.supabase.co wss://zqlsrkxxibfnsfahkogn.supabase.co https://skala-relay.<sub>.workers.dev wss://skala-relay.<sub>.workers.dev;
    ```
    Supabase 주소는 지우지 않는다. 닉네임·포인트·구매는 계속 Supabase를 쓴다.
 3. 검사를 돌린다.
