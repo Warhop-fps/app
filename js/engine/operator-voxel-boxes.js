@@ -295,6 +295,42 @@ const KITS = {
     sym('UpperArmR', 'UpperArmL', 0.15, 0.3, 1.38, 1.5, -0.14, 0.04, c.gear, METAL);                                           // 겹친 어깨 갑옷
     sym('UpperArmR', 'UpperArmL', 0.16, 0.31, 1.34, 1.38, -0.15, 0.05, 0xc9a24b, METAL);
     add('Hips', -0.19, 0.19, 0.5, 1.0, 0.06, 0.09, 0x4a1525, WEAVE);                                                            // 허리 뒤 망토
+  },
+  gust(S, c, H) {
+    const { add, sym } = S;
+    add('Head', H.x0 - 0.012, H.x1 + 0.012, H.y0 + 0.06, H.y1 + 0.03, H.z0 + 0.07, H.z1 + 0.05, c.hair, HAIR);                // 뒤로 날린 짧은 머리
+    add('Head', H.x0 - 0.012, H.x1 + 0.012, H.y1 - 0.05, H.y1 + 0.03, H.z0 - 0.008, H.z0 + 0.07, c.hair, HAIR);               //   앞머리
+    add('Head', H.x0 - 0.018, H.x1 + 0.018, H.y1 - 0.075, H.y1 - 0.045, H.z0 - 0.014, H.z1 + 0.018, c.accent, WEAVE, 1);      // 머리띠(팀 색)
+    add('Head', -0.13, 0.13, H.y1 - 0.045, H.y1 - 0.005, H.z0 - 0.03, H.z0 - 0.01, 0xd9932e, GLOSS);                          // 올린 고글
+    add('Chest', -0.21, 0.21, 1.4, 1.48, -0.2, 0.085, mixHex(c.gear, 0x8a3a2a, 0.3), WEAVE);                                    // 스카프
+    add('Chest', 0.04, 0.2, 1.3, 1.46, 0.085, 0.1, mixHex(c.gear, 0x8a3a2a, 0.3), WEAVE);                                       //   나부끼는 끝
+    add('Chest', -0.15, 0.15, 1.16, 1.4, -0.205, -0.18, c.gear, WEAVE);                                                         // 가벼운 조끼
+    add('UpperLegR', 0.18, 0.24, 0.68, 0.84, -0.08, 0.02, c.gearDark, WEAVE);                                                  // 허벅지 권총집
+  },
+  vector(S, c, H) {
+    const { add, sym } = S;
+    add('Head', H.x0 - 0.006, H.x1 + 0.006, H.y1 - 0.04, H.y1 + 0.012, H.z0 + 0.02, H.z1 + 0.008, c.hair, HAIR);              // 짧게 친 머리
+    sym('Head', 'Head', H.x1, H.x1 + 0.045, H.cy - 0.06, H.cy + 0.04, H.z0 + 0.1, H.z0 + 0.22, 0x1f2226, PLAIN);              // 헤드셋 귀덮개
+    sym('Head', 'Head', H.x1 + 0.045, H.x1 + 0.05, H.cy - 0.04, H.cy + 0.02, H.z0 + 0.12, H.z0 + 0.2, c.accent, WEAVE, 1);   //   팀 색
+    add('Head', H.x1 + 0.0, H.x1 + 0.03, H.cy + 0.04, H.y1 + 0.02, H.z0 + 0.13, H.z0 + 0.19, 0x1f2226, PLAIN);               //   머리띠
+    add('Head', -0.15, 0.15, H.cy - 0.005, H.cy + 0.035, H.z0 - 0.014, H.z0, 0x3a4652, GLOSS);                                // 보안경
+    add('Chest', -0.17, 0.17, 1.14, 1.42, -0.205, -0.18, c.gear, WEAVE);                                                        // 얇은 판 조끼
+    add('Chest', -0.17, 0.17, 1.14, 1.42, 0.07, 0.09, c.gear, WEAVE);
+    add('Chest', -0.2, 0.2, 1.2, 1.24, 0.09, 0.1, c.gearDark, WEAVE);                                                           // 등 끈
+    add('Hips', 0.08, 0.22, 0.86, 0.98, 0.05, 0.12, c.gearDark, WEAVE);                                                        // 허리 가방
+  },
+  titan(S, c, H) {
+    const { add, sym } = S;
+    add('Head', H.x0 - 0.035, H.x1 + 0.035, H.y1 - 0.13, H.y1 + 0.07, H.z0 - 0.03, H.z1 + 0.035, c.helmet, PLAIN);             // 큰 방탄 헬멧
+    add('Head', H.x0 - 0.02, H.x1 + 0.02, H.y0 - 0.02, H.cy - 0.03, H.z0 - 0.04, H.z0 + 0.12, c.gearDark, METAL);              // 아래턱 가리개
+    add('Head', -0.15, 0.15, H.cy - 0.02, H.cy + 0.04, H.z0 - 0.035, H.z0 - 0.02, 0x1b2a36, GLOSS);                           // 바이저
+    add('Head', H.x0 - 0.04, H.x1 + 0.04, H.y1 - 0.06, H.y1 - 0.03, H.z0 + 0.08, H.z1 + 0.04, c.accent, WEAVE, 1);            // 헬멧 팀 색 띠
+    add('Chest', -0.21, 0.21, 1.1, 1.46, -0.23, -0.18, c.gear, METAL);                                                          // 두꺼운 가슴판
+    add('Chest', -0.21, 0.21, 1.1, 1.46, 0.07, 0.12, c.gear, METAL);                                                            // 등판
+    add('Chest', -0.07, 0.07, 1.3, 1.37, 0.12, 0.126, c.accent, WEAVE, 1);
+    sym('UpperArmR', 'UpperArmL', 0.14, 0.32, 1.35, 1.52, -0.15, 0.05, c.gear, METAL);                                         // 둥근 어깨 갑옷
+    sym('UpperArmR', 'UpperArmL', 0.15, 0.33, 1.33, 1.36, -0.16, 0.06, c.accent, WEAVE, 1);                                    //   가장자리 팀 색
+    sym('LowerArmR', 'LowerArmL', 0.4, 0.56, 1.36, 1.46, -0.07, 0.03, c.gearDark, METAL);                                      // 팔 보호대
   }
 };
 
