@@ -1,15 +1,84 @@
 <!--
   Date: 06NOV2026
   Author: Minkyu Jung
-  Purpose: 새 캐릭터 7종과 새 이모트 4종을 실서버 상점에서 여는 절차(SOP). 무엇이 바뀌었나, 용어와 값 지도, 마이그레이션 0004 실행, 확인(SQL·게임 화면), 코인 전용 캐릭터 시험, 문제 해결.
+  Purpose: 새 캐릭터 7종과 새 이모트 4종(0004), 키가 다른 코인 전용 캐릭터 3종(0005)을 실서버 상점에서 여는 절차(SOP). 무엇이 바뀌었나, 용어와 값 지도, 마이그레이션 0004와 0005 실행, 확인(SQL, 게임 화면), 코인 전용 캐릭터 시험, 문제 해결.
 -->
 # 새 캐릭터·이모트 상점에서 열기 (SOP)
 
-소유자가 할 일은 하나다: **실서버 Supabase의 SQL Editor에서 `supabase/migrations/0004_characters.sql` 파일 하나를 실행한다.** 약 5분.
+소유자가 할 일: **실서버 Supabase의 SQL Editor에서 `supabase/migrations/0004_characters.sql`(아직 안 했다면)과 `0005_height_characters.sql`을 차례로 실행한다.** 0004는 1~4절, 0005는 바로 아래 0절. 합쳐서 약 10분.
 DB를 바꾸는 방법 전체(번호 파일, 어디까지 실행했는지 보는 법)는 `docs/DB_MIGRATION_SOP.md`에 있다.
 실행하기 전에도 망가지는 것은 없다. 새 물건이 상점에 "구매 준비 중"으로 닫혀 있을 뿐이고 포인트·코인은 줄지 않는다.
 
-## 1. 무엇이 바뀌었나
+## 0. 새로 할 일 (2026-12-02): 마이그레이션 0005 실행
+
+키가 다른 코인 전용 캐릭터 3종을 상점에서 여는 일이다. **SQL Editor에서 `supabase/migrations/0005_height_characters.sql` 파일 하나를 실행한다.** 약 3분.
+0004(아래 1절부터의 일)를 아직 안 했다면 0004를 먼저 하고 이어서 0005를 한다. 번호 파일은 늘 작은 번호부터 차례로 실행한다.
+
+| 물건 | id | 값 | 사는 방법 | 보이는 키 |
+|---|---|---|---|---|
+| 돌풍 (코인 전용) | `av_gust` | 코인 520개 | **코인으로만** | 작다(0.93배) |
+| 벡터 (코인 전용) | `av_vector` | 코인 540개 | **코인으로만** | 보통(1배) |
+| 타이탄 (코인 전용) | `av_titan` | 코인 640개 | **코인으로만** | 크다(1.05배) |
+
+- **키는 보이는 모습만 다르다.** 맞는 판정(히트박스)은 모든 캐릭터가 같아서, 작은 캐릭터를 사도 덜 맞지 않는다. 그래서 서버에서 키를 다룰 것은 없다.
+- 서버에서 바뀌는 것(모두 0005 파일 안, 표와 데이터는 건드리지 않는다): 가격표 `fps_price_table`에 3개 추가, 코인 전용 목록 `fps_coin_only`에 3개 추가. 코인 값 함수와 API 서버(`skala-api`)는 그대로라 다시 배포하지 않는다.
+- 실행하기 전에도 망가지는 것은 없다. 세 카드에 "코인으로만 살 수 있어요. 서버 업데이트 뒤에 열려요."가 보일 뿐이고 포인트와 코인은 줄지 않는다. 게임 배포와 SQL 실행은 어느 쪽이 먼저여도 안전하다.
+
+### 0-1. 실행
+
+1. Supabase 대시보드 → 실서버 프로젝트 → **SQL Editor** → 새 쿼리에서 지금 번호를 본다.
+
+```sql
+select max(version) from public.fps_schema_migrations;
+```
+
+   - `4`면 그대로 다음 단계로 간다.
+   - `3` 이하면 0004부터 한다(3-1절). 그 뒤 여기로 돌아온다.
+   - `5`면 이미 한 것이다. 0-2로 간다.
+2. 저장소의 `supabase/migrations/0005_height_characters.sql` 전체를 복사한다(이 브랜치가 main에 들어간 뒤의 것).
+3. 새 쿼리에 붙여 넣고 **Run**. 아래쪽에 `Success. No rows returned`가 나오면 된 것이다.
+4. 번호를 다시 본다. `5`가 나와야 한다.
+
+### 0-2. SQL로 확인
+
+```sql
+select public.fps_features() -> 'prices' ->> 'av_gust'  as gust,
+       public.fps_features() -> 'prices' ->> 'av_titan' as titan,
+       (select count(*) from jsonb_object_keys(public.fps_features() -> 'prices')) as items,
+       public.fps_coin_only('av_vector') as vector_coin_only,
+       public.fps_coin_only('av_medic')  as medic_coin_only,
+       public.fps_coin_price('av_gust')  as gust_coins,
+       public.fps_coin_price('av_titan') as titan_coins;
+```
+
+| 칸 | 나와야 하는 값 |
+|---|---|
+| `gust` | `5200` |
+| `titan` | `6400` |
+| `items` | `63` |
+| `vector_coin_only` | `true` |
+| `medic_coin_only` | `false` |
+| `gust_coins` | `520` |
+| `titan_coins` | `640` |
+
+### 0-3. 게임 화면으로 확인
+
+1. 게임을 새로고침한다.
+2. 무기고 → **캐릭터** 탭. 노바 다음에 돌풍, 벡터가, 백호 다음에 타이탄이 있고 셋 모두 `코인 전용` 표시와 "전투 분석 장비" 줄이 있다.
+3. 세 카드에는 포인트 값과 포인트 구매 버튼이 없고, 값 칸에 "코인 520개", "코인 540개", "코인 640개"가 보인다.
+4. (선택) 코인으로 하나를 사 보는 방법은 3-4절과 같다. 노바 대신 `av_gust`처럼 새 id로 SQL을 바꿔 본다.
+
+### 0-4. 문제 해결
+
+| 보이는 것 | 왜 | 할 일 |
+|---|---|---|
+| 세 카드에 "코인으로만 살 수 있어요. 서버 업데이트 뒤에 열려요." | 0005를 아직 안 했거나 옛 탭이다 | 0-1, 새로고침 |
+| 0-2의 `items`가 `60` | 0005 전이다(0004까지만 했다) | 0-1 |
+| 0-2의 `items`가 `49` | 0004도 안 했다 | 3-1부터, 그다음 0-1 |
+| 0-1에서 번호가 `4`가 아니라 `3` | 0004를 아직 안 했다 | 3-1 먼저 |
+| 타이탄이 크게 보이는데 머리 꼭대기를 쏴도 안 맞는다는 건의 | 정상이다. 판정은 모든 캐릭터가 같은 크기라 큰 헬멧 끝은 판정 밖이다(작은 돌풍은 반대로 머리 위 빈 곳도 머리 판정) | 없음. 공정하게 하려고 일부러 그렇게 했다(`docs/art/CHARACTER_ART.md` 5.1절) |
+
+## 1. 무엇이 바뀌었나 (0004)
 
 | 물건 | id | 값 | 사는 방법 |
 |---|---|---|---|
@@ -35,7 +104,7 @@ DB를 바꾸는 방법 전체(번호 파일, 어디까지 실행했는지 보는
 | 가격표 (`fps_price_table`) | 서버가 아는 물건과 값. 게임은 시작할 때 `fps_features`로 이 표를 받아, **여기에 같은 값으로 있는 물건만** 판다 |
 | "구매 준비 중" | 게임 코드에는 있는데 실서버 가격표에는 아직 없는 물건의 버튼 글자. 눌러도 아무것도 줄지 않는다 |
 | 코인 | 테스트 결제(토스)로 충전하는 잔액. `fps_players.coins`에 있고 서버만 바꾼다. 코인 값 = 포인트 값 ÷ 10(올림) |
-| 코인 전용 (`fps_coin_only`) | 포인트로는 못 사고 코인으로만 사는 물건. 지금은 `av_nova`·`av_baekho` 둘 |
+| 코인 전용 (`fps_coin_only`) | 포인트로는 못 사고 코인으로만 사는 물건. 0004 뒤에는 `av_nova`, `av_baekho` 둘, 0005 뒤에는 `av_gust`, `av_vector`, `av_titan`까지 다섯 |
 
 ## 3. 순서
 
@@ -77,7 +146,7 @@ select public.fps_features() -> 'prices' ->> 'av_medic'  as medic,
 | `medic` | `2400` |
 | `baekho` | `5900` |
 | `shuffle` | `1200` |
-| `items` | `60` |
+| `items` | `60`(0005까지 했으면 `63`) |
 | `nova_coin_only` | `true` |
 | `medic_coin_only` | `false` |
 | `nova_coins` | `490` |
@@ -127,7 +196,7 @@ from public.fps_players where name_key = lower('내닉네임');
 
 1. `js/core/avatar-defs.js`(캐릭터) 또는 `js/core/consts.js` `EMOTES`(이모트)에 id와 `price`를 넣는다.
 2. `supabase/migrations/`에 다음 번호 파일(예: `0005_…sql`)을 만들어 `fps_price_table`을 새 id와 값까지 넣어 다시 정의한다(`0004_characters.sql`을 본보기로). 이모트면 `fps_coin_price`의 이모트 목록에도 같은 순서로, 코인 전용이면 `fps_coin_only`의 목록에도 넣는다. 그다음 `node tools/check-migrations.mjs --write`로 `schema.sql` 사본을 다시 만든다(`npm test`가 서로 다르면 떨어진다). `schema.sql`을 직접 고치지 않는다.
-3. 상점 물건 수가 64개를 넘으면 같은 번호 파일에서 `fps_owned_ok`의 상한(64)부터 올린다. 지금은 60개다.
+3. 상점 물건 수가 64개를 넘으면 같은 번호 파일에서 `fps_owned_ok`의 상한(64)부터 올린다. 지금은 63개라 **하나만 더 넣을 수 있다.** 둘 이상 넣는 다음 번호 파일은 상한부터 올린다.
 4. main에 들어간 뒤 소유자가 그 번호 파일 하나를 3절처럼 실행한다.
 
 ## 덧붙임: 배포 직후 옛 화면이 남아 있을 때

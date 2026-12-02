@@ -37,7 +37,7 @@ import { TEAMS, TEAM_IDS, NET, HITBOX, PLAYER, emoteById } from '../core/consts.
 import { avatarIdOf } from '../core/avatar-defs.js';
 import { SnapshotBuffer, lerpAngle } from './interp.js';
 import { tagText, tagShown } from './nametag.js';
-import { OPERATOR_IDS } from './operator-look.js';
+import { OPERATOR_IDS, heightOf } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
 import { OperatorBody, loadOperators, operatorsReady } from './operator-model.js';
 import { corpseState } from './corpse.js';
@@ -257,7 +257,7 @@ class Avatar {
     }
     if (!this.lastPos) this.lastPos = [0, 0, 0];
     this.lastPos[0] = this.pos[0]; this.lastPos[1] = this.pos[1]; this.lastPos[2] = this.pos[2];
-    this.tag.position.y = 2.18 - 0.5 * ck;
+    this.tag.position.y = (2.18 - 0.5 * ck) * heightOf(this.avatarId);   // 이름표는 보이는 키를 따라간다(operator-look.js height)
 
     if (this.body && (!corpse || corpse.shown)) {
       this.body.setHeldKey(this.heldKey);
@@ -544,10 +544,11 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
     const back = new THREE.DirectionalLight(0xa9c8ff, 2.4);
     back.position.set(2.4, 2.6, 3.2);
     scene.add(back);
-    // 무릎(약 0.5 m)부터 모자·헬멧 끝(약 1.85 m)까지 꽉 차게 담는다. 머리 장비가 대원을 가장 잘 구별하므로 전신보다 크게 보인다
+    // 무릎(약 0.55 m)부터 모자·헬멧 끝까지 꽉 차게 담는다. 머리 장비가 대원을 가장 잘 구별하므로 전신보다 크게 보인다.
+    // 위 끝은 키 큰 대원(타이탄, 키 배율 1.05)의 헬멧 끝(약 1.9 m)까지 들어오게 잡는다. 키가 다른 대원은 초상에서도 그만큼 크거나 작게 보인다
     const cam = new THREE.PerspectiveCamera(27, width / height, 0.1, 20);
-    cam.position.set(0, 1.3, -2.85);
-    cam.lookAt(0, 1.18, 0);
+    cam.position.set(0, 1.35, -2.85);
+    cam.lookAt(0, 1.23, 0);
     const post = new THREE.ShaderMaterial({
       uniforms: { tSrc: { value: src.texture } }, vertexShader: POST_VERT, fragmentShader: POST_FRAG,
       depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false

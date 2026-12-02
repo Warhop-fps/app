@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { EMOTE_BLEND } from '../core/consts.js';
-import { lookOf, partsOf, colorOf, teamLookOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
+import { lookOf, partsOf, colorOf, teamLookOf, heightOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
 import { gearOf, heldGeometry, glassesGeometry, propGeometry, HEAD_CENTER, merge } from './operator-gear.js';
 import { FX } from './operator-prims.js';
 import { morphPositions } from './operator-build.js';
@@ -553,12 +553,18 @@ export class OperatorBody {
     this.q = Array.from({ length: 12 }, Q);
   }
 
-  /** 대원·팀 모양 바꾸기(지오메트리만 바꾼다. 뼈·동작은 그대로) */
+  /**
+   * 대원·팀 모양 바꾸기(지오메트리만 바꾼다. 뼈·동작은 그대로).
+   * 보이는 키(operator-look.js height)는 'operator:space'를 발바닥 기준으로 똑같이 키우거나 줄여 낸다. 몸, 장비, 든 무기, 소품, 쓰러진 몸이 모두 따라간다.
+   * 뼈 계산(IK, 발 붙이기, 소품 놓기)은 모두 space 안쪽 좌표라 그대로다. 판정 히트박스는 이 값과 상관없다.
+   */
   setLook(avatarId, team) {
     const geo = this.tpl.geometry(avatarId, team);
     if (this.mesh.geometry !== geo) this.mesh.geometry = geo;
     const mat = paintMaterialOf(this.tpl, avatarId);
     if (this.mesh.material !== mat) this.mesh.material = mat;
+    const h = heightOf(avatarId);
+    if (this.space.scale.x !== h) this.space.scale.setScalar(h);
     this.avatarId = avatarId; this.team = team;
   }
 

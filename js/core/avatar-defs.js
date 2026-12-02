@@ -6,6 +6,7 @@
 /**
  * 캐릭터는 모두 직접 설계한 역할형 대원이다(상용 게임 캐릭터의 이름·외형을 따르지 않는다. DESIGN.md 1절).
  * 히트박스(consts HITBOX)는 모두 같다. 머리 장비·조끼·부착물과 체형 보정(히트박스 안쪽에서만)이 다르다. 전투복은 팀 색이라 어느 캐릭터든 팀이 잘 보인다.
+ * 보이는 키(engine/operator-look.js height, 돌풍 0.93 / 타이탄 1.05)도 그림만 바꾼다. 판정 히트박스와 1인칭 눈높이는 모두 같다.
  *
  * price: 상점 가격(0 = 기본 지급). 정본은 이 표이고 서버 가격표(supabase/schema.sql fps_item_price)와 같아야 한다(tests/account.test.mjs가 대조한다).
  * tier: 등급. 'standard'(기본 대원) · 'elite'(정예 대원) · 'special'(특수 대원) · 'premium'(코인 전용 대원). 상점 표시와 묶음 순서에 쓴다.
@@ -32,7 +33,10 @@ export const AVATARS = Object.freeze([
   A({ id: 'av_mech', tier: 'special', intel: true, name: '기계병', nameEn: 'Machine Trooper', icon: '🤖', price: 4500, desc: '외눈 센서 머리와 안테나, 장갑판 몸통과 드러난 관절', descEn: 'One-eyed sensor head with an antenna, armored torso and exposed joints' }),
   // 코인 전용 대원: 전투 분석 장비
   A({ id: 'av_nova', tier: 'premium', intel: true, coinOnly: true, name: '노바', nameEn: 'Nova', icon: '💠', price: 4900, desc: '빛나는 가닥이 섞인 비대칭 단발과 한쪽 눈 홀로 바이저, 발광 테두리 슈트', descEn: 'Asymmetric bob with a glowing streak, a holo visor over one eye and a light-trimmed suit' }),
-  A({ id: 'av_baekho', tier: 'premium', intel: true, coinOnly: true, name: '백호', nameEn: 'White Tiger', icon: '🐯', price: 5900, desc: '호랑이 귀 투구와 줄무늬 흰 갑옷, 금빛 테두리와 허리 망토', descEn: 'Tiger-eared helm, striped white armor, gold trim and a waist cape' })
+  A({ id: 'av_gust', tier: 'premium', intel: true, coinOnly: true, name: '돌풍', nameEn: 'Gust', icon: '💨', price: 5200, desc: '팀 색 머리띠에 올린 고글과 뒤로 날린 짧은 머리, 나부끼는 스카프. 키가 작은 날쌘 대원', descEn: 'Goggles up on a team-color headband, windswept short hair and a trailing scarf. A small, quick operator' }),
+  A({ id: 'av_vector', tier: 'premium', intel: true, coinOnly: true, name: '벡터', nameEn: 'Vector', icon: '🎧', price: 5400, desc: '짧게 친 머리에 헤드셋과 보안경, 얇은 판 조끼와 비스듬히 멘 허리 가방', descEn: 'Cropped hair, headset and shooting glasses, a low-profile plate carrier and a slung hip bag' }),
+  A({ id: 'av_baekho', tier: 'premium', intel: true, coinOnly: true, name: '백호', nameEn: 'White Tiger', icon: '🐯', price: 5900, desc: '호랑이 귀 투구와 줄무늬 흰 갑옷, 금빛 테두리와 허리 망토', descEn: 'Tiger-eared helm, striped white armor, gold trim and a waist cape' }),
+  A({ id: 'av_titan', tier: 'premium', intel: true, coinOnly: true, name: '타이탄', nameEn: 'Titan', icon: '⛰️', price: 6400, desc: '아래턱 가리개를 단 큰 방탄 헬멧과 두꺼운 판 갑옷, 겹친 어깨 갑옷. 키가 큰 거구', descEn: 'Big ballistic helmet with a mandible guard, heavy plate armor and layered pauldrons. A towering build' })
 ]);
 export const AVATAR_IDS = Object.freeze(AVATARS.map((a) => a.id));
 /** 처음부터 장착한 캐릭터(price 0) */
