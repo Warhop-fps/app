@@ -17,7 +17,7 @@
  * 행동 t: 'hit'(claimHit) · 'swing'(claimSwordSwing) · 'explode'(claimExplosion) · 'pick'·'reroll'(cardAction) · 'loot'(claimLoot) · 'revive'(reviveAction)
  * 행동은 step()이 부를 때 한꺼번에 들어가므로, 같은 틱 안에서 받은 순서가 곧 판정 순서다.
  */
-import { buildCollision, isZombieMap, hordeWire } from '../../../maps/collision.js';
+import { buildCollision, isZombieMap, hordeWire, hordeTrain } from '../../../maps/collision.js';
 import { buildNavGrid } from '../../navgrid.js';
 import { stepMovers } from '../../../engine/movers.js';
 import { createHorde, applyHordeSnapshot } from '../director.js';
@@ -39,6 +39,7 @@ const toNum = (v) => (Number.isFinite(+v) ? +v : NaN);
  * @param {object} [o.spawns]
  * @param {Array}  [o.gates]
  * @param {Array}  [o.wire]       가시 철조망 상자(없으면 map에서 hordeWire로)
+ * @param {object} [o.train]      열차(없으면 map에서 hordeTrain으로, 열차가 없는 맵은 null)
  * @param {Array<{id,name}>} o.players
  * @param {number} o.seed         꼭 준다(0이 아닌 정수). 같은 씨앗이면 같은 판
  * @param {object} [o.rules]      HORDE 덮어쓰기
@@ -47,7 +48,7 @@ const toNum = (v) => (Number.isFinite(+v) ? +v : NaN);
 export function createHordeRoom(o = {}) {
   const seed = Number(o.seed) >>> 0;
   if (!seed) throw new Error('createHordeRoom: seed가 필요합니다');   // i18n-ok: 개발자용 오류
-  let world = o.world || null, nav = o.nav || null, spawns = o.spawns || {}, gates = o.gates, wire = o.wire;
+  let world = o.world || null, nav = o.nav || null, spawns = o.spawns || {}, gates = o.gates, wire = o.wire, train = o.train;
   if (o.map) {
     const col = buildCollision(o.map);
     world = col.world;
@@ -55,6 +56,7 @@ export function createHordeRoom(o = {}) {
     nav = o.nav !== undefined ? o.nav : buildNavGrid(o.map);
     gates = o.gates !== undefined ? o.gates : zombieGates(o.map, spawns);
     if (wire === undefined) wire = hordeWire(o.map);   // 가시 철조망(방장 화면과 같은 값)
+    if (train === undefined) train = hordeTrain(o.map); // 열차(지하철)
   }
   const rules = { ...HORDE, ...(o.rules || {}) };
   const STEP_MS = 1000 / rules.simHz;
@@ -69,7 +71,7 @@ export function createHordeRoom(o = {}) {
     return out;
   }
   const director = createHorde({
-    players: o.players || [], world, nav, spawns, gates, wire, seed, rules: o.rules, startStage: o.startStage, getPositions: positions
+    players: o.players || [], world, nav, spawns, gates, wire, train, seed, rules: o.rules, startStage: o.startStage, getPositions: positions
   });
 
   /** 사람 상태를 바꾼다(다음 판정부터 쓴다). 모르는 값은 버린다 */

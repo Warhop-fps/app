@@ -33,7 +33,7 @@ import { avatarIdOf } from '../core/avatar-defs.js';
 import { DEFAULT_RULESET, normalizeRuleset, rulesetOf, pickableWeapons, isWeaponAllowed, shotTargets } from './modes.js';
 import { createDrops, DROP_RADIUS, DROP_MAX, SUPPLY_KINDS } from './drops.js';
 import { normalizeMission, placeMission } from './mission.js';
-import { missionCrowd } from '../maps/collision.js';
+import { missionCrowd, hordeTrain } from '../maps/collision.js';
 import { createBombView } from './bombview.js';
 import { createMultiKill, multiKillTier } from './multikill.js';
 import { isBackshot } from './backshot.js';
@@ -760,6 +760,7 @@ function buildWorld(ctx, opts) {
     built.setMoverClock(() => { const t = moverClock ? moverClock() : NaN; return Number.isFinite(t) ? t : clock; });
     built.setMoverBodies(doorBodies);
     bombView.load(built.data);
+    horde.setTrain(hordeTrain(built.data));      // 지하철처럼 열차가 드나드는 좀비 맵(아니면 null)
     props.load(built.data, built.colliders);     // 기다리지 않는다: 표시 전용이고 cannon-es는 CDN에서 온다
     if (nades) nades.dispose();
     nades = createGrenadeSystem({ world: built.world });
@@ -803,6 +804,7 @@ function buildWorld(ctx, opts) {
     clearDrops();
     bombView.unload();
     horde.setActive(false);
+    horde.setTrain(null);
     setHordePerks(null);
     setRoyale(null);
     if (nades) { nades.dispose(); nades = null; }

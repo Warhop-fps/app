@@ -388,20 +388,29 @@ function checkWalkability(data, col, out) {
 
 /**
  * 좀비 전용 맵(maps/collision.js isZombieMap): 사람 스폰(spawns.owner)이 4곳 이상(좀비 방 최대 인원), 좀비 문(spawns.charterer = horde.gates)이
- * MIN_HORDE_GATES곳 이상이고, 문마다 모든 사람 스폰에서 GATE_MIN_DIST m 넘게 떨어져 있으며 내비 길로 사람 스폰에 닿는다.
- * → { people, gates, nearest, farthest } (사람 스폰에서 가장 가까운·먼 문까지의 직선 거리 m)
+ * MIN_HORDE_GATES곳 이상이고, 문마다 내비 길로 사람 스폰에 닿으며 그 걷는 거리가 모든 사람 스폰에서 GATE_MIN_DIST m 넘는다.
+ * 걷는 거리로 재므로 층이 다른 맵(지하철 2층 대합실 밑 승강장의 문)도 계단을 돌아가는 길이로 잰다.
+ * → { people, gates, nearest, farthest } (사람 스폰에서 가장 가까운·먼 문까지의 걷는 거리 m)
  */
 export function checkHordeMap(data, col, nav, out) {
   const people = col.spawns.owner || [];
   const gates = col.spawns.charterer || [];
   if (people.length < MIN_TEAM_SPAWNS) out.errors.push(`horde: ${people.length} player spawns (spawns.owner) < ${MIN_TEAM_SPAWNS}`);
   if (gates.length < MIN_HORDE_GATES) out.errors.push(`horde: ${gates.length} zombie gates (spawns.charterer) < ${MIN_HORDE_GATES}`);
+  /** 문에서 사람 스폰까지 내비 길의 길이(m). 길이 없으면 Infinity */
+  const walk = (g, p) => {
+    const path = nav.findPath(g, p, { smooth: false });
+    if (!path || !path.length) return Infinity;
+    let len = 0, prev = g;
+    for (const q of [...path, p]) { len += Math.hypot(q.x - prev.x, (q.y ?? prev.y) - prev.y, q.z - prev.z); prev = q; }
+    return len;
+  };
   let nearest = Infinity, farthest = 0;
   gates.forEach((g, i) => {
-    const d = Math.min(...people.map((p) => Math.hypot(p.x - g.x, p.z - g.z)));
-    if (Number.isFinite(d)) { nearest = Math.min(nearest, d); farthest = Math.max(farthest, d); }
-    if (d < GATE_MIN_DIST) out.errors.push(`horde gate ${i} ${fmt(g.x, g.y, g.z)} is ${r2(d)} m from a player spawn; keep it at least ${GATE_MIN_DIST} m away`);
-    if (!people.some((p) => nav.findPath(g, p, { smooth: false }))) out.errors.push(`horde gate ${i} ${fmt(g.x, g.y, g.z)} cannot reach any player spawn on the navgrid`);
+    const d = Math.min(...people.map((p) => walk(g, p)));
+    if (!Number.isFinite(d)) { out.errors.push(`horde gate ${i} ${fmt(g.x, g.y, g.z)} cannot reach any player spawn on the navgrid`); return; }
+    nearest = Math.min(nearest, d); farthest = Math.max(farthest, d);
+    if (d < GATE_MIN_DIST) out.errors.push(`horde gate ${i} ${fmt(g.x, g.y, g.z)} is a ${r2(d)} m walk from a player spawn; keep it at least ${GATE_MIN_DIST} m away`);
   });
   return { people: people.length, gates: gates.length, nearest: Number.isFinite(nearest) ? r2(nearest) : null, farthest: r2(farthest) };
 }
@@ -888,7 +897,7 @@ function printDetails(reports) {
     }
     for (const s of r.secrets) console.log(`  secret ${s.id}: ${s.via ? `via ${s.via}` : 'unreachable'}`);
     if (r.mission) printMission(r.mission);
-    if (r.horde) console.log(`  horde: 사람 스폰 ${r.horde.people} · 좀비 문 ${r.horde.gates} · 사람에서 가장 가까운 문 ${r.horde.nearest} m, 가장 먼 문 ${r.horde.farthest} m`);
+    if (r.horde) console.log(`  horde: 사람 스폰 ${r.horde.people} · 좀비 문 ${r.horde.gates} · 사람에서 가장 가까운 문 ${r.horde.nearest} m, 가장 먼 문 ${r.horde.farthest} m(걷는 거리)`);
     if (r.br) console.log(`  br: 격자 ${r.br.grid} · 칸 ${r.br.cell} m · 전리품 ${r.br.loot}(희귀 ${r.br.rare}, ${Math.round((r.br.rare / Math.max(1, r.br.loot)) * 100)}%) · 시작 ${r.br.spawns}, 가장 가까운 두 시작 자리 ${r.br.minGap} m · 내비 ${r.nav ? `${r.nav.nodes}칸 ${r.nav.ms} ms` : '-'}`);
     if (r.jump) {
       const j = r.jump;

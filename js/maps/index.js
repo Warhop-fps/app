@@ -36,7 +36,7 @@ export const MAP_IDS = Object.freeze([
 ]);
 
 /** 점검 중이라 잠시 고를 수 없는 맵. mapsForRuleset·mapsForMode에서 빠지고, 메뉴에는 자물쇠와 '점검 중'으로 보인다(ui/parts.js mapCard) */
-export const MAINTENANCE_MAP_IDS = Object.freeze(['subway']);
+export const MAINTENANCE_MAP_IDS = Object.freeze([]);
 
 const R90 = Math.PI / 2;
 

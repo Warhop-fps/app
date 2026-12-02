@@ -2380,3 +2380,32 @@ describe('인원과 상관없는 좀비', () => {
     assert.equal(bossAt(four.d, 'butcher', [0, 0, 20], null).maxHp, bossAt(one.d, 'butcher', [0, 0, 20], null).maxHp);
   });
 });
+
+describe('열차 맵(지하철 horde.train)', () => {
+  const TRAIN = { tracks: [{ z: -8, dir: 1 }], edge: 5.5, doors: [0], doorW: 2, doorH: 2.3, x0: -20, x1: 20, y: -0.4, arriveMs: 4000, openMs: 1000, waitMs: 1500, closeMs: 1000, departMs: 4000 };
+  test('스테이지마다 열차가 들어와 문을 연 동안에만 좀비가 나오고, 다 나오면 문을 닫고 떠났다가 다음 스테이지에 다시 들어온다', () => {
+    const { d } = makeFlat({ startStage: 1, train: TRAIN });
+    const S = d.internals.S;
+    const t0 = S.clock;   // 1스테이지가 막 시작했다(makeFlat)
+    const zombies = () => [...d.internals.zombies.values()].filter((z) => !z.t?.kamikaze).length;
+    const states = [];
+    let firstSpawn = null, firstSpawnState = null;
+    for (let i = 0; i < Math.ceil(120000 / STEP) && !(states.includes('gone') && S.stage > 1 && S.train.state === 'open'); i++) {
+      step(d);
+      if (states[states.length - 1] !== S.train.state) states.push(S.train.state);
+      if (firstSpawn == null && zombies() > 0) { firstSpawn = S.clock - t0; firstSpawnState = S.train.state; }
+      if (S.stage === 1 && !S.queue.length && S.train.state === 'gone') killAll(d);   // 열차가 떠난 뒤 스테이지를 끝낸다
+    }
+    assert.ok(firstSpawn >= TRAIN.arriveMs + TRAIN.openMs - STEP - 1, `들어와 문이 다 열린 뒤에 나온다 ${firstSpawn} ms`);
+    assert.equal(firstSpawnState, 'open');
+    assert.deepEqual(states.slice(0, 6), ['arrive', 'open', 'close', 'depart', 'gone', 'arrive'], `단계 ${states}`);
+    const v = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot())));
+    assert.equal(v.train.state, S.train.state, '스냅샷에 열차 단계가 실린다');
+  });
+  test('열차가 없는 맵은 스냅샷에 열차가 없고 좀비는 예전처럼 나온다', () => {
+    const { d } = makeFlat({ startStage: 1 });
+    assert.equal(applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot()))).train, null);
+    runUntil(d, () => alive(d).length > 0, 3000);
+    assert.ok(alive(d).length > 0);
+  });
+});

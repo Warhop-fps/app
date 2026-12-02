@@ -323,6 +323,7 @@ export function createHordeView(o) {
     for (const m of lootMeshes) m.visible = active;
     wisps.visible = active;
     barBg.visible = barFg.visible = active;
+    if (trainRoot) trainRoot.visible = active;
   }
 
   /** 방장 뷰(applyHordeSnapshot) 하나를 받은 시각 t(performance.now 기준)에 넣는다. meId = 내 id(내 쓰러진 자리 표시는 띄우지 않는다) */
@@ -370,6 +371,7 @@ export function createHordeView(o) {
     }
     for (const [id, e] of ents) if (!seen.has(id)) { if (!e.goneAt) e.goneAt = t; }
     bosses = view.bosses || [];
+    if (trainCfg) { trainLast = view.train || null; trainAt = t; }
     projectiles = view.projectiles || []; projAt = t;
     hazards = view.hazards || []; hazAt = t;
     loot = view.loot || []; lootAt = t;
@@ -944,6 +946,7 @@ export function createHordeView(o) {
     drawLoot(now);
     drawRevives(now);
     drawFx(now);
+    drawTrain(now);
     drawBars();
     drawNumbers(now);
   }
@@ -1333,6 +1336,91 @@ export function createHordeView(o) {
     hazDiscs.end(); hazRings.end();
   }
 
+  /* ---------- 열차·스크린 도어(지하철 horde.train) ----------
+   * 방장의 열차 단계(스냅샷 train: { state, ms })에 맞춰 양쪽 선로의 열차가 들어오고(arrive) 서서 문을 열고(open) 닫고(close) 떠난다(depart).
+   * 승강장 쪽 스크린 도어 미닫이 유리와 열차 문도 함께 열린다. 충돌은 맵의 보이지 않는 막이(clip)가 맡으므로 이 그림은 보이기만 한다 */
+  let trainCfg = null, trainRoot = null, trainGeos = [], trainMats = [];
+  let trains = [], screenLeaves = [], trainLast = null, trainAt = 0, trainShown = null;
+  const TRAIN_TRAVEL = 95;            // 들어오기 전·떠난 뒤 열차 가운데가 서는 자리에서 떨어진 거리(m, 굴 속)
+  const CAR_W = 2.9, CAR_H = 3.3;
+  function disposeTrain() {
+    if (trainRoot) scene.remove(trainRoot);
+    for (const g of trainGeos) g.dispose();
+    for (const m of trainMats) m.dispose();
+    trainRoot = null; trainGeos = []; trainMats = []; trains = []; screenLeaves = []; trainLast = null; trainShown = null;
+  }
+  /** 맵의 열차(maps/collision.js hordeTrain)를 받는다. null이면 지운다 */
+  function setTrain(cfg) {
+    disposeTrain();
+    trainCfg = cfg || null;
+    if (!trainCfg) return;
+    const geo = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d); trainGeos.push(g); return g; };
+    const mat = (m) => { trainMats.push(m); return m; };
+    const bodyMat = mat(new THREE.MeshLambertMaterial({ color: 0xd9dde2 }));
+    const stripeMat = mat(new THREE.MeshLambertMaterial({ color: 0x2f9b3c }));
+    const winMat = mat(new THREE.MeshBasicMaterial({ color: 0x223447 }));
+    const leafMat = mat(new THREE.MeshLambertMaterial({ color: 0xb9c1c8 }));
+    const glassMat = mat(new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.3, depthWrite: false }));
+    const frameMat = mat(new THREE.MeshLambertMaterial({ color: 0x7d868f }));
+    const c = trainCfg, len = c.x1 - c.x0, cx = (c.x0 + c.x1) / 2, y0 = c.y + 0.3, half = c.doorW / 2;
+    trainRoot = new THREE.Group();
+    trainRoot.name = 'horde:train';
+    trainRoot.visible = active;
+    const leafGeo = geo(half, 2.05, 0.06), screenGeo = geo(half - 0.02, c.doorH, 0.05), screenFrame = geo(0.04, c.doorH, 0.07);
+    for (const tk of c.tracks) {
+      // 승강장은 두 선로 사이에 있으므로 승강장 쪽은 선로 z의 반대 부호 쪽
+      const toPlat = tk.z < 0 ? 1 : -1;
+      const g = new THREE.Group();
+      const add = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m; };
+      add(new THREE.Mesh(geo(len, CAR_H, CAR_W), bodyMat), cx, y0 + CAR_H / 2, tk.z);
+      add(new THREE.Mesh(geo(len + 0.02, 0.28, CAR_W + 0.03), stripeMat), cx, y0 + 1.05, tk.z);
+      add(new THREE.Mesh(geo(len - 0.6, 0.9, CAR_W + 0.04), winMat), cx, y0 + 2.15, tk.z);
+      // 칸 사이 이음매(3칸)
+      for (let k = 1; k < 3; k++) add(new THREE.Mesh(geo(0.18, CAR_H + 0.02, CAR_W + 0.05), frameMat), c.x0 + (len * k) / 3, y0 + CAR_H / 2, tk.z);
+      const leaves = [];
+      for (const d of c.doors) for (const s of [-1, 1]) {
+        const m = add(new THREE.Mesh(leafGeo, leafMat), d + s * half / 2, y0 + 0.02 + 1.025, tk.z + toPlat * (CAR_W / 2 + 0.04));
+        leaves.push({ m, base: d + s * half / 2, s });
+      }
+      trainRoot.add(g);
+      trains.push({ g, dir: tk.dir, leaves, z: tk.z });
+      // 스크린 도어 미닫이(문간마다 유리 두 장과 가운데 틀)
+      const ez = -toPlat * c.edge;
+      for (const d of c.doors) for (const s of [-1, 1]) {
+        const m = new THREE.Mesh(screenGeo, glassMat);
+        const f = new THREE.Mesh(screenFrame, frameMat);
+        m.position.set(d + s * half / 2, c.doorH / 2, ez);
+        f.position.set(d + s * 0.03, c.doorH / 2, ez);
+        trainRoot.add(m, f);
+        screenLeaves.push({ m, f, base: d + s * half / 2, fbase: d + s * 0.03, s });
+      }
+    }
+    scene.add(trainRoot);
+  }
+  /** 열차 그리기: 단계와 그 단계에 들어간 지 지난 시간으로 자리·문 열림을 잰다. 단계가 바뀌면 소리를 낸다 */
+  function drawTrain(now) {
+    if (!trainCfg || !trainRoot) return;
+    const c = trainCfg;
+    const st = trainLast ? trainLast.state : 'gone';
+    const since = trainLast ? trainLast.ms + (now - trainAt) : 0;
+    if (st !== trainShown) {
+      if (st === 'arrive' || st === 'depart') for (const t of trains) play('train_rumble', { pos: [0, 1.6, t.z] });
+      else if ((st === 'open' || st === 'close') && trainShown) play('door_chime', { pos: [0, 2.2, 0] });
+      trainShown = st;
+    }
+    const k = (ms) => clamp(since / Math.max(1, ms), 0, 1);
+    const doorF = st === 'open' ? k(c.openMs) : st === 'close' ? 1 - k(c.closeMs) : 0;
+    const slide = doorF * (c.doorW / 2 - 0.05);
+    for (const t of trains) {
+      let off = 0;
+      if (st === 'arrive') { const u = k(c.arriveMs); off = -t.dir * TRAIN_TRAVEL * (1 - u) * (1 - u); }
+      else if (st === 'depart') { const u = k(c.departMs); off = t.dir * TRAIN_TRAVEL * u * u; }
+      t.g.visible = st !== 'gone' && !(st === 'depart' && k(c.departMs) >= 1);
+      t.g.position.x = off;
+      for (const L of t.leaves) L.m.position.x = L.base + L.s * slide;
+    }
+    for (const L of screenLeaves) { L.m.position.x = L.base + L.s * slide; L.f.position.x = L.fbase + L.s * slide; }
+  }
   function drawFx(now) {
     fxRings.begin();
     for (let i = fxAnims.length - 1; i >= 0; i--) {
@@ -1757,6 +1845,7 @@ export function createHordeView(o) {
   }
 
   function dispose() {
+    disposeTrain();
     clear();
     scene.remove(wisps); wispGeo.dispose(); wispMat.dispose();
     for (const m of Object.values(parts)) { scene.remove(m); m.geometry.dispose(); m.dispose && m.dispose(); }
@@ -1781,7 +1870,9 @@ export function createHordeView(o) {
   }
 
   return {
-    setActive, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    setActive, setTrain, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    /** 시험용: 지금 그린 열차 단계 */
+    get trainState() { return trainShown; },
     get active() { return active; },
     get count() { return rendered.length; },
     get delay() { return delay; },
