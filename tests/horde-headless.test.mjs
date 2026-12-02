@@ -18,12 +18,12 @@ import { fileURLToPath } from 'node:url';
 const { default: RESTAREA } = await import('../js/maps/restarea.js');
 
 /**
- * 2026-12-02: 좀비 수·보스 체력·공중 자폭 새 수가 인원과 상관없이 혼자와 같아지고(새는 가장 높은 곳의 사람을 노린다), FL-12 연사·광란 규칙이 바뀌고,
+ * 2026-12-02: 좀비 수·보스 체력·공중 자폭 새 수가 인원과 상관없이 혼자와 같아지고(새는 10의 배수 스테이지에만, 가장 높은 곳의 사람을 노린다), FL-12 연사·광란 규칙이 바뀌고,
  * 어느 검사의 검 공중 연타가 스냅샷 사람 행 끝(r[28])에 실린 뒤의 값이다.
  * 규칙·좀비·보스·카드·봇을 일부러 바꿨다면 이 값이 바뀐다. 바뀐 이유가 맞으면 시험이 알려 주는 새 값으로 고친다
  * (HORDE_DIGEST_PRINT=1 npm test 로 지금 값을 볼 수 있다)
  */
-const GOLDEN = Object.freeze({ seed: 20261123, digest: '13193ea60cf6480d' });
+const GOLDEN = Object.freeze({ seed: 20261123, digest: '26dfe6dffe804616' });
 const PLAYERS = Object.freeze([
   { id: 'p1', name: 'Alpha' }, { id: 'p2', name: 'Bravo' }, { id: 'p3', name: 'Charlie' }, { id: 'p4', name: 'Delta' }
 ]);
