@@ -18,7 +18,6 @@ node -e "import('./js/game/horde/cards.js').then(m=>{for(const c of m.CARDS)cons
 | 다음 레벨까지 필요한 경험치 | `10 × 레벨`: 1→2 10, 2→3 20, 3→4 30, … | `rules.js xpNeed`, `xpBase`·`xpStep` |
 | 좀비 처치 | 워커·크롤러 1 · 러너·산성 좀비·폭발 좀비 2 · 비행 좀비·자폭 새 3 · 브루트·마녀 4 · 사슬꾼 5 · 보스가 불러낸 좀비 1 | `rules.js ZOMBIE_XP` |
 | 보스 처치 | 20 (보물 상자는 따로 떨어진다) | `rules.js bossXp` |
-| 사신에게 준 피해 | 누구든 200 줄 때마다 1(처치 경험치와 따로) | `rules.js finalXpDmg` |
 | 시간 보너스 | 40초 안에 다 잡으면 남은 1초당 1 | `rules.js timeXpMs` |
 | 레벨 업 | 접속한 모두가 증강 1개씩. 여러 레벨이 한꺼번에 오르면 그만큼 이어서 | `director.js` |
 | 보물 상자 | 주운 사람이 증강 1개. 처음 제안과 다시 뽑기 모두 모든 장이 영웅 이상(4스테이지 전에는 영웅만). 영웅·전설이 모자라면 희귀로 채우고 일반은 절대 나오지 않는다 | `cards.js makeOffer({ high })` |
