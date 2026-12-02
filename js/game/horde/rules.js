@@ -65,7 +65,8 @@ export const HORDE = Object.freeze({
   knockUp: 2.0,           // 밀려날 때 살짝 뜨는 속도(m/s)
   knockKeepMs: 400,       // 화면은 이보다 오래된 밀려남을 적용하지 않는다(스냅샷에 이 시간 동안 실린다)
   knockResistCap: 0.9,    // 밀려남 감소(증강 '부동자세') 상한
-  birdFrom: 10,           // 공중 자폭 새: 이 스테이지부터 10스테이지마다 한 마리씩 는다(10~19 1마리, 20~29 2마리 …). 인원과 상관없다
+  birdFrom: 10,           // 공중 자폭 새: 이 스테이지부터, birdEvery의 배수 스테이지에만 나온다(10 1마리, 20 2마리, 30 3마리 …). 인원과 상관없다
+  birdEvery: 10,          // 새가 나오는 스테이지 간격. 그 사이 스테이지(11~19 등)에는 나오지 않는다
   birdFirstMs: 8000,      // 스테이지가 시작하고 첫 새가 나오기까지
   birdGapMs: 8000,        // 두 마리 넘게 나올 때 사이 간격(스테이지 안에 다 나오도록 birdGapMinMs까지 줄인다)
   birdGapMinMs: 2500,
@@ -260,10 +261,10 @@ export function bossHpMul(stage) {
   return 0.6 + 0.08 * s + 0.0012 * s * s;
 }
 
-/** 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10~19 1마리, 20~29 2마리, 30~39 3마리 … (10스테이지 전은 0) */
+/** 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0 */
 export function birdsPerStage(stage, rules = HORDE) {
   const s = stageOf(stage);
-  return s < rules.birdFrom ? 0 : Math.floor(s / 10);
+  return s < rules.birdFrom || s % rules.birdEvery !== 0 ? 0 : s / rules.birdEvery;
 }
 
 /**

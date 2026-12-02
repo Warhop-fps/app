@@ -1567,8 +1567,9 @@ describe('러너 뛰어오르기', () => {
 });
 
 describe('공중 자폭 새', () => {
-  test('10스테이지부터 인원과 상관없이 10스테이지마다 한 마리씩 늘고, 스테이지 안에 간격을 두고 나온다. 섞어 뽑지 않는다', () => {
-    assert.deepEqual([9, 10, 19, 20, 35, 100].map((s) => birdsPerStage(s)), [0, 1, 1, 2, 3, 10]);
+  test('10의 배수 스테이지에만 나오고(10 1마리, 20 2마리, 30 3마리 …, 사이 스테이지는 없음), 스테이지 안에 간격을 두고 나온다. 섞어 뽑지 않는다', () => {
+    assert.deepEqual([9, 10, 11, 19, 20, 21, 30, 35, 100].map((s) => birdsPerStage(s)), [0, 1, 0, 0, 2, 0, 3, 0, 10]);
+    assert.deepEqual(birdTimes(15), [], '사이 스테이지에는 나오지 않는다');
     assert.deepEqual(birdTimes(10), [HORDE.birdFirstMs]);
     assert.deepEqual(birdTimes(20), [HORDE.birdFirstMs, HORDE.birdFirstMs + HORDE.birdGapMs]);
     const many = birdTimes(100);
