@@ -26,7 +26,7 @@ import { box, wall, doorwayWall, stairs } from './kit.js';
 
 /* ---------------- 치수 ---------------- */
 
-const HALF_X = 33;
+const HALF_X = 40;       // 맵 끝(서쪽 2층 출구 통로가 여기서 맵 끝 표시 벽에 막힌다)
 const HALF_Z = 13;
 const HALL_X = 30;        // 역사 양 끝 벽 중심선의 x
 const HALL_Z = 11.3;      // 역사 남북 벽 중심선의 z
@@ -42,6 +42,7 @@ const DOOR_W = 2;         // 스크린 도어 문간 폭
 const SD_TOP = 2.3;       // 스크린 도어 유리 높이(그 위는 철 머리판)
 const STAIR_X0 = 17, STAIR_X1 = 27, STAIR_HW = 1.6;   // 양 끝 계단(x ±17 → ±27로 오른다, 폭 3.2)
 const ELEV_HW = 1.25;     // 엘리베이터 칸 반폭(x·z, 가운데 0,0)
+const EXIT_Z = 6, EXIT_HW = 1.6;   // 2층 서쪽 나가는 곳(1번 출구) 통로 가운데 z와 반폭
 
 const rect = (x0, z0, x1, z1, y0, y1, mat) => box((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, mat);
 const look = (x, z, tx, tz) => Math.atan2(-(tx - x), -(tz - z));
@@ -57,7 +58,8 @@ const shell = [
   // 양 끝 벽: 1층은 선로 자리에 열차가 드나드는 굴 입구, 2층은 막힌 벽
   doorwayWall(-HALL_X, -HALL_Z, -HALL_X, HALL_Z, SLAB_B - TRACK_Y, T, 'tile', { at: [-TRACK_C, TRACK_C], w: 3.8, top: 4.3, y: TRACK_Y }),
   doorwayWall(HALL_X, -HALL_Z, HALL_X, HALL_Z, SLAB_B - TRACK_Y, T, 'tile', { at: [-TRACK_C, TRACK_C], w: 3.8, top: 4.3, y: TRACK_Y }),
-  wall(-HALL_X, -HALL_Z, -HALL_X, HALL_Z, ROOF - SLAB_B + 0.3, T, 'tile', SLAB_B),
+  // 서쪽 2층 벽에는 나가는 곳(1번 출구) 문간이 뚫려 있다
+  doorwayWall(-HALL_X, -HALL_Z, -HALL_X, HALL_Z, ROOF - SLAB_B + 0.3, T, 'tile', { at: EXIT_Z, w: EXIT_HW * 2, top: 3.6, y: SLAB_B }),
   wall(HALL_X, -HALL_Z, HALL_X, HALL_Z, ROOF - SLAB_B + 0.3, T, 'tile', SLAB_B),
   // 2층 천장
   rect(-HALL_X - T, -HALL_Z - T / 2, HALL_X + T, HALL_Z + T / 2, ROOF, ROOF + 0.4, 'concrete'),
@@ -157,7 +159,7 @@ const platform = [
 // 2층 문으로 들어서면 빈 승강로로 떨어져 칸 지붕(y 2.6)에 서고, 지붕 가운데 점검구(1 m 네모)로 칸 안에 내려선다
 const E = ELEV_HW;
 const EDW = 0.65;         // 승강로 문간 반폭(열린 폭 1.3 m)
-const HATCH = 0.5;        // 칸 지붕 점검구 반폭
+const HATCH = 0.8;        // 칸 지붕 점검구 반폭(1.6 m 네모)
 const CAR_TOP = 2.6;      // 칸 지붕 윗면
 const elevatorShaft = [
   rect(-E - 0.12, -E, -E, E + 0.12, 0, ROOF, 'glass'),
@@ -181,7 +183,7 @@ const elevatorShaft = [
   rect(HATCH, -E + 0.04, E - 0.04, E - 0.04, CAR_TOP - 0.25, CAR_TOP, 'metal_dark'),
   rect(-HATCH, -E + 0.04, HATCH, -HATCH, CAR_TOP - 0.25, CAR_TOP, 'metal_dark'),
   rect(-HATCH, HATCH, HATCH, E - 0.04, CAR_TOP - 0.25, CAR_TOP, 'metal_dark'),
-  rect(0.6, 0.6, 1.1, 1.1, CAR_TOP, CAR_TOP + 0.3, 'steel'),
+  rect(0.86, 0.86, 1.18, 1.18, CAR_TOP, CAR_TOP + 0.3, 'steel'),
   // 모서리 철 기둥
   ...[[-E - 0.12, -E - 0.12], [E, -E - 0.12], [-E - 0.12, E], [E, E]].map(([x, z]) => rect(x, z, x + 0.12, z + 0.12, 0, ROOF, 'steel'))
 ];
@@ -250,6 +252,18 @@ const concourse = [
   ...[-6, 6].map((z) => rect(-26, z - 0.35, 26, z + 0.35, ROOF - 0.06, ROOF, 'white'))
 ].flat();
 
+/* ---------------- 나가는 곳(2층 서쪽 1번 출구) ----------------
+ * 서쪽 벽 문간에서 맵 끝까지 이어진 통로와 땅 위로 오르는 계단. 계단 중간에서 맵 끝 표시 벽(파란 빗금)에 막혀 더 나가지 못한다 */
+const EZ0 = EXIT_Z - EXIT_HW, EZ1 = EXIT_Z + EXIT_HW, EXIT_TOP = 11.6;
+const exitWay = [
+  rect(-HALF_X, EZ0, -X_IN, EZ1, SLAB_B, SLAB_T, 'stone'),                       // 통로 바닥(벽 두께까지)
+  rect(-HALF_X, EZ0 - T, -HALL_X, EZ0, SLAB_B, EXIT_TOP, 'tile'),
+  rect(-HALF_X, EZ1, -HALL_X, EZ1 + T, SLAB_B, EXIT_TOP, 'tile'),
+  rect(-HALF_X, EZ0 - T, -HALL_X + T / 2, EZ1 + T, EXIT_TOP, EXIT_TOP + 0.3, 'concrete'),
+  rect(-HALL_X - T / 2, EZ0, -HALL_X + T / 2, EZ1, ROOF + 0.3, EXIT_TOP, 'tile'),  // 역사 지붕 위 틈 막기
+  ...stairs(-(HALL_X + 3 + HALF_X) / 2, F, EXIT_Z, HALF_X - HALL_X - 3, 3, EXIT_HW * 2, '-x', 'stone')
+];
+
 /* ---------------- 바닥 안전선 ---------------- */
 
 const lines = both((s) => rect(-28, s > 0 ? EDGE - 0.75 : -EDGE + 0.45, 28, s > 0 ? EDGE - 0.45 : -EDGE + 0.75, 0, 0.02, 'yellow'));
@@ -280,8 +294,13 @@ const decor = [
     [-21, 0.5, -0.4, -20.3, 1.2, -0.1], [-23.4, 0.7, -1, -23.9, 1.5, -1.5], [-22.1, 0.4, 1.2, -21.6, 1.1, 1.8]]
     .map(([x0, y0, z0, x1, y1, z1]) => ({ type: 'pipe', from: [x0, y0, z0], to: [x1, y1, z1], r: 0.02, mat: 'rust' })),
   // 멈춘 엘리베이터: 칸 지붕 기계에서 천장까지 늘어진 줄, 열린 점검구 뚜껑
-  ...[0.72, 0.98].map((x) => ({ type: 'pipe', from: [x, CAR_TOP + 0.3, 0.85], to: [x, ROOF, 0.85], r: 0.025, mat: 'metal_dark' })),
-  { type: 'pipe', from: [-0.5, CAR_TOP + 0.02, -0.5], to: [-1.0, CAR_TOP + 0.5, -0.5], r: 0.03, mat: 'steel' },
+  ...[0.96, 1.08].map((x) => ({ type: 'pipe', from: [x, CAR_TOP + 0.3, 1.02], to: [x, ROOF, 1.02], r: 0.025, mat: 'metal_dark' })),
+  { type: 'pipe', from: [-HATCH, CAR_TOP + 0.02, -HATCH], to: [-1.15, CAR_TOP + 0.5, -HATCH], r: 0.03, mat: 'steel' },
+  // 나가는 곳: 문간 위 안내, 통로 안 출구 번호판과 형광등
+  { type: 'sign', x: -HALL_X + T / 2 + 0.02, y: F + 3.75, z: EXIT_Z, rotY: Math.PI / 2, w: 3, h: 0.5, text: '나가는 곳 · 1번 출구', textEn: 'Way Out · Exit 1', bg: '#f2c12e', fg: '#1d1d1b' },
+  { type: 'sign', x: -34, y: F + 3.2, z: EZ1 - 0.02, rotY: Math.PI, w: 3.4, h: 0.6, text: '1번 출구 · 한빛시장 방면', textEn: 'Exit 1 · Hanbit Market', bg: '#f2c12e', fg: '#1d1d1b' },
+  { type: 'pipe', from: [-HALF_X, EXIT_TOP - 0.08, EXIT_Z], to: [-HALL_X - 0.2, EXIT_TOP - 0.08, EXIT_Z], r: 0.06, mat: 'neon_cyan' },
+  { type: 'light', x: -35, y: EXIT_TOP - 0.4, z: EXIT_Z, color: '#fff4e0', intensity: 1.1, dist: 12 },
   // 1층 역 이름판(스크린 도어 머리판 위)과 타는 곳 안내
   { type: 'sign', x: -10.5, y: 3.4, z: -EDGE + 0.2, rotY: 0, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'sign', x: 10.5, y: 3.4, z: EDGE - 0.2, rotY: Math.PI, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
@@ -296,7 +315,7 @@ const decor = [
   { type: 'sign', x: 21, y: F + 2.6, z: -Z_IN + 0.06, rotY: 0, w: 4.2, h: 0.5, text: '승차권 발매 · 교통카드 충전', textEn: 'Tickets · Card Top-up', bg: '#f2f2ee', fg: '#20323f' },
   { type: 'sign', x: -22.75, y: F + 2.2, z: -Z_IN + 0.06, rotY: 0, w: 2.4, h: 0.5, text: '안내', textEn: 'Information', bg: '#2f9b3c', fg: '#ffffff' },
   { type: 'sign', x: 0, y: F + 2.75, z: -E - 0.22, rotY: Math.PI, w: 1.6, h: 0.35, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
-  { type: 'sign', x: 0, y: F + 3, z: Z_IN - 0.06, rotY: Math.PI, w: 5, h: 0.6, text: '대합실 · 출구 폐쇄', textEn: 'Concourse · Exits Sealed', bg: '#a3201b', fg: '#fff3e6' },
+  { type: 'sign', x: 0, y: F + 3, z: Z_IN - 0.06, rotY: Math.PI, w: 5, h: 0.6, text: '대합실 · 1번 출구 →', textEn: 'Concourse · Exit 1 →', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'banner', x: -28.5, y: F + 2.2, z: 0, rotY: Math.PI / 2, w: 2.6, h: 1, text: '운행 중단', textEn: 'Out of Service', bg: '#a3201b', fg: '#fff3e6' },
   // 조명: 1층·2층 실제 조명 넷씩, 천장 형광등 띠
   ...[-18, -6, 6, 18].map((x) => ({ type: 'light', x, y: SLAB_B - 0.3, z: 0, color: '#e9f3ff', intensity: 1.4, dist: 16 })),
@@ -352,7 +371,7 @@ export default {
     charterer: GATES.map(({ x, z, rotY }) => ({ x, z, rotY })),
     ffa: []
   },
-  solids: [...shell, ...tunnels, ...doors, ...platform, ...elevatorShaft, ...slab, ...rails, ...concourse, ...lines],
+  solids: [...shell, ...tunnels, ...doors, ...platform, ...elevatorShaft, ...slab, ...rails, ...concourse, ...exitWay, ...lines],
   decor,
   pads: [],
   portals: [],
