@@ -6,7 +6,8 @@
  *          1층 섬식 승강장의 양쪽 끝은 스크린 도어라 선로로 넘어갈 수 없다. 열차가 서면 스크린 도어와 열차 문이 열리고
  *          좀비가 그 문으로 나오며, 다 나오면 문이 닫히고 열차가 떠난다(director.js 열차 단계, horde.train).
  *          2층으로는 승강장 동쪽 끝 계단으로만 오른다. 서쪽 계단은 무너져 아랫단 두 칸과 매달린 윗단만 남았고(요청 2026-12-03),
- *          가운데 엘리베이터는 고장 나 1층에 멈춘 채 문이 닫혀 있다.
+ *          가운데 엘리베이터는 고장 나 1층에 멈춘 채 두 층의 문이 열려 있다. 2층 문으로 뛰어내리면 칸 지붕(3.3 m 아래, 낙하 피해 없음)에 서고,
+ *          지붕 점검구로 칸 안에 내려가 1층 문으로 나온다(2층으로 가는 내리막 지름길, 올라가는 길은 아니다).
  */
 import { box, wall, doorwayWall, stairs } from './kit.js';
 
@@ -15,8 +16,8 @@ import { box, wall, doorwayWall, stairs } from './kit.js';
 //  1층(승강장)                                   2층(역사)
 //  z -11 ┌──────── 북쪽 선로(열차 →) ────────┐    ┌────────────────────────────────────────┐
 //  z -5.5│▔▔▔▔▔▔ 스크린 도어 · 문 7곳 ▔▔▔▔▔▔│    │ 안내 ▣  역무실 ▣▣   ▦ 개찰구 ▦  발매기 ▣│
-//        │  기둥 ▪  ▪  ▪   ▪  ▪  ▪            │    │   ║무너진 구멍║  ▤엘리베이터(고장)  ║계단 구멍║│
-//  z   0 │ ▒무너진 계단▒ ▤엘리베이터(고장) ◢계단◣│    │        사람 스폰 ▫▫▫▫▫▫                  │
+//        │  기둥 ▪  ▪  ▪   ▪  ▪  ▪            │    │   ║무너진 구멍║  ▤엘리베이터(열림)  ║계단 구멍║│
+//  z   0 │ ▒무너진 계단▒ ▤엘리베이터(멈춤) ◢계단◣│    │        사람 스폰 ▫▫▫▫▫▫                  │
 //  z  5.5│▁▁▁▁▁▁ 스크린 도어 · 문 7곳 ▁▁▁▁▁▁│    │                                        │
 //  z  11 └──────── 남쪽 선로(← 열차) ────────┘    └────────────────────────────────────────┘
 //
@@ -152,23 +153,35 @@ const platform = [
 
 /* ---------------- 엘리베이터(가운데, 고장 나 1층에 멈춰 있다) ---------------- */
 
-// 승강로: 네 면을 유리로 두르고 북쪽(-z) 두 층의 문은 닫혀 있다. 칸은 1층 바닥보다 조금 내려앉은 채 멈췄고, 위로는 빈 승강로와 줄만 보인다
+// 승강로: 동·서·남 세 면은 유리, 북쪽(-z) 두 층의 문은 열린 채(문짝이 양옆에 겹쳐 있다)다. 칸은 1층에 서 있고 문이 열려 있다.
+// 2층 문으로 들어서면 빈 승강로로 떨어져 칸 지붕(y 2.6)에 서고, 지붕 가운데 점검구(1 m 네모)로 칸 안에 내려선다
 const E = ELEV_HW;
+const EDW = 0.65;         // 승강로 문간 반폭(열린 폭 1.3 m)
+const HATCH = 0.5;        // 칸 지붕 점검구 반폭
+const CAR_TOP = 2.6;      // 칸 지붕 윗면
 const elevatorShaft = [
   rect(-E - 0.12, -E, -E, E + 0.12, 0, ROOF, 'glass'),
   rect(E, -E, E + 0.12, E + 0.12, 0, ROOF, 'glass'),
   rect(-E, E, E, E + 0.12, 0, ROOF, 'glass'),
-  // 북쪽 면: 층마다 닫힌 철문과 그 위 유리
-  rect(-E, -E - 0.12, E, -E, 0, 2.3, 'steel'),
+  // 북쪽 면: 층마다 양옆으로 밀려 겹친 철문짝, 문간 위는 유리
+  ...[0, SLAB_T].flatMap((y) => [
+    rect(-E, -E - 0.12, -EDW, -E, y, y + 2.3, 'steel'),
+    rect(EDW, -E - 0.12, E, -E, y, y + 2.3, 'steel'),
+    rect(-E - 0.06, -E - 0.2, E + 0.06, -E - 0.12, y + 2.3, y + 2.45, 'metal_dark')
+  ]),
   rect(-E, -E - 0.12, E, -E, 2.3, SLAB_T, 'glass'),
-  rect(-E, -E - 0.12, E, -E, SLAB_T, SLAB_T + 2.3, 'steel'),
   rect(-E, -E - 0.12, E, -E, SLAB_T + 2.3, ROOF, 'glass'),
-  // 문틀
-  rect(-E - 0.06, -E - 0.2, E + 0.06, -E - 0.12, 2.3, 2.45, 'metal_dark'),
-  rect(-E - 0.06, -E - 0.2, E + 0.06, -E - 0.12, SLAB_T + 2.3, SLAB_T + 2.45, 'metal_dark'),
-  // 멈춘 칸(내려앉음)과 칸 위 기계
-  rect(-E + 0.08, -E + 0.08, E - 0.08, E - 0.08, 0, 2.35, 'metal_dark'),
-  rect(-E + 0.3, -E + 0.3, E - 0.3, E - 0.3, 2.35, 2.6, 'steel'),
+  // 멈춘 칸: 세 벽 · 문간 양옆 앞판 · 점검구를 둘러싼 지붕 · 지붕 위 기계
+  rect(-E + 0.04, -E + 0.04, -E + 0.12, E - 0.04, 0, CAR_TOP - 0.25, 'steel'),
+  rect(E - 0.12, -E + 0.04, E - 0.04, E - 0.04, 0, CAR_TOP - 0.25, 'steel'),
+  rect(-E + 0.04, E - 0.12, E - 0.04, E - 0.04, 0, CAR_TOP - 0.25, 'steel'),
+  rect(-E + 0.04, -E + 0.04, -EDW, -E + 0.12, 0, CAR_TOP - 0.25, 'steel'),
+  rect(EDW, -E + 0.04, E - 0.04, -E + 0.12, 0, CAR_TOP - 0.25, 'steel'),
+  rect(-E + 0.04, -E + 0.04, -HATCH, E - 0.04, CAR_TOP - 0.25, CAR_TOP, 'metal_dark'),
+  rect(HATCH, -E + 0.04, E - 0.04, E - 0.04, CAR_TOP - 0.25, CAR_TOP, 'metal_dark'),
+  rect(-HATCH, -E + 0.04, HATCH, -HATCH, CAR_TOP - 0.25, CAR_TOP, 'metal_dark'),
+  rect(-HATCH, HATCH, HATCH, E - 0.04, CAR_TOP - 0.25, CAR_TOP, 'metal_dark'),
+  rect(0.6, 0.6, 1.1, 1.1, CAR_TOP, CAR_TOP + 0.3, 'steel'),
   // 모서리 철 기둥
   ...[[-E - 0.12, -E - 0.12], [E, -E - 0.12], [-E - 0.12, E], [E, E]].map(([x, z]) => rect(x, z, x + 0.12, z + 0.12, 0, ROOF, 'steel'))
 ];
@@ -266,13 +279,9 @@ const decor = [
   ...[[-25.2, 4.6, -1.1, -24.5, 3.7, -0.7], [-25.4, 4.6, 0.6, -24.9, 3.9, 1.2], [-25.9, 4.9, 0, -25.1, 4.3, 0.3],
     [-21, 0.5, -0.4, -20.3, 1.2, -0.1], [-23.4, 0.7, -1, -23.9, 1.5, -1.5], [-22.1, 0.4, 1.2, -21.6, 1.1, 1.8]]
     .map(([x0, y0, z0, x1, y1, z1]) => ({ type: 'pipe', from: [x0, y0, z0], to: [x1, y1, z1], r: 0.02, mat: 'rust' })),
-  // 고장 난 엘리베이터: 층마다 닫힌 문에 고장 안내와 출입 금지 띠, 승강로 속 늘어진 줄
-  ...[0, F].flatMap((y) => [
-    { type: 'sign', x: 0, y: y + 1.5, z: -E - 0.2, rotY: Math.PI, w: 1.5, h: 0.4, text: '고장 · 운행 중지', textEn: 'Out of Order', bg: '#a3201b', fg: '#fff3e6' },
-    { type: 'rope', from: [-E - 0.1, y + 2.1, -E - 0.25], to: [E + 0.1, y + 0.5, -E - 0.25], sag: 0.05, r: 0.03, mat: 'yellow' },
-    { type: 'rope', from: [-E - 0.1, y + 0.5, -E - 0.25], to: [E + 0.1, y + 2.1, -E - 0.25], sag: 0.05, r: 0.03, mat: 'yellow' }
-  ]),
-  ...[-0.4, 0.4].map((x) => ({ type: 'pipe', from: [x, 2.6, 0], to: [x, ROOF, 0], r: 0.025, mat: 'metal_dark' })),
+  // 멈춘 엘리베이터: 칸 지붕 기계에서 천장까지 늘어진 줄, 열린 점검구 뚜껑
+  ...[0.72, 0.98].map((x) => ({ type: 'pipe', from: [x, CAR_TOP + 0.3, 0.85], to: [x, ROOF, 0.85], r: 0.025, mat: 'metal_dark' })),
+  { type: 'pipe', from: [-0.5, CAR_TOP + 0.02, -0.5], to: [-1.0, CAR_TOP + 0.5, -0.5], r: 0.03, mat: 'steel' },
   // 1층 역 이름판(스크린 도어 머리판 위)과 타는 곳 안내
   { type: 'sign', x: -10.5, y: 3.4, z: -EDGE + 0.2, rotY: 0, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'sign', x: 10.5, y: 3.4, z: EDGE - 0.2, rotY: Math.PI, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
@@ -327,7 +336,7 @@ export default {
   id: 'subway',
   name: '지하철 환승역',
   nameEn: 'Transfer Station',
-  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다. 승강장 양 끝은 스크린 도어로 막혀 있다. 서쪽 계단은 무너졌고 엘리베이터는 고장 나 동쪽 계단 하나로만 오르내린다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that pour out of the trains pulling in on both tracks every stage. Screen doors seal off the tracks; the west stairs have collapsed and the elevator is broken, so the east stairs are the only way between floors.',
+  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다. 승강장 양 끝은 스크린 도어로 막혀 있다. 서쪽 계단은 무너져 동쪽 계단으로만 올라가고, 문이 열린 채 1층에 멈춘 엘리베이터 승강로로는 뛰어내려 1층으로 내려갈 수 있다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that pour out of the trains pulling in on both tracks every stage. Screen doors seal off the tracks; the west stairs have collapsed so the east stairs are the only way up, and you can drop down the open shaft of the elevator stuck on the ground floor.',
   tag: '좀비 전용', tagEn: 'Zombies Only',
   size: { x: HALF_X * 2, z: HALF_Z * 2 },
   rulesets: ['classic'],
