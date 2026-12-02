@@ -1,11 +1,12 @@
 <!--
   Date: 06NOV2026
   Author: Minkyu Jung
-  Purpose: 새 캐릭터 7종과 새 이모트 4종을 실서버 상점에서 여는 절차(SOP). 무엇이 바뀌었나, 용어와 값 지도, schema.sql 다시 실행, 확인(SQL·게임 화면), 코인 전용 캐릭터 시험, 문제 해결.
+  Purpose: 새 캐릭터 7종과 새 이모트 4종을 실서버 상점에서 여는 절차(SOP). 무엇이 바뀌었나, 용어와 값 지도, 마이그레이션 0004 실행, 확인(SQL·게임 화면), 코인 전용 캐릭터 시험, 문제 해결.
 -->
 # 새 캐릭터·이모트 상점에서 열기 (SOP)
 
-소유자가 할 일은 하나다: **실서버 Supabase의 SQL Editor에서 `supabase/schema.sql`을 다시 실행한다.** 약 5분.
+소유자가 할 일은 하나다: **실서버 Supabase의 SQL Editor에서 `supabase/migrations/0004_characters.sql` 파일 하나를 실행한다.** 약 5분.
+DB를 바꾸는 방법 전체(번호 파일, 어디까지 실행했는지 보는 법)는 `docs/DB_MIGRATION_SOP.md`에 있다.
 실행하기 전에도 망가지는 것은 없다. 새 물건이 상점에 "구매 준비 중"으로 닫혀 있을 뿐이고 포인트·코인은 줄지 않는다.
 
 ## 1. 무엇이 바뀌었나
@@ -18,7 +19,7 @@
 | 하트 날리기 · 잠깐 휴식 · 에어 기타 · 승전 스텝 (이모트) | `heartPop` · `sitDown` · `airGuitar` · `shuffle` | 500 · 700 · 900 · 1,200 P | 포인트 또는 코인(50 · 70 · 90 · 120) |
 
 - 새 캐릭터 7종은 **전투 분석 장비**를 쓴다: 맞힌 적의 남은 체력과 입힌 피해가 화면에 보인다(`docs/BALANCE.md` 8절). 이 기능은 서버 작업 없이 게임 코드만으로 돈다. 캐릭터를 가진 사람에게만 보이므로, 아래 SQL을 실행해 캐릭터를 팔기 시작해야 쓰는 사람이 생긴다.
-- 서버에서 바뀌는 것(모두 `supabase/schema.sql` 안): 가격표 `fps_price_table`에 11개 추가, 코인 값 함수 `fps_coin_price`의 이모트 목록에 4개 추가, 새 함수 `fps_coin_only`(코인 전용 판별), 저장 함수 `fps_save_profile`이 코인 전용 물건을 포인트로 사는 길에서 버림.
+- 서버에서 바뀌는 것(모두 `supabase/migrations/0004_characters.sql` 안, 표와 데이터는 건드리지 않는다): 가격표 `fps_price_table`에 11개 추가, 코인 값 함수 `fps_coin_price`의 이모트 목록에 4개 추가, 새 함수 `fps_coin_only`(코인 전용 판별), 저장 함수 `fps_save_profile`이 코인 전용 물건을 포인트로 사는 길에서 버림.
 - API 서버(Cloudflare Worker `skala-api`)는 **다시 배포하지 않는다.** 코인 구매 함수(`fps_api_buy_with_coins`)와 Worker 코드는 그대로다.
 
 ## 2. 용어와 값 지도
@@ -28,7 +29,9 @@
 | 실서버 | 게임이 실제로 쓰는 Supabase 프로젝트. 주소는 `js/config.js`의 `supabase.url` |
 | API 서버 | 로그인 연결과 코인을 맡는 Cloudflare Worker(`skala-api`). 주소는 `js/config.js`의 `api.url`. 이번에는 건드리지 않는다 |
 | SQL Editor | Supabase 대시보드 왼쪽 메뉴의 SQL Editor. 여기서 실행한 SQL은 소유자 권한으로 바로 실서버에 들어간다 |
-| `supabase/schema.sql` | 실서버의 표와 함수를 만드는 파일. 처음부터 끝까지 다시 실행해도 데이터를 지우지 않는다 |
+| 번호 파일(마이그레이션) | `supabase/migrations/` 안의 `0001_…`, `0002_…` 파일. 실서버에는 **아직 실행하지 않은 번호만** 순서대로 실행한다. 이번 것은 `0004_characters.sql` |
+| `fps_schema_migrations` | 어느 번호까지 실행했는지 적히는 표. `select max(version) from public.fps_schema_migrations;`로 본다 |
+| `supabase/schema.sql` | 번호 파일을 모두 이어 붙인 자동 사본. 새 Supabase 프로젝트를 처음 만들 때만 쓴다. 실서버에는 번호 파일을 쓴다 |
 | 가격표 (`fps_price_table`) | 서버가 아는 물건과 값. 게임은 시작할 때 `fps_features`로 이 표를 받아, **여기에 같은 값으로 있는 물건만** 판다 |
 | "구매 준비 중" | 게임 코드에는 있는데 실서버 가격표에는 아직 없는 물건의 버튼 글자. 눌러도 아무것도 줄지 않는다 |
 | 코인 | 테스트 결제(토스)로 충전하는 잔액. `fps_players.coins`에 있고 서버만 바꾼다. 코인 값 = 포인트 값 ÷ 10(올림) |
@@ -39,15 +42,24 @@
 > 게임 코드(이 브랜치)가 main에 들어가 배포되는 것과 SQL 실행은 어느 쪽이 먼저여도 안전하다.
 > 코드가 먼저면 새 물건이 "구매 준비 중"으로 닫혀 있고, SQL이 먼저면 옛 화면은 새 물건을 모를 뿐이다.
 
-### 3-1. schema.sql 다시 실행 (필수)
+### 3-1. 마이그레이션 0004 실행 (필수)
 
-1. 저장소의 `supabase/schema.sql` 전체를 복사한다(이 브랜치가 main에 들어간 뒤의 것).
-2. Supabase 대시보드 → 실서버 프로젝트 → **SQL Editor** → 새 쿼리에 붙여 넣고 **Run**.
-3. 아래쪽에 `Success. No rows returned`가 나오면 된 것이다.
+1. Supabase 대시보드 → 실서버 프로젝트 → **SQL Editor** → 새 쿼리에서 지금 번호를 본다.
+
+```sql
+select max(version) from public.fps_schema_migrations;
+```
+
+   - `3`이면 그대로 다음 단계로 간다.
+   - `3`보다 작거나 표가 없다는 오류면, 빠진 번호부터 먼저 실행한다(`docs/DB_MIGRATION_SOP.md` 3-2).
+   - `4`면 이미 한 것이다. 3-2로 간다.
+2. 저장소의 `supabase/migrations/0004_characters.sql` 전체를 복사한다(이 브랜치가 main에 들어간 뒤의 것).
+3. 새 쿼리에 붙여 넣고 **Run**. 아래쪽에 `Success. No rows returned`가 나오면 된 것이다.
+4. 번호를 다시 본다. `4`가 나와야 한다.
 
 ### 3-2. SQL로 확인
 
-SQL Editor에서:
+SQL Editor에서(번호 확인에 더해, 값이 실제로 들어갔는지 본다):
 
 ```sql
 select public.fps_features() -> 'prices' ->> 'av_medic'  as medic,
@@ -99,10 +111,11 @@ from public.fps_players where name_key = lower('내닉네임');
 
 | 보이는 것 | 왜 | 할 일 |
 |---|---|---|
-| 새 캐릭터·이모트가 전부 "구매 준비 중" | 3-1을 아직 안 했다. 포인트·코인은 안전하다 | 3-1 |
+| 새 캐릭터·이모트가 전부 "구매 준비 중" | 3-1(0004 실행)을 아직 안 했다. 포인트·코인은 안전하다 | 3-1 |
 | 3-1을 했는데도 "구매 준비 중" | 옛 탭이다(시작할 때 받은 가격표를 들고 있다) | 새로고침 |
-| 3-2에서 `fps_coin_only` 함수가 없다는 오류 | 옛 `schema.sql`을 실행했다(이 브랜치가 들어가기 전의 파일) | main의 최신 파일로 3-1 다시 |
-| 3-2의 `items`가 `49` | 위와 같다. 가격표가 옛 것이다 | 위와 같다 |
+| 3-2에서 `fps_coin_only` 함수가 없다는 오류 | 0004를 아직 실행하지 않았다(`max(version)`이 3 이하) | 3-1 |
+| 3-1에서 `fps_schema_migrations` 표가 없다는 오류 | 번호 파일 방식(0001)부터 아직 안 했다 | `docs/DB_MIGRATION_SOP.md` 3-2를 처음부터 |
+| 3-2의 `items`가 `49` | 가격표가 옛 것이다(0004 전) | 3-1 |
 | 노바·백호 카드에 "코인으로만 살 수 있어요. 서버 업데이트 뒤에 열려요." | 3-1 전이거나 옛 탭 | 3-1, 새로고침 |
 | 노바·백호 카드에 "… 지금은 코인을 쓸 수 없어요(서버 연결이 필요해요)." | 오프라인이거나 API 서버(`skala-api`)에 닿지 못했다. 또는 코인 기능이 꺼져 있다 | 네트워크 확인 뒤 새로고침. 계속되면 브라우저에서 API 서버 주소(`js/config.js`의 `api.url`) 뒤에 `/features`를 붙여 열어 `"ok":true`와 `"coins":{"enabled":true}`가 보이는지 본다 |
 | 노바·백호 카드에 "… 닉네임이 서버에 등록된 뒤에 코인을 쓸 수 있어요." | 닉네임을 아직 서버에 등록하지 못한 계정이다 | 마이페이지에서 닉네임을 정하고 다시 연다 |
@@ -113,9 +126,9 @@ from public.fps_players where name_key = lower('내닉네임');
 ## 5. 앞으로 캐릭터·이모트를 더 넣을 때
 
 1. `js/core/avatar-defs.js`(캐릭터) 또는 `js/core/consts.js` `EMOTES`(이모트)에 id와 `price`를 넣는다.
-2. `supabase/schema.sql`의 `fps_price_table`에 같은 id와 값을 넣는다. 이모트면 `fps_coin_price`의 이모트 목록에도 같은 순서로 넣는다. 코인 전용이면 `fps_coin_only`의 목록에도 넣는다(`npm test`가 서로 다르면 떨어진다).
-3. 상점 물건 수가 64개를 넘으면 `fps_owned_ok`의 상한(64)부터 올린다. 지금은 60개다.
-4. main에 들어간 뒤 이 문서의 3절을 다시 한다.
+2. `supabase/migrations/`에 다음 번호 파일(예: `0005_…sql`)을 만들어 `fps_price_table`을 새 id와 값까지 넣어 다시 정의한다(`0004_characters.sql`을 본보기로). 이모트면 `fps_coin_price`의 이모트 목록에도 같은 순서로, 코인 전용이면 `fps_coin_only`의 목록에도 넣는다. 그다음 `node tools/check-migrations.mjs --write`로 `schema.sql` 사본을 다시 만든다(`npm test`가 서로 다르면 떨어진다). `schema.sql`을 직접 고치지 않는다.
+3. 상점 물건 수가 64개를 넘으면 같은 번호 파일에서 `fps_owned_ok`의 상한(64)부터 올린다. 지금은 60개다.
+4. main에 들어간 뒤 소유자가 그 번호 파일 하나를 3절처럼 실행한다.
 
 ## 덧붙임: 배포 직후 옛 화면이 남아 있을 때
 

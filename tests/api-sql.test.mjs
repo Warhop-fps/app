@@ -13,8 +13,10 @@ import { COIN_DIVISOR, coinPriceOf, priceOf } from '../js/account/economy.js';
 import { EMOTE_IDS } from '../js/core/consts.js';
 import { AVATARS } from '../js/core/avatar-defs.js';
 import { ORDER_RE, PRODUCT_LIST } from '../server/api/src/pay.js';
+import { effectiveSql, redefined } from './sql-effective.mjs';
 
-const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+// 뒤 번호 마이그레이션이 다시 정의한 함수는 마지막 정의만 본다(실서버에 남는 것)
+const sql = effectiveSql(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
 const code = sql.split(/\r?\n/).filter((line) => !line.trimStart().startsWith('--')).join('\n');
 
 /** 함수 이름 → { args: [이름], types: '...', head, body } */
@@ -163,5 +165,55 @@ describe('Worker ↔ schema.sql', () => {
   test('SQL의 fps_api_* 함수는 모두 Worker가 쓴다', () => {
     const used = new Set(calls.map((c) => c.fn));
     for (const name of API_FNS) assert.ok(used.has(name), `${name}을(를) 부르는 곳이 없다`);
+  });
+});
+
+describe('마이그레이션 0004(캐릭터·이모트)', () => {
+  const raw = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+  const m1 = readFileSync(new URL('../supabase/migrations/0001_baseline.sql', import.meta.url), 'utf8');
+  const m4 = readFileSync(new URL('../supabase/migrations/0004_characters.sql', import.meta.url), 'utf8');
+  /** 그 파일 안의 함수 정의(첫 줄부터 '$$;'로 끝나는 줄까지) */
+  const fn = (text, name) => {
+    const lines = text.split(/\r?\n/);
+    const from = lines.findIndex((l) => l.startsWith('create or replace function public.' + name + '('));
+    assert.ok(from >= 0, name);
+    let to = from;
+    while (!/\$\$;\s*$/.test(lines[to])) to++;
+    return lines.slice(from, to + 1);
+  };
+  const flat = (lines) => lines.join('\n').replace(/\s+/g, ' ');
+
+  test('다시 정의하는 함수는 가격표·코인 값·프로필 저장 셋뿐이고, 새 함수는 fps_coin_only 하나다', () => {
+    // 사본(schema.sql)에서 두 번 넘게 정의된 함수에는 앞 번호가 다시 정의한 것도 섞여 있다. 0004의 몫은 아래 made로 정확히 본다
+    for (const name of ['fps_coin_price', 'fps_price_table', 'fps_save_profile']) assert.ok(redefined(raw).includes(name), name);
+    assert.ok(!redefined(raw).includes('fps_coin_only'), '새 함수는 한 번만 정의된다');
+    const made = [...m4.matchAll(/^create or replace function public\.(\w+)\(/gm)].map((m) => m[1]).sort();
+    assert.deepEqual(made, ['fps_coin_only', 'fps_coin_price', 'fps_price_table', 'fps_save_profile']);
+    const body = m4.split(/\r?\n/).filter((l) => !l.trimStart().startsWith('--')).join('\n');
+    assert.ok(!/\b(drop|truncate|delete from|alter table|create table)\b/i.test(body), '표와 데이터는 건드리지 않는다');
+  });
+
+  test('프로필 저장은 0001과 한 줄만 다르다: 코인 전용 물건을 모르는 물건처럼 버린다', () => {
+    const before = fn(m1, 'fps_save_profile'), after = fn(m4, 'fps_save_profile');
+    assert.equal(after.length, before.length, '줄 수가 같다');
+    const changed = before.map((l, i) => [l, after[i]]).filter(([a, b]) => a !== b);
+    assert.equal(changed.length, 1, JSON.stringify(changed));
+    assert.equal(changed[0][0].trim(), 'if v_price is null then v_clamped := true; continue; end if;');
+    assert.equal(changed[0][1].trim(), 'if v_price is null or public.fps_coin_only(v_item) then v_clamped := true; continue; end if;');
+  });
+
+  test('코인 값 함수는 이모트 목록만 늘었고, 가격표는 옛 값을 하나도 바꾸지 않았다', () => {
+    const cb = flat(fn(m1, 'fps_coin_price')), ca = flat(fn(m4, 'fps_coin_price'));
+    assert.equal(ca.replace(", 'heartPop', 'sitDown', 'airGuitar', 'shuffle'", ''), cb);
+    const table = (text) => { const t = flat(fn(text, 'fps_price_table')); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); };
+    const before = table(m1), after = table(m4);
+    for (const [id, price] of Object.entries(before)) assert.equal(after[id], price, id);
+    assert.deepEqual(Object.keys(after).filter((id) => !(id in before)).sort(),
+      ['airGuitar', 'av_baekho', 'av_marksman', 'av_mech', 'av_medic', 'av_nova', 'av_pilot', 'av_specter', 'heartPop', 'shuffle', 'sitDown']);
+  });
+
+  test('fps_coin_only는 브라우저가 부를 수 없다', () => {
+    assert.match(m4, /revoke all on function public\.fps_coin_only\(text\) from public, anon, authenticated;/);
+    assert.ok(!/grant execute on function public\.fps_coin_only/.test(m4));
   });
 });

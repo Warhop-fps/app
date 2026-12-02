@@ -283,7 +283,7 @@ account.remoteEnabled
 - **등급**(`tier`): 상점 카드와 마이페이지에 `정예` · `특수` · `코인 전용` 표시가 붙는다(기본 등급은 표시 없음). 상점 순서는 이 표 그대로다.
 - **전투 분석 장비**(`intel: true`, 기본 등급이 아닌 7종): 맞힌 적의 남은 체력과 입힌 피해가 크로스헤어 아래에 보인다. 표시만 하고 판정·수치는 바꾸지 않는다. 좀비 물량 막기에서는 꺼진다. 무엇이 보이는지는 `docs/BALANCE.md` 8절, 연결은 `js/game/WORLD_API.md` 6.1절.
 - **코인 전용**(`coinOnly: true`, `av_nova`·`av_baekho`): 코인으로만 산다. `account.buy`는 포인트가 넉넉해도 `{ ok:false, reason:'coinOnly' }`이고(`account.canSell`도 false), 서버 `fps_save_profile`도 포인트로 사는 길에서 모르는 물건처럼 버린다(`fps_coin_only`). 코인 가격은 다른 꾸미기와 같은 식(표 값 ÷ 10, 올림)이라 표에 값이 남아 있고, 서버의 장착 검사도 그 값을 본다. 상점 카드는 포인트 값·포인트 구매 버튼 대신 코인 값과 "코인으로 사기"만 보이고, 코인을 쓸 수 없으면(오프라인·닉네임 미등록·코인 꺼짐·서버가 아직 모름) 버튼 대신 이유 한 줄이 보인다.
-- 새 캐릭터 7종과 새 이모트 4종은 소유자가 실서버에서 `supabase/schema.sql`을 다시 실행해야 상점에서 열린다. 절차는 `docs/CHARACTER_SOP.md`.
+- 새 캐릭터 7종과 새 이모트 4종은 소유자가 실서버에서 `supabase/migrations/0004_characters.sql`을 실행해야 상점에서 열린다. 절차는 `docs/CHARACTER_SOP.md`.
 - 키와 히트박스(2절)는 모두 같다(여성·기계 체형은 겉면만 안쪽으로 다듬는다, docs/art/CHARACTER_ART.md 5절). 정예·특수·코인 전용 캐릭터는 전투 분석 장비를 쓴다(docs/BALANCE.md 8절). 그 밖에는 모양만 다르고, 머리 장비는 히트박스 머리 구 둘레를 크게 벗어나거나 머리를 가리지 않는다.
 - 전투복은 팀 `color`, 가슴 표식·완장·띠는 팀 `light`라 어느 캐릭터든 팀이 잘 보인다. 개인전은 다른 사람을 모두 한 팀 색으로 그린다(적은 한 가지 색).
 - 장비 칸 `loadout.avatar`. 모르거나 가지지 않은 id면 기본 캐릭터로 정규화한다. 가격표는 이 표가 정본이고 `fps_item_price`와 같아야 한다(`tests/account.test.mjs`).

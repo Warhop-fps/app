@@ -25,6 +25,7 @@ import { DEFAULT_LOADOUT, WEAPON_IDS, getDef } from '../js/weapons/defs.js';
 import { DEFAULT_EMOTE_WHEEL, EMOTES, EMOTE_IDS } from '../js/core/consts.js';
 import { AVATARS, AVATAR_IDS, DEFAULT_AVATAR, avatarById, avatarIdOf, isAvatarId, isCoinOnlyAvatar } from '../js/core/avatar-defs.js';
 import { ITEM_IDS, priceTable } from '../js/account/economy.js';
+import { effectiveSql } from './sql-effective.mjs';
 
 /** 처음 장비: 무기 3칸 + 기본 이모트 휠 + 기본 캐릭터 */
 const DEFAULT_GEAR = Object.freeze({ ...DEFAULT_LOADOUT, emotes: [...DEFAULT_EMOTE_WHEEL], avatar: DEFAULT_AVATAR });
@@ -2122,7 +2123,8 @@ describe('createRemote', () => {
 
 // ─────────────────────────────── schema.sql 대조 ───────────────────────────────
 describe('supabase/schema.sql', () => {
-  const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+  // 뒤 번호 마이그레이션이 다시 정의한 함수는 마지막 정의만 본다(실서버에 남는 것)
+  const sql = effectiveSql(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
   /** 주석을 뺀 본문. 규칙 대조가 주석 속 글자에 속지 않게 한다 */
   const code = sql.split(/\r?\n/).filter((line) => !line.trimStart().startsWith('--')).join('\n');
   const RPCS = {

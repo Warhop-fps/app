@@ -181,11 +181,11 @@
 1. `js/core/consts.js` `EMOTES`에 한 줄: `code`(다음 번호), `id`, 두 언어 이름·설명, `icon`, `loop`, `bpm`, `price`.
 2. `js/engine/emoteanim.js` `DEFS`에 키프레임. 한 주기의 박 수(`beats`), 키마다 박(`t`)·포즈·`ease`·손 모양, 필요하면 `handTo`(손목 목표), `fx`, `prop`. 맨 위 주석에 박별로 무엇을 하는지 한 줄로 적는다.
 3. `js/fx/audio.js` `EMOTE_DEFS`에 곡. `bars` × 4박이 춤 한 주기의 정수 배가 되게 하고, 크게 움직이는 박에 소리를 둔다(`docs/EMOTE_BGM.md`).
-4. `supabase/schema.sql`의 `fps_price_table`에 id와 값(기본 지급이면 0)을, `fps_coin_price`의 이모트 목록에 id를 넣는다. 그 목록은 `EMOTE_IDS`와 순서까지 같아야 한다(`docs/CHARACTER_SOP.md` 5절).
+4. `supabase/migrations/`의 다음 번호 파일에서 `fps_price_table`에 id와 값(기본 지급이면 0)을, `fps_coin_price`의 이모트 목록에 id를 넣어 다시 정의하고 `node tools/check-migrations.mjs --write`를 돌린다(`0004_characters.sql`이 본보기, `schema.sql`은 직접 고치지 않는다). 그 목록은 `EMOTE_IDS`와 순서까지 같아야 한다(`docs/CHARACTER_SOP.md` 5절).
 5. `tests/emotes.test.mjs`의 주기 길이 표에 넣고 `npm test`. 번호·가격·박자 맞물림·손 모양·효과·소품, 가격표 대조(`tests/account.test.mjs` 등)를 함께 본다.
 6. `npm run qa:hidden -- --only character-art --filter emote:<id>`. 한 주기를 8컷으로 나눈 사진 한 장이 나온다. 손이 몸을 뚫지 않는지, 발이 뜨지 않는지, 효과가 제 박에 나오는지 본다.
 7. 문서: `docs/MODES.md` 4.1절, `docs/EMOTE_BGM.md` 곡 표, `docs/CORE_API.md` 16절 표, 이 문서의 효과 표.
-8. main에 들어간 뒤 소유자가 `schema.sql`을 다시 실행한다(`docs/CHARACTER_SOP.md` 3절).
+8. main에 들어간 뒤 소유자가 그 번호 파일을 실행한다(`docs/CHARACTER_SOP.md` 3절).
 
 ## 7. 권리 규칙
 
@@ -203,12 +203,12 @@
 2. **모양 표**: `js/engine/operator-look.js` `OPERATOR_LOOK`에 같은 순서로 한 줄. `head`(GLB 머리 부품), `hat`, `gear`(장비 색), `kit`(장비 묶음 이름), 필요하면 `build`·`hair`·`hairColor`·`skin`·`glove`·`suit`.
 3. **장비 묶음**: `js/engine/operator-kits.js`에 `이름: (c) => [[뼈 이름, 지오메트리], …]`. 머리 실루엣부터 만든다(2절 1번). 도형은 `operator-prims.js`의 것을 쓰고(상자는 기본이 깎은 상자), 표면은 `paint`류로 칠한다. 끝에 `teamMarks(c, …)`를 두르고, 등 표식을 가리는 장비에는 팀 색 띠를 둔다. 빛나는 부분은 `glow(c.strobe)`만 쓴다. 좌표는 원본 체형의 바인드 자세다.
 4. **머리 모양**(있으면): `js/engine/operator-hair.js` `STYLES`에 더한다. 머리카락은 머리뼈에 통째로 붙는다.
-5. **가격표**: `supabase/schema.sql`의 `fps_price_table`, 코인 전용이면 `fps_coin_only`에도(`docs/CHARACTER_SOP.md` 5절).
+5. **가격표**: `supabase/migrations/`의 다음 번호 파일에서 `fps_price_table`을 다시 정의하고, 코인 전용이면 `fps_coin_only`도(`docs/CHARACTER_SOP.md` 5절). `node tools/check-migrations.mjs --write`로 `schema.sql` 사본을 다시 만든다.
 6. **시험**: `tests/operators.test.mjs`의 장비 색 표와 체형 수, `tests/intel.test.mjs`의 캐릭터 수를 맞추고 `npm test`. 모양 표의 이름들(체형·머리 모양·장비 묶음·전투복 표면), 머리 실루엣, 팀 표식, 가격표 대조를 함께 본다.
 7. **사진**: `npm run qa:hidden -- --only character-art --filter <id>`. 블루 팀 앞·뒤·얼굴·옆, 레드 팀 앞 사진이 나오고 삼각형 수를 잰다. 사진 폴더는 끝에 `스크린샷:` 줄로 찍힌다(저장소 밖 임시 폴더).
 8. **사진을 본다**: 머리만 보고 누구인지 알 수 있는가. 앞과 뒤에서 팀 색이 보이는가. 그늘에서 윤곽이 남는가. 장비가 뜨거나 몸을 파고들지 않는가(체형을 쓴 대원은 특히). 상자가 장난감처럼 보이는 곳은 없는가.
 9. **문서**: 이 문서 3절, `docs/DESIGN.md` 7절 캐릭터 표, `docs/PRODUCT_PLAN.md` 4.4절.
-10. main에 들어간 뒤 소유자가 `schema.sql`을 다시 실행한다(`docs/CHARACTER_SOP.md` 3절). 그 전에는 상점에 "구매 준비 중"으로 닫혀 있다.
+10. main에 들어간 뒤 소유자가 그 번호 파일을 실행한다(`docs/CHARACTER_SOP.md` 3절). 그 전에는 상점에 "구매 준비 중"으로 닫혀 있다.
 
 QA 시나리오의 다른 거르개: `--filter lineup`(줄 세운 사진과 초상), `--filter emote`(모든 이모트 동작 사진), `--filter emote:<id>`, `--filter shop`(상점 캐릭터 탭), `--filter intel`(전투 분석 장비). 사진은 개발용 페이지 `dev/operators-demo.html`에서 찍는다. 이 페이지의 `__demo.only(id, team)`이 한 대원만 남기고, `__demo.posOf(id, team)`이 선 자리를 알려 주고, `__demo.strip(n, 길이)`가 동작을 n컷으로 나눠 한 장에 모은다(동작 필름).
 
@@ -235,6 +235,6 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 - **발광은 팀 색뿐이다.** 코인 전용 대원도 제 고유의 빛 색이 없다. 2절 2번의 값이다.
 - **이모트 번호가 다 찼다.** 4비트 칸이라 15종이 끝이다. 더 넣으려면 전송 형식을 넓혀야 한다.
 - **`snap` 곡선과 `L` 손 모양은 아직 쓰는 동작이 없다.**
-- 실서버 상점에서는 소유자가 `supabase/schema.sql`을 다시 실행한 뒤에 새 대원 7명과 새 이모트 4종이 열린다(`docs/CHARACTER_SOP.md`).
+- 실서버 상점에서는 소유자가 `supabase/migrations/0004_characters.sql`을 실행한 뒤에 새 대원 7명과 새 이모트 4종이 열린다(`docs/CHARACTER_SOP.md`).
 
 다음 단계로 볼 것: 머리카락·망토의 흔들림, 이모트 전송 칸 넓히기.

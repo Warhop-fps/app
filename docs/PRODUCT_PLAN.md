@@ -148,7 +148,7 @@
 - 실루엣은 머리 부분에서 확실히 달라야 한다(멀리서 실루엣만으로 구분).
 - 키·머리 높이·히트박스는 모두 같다. 체형(여성·기계)은 같은 몸의 겉면을 바인드 자세에서 안쪽으로 당겨 만들고, 골반·가슴의 작은 부풀림도 원본 장비 폭 안에 둔다(`js/engine/operator-build.js`). 시험은 어느 점도 원본보다 좌우 1 cm, 앞뒤 2.2 cm 넘게 나가지 않는지 본다(`tests/operators.test.mjs`).
 - 정예·특수·코인 전용 7명은 전투 분석 장비를 쓴다(표시만 하는 특전, `docs/BALANCE.md` 8절). 코인 전용 둘은 포인트로 살 수 없다(`docs/DESIGN.md` 7절 캐릭터 표).
-- 새 대원은 소유자가 실서버에서 `supabase/schema.sql`을 다시 실행해야 상점에서 열린다(`docs/CHARACTER_SOP.md`).
+- 새 대원은 소유자가 실서버에서 `supabase/migrations/0004_characters.sql`을 실행해야 상점에서 열린다(`docs/CHARACTER_SOP.md`).
 - 진단, 원칙과 이유, 표면 종류, 체형 보정, 새 대원을 더하는 흐름은 `docs/art/CHARACTER_ART.md`에 있다.
 
 ### 4.5 기술 기준
