@@ -153,7 +153,7 @@ export default {
     t.setSection('제출본 만들기');
     const dir = join(t.outDir, 'dist-crazygames');
     const built = await buildPortal(undefined, { ads: true, zip: false, dir });
-    t.check(!!built.bundle && built.bundle.entry === 'js/b/main.js', '묶음 진입이 js/b/main.js다', built.bundle && built.bundle.entry);
+    t.check(!!built.bundle && /^js\/b\/main-[\w-]+\.js$/.test(built.bundle.entry), '묶음 진입이 js/b/main-<해시>.js다', built.bundle && built.bundle.entry);
     t.check(built.files <= 1500 && built.bytes <= 250 * 1024 * 1024, '파일 수·전체 크기가 한도 안이다', { files: built.files, bytes: built.bytes });
     t.log(`   제출본: 파일 ${built.files}개 ${(built.bytes / 1048576).toFixed(1)} MB · 묶음 조각 ${built.bundle.files.length}개 · 처음 받는 조각 ${built.bundle.initial.length}개 ${(built.bundle.initialBytes / 1024).toFixed(0)} KB`);
     const server = await startServer({ root: dir, config: PORTAL_CONFIG });
@@ -184,7 +184,7 @@ export default {
         await page.waitFor('window.__qa && __qa.ctx && __qa.world && __qa.ctx.screen === "sandbox" && !!__qa.run', 90000, { label: '묶음 제출본이 연습장까지 뜬다' });
         await page.eval('__qa.watch()');
         const req = net.urls;
-        t.check(req.some((u) => u.includes('/js/b/main.js')), '묶음 진입(js/b/main.js)을 받는다');
+        t.check(req.some((u) => /\/js\/b\/main-[\w-]+\.js/.test(u)), '묶음 진입(js/b/main-<해시>.js)을 받는다');
         t.check(!req.some((u) => /\/js\/main\.js(\?|$)/.test(u)), '묶지 않은 js/main.js를 받지 않는다');
         t.check(!req.some((u) => u.includes('cdn.jsdelivr.net')), 'three.js를 CDN에서 받지 않는다(묶음에 들어 있다)', req.filter((u) => u.includes('jsdelivr')));
         t.check(req.some((u) => u.startsWith(SDK_PREFIX)), 'SDK 스크립트를 요청했다(가짜 SDK로 바꿔 끼움)');
