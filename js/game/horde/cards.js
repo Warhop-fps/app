@@ -220,8 +220,8 @@ const ADDED = [
   // 제우스의 번개(요청 2026-11-20): 주무기가 번개를 던지는 무기로 바뀐다. 맞으면 근처 좀비로 다섯 번 튀고 피해가 줄지 않는다
   { key: 'zeus', name: t('horde.card.zeus'), icon: '🌩️', tier: 'legend', max: 1, minStage: 3,
     instant: { primary: 'zs_bolt' }, desc: t('horde.cardDesc.zeus') },
-  // 질풍검(요청 2026-11-20): 좌·우클릭이 같은 칼 판정 찌르기. 두 번 맞히면 다음 공격이 바닥을 타고 앞으로 가는 충격파
-  { key: 'yasuoSword', name: t('horde.card.yasuoSword'), icon: '💨', tier: 'legend', max: 1, minStage: 3,
+  // 어느 검사의 검(요청 2026-11-20, 2026-12-02에 옛 동작을 되살림): 좌·우클릭이 같은 칼 판정 찌르기. 두 번 맞히면 다음 공격이 회오리, 회오리가 보스에 닿으면 공중 연타
+  { key: 'yasuoSword', name: t('horde.card.yasuoSword'), icon: '🌪️', tier: 'legend', max: 1, minStage: 3,
     instant: { melee: 'ml_yasuo' }, desc: t('horde.cardDesc.yasuoSword') },
   // 근력팔(요청 2026-11-20): 투척무기(수류탄·도끼)를 던진 뒤 딜레이 −45%. 두 장까지(−90%)
   { key: 'strongArm', name: t('horde.card.strongArm'), icon: '💪', tier: 'rare', max: 2, fx: { throwCut: 0.45 }, desc: t('horde.cardDesc.strongArm') },

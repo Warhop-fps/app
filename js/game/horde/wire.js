@@ -12,6 +12,8 @@ import { bossByCode } from './bosses.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const num = (v, d = 0) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : d);
 const fromCm = (v) => num(v) / 100;
+/** 어느 검사의 검 공중 연타 타격 수(director.js YASUO_ULT_STRIKES와 같다) */
+export const YASUO_ULT_STRIKES = 5;
 
 export const HORDE_SNAPSHOT_VERSION = 2;
 /** 단계(스냅샷 zp). 'cards' = 증강을 고르는 동안(좀비·스테이지 시간이 멈춘다). 'break'는 예전 쉬는 시간 자리라 쓰지 않는다 */
@@ -56,7 +58,10 @@ export function applyHordeSnapshot(s) {
       yasuoHits: Array.isArray(r[27]) ? clamp(num(r[27][0]) | 0, 0, 2) : 0,
       yasuoStackMs: Array.isArray(r[27]) ? Math.max(0, num(r[27][1]) | 0) : 0,
       yasuoLastShot: Array.isArray(r[27]) ? Math.max(0, num(r[27][2]) | 0) : 0,
-      yasuoLastAgo: Array.isArray(r[27]) ? Math.max(0, num(r[27][3]) | 0) : 0
+      yasuoLastAgo: Array.isArray(r[27]) ? Math.max(0, num(r[27][3]) | 0) : 0,
+      // 어느 검사의 검 공중 연타(director startYasuoUlt). 옛 행(28칸 미만)은 null
+      yasuoUlt: Array.isArray(r[28]) ? { z: num(r[28][0]) | 0, leftMs: Math.max(0, num(r[28][1]) | 0),
+        pos: [fromCm(r[28][2]), fromCm(r[28][3]), fromCm(r[28][4])], next: clamp(num(r[28][5]) | 0, 1, YASUO_ULT_STRIKES + 1), damage: num(r[28][6]) } : null
     });
   }
   const zombies = [];
@@ -106,16 +111,16 @@ export function applyHordeSnapshot(s) {
   const decoys = (Array.isArray(s.dc) ? s.dc : []).filter(Array.isArray).map((r) => ({
     id: num(r[0]) | 0, pos: [fromCm(r[1]), fromCm(r[2]), fromCm(r[3])], hpFrac: clamp(num(r[4]) / 100, 0, 1), owner: players[num(r[5], -1)] ? players[num(r[5])].id : null, leftMs: num(r[6])
   }));
-  const swordWaves = (Array.isArray(s.yt) ? s.yt : []).filter((r) => Array.isArray(r) && rowIds[r[0]]).map((r) => ({
+  const yasuoTornadoes = (Array.isArray(s.yt) ? s.yt : []).filter((r) => Array.isArray(r) && rowIds[r[0]]).map((r) => ({
     owner: rowIds[r[0]], pos: [fromCm(r[1]), fromCm(r[2]), fromCm(r[3])], dir: [num(r[4]), 0, num(r[5])],
-    left: fromCm(r[6]), hit: Array.isArray(r[7]) ? r[7].map((id) => num(id) | 0) : [], bossDone: r[8] === 1
+    left: fromCm(r[6]), hit: Array.isArray(r[7]) ? r[7].map((id) => num(id) | 0) : []
   }));
   const xa = Array.isArray(s.xp) ? s.xp : [1, 0, 10, 0];
   return {
     mode: 'zombie', phase, stage: num(s.st) | 0, firstStage: Math.max(1, num(s.fs, 1) | 0), timeLeftMs: s.tl == null ? null : num(s.tl), elapsedMs: num(s.el), seed: num(s.sd) >>> 0,
     stageLeftMs: s.sl == null ? null : num(s.sl), xp: { level: Math.max(1, num(xa[0], 1) | 0), xp: num(xa[1]) | 0, need: Math.max(1, num(xa[2], 10) | 0), total: num(xa[3]) | 0 },
     left: num(s.left) | 0, total: num(s.tot) | 0, killedStage: num(s.kd) | 0, recentBosses: Array.isArray(s.rb) ? s.rb.map(String) : [],
-    players, zombies, bosses, projectiles, hazards, fx, loot, fields, decoys, swordWaves, over: s.over && typeof s.over === 'object' ? { ...s.over } : null
+    players, zombies, bosses, projectiles, hazards, fx, loot, fields, decoys, yasuoTornadoes, over: s.over && typeof s.over === 'object' ? { ...s.over } : null
   };
 }
 

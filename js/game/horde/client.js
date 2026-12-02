@@ -164,6 +164,7 @@ export function createHordeClient(o) {
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
   let frenzy = { n: 0, at: 0 };    // 광란: 마지막으로 맞혔을 때의 겹 수와 그 시각(frenzyStacks)
   let frenzyOn = 0;                // 무기에 걸어 둔 광란 겹 수(줄어들면 다시 건다)
+  let swordUlt = false;            // 어느 검사의 검 공중 연타로 내 몸이 묶여 있는가(이벤트를 놓쳐도 스냅샷으로 맞춘다)
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
   const killSeen = new Set();
   let pickSent = null;             // 보낸 카드(방장 확인을 기다리는 동안 다시 보내지 않는다)
@@ -349,7 +350,12 @@ export function createHordeClient(o) {
       case 'bash': onCrit(ev); if (String(ev.by) === meId && H) H.callout(t('horde.c.shieldBash')); break;
       case 'yasuo':
         W('hordeEvent', ev);
-        if (String(ev.by) === meId && ev.kind === 'shockwave' && H) H.callout(t('horde.c.yasuoWave'));
+        // 어느 검사의 검: 회오리, 보스에 닿으면 공중 연타(방장이 정한 보스 뒤 자리에 묶인다) → 착지
+        if (String(ev.by) === meId) {
+          if (ev.kind === 'ult') { swordUlt = true; W('hordeSwordPosition', ev.pos, true); if (H) H.callout(t('horde.c.yasuoUlt')); }
+          else if (ev.kind === 'land') { swordUlt = false; W('hordeSwordPosition', ev.pos, false); }
+          else if (ev.kind === 'tornado' && H) H.callout(t('horde.c.yasuoTornado'));
+        }
         break;
       case 'skill': case 'enrage': case 'bossSpawn': W('hordeEvent', ev); break;
       case 'over': overAt = performance.now(); break;
@@ -679,6 +685,13 @@ export function createHordeClient(o) {
     W('hordePush', lootPending.size ? { ...v, loot: (v.loot || []).filter((L) => { const s = lootPending.get(L.id); return !(s && at - s < LOOT_HIDE_MS); }) } : v, at);
     const me = v.players.find((p) => p.id === meId);
     if (me) {
+      // 공중 연타: 스냅샷의 내 행으로 묶기·풀기를 맞춘다('ult'·'land' 이벤트를 놓쳤을 때. 풀 때 자리를 모르면 그 자리에서 풀기만 한다)
+      if (me.yasuoUlt && Array.isArray(me.yasuoUlt.pos)) {
+        if (!swordUlt) { swordUlt = true; W('hordeSwordPosition', me.yasuoUlt.pos, true); }
+      } else if (swordUlt) {
+        swordUlt = false;
+        W('hordeSwordPosition', null, false);
+      }
       // 카드 → 능력치(바뀔 때만)
       const sig = me.cards.join(',');
       if (sig !== cardsSig || me.maxHp !== maxHp) {
