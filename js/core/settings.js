@@ -11,6 +11,8 @@
  *   // 변경 시 bus에 'settings:change' { key, value, settings } 발행
  */
 
+import { LOOK_DEFAULTS, clampLook } from './look-settings.js';
+
 export const DEFAULT_SETTINGS = Object.freeze({
   sensitivity: 1.0,     // 마우스 감도 배율 (0.1 ~ 5)
   zoomSensitivity: 1.0, // 줌 중 추가 감도 배율 (무기 모듈이 lookScale에 곱해서 사용)
@@ -22,6 +24,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   volume: 0.8,          // 0 ~ 1 (FX 담당이 사용)
   fullscreen: 'off',    // 'on' | 'off'  전체 화면 유지(브라우저 단축키 잠금). 실제 전체 화면 상태를 따라 바뀐다(main.js)
   lang: '',             // '' = 자동(브라우저 언어) | 'ko' | 'en'. core/i18n.js가 페이지를 열 때 읽는다
+  ...LOOK_DEFAULTS,     // 테마·밝기·글자 크기·조준선(core/look-settings.js)
   name: ''              // 마지막으로 쓴 닉네임
 });
 
@@ -41,7 +44,7 @@ function clampSetting(key, value) {
     case 'lang': return value === 'ko' || value === 'en' ? value : '';
     case 'invertY': case 'showFps': return !!value;
     case 'name': return String(value == null ? '' : value).slice(0, 16);
-    default: return value;
+    default: { const look = clampLook(key, value); return look === undefined ? value : look; }
   }
 }
 

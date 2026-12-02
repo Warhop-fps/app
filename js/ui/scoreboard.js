@@ -143,7 +143,7 @@ export function createScoreboard(ctx) {
       })).sort((a, b) => b.kills - a.kills || b.damage - a.damage);
       const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);
       setText(title, t('menu.sbZombieTitle', { stage: Math.max(1, num(p.stage, 1) | 0) }));
-      setText(meta, [m && loc(m, 'name'), p.elapsed ? t('menu.sbSurvived', { time: p.elapsed }) : '', p.left != null ? t('menu.sbZombiesLeft', { n: p.left }) : ''].filter(Boolean).join(' · '));
+      setText(meta, [m && loc(m, 'name'), p.elapsed ? t('menu.sbSurvived', { time: p.elapsed }) : '', p.left != null ? t('menu.sbZombiesLeft', { n: p.left }) : ''].filter(Boolean).join(' / '));
       cols.replaceChildren(zombieTable(rows));
       return;
     }
@@ -163,7 +163,7 @@ export function createScoreboard(ctx) {
       const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);
       const left = rows.filter((x) => x.alive).length;
       setText(title, royaleBoard ? t('menu.sbBrTitle', { n: left, total: rows.length }) : t('menu.sbFfaTitle', { target }));
-      setText(meta, [m && loc(m, 'name'), royaleBoard ? (me && !me.alive ? t('menu.sbBrPlace', { rank: me.rank }) : t('menu.sbBrGoal')) : me ? t('menu.sbMyRank', { rank: me.rank, n: rows.length }) : t('menu.players', { n: rows.length })].filter(Boolean).join(' · '));
+      setText(meta, [m && loc(m, 'name'), royaleBoard ? (me && !me.alive ? t('menu.sbBrPlace', { rank: me.rank }) : t('menu.sbBrGoal')) : me ? t('menu.sbMyRank', { rank: me.rank, n: rows.length }) : t('menu.players', { n: rows.length })].filter(Boolean).join(' / '));
       // 사람이 많으면(16인방) 순위를 두 칸으로 나눠 나란히 둔다. 세로 화면은 css가 다시 한 줄로 쌓는다
       const half = Math.ceil(rows.length / 2);
       cols.replaceChildren(...(rows.length > 10 ? [ffaTable(rows.slice(0, half)), ffaTable(rows.slice(half))] : [ffaTable(rows)]));
@@ -179,7 +179,7 @@ export function createScoreboard(ctx) {
     const attack = bomb ? teamKey(p.attack != null ? p.attack : sc.attack) : '';
     const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);
     setText(title, bomb ? modeLabel('bomb', { target, bestOf }) : t('menu.sbTitle'));
-    setText(meta, [m && loc(m, 'name'), round ? t('menu.sbRound', { round }) : '', bomb ? '' : t('menu.sbBestOf', { bestOf, target })].filter(Boolean).join(' · '));
+    setText(meta, [m && loc(m, 'name'), round ? t('menu.sbRound', { round }) : '', bomb ? '' : t('menu.sbBestOf', { bestOf, target })].filter(Boolean).join(' / '));
     setText(ownerScore, Math.floor(num(sc.owner, 0)));
     setText(chScore, Math.floor(num(sc.charterer, 0)));
     cols.replaceChildren(...TEAM_KEYS.map((k) => teamTable(k, players.filter((x) => x.team === k).sort(byPerformance), bombSide(k, attack))));

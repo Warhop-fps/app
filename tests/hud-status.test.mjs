@@ -19,7 +19,7 @@ describe('hordeStatusList', () => {
     assert.deepEqual(hordeStatusList({ me: null }), []);
   });
 
-  test('스냅샷 값(무적·보호막·화상·저주)은 받은 뒤 흐른 시간만큼 줄고, 다 지나면 빠진다', () => {
+  test('스냅샷 값(무적, 보호막, 화상, 저주)은 받은 뒤 흐른 시간만큼 줄고, 다 지나면 빠진다', () => {
     const me = { ...ME, invuln: true, invulnMs: 2000, shield: 30, burnMs: 5000, noHealMs: 900 };
     const list = hordeStatusList({ me, stage: 5, since: 1000 });
     assert.deepEqual(ids(list), ['invuln', 'shield', 'burn'], '버프 먼저, 그다음 디버프');
@@ -30,7 +30,7 @@ describe('hordeStatusList', () => {
     assert.equal(byId(list, 'burn').leftMs, 4000);
     assert.equal(byId(list, 'burn').kind, 'debuff');
     assert.ok(!byId(list, 'noHeal'), '저주는 0.9초라 1초 뒤에는 끝났다');
-    for (const s of list) assert.ok(s.name && s.desc && s.icon, `${s.id}: 이름·설명·아이콘`);
+    for (const s of list) assert.ok(s.name && s.desc && s.icon, `${s.id}: 이름, 설명, 아이콘`);
   });
 
   test('증강을 고르는 동안의 무적은 시간 없이', () => {
@@ -50,7 +50,7 @@ describe('hordeStatusList', () => {
     assert.ok(!byId(hordeStatusList({ me: ME, now, frenzy: [now - 1] }), 'frenzy'));
   });
 
-  test('두 번째 기회·배수의 진은 카드와 조건이 있을 때만', () => {
+  test('두 번째 기회, 배수의 진은 카드와 조건이 있을 때만', () => {
     assert.ok(byId(hordeStatusList({ me: ME, perks: { secondChance: 1 }, secondReady: true }), 'second'));
     assert.ok(!byId(hordeStatusList({ me: ME, perks: { secondChance: 1 }, secondReady: false }), 'second'), '이번 스테이지에 썼다');
     assert.ok(!byId(hordeStatusList({ me: ME, perks: {}, secondReady: true }), 'second'));
@@ -60,7 +60,7 @@ describe('hordeStatusList', () => {
     assert.match(ls.desc, /\+100%/);
   });
 
-  test('내 몸 타이머(기절·느려짐·붙잡힘)와 발밑 장판', () => {
+  test('내 몸 타이머(기절, 느려짐, 붙잡힘)와 발밑 장판', () => {
     const local = { slowMs: 1200, slowMul: 0.6, stunMs: 800, grabbed: true };
     const list = hordeStatusList({ me: ME, local, field: { kind: 'acid', leftMs: 2500 } });
     assert.deepEqual(ids(list), ['stun', 'slow', 'grab', 'field']);
@@ -115,13 +115,13 @@ describe('ui/status.js', () => {
     assert.equal(statusFrac(0, 3000), 0);
   });
 
-  test('statusTimeText·statusMeta', () => {
+  test('statusTimeText, statusMeta', () => {
     assert.equal(statusTimeText(12000), '12');
     assert.equal(statusTimeText(10001), '11');
     assert.equal(statusTimeText(9950), '10');
     assert.equal(statusTimeText(4210), '4.3');
     assert.equal(statusTimeText(0), '0.0');
-    assert.equal(statusMeta({ leftMs: 4210, stacks: 5 }), '남은 시간 4.3초 · 5겹');
+    assert.equal(statusMeta({ leftMs: 4210, stacks: 5 }), '남은 시간 4.3초 / 5겹');
     assert.equal(statusMeta({ leftMs: null, stacks: 0 }), '');
   });
 });

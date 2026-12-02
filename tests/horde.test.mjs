@@ -153,7 +153,7 @@ function holdRevive(d, helper, target, ms, onStep) {
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
 
 describe('카드', () => {
-  test('100장 이상이고 id·번호가 겹치지 않으며 네 등급이 모두 있다', () => {
+  test('100장 이상이고 id, 번호가 겹치지 않으며 네 등급이 모두 있다', () => {
     assert.ok(CARD_COUNT >= 100, `카드 ${CARD_COUNT}장`);
     assert.equal(new Set(CARDS.map((c) => c.id)).size, CARD_COUNT);
     assert.deepEqual(CARDS.map((c) => c.idx), CARDS.map((_, i) => i));
@@ -161,7 +161,7 @@ describe('카드', () => {
     for (const c of CARDS) { assert.ok(c.name && c.desc && c.icon, c.id); assert.ok(TIERS[c.tier], c.id); }
   });
 
-  test('요청에 있던 카드: 최대 탄창·연사·재장전 탄창(기본만큼 늘리고 가득)·이동·최대 속도·체력', () => {
+  test('요청에 있던 카드: 최대 탄창, 연사, 재장전 탄창(기본만큼 늘리고 가득), 이동, 최대 속도, 체력', () => {
     assert.ok(cardById('mag1').fx.mag > 0);
     assert.ok(cardById('trigger1').fx.fireRate > 0);
     const ammo = cardById('ammo2');
@@ -236,7 +236,7 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
     assert.ok(CARD_COUNT <= 36 * 36, '36진수 두 자리 안');
   });
 
-  test('반사 신경·검기·부동자세·C4: 등급·능력치·상한·요약', () => {
+  test('반사 신경, 검기, 부동자세, C4: 등급, 능력치, 상한, 요약', () => {
     const tiers = (ids) => ids.map((id) => cardById(id).tier);
     assert.deepEqual(tiers(ADDED.slice(0, 4)), ['common', 'rare', 'epic', 'legend']);
     assert.deepEqual(tiers(ADDED.slice(4, 8)), ['common', 'rare', 'epic', 'legend']);
@@ -268,7 +268,7 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
     for (const f of ['reflex', 'wave', 'anchor', 'c4', 'zeus']) assert.ok(seen.has(f), f);
   });
 
-  test('보조무기 마스터: 주무기 사격은 방장이 거절하고, 보조무기는 피해 6배 · 연사 2배 · 탄창 2배', () => {
+  test('보조무기 마스터: 주무기 사격은 방장이 거절하고, 보조무기는 피해 6배 / 연사 2배 / 탄창 2배', () => {
     const k = computePerks(['sideMaster']);
     const plain = computePerks([]);
     const hit = (perks, weaponId) => zombieHitDamage({ weaponId, part: 'body', dist: 5, kind: 'shot', count: 1 }, perks, { boss: false, hpFrac: 1 }, {}).dmg;
@@ -300,8 +300,8 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
   });
 });
 
-describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
-  test('수류탄 증강은 모두 최대 수류탄 +2와 가득 채움, 수류탄 주머니는 5·6·8·10, 상한 없음', () => {
+describe('수류탄 증강: 최대 수류탄 +2 / C4', () => {
+  test('수류탄 증강은 모두 최대 수류탄 +2와 가득 채움, 수류탄 주머니는 5, 6, 8, 10, 상한 없음', () => {
     const nade = CARDS.filter((c) => c.nade);
     assert.ok(nade.length >= 14, `수류탄 증강 ${nade.length}장`);
     for (const c of nade) {
@@ -323,7 +323,7 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
     assert.equal(a.refillGrenades(), 10);
   });
 
-  test('C4 폭발은 손으로 던진 수류탄과 같다(배율 10 · 빙결 같은 수류탄 증강이 붙는다)', () => {
+  test('C4 폭발은 손으로 던진 수류탄과 같다(배율 10 / 빙결 같은 수류탄 증강이 붙는다)', () => {
     assert.equal(nadeDamage(50, {}, false, 'c4'), nadeDamage(50, {}, false));
     const { d, pos, P } = makeFlat();
     runUntil(d, () => alive(d).length >= 2, 8000);
@@ -342,7 +342,7 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
   });
 });
 
-describe('보스 · 스테이지 규칙', () => {
+describe('보스 / 스테이지 규칙', () => {
   test('보스 12종, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
     assert.equal(BOSSES.length, 12);
     assert.equal(new Set(BOSSES.map((b) => b.code)).size, 12);
@@ -405,7 +405,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.notEqual(next[0], 'butcher');
   });
 
-  test('스테이지가 오를수록 좀비 수·체력이 늘고 종류가 열린다', () => {
+  test('스테이지가 오를수록 좀비 수, 체력이 늘고 종류가 열린다', () => {
     assert.ok(zombieCount(10) > zombieCount(1));
     assert.ok(hpMul(20) > hpMul(10));
     assert.ok(zombieMix(1).every((m) => m.type.id === 'walker'));
@@ -422,7 +422,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.equal(zombieMix(20).length, 7);
   });
 
-  test('20스테이지 비행 좀비: 떠서 나오고 공중으로 올라 접근·원거리 공격하고 방장 이전에도 남는다', () => {
+  test('20스테이지 비행 좀비: 떠서 나오고 공중으로 올라 접근, 원거리 공격하고 방장 이전에도 남는다', () => {
     const { d, pos } = makeFlat({ startStage: 20 });
     const S = d.internals.S;
     S.queue.length = 0;
@@ -587,7 +587,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(p.hp > 50, '저주가 끝나면 회복한다');
   });
 
-  test('보스 타격: 회복 금지 없음, 40~ 화상, 50~ 2초 기절·띄우기', () => {
+  test('보스 타격: 회복 금지 없음, 40~ 화상, 50~ 2초 기절, 띄우기', () => {
     for (const stage of [29, 30, 40, 50]) {
       const { d, pos, P } = makeFlat({ startStage: stage });
       const S = d.internals.S, Z = bossAt(d, 'butcher', [1, 0, 0], 'slam'), p = P('p1');
@@ -618,7 +618,7 @@ describe('보스 · 스테이지 규칙', () => {
     }
   });
 
-  test('보스 투사체·장판도 보스 타격이며, 산성·냉각 등 장판 안에서는 회복 절반', () => {
+  test('보스 투사체, 장판도 보스 타격이며, 산성, 냉각 등 장판 안에서는 회복 절반', () => {
     const { d, pos, P } = makeFlat({ startStage: 40 });
     const S = d.internals.S, p = P('p1');
     p.maxHp = p.hp = 1000;
@@ -685,7 +685,7 @@ describe('보스 · 스테이지 규칙', () => {
     }
   });
 
-  test('장판 고정 피해는 방어·방패·회피·피격 무적을 무시하고 체력을 직접 깎는다', () => {
+  test('장판 고정 피해는 방어, 방패, 회피, 피격 무적을 무시하고 체력을 직접 깎는다', () => {
     const { d, P } = makeFlat({ startStage: 1 });
     const S = d.internals.S, p = P('p1');
     S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity;
@@ -696,7 +696,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.equal(p.shield, 100, '방패도 고정 피해를 막지 못한다');
   });
 
-  test('보스 장판은 고정 피해를 계속 주지만 기절·화상은 진입할 때만 적용한다', () => {
+  test('보스 장판은 고정 피해를 계속 주지만 기절, 화상은 진입할 때만 적용한다', () => {
     const { d, pos, P } = makeFlat({ startStage: 50 });
     const S = d.internals.S, p = P('p1');
     S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity;
@@ -713,7 +713,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(step(d, 16).some((e) => e.type === 'stun'), '나갔다 다시 밟으면 다시 적용');
   });
 
-  test('폭발·불길·연쇄 광역 공격은 일반 타격 흡혈의 20%만 회복한다', () => {
+  test('폭발, 불길, 연쇄 광역 공격은 일반 타격 흡혈의 20%만 회복한다', () => {
     const { d, P } = makeFlat({ startStage: 1 });
     const p = P('p1'), Z = bossAt(d, 'butcher', [2, 0, 0], 'slam');
     d.internals.S.queue.length = 0; d.internals.S.spawnAt = Infinity;
@@ -835,7 +835,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.deepEqual(shown('p1'), [], '다른 사람 화면에는 띄우지 않는다');
   });
 
-  test('ESC 능력치 자료는 획득한 증강·회피·피해·무적 시간·현재 보호막·방패 조건을 반영한다', () => {
+  test('ESC 능력치 자료는 획득한 증강, 회피, 피해, 무적 시간, 현재 보호막, 방패 조건을 반영한다', () => {
     const { d, P } = makeFlat({ startStage: 1 });
     const p = P('p1');
     const reflex = CARDS.find((c) => c.fx.iframe > 0);
@@ -852,7 +852,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.match(stat('회피 확률'), /8%.*광역 공격 제외/);
     assert.equal(stat('피격 후 무적'), `${(0.1 + reflex.fx.iframe).toFixed(1)}초`);
     assert.equal(stat('현재 보호막'), '25');
-    assert.match(stat('방패'), /정면·칼을 든 동안/);
+    assert.match(stat('방패'), /정면, 칼을 든 동안/);
     client.dispose();
     assert.equal(provider, null, '모드 종료 시 일시정지 자료를 제거');
   });
@@ -864,7 +864,7 @@ describe('보스 · 스테이지 규칙', () => {
       assert.ok(near(dmgMul(stage) / smooth, 1 + 0.1 * Math.floor(stage / 10)), `스테이지 ${stage}`);
     }
   });
-  test('경험치: 레벨마다 10·20·30…, 시간 안에 다 잡으면 남은 1초당 1, 강한 좀비일수록 많다', () => {
+  test('경험치: 레벨마다 10, 20, 30…, 시간 안에 다 잡으면 남은 1초당 1, 강한 좀비일수록 많다', () => {
     assert.deepEqual([1, 2, 3, 4].map((l) => xpNeed(l)), [10, 20, 30, 40]);
     assert.equal(timeBonusXp(0), 0);
     assert.equal(timeBonusXp(999), 0);
@@ -883,7 +883,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.equal(hordeAmmo(WEAPONS.ml_knife), null);
   });
 
-  test('보상: 깬 스테이지·보스·처치, 판당 상한', () => {
+  test('보상: 깬 스테이지, 보스, 처치, 판당 상한', () => {
     const r = zombieReward({ online: true, stage: 11, cleared: 10, bossKills: 2, kills: 230 });
     assert.equal(r.gained, 10 * 12 + 2 * 30 + 23 * 5);
     assert.equal(r.breakdown.reduce((s, x) => s + x.points, 0), r.gained);
@@ -892,7 +892,7 @@ describe('보스 · 스테이지 규칙', () => {
 });
 
 describe('무기 배율(카드)', () => {
-  test('예비 탄 3배 · 탄창 · 연사 · 무제한 총 제한', () => {
+  test('예비 탄 3배 / 탄창 / 연사 / 무제한 총 제한', () => {
     const a = createArsenal({ primary: 'ar_std' });
     a.setMods(modsFromPerks(computePerks(['mag4', 'trigger4'])));
     a.resetRound({});
@@ -945,7 +945,7 @@ describe('방장 시뮬레이션', () => {
     assert.equal(P.offer.rerolls, 1);
     const clock = S.clock, stageLeft = S.stageEnd - S.clock;
     d.tick(1000);
-    assert.equal(S.clock, clock, '고르는 동안 좀비·스테이지 시계가 멈춘다');
+    assert.equal(S.clock, clock, '고르는 동안 좀비, 스테이지 시계가 멈춘다');
     assert.equal(d.snapshot().sl, Math.round(stageLeft));
     const before = P.offer.cards.slice();
     d.cardAction('p1', 'reroll');
@@ -976,7 +976,7 @@ describe('방장 시뮬레이션', () => {
     assert.equal(P.cards[0], got.card);
   });
 
-  test('멀티: 팀 레벨이 오르면 모두에게 제안(멈추지 않음) · 고르는 동안 무적 · 고른 뒤 2초 무적 · 시간이 다 되면 제안 중 하나', () => {
+  test('멀티: 팀 레벨이 오르면 모두에게 제안(멈추지 않음) / 고르는 동안 무적 / 고른 뒤 2초 무적 / 시간이 다 되면 제안 중 하나', () => {
     const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'], rules: { cardMs: 2000 } });
     const ev = d.internals.addXp(xpNeed(1));
     assert.ok(ev.some((e) => e.type === 'levelUp' && e.level === 2));
@@ -1075,7 +1075,7 @@ describe('방장 시뮬레이션', () => {
     assert.equal(b[0].reason, 'pierce');
   });
 
-  test('좀비 전용 기관총(mg_m249)의 사격은 방장이 받아 몸 22 · 머리 90 · 25 m 밖 감쇠로 좀비에게 들어간다', () => {
+  test('좀비 전용 기관총(mg_m249)의 사격은 방장이 받아 몸 22 / 머리 90 / 25 m 밖 감쇠로 좀비에게 들어간다', () => {
     const k = computePerks([]);
     const hit = (part, dist) => zombieHitDamage({ weaponId: 'mg_m249', part, dist, kind: 'shot', count: 1 }, k, { boss: false, hpFrac: 1 }, {}).dmg;
     assert.equal(hit('body', 5), 22);
@@ -1142,13 +1142,13 @@ describe('방장 시뮬레이션', () => {
     assert.equal(zombieIdOf('p1'), 0);
   });
 
-  test('규칙 값: 최대 4인 · 탄약 3배', () => {
+  test('규칙 값: 최대 4인 / 탄약 3배', () => {
     assert.equal(HORDE.maxPlayers, 4);
     assert.equal(HORDE.reserveMul, 3);
   });
 });
 
-describe('좀비 문 · 바닥 보급품', () => {
+describe('좀비 문 / 바닥 보급품', () => {
   test('좀비 문을 주면 좀비는 그 문 둘레에서만 나온다', () => {
     const gates = col.spawns.charterer;
     const { d } = makeDirector({ gates, startStage: 4 });
@@ -1166,7 +1166,7 @@ describe('좀비 문 · 바닥 보급품', () => {
     assert.equal(d.internals.gates.length, gates.length);
   });
 
-  test('보급품 굴림: 구급 상자 5% → 탄창 10% 순서, 증강으로 오른 확률, 종류는 탄창·구급 상자·보물 상자', () => {
+  test('보급품 굴림: 구급 상자 5% → 탄창 10% 순서, 증강으로 오른 확률, 종류는 탄창, 구급 상자, 보물 상자', () => {
     assert.equal(HORDE.medChance, 0.05);
     assert.equal(HORDE.magChance, 0.1);
     assert.equal(rollDrop(() => 0), 'med', '앞에서부터 처음 맞은 하나');
@@ -1275,7 +1275,7 @@ describe('좀비 문 · 바닥 보급품', () => {
 });
 
 describe('증강을 고르는 사람(멀티): 좀비가 노리지 않는다', () => {
-  test('고르는 사람은 표적·흐름장 출발점에서 빠지고 고르지 않는 사람은 그대로 노린다. 아무도 노릴 수 없으면 좀비는 선다', () => {
+  test('고르는 사람은 표적, 흐름장 출발점에서 빠지고 고르지 않는 사람은 그대로 노린다. 아무도 노릴 수 없으면 좀비는 선다', () => {
     const flows = [];
     const fakeNav = { flowField: (src) => { flows.push(src.map((p) => [p.x, p.z])); return true; }, flowStep: () => null, randomPoint: () => null, nearestWalkable: () => null };
     const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'], nav: fakeNav });
@@ -1314,7 +1314,7 @@ describe('증강을 고르는 사람(멀티): 좀비가 노리지 않는다', ()
     assert.deepEqual(three.map((Z) => Z.body.pos), at, '노릴 사람이 없으면 선다');
   });
 
-  test('무적인 사람(고르는 중)에게는 보스의 비명·연쇄 번개가 닿지 않는다', () => {
+  test('무적인 사람(고르는 중)에게는 보스의 비명, 연쇄 번개가 닿지 않는다', () => {
     for (const [bossId, skill] of [['banshee', 'scream'], ['volt', 'chain']]) {
       const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'] });
       pos.p1 = [0, 0, 0];
@@ -1454,7 +1454,7 @@ describe('밀려남', () => {
     assert.ok(near(p.knockV[2], HORDE.knockSpeed) && near(p.knockV[0], 0), '이번에는 +z 쪽으로');
   });
 
-  test('침(투사체)은 날아온 쪽 반대로 조금(0.6배), 폭발(화약통·폭발 좀비)은 터진 자리 반대로 크게(1.5배) 민다', () => {
+  test('침(투사체)은 날아온 쪽 반대로 조금(0.6배), 폭발(화약통, 폭발 좀비)은 터진 자리 반대로 크게(1.5배) 민다', () => {
     const { d, pos, P } = makeFlat();
     spitAt(d, pos.p1, 5, [-6, 0, 0]);   // +x 쪽에서 날아온다
     step(d);
@@ -1581,7 +1581,7 @@ describe('공중 자폭 새', () => {
     assert.ok(near(Math.hypot(q.knockV[0], q.knockV[2]), k.push * 0.1, 1e-6) && near(q.knockV[1], k.up * 0.1), `${q.knockV}`);
   });
 
-  test('새는 남은 좀비 수·클리어에 들지 않는다: 다른 좀비를 다 잡으면 새가 살아 있어도 클리어하고 새는 사라진다. 노리던 사람이 쓰러지면 사라진다', () => {
+  test('새는 남은 좀비 수, 클리어에 들지 않는다: 다른 좀비를 다 잡으면 새가 살아 있어도 클리어하고 새는 사라진다. 노리던 사람이 쓰러지면 사라진다', () => {
     const { d } = makeFlat({ startStage: 10 });
     const S = d.internals.S;
     runUntil(d, () => [...d.internals.zombies.values()].some((z) => z.t?.id === 'bird'), HORDE.birdFirstMs + 1000);
@@ -1654,7 +1654,7 @@ describe('폭격 하피(날아다니는 보스)', () => {
 });
 
 describe('동료 살리기(멀티)', () => {
-  test('쓰러진 자리에서 동료가 3초 동안 F를 누르면 체력 10 · 2초 무적으로 그 자리에서 일어난다(살린 사람 쪽을 본다)', () => {
+  test('쓰러진 자리에서 동료가 3초 동안 F를 누르면 체력 10 / 2초 무적으로 그 자리에서 일어난다(살린 사람 쪽을 본다)', () => {
     const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'] });
     const ev0 = knockDown(d, pos, 'p2');
     assert.ok(ev0.some((e) => e.type === 'down' && e.id === 'p2'));
@@ -1704,7 +1704,7 @@ describe('동료 살리기(멀티)', () => {
     assert.equal(p2.hp, 5);
   });
 
-  test('살리기가 끊기는 경우: 멀어짐 · 손을 뗌 · 신호가 0.9초 넘게 끊김 · 살리는 사람이 증강을 고름·쓰러짐·나감', () => {
+  test('살리기가 끊기는 경우: 멀어짐 / 손을 뗌 / 신호가 0.9초 넘게 끊김 / 살리는 사람이 증강을 고름, 쓰러짐, 나감', () => {
     const { d, pos, P } = makeFlat({ ids: ['p1', 'p2', 'p3'] });
     knockDown(d, pos, 'p2');
     delete pos.p2;
@@ -1759,7 +1759,7 @@ describe('동료 살리기(멀티)', () => {
     assert.equal(R.size, 0, '살리던 사람이 나가면 끝');
   });
 
-  test('거절: 다른 사람이 살리는 중(busy) · 자기 자신 · 산 사람 · 쓰러진 사람이 살리기 · 모르는 사람. 한 사람은 한 명만 살린다', () => {
+  test('거절: 다른 사람이 살리는 중(busy) / 자기 자신 / 산 사람 / 쓰러진 사람이 살리기 / 모르는 사람. 한 사람은 한 명만 살린다', () => {
     const { d, pos, P } = makeFlat({ ids: ['p1', 'p2', 'p3', 'p4'] });
     knockDown(d, pos, 'p2');
     knockDown(d, pos, 'p3');
@@ -1959,7 +1959,7 @@ describe('좀비 모드 무기 교체: 한 번 쓴 총은 남은 탄 그대로',
 });
 
 describe('좀비 전용 맵', () => {
-  test('restarea·subway: 검사기 통과, 사람 스폰 4곳 이상, 좀비 문 4곳 이상이 사람에게서 16 m 밖', async () => {
+  test('restarea, subway: 검사기 통과, 사람 스폰 4곳 이상, 좀비 문 4곳 이상이 사람에게서 16 m 밖', async () => {
     const realWarn = console.warn;
     console.warn = () => {};
     const maps = await import('../js/maps/index.js').finally(() => { console.warn = realWarn; });
@@ -2046,7 +2046,7 @@ describe('좀비 전용 맵', () => {
   });
 });
 
-describe('카드 고르기 입력 잠금: 쏘던 클릭·무기 키·재장전으로 잘못 고르지 않는다', () => {
+describe('카드 고르기 입력 잠금: 쏘던 클릭, 무기 키, 재장전으로 잘못 고르지 않는다', () => {
   const clock = () => { const c = { t: 1000 }; c.now = () => c.t; return c; };
 
   test('잠금 시간은 처음 1초, 다시 뽑은 뒤 0.4초, 다시 뽑기는 R 0.5초 누르기', () => {
@@ -2055,7 +2055,7 @@ describe('카드 고르기 입력 잠금: 쏘던 클릭·무기 키·재장전�
     assert.equal(REROLL_HOLD_MS, 500);
   });
 
-  test('잠긴 동안의 클릭·숫자 키는 고르지 않고, 풀린 뒤 새로 누른 것만 고른다', () => {
+  test('잠긴 동안의 클릭, 숫자 키는 고르지 않고, 풀린 뒤 새로 누른 것만 고른다', () => {
     const c = clock();
     const g = createPickGate(c.now);
     g.arm(CARD_ARM_MS);

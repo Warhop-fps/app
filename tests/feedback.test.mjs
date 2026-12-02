@@ -120,7 +120,7 @@ describe('validateFeedback', () => {
     assert.deepEqual(Object.keys(FEEDBACK_KIND_NAMES), [...FEEDBACK_KINDS]);
   });
 
-  test(`${FEEDBACK_MIN}자 미만은 짧다. 공백·안 보이는 글자는 세지 않는다`, () => {
+  test(`${FEEDBACK_MIN}자 미만은 짧다. 공백, 안 보이는 글자는 세지 않는다`, () => {
     assert.equal(validateFeedback({ kind: 'bug', body: '1234' }).reason, 'short');
     assert.equal(validateFeedback({ kind: 'bug', body: '  12​34  ' }).reason, 'short');
     const ok = validateFeedback({ kind: 'bug', body: '  12345  ' });
@@ -138,7 +138,7 @@ describe('validateFeedback', () => {
 });
 
 describe('feedbackInfo', () => {
-  test('짧은 문자열·숫자·참거짓만, 키 순서로 최대 개수까지', () => {
+  test('짧은 문자열, 숫자, 참거짓만, 키 순서로 최대 개수까지', () => {
     const raw = { where: 'menu', ver: '2.0.0', touch: false, w: 1920, bad: { x: 1 }, list: [1], nan: NaN, inf: Infinity, nul: null, long: 'x'.repeat(81) };
     assert.deepEqual(feedbackInfo(raw), { touch: false, ver: '2.0.0', w: 1920, where: 'menu' });
     const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`k${String(i).padStart(2, '0')}`, i]));
@@ -230,7 +230,7 @@ describe('ui/feedback 도우미', () => {
 });
 
 // ─────────────────────────────── 계정 흐름 ───────────────────────────────
-describe('account.sendFeedback · myFeedback', () => {
+describe('account.sendFeedback / myFeedback', () => {
   test('서버가 없으면 닫혀 있고 보내지 않는다', async (t) => {
     const account = makeAccount(t, null);
     assert.equal(account.feedbackBox, 'closed');
@@ -242,7 +242,7 @@ describe('account.sendFeedback · myFeedback', () => {
     assert.equal(mine.reason, 'offline');
   });
 
-  test('fps_features가 feedback:true면 열리고, 보낸 글은 정리·진단 정보와 함께 간다', async (t) => {
+  test('fps_features가 feedback:true면 열리고, 보낸 글은 정리, 진단 정보와 함께 간다', async (t) => {
     const server = fakeServer();
     const account = makeAccount(t, server);
     assert.equal(account.feedbackBox, 'checking');
@@ -357,7 +357,7 @@ describe('supabase/schema.sql 건의함', () => {
     return m[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
   };
 
-  test('표: 종류·상태·길이가 JS와 같다', () => {
+  test('표: 종류, 상태, 길이가 JS와 같다', () => {
     assert.ok(table, 'fps_feedback 표');
     assert.deepEqual(listOf(table[0], /kind text not null check \(kind in \(([^)]*)\)\)/), [...FEEDBACK_KINDS]);
     assert.deepEqual(listOf(table[0], /status text not null default 'new' check \(status in \(([^)]*)\)\)/), Object.keys(FEEDBACK_STATUS_NAMES));
@@ -370,7 +370,7 @@ describe('supabase/schema.sql 건의함', () => {
     assert.ok(fn('fps_my_feedback').includes(`limit ${FEEDBACK_LIST_MAX}`));
   });
 
-  test('본문 정리가 cleanFeedback과 같은 순서·글자 목록이다', () => {
+  test('본문 정리가 cleanFeedback과 같은 순서, 글자 목록이다', () => {
     const clean = fn('fps_feedback_clean');
     const cls = clean.match(/'\[(\\u0001[^\]]*)\]'/);
     assert.ok(cls, '지우는 글자 목록');
@@ -397,7 +397,7 @@ describe('supabase/schema.sql 건의함', () => {
     assert.match(code, /alter table public\.fps_players add column if not exists feedback_blocked boolean not null default false;/);
   });
 
-  test('내 건의 보기는 자기 글만, 진단 정보·이름·player_id는 내보내지 않는다', () => {
+  test('내 건의 보기는 자기 글만, 진단 정보, 이름, player_id는 내보내지 않는다', () => {
     const mine = fn('fps_my_feedback');
     assert.ok(mine.includes('security definer set search_path = public, extensions'));
     assert.ok(mine.includes('where player_id = v_id'));
@@ -415,7 +415,7 @@ describe('supabase/schema.sql 건의함', () => {
     assert.ok(!/grant [^;]* on (table )?public\.fps_feedback/i.test(code));
   });
 
-  test('RPC 두 개만 밖에서 부를 수 있고 정리·답 시각 함수는 닫혀 있다', () => {
+  test('RPC 두 개만 밖에서 부를 수 있고 정리, 답 시각 함수는 닫혀 있다', () => {
     for (const [name, args] of [['fps_send_feedback', 'text, text, text, jsonb'], ['fps_my_feedback', 'text']]) {
       assert.ok(code.includes(`revoke all on function public.${name}(${args}) from public;`), name);
       assert.ok(code.includes(`grant execute on function public.${name}(${args}) to anon, authenticated;`), name);

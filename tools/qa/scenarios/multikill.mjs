@@ -119,7 +119,7 @@ async function headshot(page, botId) {
 
 export default {
   name: 'multikill',
-  title: '연속 킬: 더블 킬부터 전설까지 그림·글자·안내 음성, 5초 뒤 다시 세기, 휴대폰 배치',
+  title: '연속 킬: 더블 킬부터 전설까지 그림, 글자, 안내 음성, 5초 뒤 다시 세기, 휴대폰 배치',
   timeoutMs: 6 * 60 * 1000,
   async run(t) {
     t.setSection('준비');
@@ -229,7 +229,7 @@ export default {
       return { center: box('.sk-center'), slots: box('.sk-br'), below: document.querySelector('.sk-mk').classList.contains('is-below') };
     })()`;
     const apart = (a, b) => a.bottom <= b.top + 1 || b.bottom <= a.top + 1 || a.right <= b.left + 1 || b.right <= a.left + 1;
-    const banner = { text: '블루 팀 승리', sub: '전멸 · 블루 3 : 1 레드' };
+    const banner = { text: '블루 팀 승리', sub: '전멸 / 블루 3 : 1 레드' };
     for (const order of ['center-first', 'mk-first']) {
       for (const tier of [MULTI_KILL_TIERS[1], MULTI_KILL_TIERS[5]]) {
         const o = { id: tier.id, title: tier.title, sub: tier.id === 'legend' ? '7연속 처치' : '' };

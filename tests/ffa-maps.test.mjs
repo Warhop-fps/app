@@ -54,7 +54,7 @@ function openness(data, pairs = 600) {
 }
 
 for (const [id, map] of Object.entries(ALL)) {
-  test(`${id}: 이름·배지가 맞고, 좁고, 새 맵 규칙으로 검사기를 경고 없이 통과한다`, () => {
+  test(`${id}: 이름, 배지가 맞고, 좁고, 새 맵 규칙으로 검사기를 경고 없이 통과한다`, () => {
     assert.equal(map.id, id);
     assert.deepEqual([map.name, map.nameEn, map.tag], NAMES[id]);
     assert.ok(typeof map.desc === 'string' && map.desc.length > 10);
@@ -94,7 +94,7 @@ for (const [id, map] of Object.entries(ALL)) {
 /* ---------------- 개활지 맵 ---------------- */
 
 for (const [id, map] of Object.entries(OPEN)) {
-  test(`${id}: 움직이는 것이 없고(발판·포털·움직이는 지형 없음) 실제로 트여 있다`, () => {
+  test(`${id}: 움직이는 것이 없고(발판, 포털, 움직이는 지형 없음) 실제로 트여 있다`, () => {
     assert.equal((map.movers || []).length, 0);
     assert.equal((map.pads || []).length, 0);
     assert.equal((map.portals || []).length, 0);

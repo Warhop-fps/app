@@ -356,7 +356,7 @@ function grabCell({ name, col, row, reset, W, H, cols, rows }) {
 
 export default {
   name: 'maps',
-  title: '새 맵 열일곱의 스폰, 발판, 포털, 비밀 스팟, 골목, 폭파 구역, 움직이는 지형·문, 좀비 전용 맵 사진',
+  title: '새 맵 열일곱의 스폰, 발판, 포털, 비밀 스팟, 골목, 폭파 구역, 움직이는 지형, 문, 좀비 전용 맵 사진',
   timeoutMs: 15 * 60 * 1000,
   async run(t) {
     for (const id of MAP_IDS) {

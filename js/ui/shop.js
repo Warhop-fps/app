@@ -20,6 +20,8 @@ import { platform } from '../platform/index.js';
 
 /** 무기 큰 탭. 무기는 슬롯으로 나누고 투척 장비는 별도 탭에 모은다 */
 const GROUPS = Object.freeze([['primary', t('shop.tab.primary')], ['secondary', t('shop.tab.secondary')], ['melee', t('shop.tab.melee')], ['throw', t('shop.tab.throw')]]);
+/** 무기 묶음 큰 탭의 아이콘 그림(투명 PNG 128px) */
+const TAB_ART = Object.freeze({ primary: 'assets/ui/armory/rifle.png', secondary: 'assets/ui/armory/pistol.png', melee: 'assets/ui/armory/knife.png', throw: 'assets/ui/armory/grenade.png' });
 /** 큰 탭 안의 작은 탭(def.category) 이름과 순서 */
 const SUB_LABELS = { rifle: t('shop.sub.rifle'), sniper: t('shop.sub.sniper'), smg: 'SMG', pistol: t('shop.sub.pistol'), shotgun: t('shop.sub.shotgun'), lmg: t('shop.sub.lmg'), melee: t('shop.sub.melee'), grenade: t('shop.sub.grenade'), launcher: t('shop.sub.launcher') };
 /** 이모트 탭 id. 무기 category와 겹치지 않는다 */
@@ -40,7 +42,6 @@ const sellable = (a, id) => typeof a.canSell !== 'function' || a.canSell(id);
 /** 상점에서 다루는 슬롯과 계정 장비 칸. 기본 수류탄 카드는 장착 중이면 동작이 없고, 연막탄·섬광탄을 장착했을 때만 '장착'이 보인다. */
 const SLOT_KEYS = { 1: 'primary', 2: 'secondary', 3: 'melee', 4: 'grenade' };
 /** 큰 탭 → 선 아이콘 이름 */
-const TAB_GLYPH = Object.freeze({ primary: 'rifle', secondary: 'pistol', melee: 'knife', throw: 'grenade', emote: 'emote', avatar: 'helmet', coins: 'coin' });
 const groupOf = (d) => (d.slot === 4 ? 'throw' : SLOT_KEYS[d.slot]);
 
 export function createShop(ctx) {
@@ -129,7 +130,7 @@ export function createShop(ctx) {
   const coinNote = h('p', { class: 'sk-nick-status sk-coin-note', role: 'status', hidden: true });
   const coinBox = h('section', { class: 'sk-av-box sk-steel sk-coin-box', 'aria-label': t('shop.coin.mine') },
     h('div', { class: 'sk-av-boxtext' },
-      h('h3', { class: 'sk-shop-name' }, t('shop.coin.mine') + ' · ', coinBalance, ' ', coinTest),
+      h('h3', { class: 'sk-shop-name' }, t('shop.coin.mine') + ' / ', coinBalance, ' ', coinTest),
       coinDesc, coinNote));
   const ordersList = h('div', { class: 'sk-coin-orders' });
   const ordersBox = h('section', { class: 'sk-av-box sk-steel sk-coin-ordersbox', 'aria-label': t('shop.coin.orders') },
@@ -384,7 +385,7 @@ export function createShop(ctx) {
   const shopNote = h('p', { class: 'sk-av-closed', role: 'status', hidden: true });
   const avBox = h('section', { class: 'sk-av-box sk-steel', 'aria-label': t('shop.av.mine') },
     h('div', { class: 'sk-av-boxtext' },
-      h('h3', { class: 'sk-shop-name' }, t('shop.av.now') + ' · ', nowName),
+      h('h3', { class: 'sk-shop-name' }, t('shop.av.now') + ' / ', nowName),
       h('p', { class: 'sk-lo-tagline', text: t('shop.av.tip') }),
       shopNote),
     h('div', { class: 'sk-seg sk-av-teams', role: 'radiogroup', 'aria-label': t('shop.av.teamColor') }, ...teamBtns.map((b) => b.el)));
@@ -566,8 +567,9 @@ export function createShop(ctx) {
     const groups = GROUPS.filter(([g]) => defs.some((d) => groupOf(d) === g));
     const label = Object.fromEntries([...groups, [EMOTE_TAB, t('shop.tab.emote')], [AVATAR_TAB, t('shop.tab.avatar')], [COIN_TAB, t('shop.tab.coins')]]);
     tabs = [...groups.map(([g]) => g), EMOTE_TAB, AVATAR_TAB, COIN_TAB].map((id) => {
-      const tabEl = h('button', { type: 'button', class: 'sk-tab', role: 'tab', 'data-tab': id, onclick: () => showTab(id) },
-        TAB_GLYPH[id] ? uiIcon(TAB_GLYPH[id], 'sk-tab-ico') : null, label[id]);
+      // 무기 묶음 탭은 그린 아이콘 그림(assets/ui/armory), 나머지 탭은 글자만
+      const art = TAB_ART[id] ? h('img', { class: 'sk-tab-img', src: TAB_ART[id], alt: '', width: 24, height: 24, decoding: 'async', 'aria-hidden': 'true' }) : null;
+      const tabEl = h('button', { type: 'button', class: 'sk-tab', role: 'tab', 'data-tab': id, onclick: () => showTab(id) }, art, label[id]);
       return { id, el: tabEl };
     });
     tabsEl.replaceChildren(...tabs.map((t) => t.el));

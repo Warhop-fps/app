@@ -224,17 +224,17 @@ const HUD = `({
 
 export default {
   name: 'zombie',
-  title: '좀비 물량 막기(혼자): 고르기 시트 · 스테이지 · 증강 · C4 · 검기 · 밀려남 · 보스 · 결과',
+  title: '좀비 물량 막기(혼자): 고르기 시트 / 스테이지 / 증강 / C4 / 검기 / 밀려남 / 보스 / 결과',
   timeoutMs: 11 * 60 * 1000,
   async run(t) {
-    t.setSection('메뉴의 좀비 물량 막기: 같이 하기 · 혼자 하기 고르기 시트');
+    t.setSection('메뉴의 좀비 물량 막기: 같이 하기 / 혼자 하기 고르기 시트');
     let page = await openGame(t, '', { profile: richProfile(), settings: LOW_QUALITY, width: 960, height: 540, screen: 'menu' });
     await page.clickText('.sk-menu-btn', '좀비 물량 막기');
     // 메뉴 버튼은 먼저 고르기 시트(같이 하기 · 혼자 하기 중 하나를 고르고 [확인])를 연다. 로비에서 찾기 단추는 없다
     await page.waitFor('!!document.querySelector(".sk-sheet.sk-zpick")', 5000, { label: '좀비 고르기 시트' });
     const pick = await page.eval(`[...document.querySelectorAll('.sk-zpick button')].map((b) => b.textContent)`);
     t.check(pick.some((s) => /같이 하기/.test(s)) && pick.some((s) => /혼자 하기/.test(s)) && pick.some((s) => s === '확인') && !pick.some((s) => /로비에서 좀비 방 찾기/.test(s)),
-      '메뉴 버튼은 같이 하기 · 혼자 하기를 고르고 확인하는 시트를 연다', pick);
+      '메뉴 버튼은 같이 하기 / 혼자 하기를 고르고 확인하는 시트를 연다', pick);
     const zp = await page.eval(`(() => {
       const room = document.querySelector('.sk-zpick .sk-zpick-opt--room');
       const solo = [...document.querySelectorAll('.sk-zpick .sk-zpick-opt')].find((b) => /혼자 하기/.test(b.textContent));
@@ -263,7 +263,7 @@ export default {
     const quick = await page.eval(`({ on: (document.querySelector('.sk-sheet [aria-label="모드"] .sk-seg-btn.is-on') || {}).textContent || '',
       hint: [...document.querySelectorAll('.sk-sheet .sk-field-hint')].map((e) => e.textContent).join(' | ') })`);
     t.check(/좀비 물량 막기/.test(quick.on) && /예비 탄 3배/.test(quick.hint), '혼자 하기는 좀비 모드를 고른 연습장 시트를 연다', quick);
-    t.check(/40초/.test(quick.hint) && /레벨이 오르면 증강/.test(quick.hint) && /같이 하기/.test(quick.hint), '안내는 지금 규칙(40초 스테이지 · 레벨 업 증강 · 같이 하기)', quick.hint);
+    t.check(/40초/.test(quick.hint) && /레벨이 오르면 증강/.test(quick.hint) && /같이 하기/.test(quick.hint), '안내는 지금 규칙(40초 스테이지 / 레벨 업 증강 / 같이 하기)', quick.hint);
     const green = await page.eval(`(() => { const b = [...document.querySelectorAll('.sk-menu-btn')].find((x) => /좀비 물량 막기/.test(x.textContent)); const cs = getComputedStyle(b); return { bg: cs.backgroundImage, cls: b.className }; })()`);
     const rgb = (green.bg.match(/rgba?\((\d+), (\d+), (\d+)/) || []).slice(1).map(Number);
     t.check(/sk-menu-btn--zombie/.test(green.cls) && rgb.length === 3 && rgb[1] > rgb[0] && rgb[1] > rgb[2], '메인 메뉴의 좀비 물량 막기 버튼은 초록색이다', green);
@@ -286,16 +286,16 @@ export default {
     const sheet = await page.eval(`({ hint: [...document.querySelectorAll('.sk-sheet .sk-field-hint')].map((e) => e.textContent).join(' | '),
       rules: [...document.querySelectorAll('.sk-sheet [aria-label="규칙"] .sk-seg-btn')].map((b) => b.textContent),
       botsHidden: [...document.querySelectorAll('.sk-sheet .sk-field')].filter((f) => /인원|난이도/.test(f.textContent)).every((f) => f.hidden) })`);
-    t.check(/예비 탄 3배/.test(sheet.hint) && /최대 4명/.test(sheet.hint), '좀비 모드 안내(탄 3배·멀티 4명)', sheet.hint);
+    t.check(/예비 탄 3배/.test(sheet.hint) && /최대 4명/.test(sheet.hint), '좀비 모드 안내(탄 3배, 멀티 4명)', sheet.hint);
     t.check(sheet.rules.length === 1 && /클래식/.test(sheet.rules[0]), '규칙은 클래식 하나', sheet.rules);
-    t.check(sheet.botsHidden, '봇 인원·난이도 칸은 숨는다', sheet);
+    t.check(sheet.botsHidden, '봇 인원, 난이도 칸은 숨는다', sheet);
     await t.shot('setup');
     await page.clickText('.sk-sheet-foot .sk-btn', '출격');
     await waitRun(page);
     t.check(await page.eval(`__qa.run.mode === 'zombie'`), '출격하면 좀비 모드로 시작한다');
     t.errorsOk('설정 시트에서 출격');
 
-    t.setSection('준비 시간: N 무기 교체(모든 무기 · 한 번 쓴 총은 남은 탄 그대로)');
+    t.setSection('준비 시간: N 무기 교체(모든 무기 / 한 번 쓴 총은 남은 탄 그대로)');
     // 준비 시간을 넉넉히 두고 교체를 본 뒤, 시험용으로 준비를 바로 끝낸다
     page = await openGame(t, 'sandbox=restarea&mode=zombie&prep=60', { profile: richProfile(), settings: LOW_QUALITY, width: 960, height: 540, screen: 'sandbox' });
     await waitRun(page);
@@ -304,9 +304,9 @@ export default {
     let s = await page.eval(HUD);
     t.check(s.hz && !s.top, '좀비 HUD 띠가 뜨고 팀 점수 줄은 숨는다', s);
     t.check(s.alive, '내가 블루 진영 스폰에 나온다', s);
-    t.check(/작전 준비 · \d+초 뒤 1스테이지 · 무기는 지금만 고를 수 있어요/.test(s.line) && s.stage === '1' && !s.time, '준비 HUD: 남은 준비 시간 · 무기는 지금만', s);
+    t.check(/작전 준비 \/ \d+초 뒤 1스테이지 \/ 무기는 지금만 고를 수 있어요/.test(s.line) && s.stage === '1' && !s.time, '준비 HUD: 남은 준비 시간 / 무기는 지금만', s);
     t.check(/무기 교체/.test(s.swap) && /시작 전에만/.test(s.swap), '준비 시간에는 N 무기 교체 안내가 뜬다', s.swap);
-    t.check(/Lv 1/.test(s.lv) && /^0 \/ 10$/.test(s.xp), '팀 레벨 1 · 경험치 0 / 10', s);
+    t.check(/Lv 1/.test(s.lv) && /^0 \/ 10$/.test(s.xp), '팀 레벨 1 / 경험치 0 / 10', s);
     const ammo = await page.eval(`__qa.arsenal.getAmmo(__qa.arsenal.getLoadout().primary)`);
     const want = hordeAmmo(WEAPONS[ammo.weaponId]);
     t.check(want && ammo.reserve === want.reserve, `예비 탄이 기존 맵의 3배(${ammo.weaponId} ${want && want.reserve})`, ammo);
@@ -325,7 +325,7 @@ export default {
       title: __qa.text('.sk-lo-title'), count: !document.querySelector('.sk-lo-count').hidden })`);
     const primaries = Object.values(WEAPONS).filter((w) => w.slot === 1 && !w.cardOnly).length;
     t.check(list.cards.length === primaries && list.cards[primaries - 1] === WEAPONS.mg_m249.name, `준비 시간에 고를 수 있는 주무기 ${primaries}자루(카드 전용 무기 제외, 좀비 전용 기관총이 맨 끝)`, list.cards);
-    t.check(list.extras.length === 2 && list.extras[0] === 2 && list.extras[1] === 4, '보조 2·근접 4 빠른 교체 줄도 모두(좀비 전용 발사기는 증강으로만)', list.extras);
+    t.check(list.extras.length === 2 && list.extras[0] === 2 && list.extras[1] === 4, '보조 2, 근접 4 빠른 교체 줄도 모두(좀비 전용 발사기는 증강으로만)', list.extras);
     t.check(/좀비 물량 막기/.test(list.title) && !list.count, '좀비 모드 교체 창은 시간 막대 없이 준비 시간 동안 열린다', list);
     await t.shot('swap-list');
     await page.clickText('.sk-loadout .sk-lo-card .sk-lo-name', WEAPONS.ar_rapid.name);
@@ -340,7 +340,7 @@ export default {
     t.check(back.mag === rx4.mag && back.reserve === rx4.reserve, '한 번 쓴 총으로 돌아오면 남은 탄 그대로(채워지지 않는다)', { before: rx4, after: back });
     t.errorsOk('준비 시간 무기 교체');
 
-    t.setSection('기관총 MG-100(좀비 전용): 고르기 · 탄창 100발 · 이동 70% · 사격 · 조준 · 재장전');
+    t.setSection('기관총 MG-100(좀비 전용): 고르기 / 탄창 100발 / 이동 70% / 사격 / 조준 / 재장전');
     await page.press('KeyN');
     await page.waitFor(`__qa.ui.isVisible('loadout')`, 3000, { label: '무기 목록(기관총)' });
     await page.clickText('.sk-loadout .sk-lo-card .sk-lo-name', WEAPONS.mg_m249.name);
@@ -349,12 +349,12 @@ export default {
     await page.waitFor(`__qa.world.internals.vm.getWeaponId() === 'mg_m249'`, 3000, { label: '기관총 모형' });
     const mg0 = await page.eval(`(() => { const a = __qa.arsenal.getAmmo('mg_m249'); return { mag: a.mag, size: a.magSize, reserve: a.reserve, move: __qa.arsenal.getMoveMul(), scale: __qa.ctx.player.state.speedScale }; })()`);
     const mgWant = hordeAmmo(WEAPONS.mg_m249);
-    t.check(mg0.mag === 100 && mg0.size === 100 && mg0.reserve === mgWant.reserve && mgWant.reserve === 600, '기관총: 탄창 100발 · 예비 600(좀비 모드는 예비 3배)', mg0);
+    t.check(mg0.mag === 100 && mg0.size === 100 && mg0.reserve === mgWant.reserve && mgWant.reserve === 600, '기관총: 탄창 100발 / 예비 600(좀비 모드는 예비 3배)', mg0);
     t.check(Math.abs(mg0.move - 0.7) < 1e-6 && Math.abs(mg0.scale - 0.7) < 1e-3, '기관총을 든 동안 이동 속도가 70%로 느리다', mg0);
     const hudMag = await page.eval(`document.querySelector('.sk-ammo-mag').textContent`);
     t.check(hudMag === '100', 'HUD 탄약이 100으로 보인다', hudMag);
     const hudNames = await page.eval(`({ slot: (document.querySelector('.sk-slot.is-active .sk-slot-nm') || {}).textContent, ammo: (document.querySelector('.sk-ammo-wpn') || {}).textContent })`);
-    t.check(hudNames.slot === 'MG-100' && /MG-100/.test(hudNames.ammo || '') && !/mg_m249|✖/.test(`${hudNames.slot} ${hudNames.ammo}`), 'HUD 슬롯·탄약 칸이 id가 아니라 MG-100 이름으로 보인다', hudNames);
+    t.check(hudNames.slot === 'MG-100' && /MG-100/.test(hudNames.ammo || '') && !/mg_m249|✖/.test(`${hudNames.slot} ${hudNames.ammo}`), 'HUD 슬롯, 탄약 칸이 id가 아니라 MG-100 이름으로 보인다', hudNames);
     await sleep(300);
     await t.shot('mg-hip');
     // 사격: 누르는 동안 연사하고 쏜 만큼 탄이 준다(바닥을 보고 쏜다)
@@ -417,7 +417,7 @@ export default {
     t.check(!(await page.eval(`__qa.ui.isVisible('loadout')`)), '스테이지 중에는 N을 눌러도 무기 목록이 열리지 않는다(무기는 준비 시간에만)');
     await page.waitFor(`__qa.world.horde.count >= 3`, 20000, { label: '좀비가 그려진다' });
     s = await page.eval(HUD);
-    t.check(s.stage === '1' && /남은 좀비 \d+/.test(s.line), 'HUD: 스테이지 1 · 남은 좀비', s);
+    t.check(s.stage === '1' && /남은 좀비 \d+/.test(s.line), 'HUD: 스테이지 1 / 남은 좀비', s);
     const secs = Number((/⏱ (\d+)초/.exec(s.time) || [])[1]);
     t.check(secs > 20 && secs <= HORDE.stageMs / 1000, `HUD: 스테이지 남은 시간(${HORDE.stageMs / 1000}초에서 준다)`, s.time);
     const gateCheck = await page.eval(`(() => { const d = __qa.run.director; const g = d.internals.gates; return { gates: g.length, map: __qa.run.opts.mapId }; })()`);
@@ -465,7 +465,7 @@ export default {
     await t.shot('wave1');
     t.errorsOk('1스테이지');
 
-    t.setSection('팀 레벨 업 → 증강 3장(혼자는 게임이 멈춘다) · 입력 잠금 · 다시 뽑기 · [확인]');
+    t.setSection('팀 레벨 업 → 증강 3장(혼자는 게임이 멈춘다) / 입력 잠금 / 다시 뽑기 / [확인]');
     // 경험치를 한 칸 앞에 두고 내 총으로 그 좀비를 쓰러뜨린다(실제 처치 → 경험치 → 레벨 업 → 증강 제안)
     await page.eval(CARD_LOG);
     await page.eval(`(() => { const d = __qa.run.director, S = d.internals.S; S.level = 1; S.xp = ${xpNeed(1) - 1}; const Z = d.internals.zombies.get(__qa.ZID); if (Z) Z.hp = 1; return true; })()`);
@@ -486,15 +486,15 @@ export default {
       const held = await page.eval(`({ visible: __qa.ui.isVisible('cards'), picked: ${ME}.cards.length, selected: document.querySelectorAll('.sk-cd-card.is-selected').length,
         down: __qa.cardLog.downs[0], focus: document.activeElement ? String(document.activeElement.className) : '' })`);
       t.check(typeof held.down === 'number' && held.down < CARD_ARM_MS, '가운데 카드를 잠금 중에 눌렀다(카드가 뜬 뒤 ms)', held.down);
-      t.check(held.visible && held.picked === 0 && held.selected === 0, '잠긴 동안 누른 클릭(풀린 뒤 뗌)·숫자 키 1, 풀린 뒤의 Space는 카드를 고르지도 선택하지도 않는다', held);
-      t.check(!/sk-cd-card/.test(held.focus), '눌린 카드도 포커스를 가져가지 않는다(점프 Space·Enter로 눌리지 않게)', held.focus);
+      t.check(held.visible && held.picked === 0 && held.selected === 0, '잠긴 동안 누른 클릭(풀린 뒤 뗌), 숫자 키 1, 풀린 뒤의 Space는 카드를 고르지도 선택하지도 않는다', held);
+      t.check(!/sk-cd-card/.test(held.focus), '눌린 카드도 포커스를 가져가지 않는다(점프 Space, Enter로 눌리지 않게)', held.focus);
     } else t.note(`카드가 뜬 뒤 ${Math.round(early.since)} ms가 지나서야 화면을 읽어 잠금 중 누르기 시험을 건너뛴다(느린 화면)`);
     await page.waitFor(`!document.querySelector('.sk-cards').classList.contains('is-arming')`, 5000, { label: '카드 잠금 풀림' });
     const offer = await page.eval(`({ ...${CARD_STATE}, locked: __qa.ctx.input.locked, phase: __qa.run.director.phase, level: __qa.run.director.internals.S.level })`);
     t.check(offer.cards.length === 3, '카드 3장이 뜬다', offer);
     t.check(offer.phase === 'cards' && offer.level === 2 && /레벨 업! Lv 2/.test(offer.title), '내 처치로 팀 경험치가 차서 레벨 2 증강 제안(스테이지를 깰 때가 아니다)', offer);
-    t.check(/다시 뽑기 \(1\)/.test(offer.reroll) && /R 길게/.test(offer.wait), '다시 뽑기 1번 · R 길게 누르기 안내', offer);
-    t.check(/\[확인\]/.test(offer.sub) && /고르는 동안 게임이 멈춰 있어요/.test(offer.sub) && !offer.timer && !offer.locked, '안내(누르고 확인 · 게임 멈춤) · 시간 제한 없음 · 커서', offer);
+    t.check(/다시 뽑기 \(1\)/.test(offer.reroll) && /R 길게/.test(offer.wait), '다시 뽑기 1번 / R 길게 누르기 안내', offer);
+    t.check(/\[확인\]/.test(offer.sub) && /고르는 동안 게임이 멈춰 있어요/.test(offer.sub) && !offer.timer && !offer.locked, '안내(누르고 확인 / 게임 멈춤) / 시간 제한 없음 / 커서', offer);
     t.check(offer.selected === 0 && offer.confirmOff, '아직 고른 카드가 없으면 [확인]은 꺼져 있다', offer);
     const banner = await page.waitFor(`/레벨 업! Lv 2/.test(__qa.text('.sk-hud-banner-title') || '')`, 3000, { label: '레벨 업 알림' }).then(() => true, () => false);
     t.check(banner, '레벨 업 알림(⭐ 레벨 업! Lv 2)이 뜬다');
@@ -503,7 +503,7 @@ export default {
     await sleep(1200);
     const pause1 = await page.eval(`({ clock: __qa.run.director.internals.S.clock, phase: __qa.run.director.phase, time: __qa.text('.sk-hz-time'), line: __qa.text('.sk-hz-line') })`);
     t.check(pause1.phase === 'cards' && pause1.clock === pause0.clock && pause1.time === pause0.time, '고르는 동안 방장 시계와 스테이지 남은 시간이 멈춘다', { pause0, pause1 });
-    t.check(/증강 고르는 중\(게임 멈춤\)/.test(pause1.line), 'HUD: 레벨 업 · 증강 고르는 중(게임 멈춤)', pause1.line);
+    t.check(/증강 고르는 중\(게임 멈춤\)/.test(pause1.line), 'HUD: 레벨 업 / 증강 고르는 중(게임 멈춤)', pause1.line);
     await t.shot('cards');
     // R을 짧게 누르면(재장전 버릇) 다시 뽑지 않는다. 길게 누르면 다시 뽑는다
     await page.press('KeyR');
@@ -536,7 +536,7 @@ export default {
     t.check(after.invuln > HORDE.pickInvulnMs - 1000 && after.invuln <= HORDE.pickInvulnMs, `고른 직후 ${HORDE.pickInvulnMs / 1000}초 무적(방장)`, after.invuln);
     await page.waitFor(`/무적/.test(__qa.text('.sk-hz-warn') || '')`, 2000, { label: '무적 표시' }).then(
       () => t.check(true, 'HUD에 고른 뒤 무적 표시'), (err) => t.check(false, 'HUD에 고른 뒤 무적 표시', err.message));
-    t.note(`고른 카드 ${re.cards[pickAt]} · 배율 ${JSON.stringify(before.mods)} → ${JSON.stringify(after.mods)} · 이동 ${before.perk.speed} → ${after.perk.speed}`);
+    t.note(`고른 카드 ${re.cards[pickAt]} / 배율 ${JSON.stringify(before.mods)} → ${JSON.stringify(after.mods)} / 이동 ${before.perk.speed} → ${after.perk.speed}`);
     if (await page.eval(`__qa.ui.isVisible('loadout')`)) { await page.press('KeyN'); await sleep(300); }   // 교체권이었다면 목록을 닫는다
     t.errorsOk('레벨 업 증강');
 
@@ -547,7 +547,7 @@ export default {
     const tu1 = await page.eval(`({ ids: [...__qa.run.director.internals.zombies.values()].filter((Z) => Z.state !== 'dead').map((Z) => Z.id), left: __qa.run.director.internals.S.stageEnd - __qa.run.director.internals.S.clock })`);
     t.check(tu0.ids.length >= 2 && tu0.ids.every((id) => tu1.ids.includes(id)), '살아 있던 좀비는 그대로 남아 다음 스테이지와 이어진다', { before: tu0.ids, after: tu1.ids });
     t.check(tu1.left > HORDE.stageMs - 2000, '새 스테이지 시간은 다시 40초', tu1.left);
-    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /시간 끝 · 남은 좀비 \\d+마리와 다음 스테이지/.test(e.textContent))`, 3000, { label: '시간 끝 알림' }).then(
+    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /시간 끝 \\/ 남은 좀비 \\d+마리와 다음 스테이지/.test(e.textContent))`, 3000, { label: '시간 끝 알림' }).then(
       () => t.check(true, '시간 끝 알림(남은 좀비와 다음 스테이지)'), async (err) => t.check(false, '시간 끝 알림(남은 좀비와 다음 스테이지)', { err: err.message, callouts: await callouts(page) }));
     s = await page.eval(HUD);
     t.check(s.stage === String(tu0.stage + 1), 'HUD 스테이지 번호가 오른다', s);
@@ -622,7 +622,7 @@ export default {
       const Z = __qa.run.director.internals.zombies.get(${cz});
       return { e: e ? { kind: e.kind, pos: e.pos, local: e.local } : null, dead: !Z || Z.state === 'dead', hp: Z ? Z.hp : 0 };
     })()`);
-    t.check(boom.e && boom.e.kind === 'c4' && boom.e.local, '붙은 C4가 신관이 다 되면 터진다(내 폭발 · kind c4)', boom);
+    t.check(boom.e && boom.e.kind === 'c4' && boom.e.local, '붙은 C4가 신관이 다 되면 터진다(내 폭발 / kind c4)', boom);
     if (boom.e && follow) t.check(Math.hypot(boom.e.pos[0] - follow.z.x, boom.e.pos[2] - follow.z.z) < 0.6, '옮겨 간 좀비 몸에서 터진다', { at: boom.e.pos, zombie: follow.z });
     t.check(boom.dead || boom.hp < czHp, '붙은 좀비가 폭발 피해를 받는다(방장)', { before: czHp, after: boom });
     t.errorsOk('C4 수류탄');
@@ -636,7 +636,7 @@ export default {
     await ensureZombies(page, 4);
     // 4 · 6 · 8 m는 닿고 14 m는 검기 거리(10 m) 밖이다
     const wz = await page.fn(placeOnLane, { lane, spots: [{ dist: 4 }, { dist: 6 }, { dist: 8 }, { dist: 14 }] });
-    t.check(wz.length === 4, '좀비 넷을 길 위 4·6·8·14 m에 세운다', wz);
+    t.check(wz.length === 4, '좀비 넷을 길 위 4, 6, 8, 14 m에 세운다', wz);
     await waitPlaced(page, wz);
     await lockPointer(page);
     await page.press('Digit3');
@@ -665,13 +665,13 @@ export default {
     const wv = await page.eval(`({ claims: __qa.worldEvents.filter((e) => e.evt === 'hitClaim' && (e.kind === 'wave' || e.kind === 'waveStab')).map((e) => ({ id: e.victimId, kind: e.kind, dist: e.dist, shot: e.shotId, weapon: e.weaponId })),
       zs: ${ZST}, numbers: __qa.world.internals.horde.__dn.slice() })`);
     const near = wz.slice(0, 3).map((id) => 'z' + id);
-    t.check(wv.claims.length === 3 && near.every((id) => wv.claims.some((c) => c.id === id && c.kind === 'wave')), '검기가 4·6·8 m 좀비 셋에 닿아 주장(kind wave)이 나간다', wv.claims);
+    t.check(wv.claims.length === 3 && near.every((id) => wv.claims.some((c) => c.id === id && c.kind === 'wave')), '검기가 4, 6, 8 m 좀비 셋에 닿아 주장(kind wave)이 나간다', wv.claims);
     t.check(!wv.claims.some((c) => c.id === 'z' + wz[3]), '검기 거리(10 m) 밖 14 m 좀비는 맞지 않는다', wv.claims);
-    t.check(new Set(wv.claims.map((c) => c.shot)).size === 1 && wv.claims.every((c) => c.weapon === melee), '검기 하나는 shotId 하나 · 칼 무기로 주장', wv.claims);
+    t.check(new Set(wv.claims.map((c) => c.shot)).size === 1 && wv.claims.every((c) => c.weapon === melee), '검기 하나는 shotId 하나 / 칼 무기로 주장', wv.claims);
     t.check(wv.claims.every((c) => { const i = near.indexOf(c.id); return i >= 0 && c.dist > [4, 6, 8][i] - 1.5 && c.dist < [4, 6, 8][i]; }), '주장 거리 = 검기가 날아간 거리(좀비 앞 겉면)', wv.claims);
     const slashWant = [0, 1, 2].map((i) => expectedHit(my0.perks, melee, 'wave', zs0[i], my0.frac));
     t.check([0, 1, 2].every((i) => slashWant[i].includes(zs0[i].hp - wv.zs[i].hp)) && wv.zs[3].hp === zs0[3].hp,
-      `방장: 셋 모두 칼 베기와 같은 피해(${WEAPONS[melee].melee.slash.damage} · 칼 증강 포함), 14 m 좀비는 그대로`, { before: zs0, after: wv.zs, want: slashWant });
+      `방장: 셋 모두 칼 베기와 같은 피해(${WEAPONS[melee].melee.slash.damage} / 칼 증강 포함), 14 m 좀비는 그대로`, { before: zs0, after: wv.zs, want: slashWant });
     const nums = wv.numbers.filter((n) => n.kind === 'melee').map((n) => n.amount).sort((a, b) => a - b);
     t.check(nums.length === 3 && nums.join() === slashWant.map((w) => w[0]).sort((a, b) => a - b).join(), '맞은 좀비마다 칼 피해 숫자(하늘색)가 하나씩 뜬다', { numbers: wv.numbers, want: slashWant });
     // 찌르기(우클릭)도 검기를 날린다: kind waveStab, 찌르기 피해
@@ -686,10 +686,10 @@ export default {
     const ws = await page.eval(`({ claims: __qa.worldEvents.filter((e) => e.evt === 'hitClaim' && String(e.kind).startsWith('wave')).map((e) => ({ id: e.victimId, kind: e.kind })), zs: ${ZST} })`);
     t.check(ws.claims.length === 3 && ws.claims.every((c) => c.kind === 'waveStab'), '찌르기도 검기를 날린다(kind waveStab)', ws.claims);
     const stabWant = [0, 1, 2].map((i) => expectedHit(my1.perks, melee, 'waveStab', zs1[i], my1.frac).map((v) => Math.min(zs1[i].hp, v)));
-    t.check([0, 1, 2].every((i) => stabWant[i].includes(zs1[i].hp - ws.zs[i].hp)), `찌르기 검기는 찌르기 피해(${WEAPONS[melee].melee.stab.damage} · 칼 증강 포함)`, { before: zs1, after: ws.zs, want: stabWant });
+    t.check([0, 1, 2].every((i) => stabWant[i].includes(zs1[i].hp - ws.zs[i].hp)), `찌르기 검기는 찌르기 피해(${WEAPONS[melee].melee.stab.damage} / 칼 증강 포함)`, { before: zs1, after: ws.zs, want: stabWant });
     t.errorsOk('검기');
 
-    t.setSection('밀려남: 좀비에게 맞으면 그 반대쪽으로 밀려난다 · 부동자세면 90% 덜 밀린다');
+    t.setSection('밀려남: 좀비에게 맞으면 그 반대쪽으로 밀려난다 / 부동자세면 90% 덜 밀린다');
     const KNOCK = async (label) => {
       await page.eval(FREEZE);
       await page.fn(standOnLane, lane);
@@ -726,7 +726,7 @@ export default {
       '부동자세면 맞아도(체력은 준다) 10%만 밀려난다', { moved: an.moved, plain: kn.moved, v: an.k1.v, seq: [an.k0.seq, an.k1.seq], hp: [an.k0.hp, an.k1.hp] });
     t.errorsOk('밀려남');
 
-    t.setSection('바닥 보급품: 탄창(예비 탄 · 수류탄 채움) · 구급 상자');
+    t.setSection('바닥 보급품: 탄창(예비 탄 / 수류탄 채움) / 구급 상자');
     await page.eval(FREEZE);
     await page.fn(placeOnLane, { lane, spots: [] });   // 좀비는 모두 좀비 문으로(사진이 가리지 않게)
     await page.fn(standOnLane, lane);
@@ -749,8 +749,8 @@ export default {
     const mag = await page.eval(`({ ammo: __qa.arsenal.getAmmo('ar_std'), nade: __qa.arsenal.getAmmo('gr_frag'), far: __qa.run.director.internals.loot.has(__qa.LOOT_FAR), drawn: __qa.world.horde.loot.map((L) => L.kind) })`);
     t.check(mag.ammo.reserve === 20 + WEAPONS.ar_std.mag, `닿은 탄창을 주워 든 총의 예비 탄이 탄창 하나(${WEAPONS.ar_std.mag}발)만큼 는다`, mag.ammo);
     t.check(mag.nade.mag === mag.nade.magSize && mag.nade.magSize >= 3, '탄창을 주우면 수류탄도 최대까지 채운다(0 → 최대)', mag.nade);
-    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /탄창 \\+\\d+발 · 💣 수류탄 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
-      () => t.check(true, '알림: 탄창 +N발 · 수류탄 가득'), async (err) => t.check(false, '알림: 탄창 +N발 · 수류탄 가득', { err: err.message, callouts: await callouts(page) }));
+    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /탄창 \\+\\d+발 \\/ 💣 수류탄 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
+      () => t.check(true, '알림: 탄창 +N발 / 수류탄 가득'), async (err) => t.check(false, '알림: 탄창 +N발 / 수류탄 가득', { err: err.message, callouts: await callouts(page) }));
     t.check(mag.far && mag.drawn.includes('mag'), '닿지 않은 보급품은 그대로 바닥에 그려진다', mag);
     await t.shot('loot');
     await page.eval(`(() => { __qa.run.director.internals.loot.delete(__qa.LOOT_FAR); return true; })()`);
@@ -797,12 +797,12 @@ export default {
     const bonus = cl1.xpTotal - cl0.xpTotal - killed;
     t.check(bonus >= 15 && bonus <= HORDE.stageMs / HORDE.timeXpMs, '남은 시간 2초당 경험치 1(처치 경험치 따로)', { bonus, killed });
     await page.eval(`(() => { const S = __qa.run.director.internals.S; S.level = ${cl0.level}; S.xp = ${cl0.xp}; return true; })()`);   // 시험용 레벨을 되돌린다
-    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /스테이지 클리어! · 남은 시간 경험치 \\+\\d+ · 체력 25% 회복/.test(e.textContent))`, 3000, { label: '클리어 알림' }).then(
-      () => t.check(true, '클리어 알림(남은 시간 경험치 · 체력 25% 회복)'), async (err) => t.check(false, '클리어 알림(남은 시간 경험치 · 체력 25% 회복)', { err: err.message, callouts: await callouts(page) }));
+    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /스테이지 클리어! \\/ 남은 시간 경험치 \\+\\d+ \\/ 체력 25% 회복/.test(e.textContent))`, 3000, { label: '클리어 알림' }).then(
+      () => t.check(true, '클리어 알림(남은 시간 경험치 / 체력 25% 회복)'), async (err) => t.check(false, '클리어 알림(남은 시간 경험치 / 체력 25% 회복)', { err: err.message, callouts: await callouts(page) }));
     await t.shot('stage-clear');
     t.errorsOk('스테이지 클리어');
 
-    t.setSection('3스테이지 보스: 체력 막대 · 스킬 예고 · 보물 상자');
+    t.setSection('3스테이지 보스: 체력 막대 / 스킬 예고 / 보물 상자');
     page = await openGame(t, 'sandbox=restarea&mode=zombie&prep=1&stage=3', { profile: richProfile(), settings: LOW_QUALITY, width: 960, height: 540, screen: 'sandbox' });
     await waitRun(page);
     await page.waitFor(`[...document.querySelectorAll('.sk-hz-boss')].some((e) => !e.hidden)`, 25000, { label: '보스 체력 막대' });
@@ -837,7 +837,7 @@ export default {
         () => t.check(true, '보물 상자를 주우면 증강 고르기가 뜬다'), (err) => t.check(false, '보물 상자를 주우면 증강 고르기가 뜬다', err.message));
       const ch = await page.eval(`({ ...${CARD_STATE}, phase: __qa.run.director.phase, loot: __qa.run.director.internals.loot.has(${bd.chest.id}), callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent) })`);
       t.check(/보물 상자/.test(ch.title) && ch.cards.length >= 3 && (ch.tiers[0] === 'epic' || ch.tiers[0] === 'legend'), '보물 상자 제안: 첫 장은 영웅 이상', ch);
-      t.check(!ch.loot && ch.phase === 'cards' && ch.callouts.some((x) => /보물 상자! · 증강 하나를 고르세요/.test(x)), '주운 상자는 바닥에서 사라지고 알림이 뜬다(혼자는 멈춤)', ch);
+      t.check(!ch.loot && ch.phase === 'cards' && ch.callouts.some((x) => /보물 상자! \/ 증강 하나를 고르세요/.test(x)), '주운 상자는 바닥에서 사라지고 알림이 뜬다(혼자는 멈춤)', ch);
       await page.waitFor(`!document.querySelector('.sk-cards').classList.contains('is-arming')`, 5000, { label: '상자 카드 잠금 풀림' });
       await t.shot('chest');
     }

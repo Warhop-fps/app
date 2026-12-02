@@ -234,7 +234,7 @@ export default {
     const lift = list.find((m) => m.axis === 'y' && Math.min(m.w, m.d) >= 1);
     const shutter = list.find((m) => m.axis === 'y' && Math.min(m.w, m.d) < 1);
     const cart = list.find((m) => m.axis !== 'y');
-    t.check(!!lift && !!shutter && !!cart, '리프트·셔터·수레가 모두 있다', list.map((m) => `${m.id}:${m.axis}`));
+    t.check(!!lift && !!shutter && !!cart, '리프트, 셔터, 수레가 모두 있다', list.map((m) => `${m.id}:${m.axis}`));
     if (lift) {
       // 쉬는 자리(아래)에 막 내려왔을 때 올라타서 한 주기를 탄다(쉬는 시간이 얼마 안 남은 때에 타면 한 주기 뒤에는 다시 올라가는 중이다)
       await page.fn(waitOffset, { id: lift.id, at: 0, timeoutMs: 45000, arrive: true }, { timeoutMs: 55000 });

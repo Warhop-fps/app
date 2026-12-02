@@ -147,7 +147,7 @@ const decorHalf = [
   sign('-x', 2.85, -3.1, 1.7, 1.5, 0.9, '♪ 다음 곡 준비 중', '#2a1038', '#7df3ff'),
   sign('+x', 3.15, -3.1, 1.7, 1.5, 0.9, '♪ 100점에 도전!', '#101a3a', '#ff8ad0'),
   // 복도 벽의 안내
-  sign('+z', -HALF_Z + OUT_T, -3.5, 1.9, 3.2, 0.6, '자동문 · 가까이 오면 열려요', '#1a1430', '#ffe36e'),
+  sign('+z', -HALF_Z + OUT_T, -3.5, 1.9, 3.2, 0.6, '자동문 / 가까이 오면 열려요', '#1a1430', '#ffe36e'),
   sign('+z', -HALF_Z + OUT_T, 5.6, 1.9, 2.6, 0.6, '음료 자판기 →', '#1a1430', '#7df3ff'),
   // 카운터 벽의 간판
   sign('+x', -HALF_X + OUT_T, 0, 2.3, 3.4, 0.9, '코인 노래방', '#2a1038', '#ff8ad0'),
@@ -196,7 +196,7 @@ const SIGN_EN = {
   '♪ 노래를 예약하세요': '♪ Queue a song',
   '♪ 다음 곡 준비 중': '♪ Next song loading',
   '♪ 100점에 도전!': '♪ Go for 100!',
-  '자동문 · 가까이 오면 열려요': 'Auto doors · open as you approach',
+  '자동문 / 가까이 오면 열려요': 'Auto doors / open as you approach',
   '음료 자판기 →': 'Drinks →',
   '코인 노래방': 'Coin Karaoke',
   '1번 방': 'Room 1',

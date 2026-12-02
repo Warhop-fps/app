@@ -269,7 +269,7 @@ export function createPractice({ ctx, world, ui }) {
     if (bomb) opts.ruleset = 'classic';
     const rs = rulesetOf(opts.ruleset);
     const pickIds = pickableWeapons(rs.id);       // 경기(match.setLoadout)가 받는 무기
-    const ruleLabel = rs.id === 'classic' ? MODE_NAME[opts.mode] : `${loc(rs, 'name')} · ${MODE_NAME[opts.mode]}`;
+    const ruleLabel = rs.id === 'classic' ? MODE_NAME[opts.mode] : `${loc(rs, 'name')} / ${MODE_NAME[opts.mode]}`;
     const me = { id: world.localId, name: ctx.session.name || t('game.practice.me'), team: ffa ? null : 'owner' };
     const offs = [];
     let disposed = false, paused = false;
@@ -816,7 +816,7 @@ export function createPractice({ ctx, world, ui }) {
       const won = ev.winner === me.team;
       const text = ev.winner ? t('game.practice.teamWin', { team: TEAM_NAME[ev.winner] }) : t('game.practice.drawReplay');
       const why = bomb ? t('game.practice.sideWin', { reason: BOMB_REASON_LABELS[ev.reason] || ev.reason, side: t(ev.winner === ev.attack ? 'game.side.attack' : 'game.side.defense') }) : (REASON_LABELS[ev.reason] || ev.reason);
-      const sub = `${why}${ev.final ? t('game.practice.matchDecided') : ''} · ${score.owner} : ${score.charterer}`;
+      const sub = `${why}${ev.final ? t('game.practice.matchDecided') : ''} / ${score.owner} : ${score.charterer}`;
       if (bomb) for (const b of bots) b.act = null;
       if (ui) ui.hud.center(text, 3600, { sub, tone: ev.winner || 'warn' });
       world.sound(won ? 'round_win' : 'round_lose');

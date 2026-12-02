@@ -425,7 +425,7 @@ describe('세션 연결', () => {
     await startMatch(env, [a, b, c], { mapId: 'jetty' });
     await env.run(1600);
     assert.deepEqual([a.session.state.team, b.session.state.team, c.session.state.team], ['owner', 'charterer', 'owner']);
-    assert.deepEqual(a.ui.lastShown('chat'), { teamChat: true }, '팀 경기는 전체·팀 탭을 켠다');
+    assert.deepEqual(a.ui.lastShown('chat'), { teamChat: true }, '팀 경기는 전체, 팀 탭을 켠다');
 
     a.ui.fire('chat:send', { text: 'A로 같이 가요', scope: 'team' });
     await env.run(200);
@@ -696,7 +696,7 @@ describe('세션 연결', () => {
     env.dispose();
   });
 
-  test('폭파 미션: 미션 맵·클래식 고정 → E 의도가 방장에게 → 설치 → 해체 → 수비 승 결과', async (t) => {
+  test('폭파 미션: 미션 맵, 클래식 고정 → E 의도가 방장에게 → 설치 → 해체 → 수비 승 결과', async (t) => {
     const env = stage(t);
     const mk = (id, name) => {
       const c = env.client(id, name, {}, { maps: bombMaps, bombRules: { plantMs: 600, defuseMs: 800, fuseMs: 20000 } });
@@ -860,7 +860,7 @@ describe('세션 연결', () => {
     const meta = () => { const x = a.session.room.meta; return [x.mode, x.ruleset, x.mapId]; };
     assert.deepEqual(meta(), ['team', 'knife', 'dojo']);
     a.ui.fire('room:mode', { mode: 'bomb' });
-    assert.deepEqual(meta(), ['bomb', 'classic', 'relay'], '폭파 미션은 클래식 · 미션 맵');
+    assert.deepEqual(meta(), ['bomb', 'classic', 'relay'], '폭파 미션은 클래식 / 미션 맵');
     a.ui.fire('room:mode', { mode: 'team' });
     assert.deepEqual(meta(), ['team', 'knife', 'dojo'], '폭파 미션 전 규칙과 맵이 돌아온다');
     assert.equal(env.hub.list()[0].ruleset, 'knife', '로비 목록에도 반영');
@@ -956,7 +956,7 @@ describe('세션 연결', () => {
     env.dispose();
   });
 
-  test('방장 이전(라이브): 반샷·선택·규칙을 이어받고 기록은 한 번', async (t) => {
+  test('방장 이전(라이브): 반샷, 선택, 규칙을 이어받고 기록은 한 번', async (t) => {
     const env = stage(t);
     const a = env.client('a', '하늘');
     const b = env.client('b', '구름');
@@ -1287,7 +1287,7 @@ describe('대기실 자리 비움', () => {
     env.dispose();
   });
 
-  test('채팅·준비·설정·방장의 대기실 조작은 처음부터 다시 세게 하고, 핑만 바뀐 presence는 활동이 아니다', async (t) => {
+  test('채팅, 준비, 설정, 방장의 대기실 조작은 처음부터 다시 세게 하고, 핑만 바뀐 presence는 활동이 아니다', async (t) => {
     const { env, a, b } = await roomOfTwo(t);
     await env.run(40000, 500);
     b.ui.fire('room:chat', { text: '잠깐만요' });
@@ -1445,7 +1445,7 @@ describe('좀비 물량 막기 방', () => {
     mapsForMode: (mode, id) => ZOMBIE_LIST.filter((m) => (mode === 'zombie' ? m.zombie : !m.zombie && m.rulesets.includes(id)))
   };
 
-  test('메뉴의 같이 하기: open({ create: { mode: zombie } })는 연결되는 대로 공개 좀비 방(○○의 좀비 방 · 4명 · 첫 좀비 맵)을 만들어 대기실로 간다', async (t) => {
+  test('메뉴의 같이 하기: open({ create: { mode: zombie } })는 연결되는 대로 공개 좀비 방(○○의 좀비 방 / 4명 / 첫 좀비 맵)을 만들어 대기실로 간다', async (t) => {
     const env = stage(t);
     const a = env.client('a', '하늘', {}, { maps: zombieMaps });
     const opened = a.session.open({ create: { mode: 'zombie' } });
@@ -1496,7 +1496,7 @@ describe('좀비 물량 막기 방', () => {
     env.dispose();
   });
 
-  test('zrev: 손님이 쓰러진 동료 옆에서 F를 누르면 방장에게 on, 떼면 off. 방장은 같은 경기·글자 id만 reviveAction에 넘기고, 방장 자신은 메시지 없이 바로', async (t) => {
+  test('zrev: 손님이 쓰러진 동료 옆에서 F를 누르면 방장에게 on, 떼면 off. 방장은 같은 경기, 글자 id만 reviveAction에 넘기고, 방장 자신은 메시지 없이 바로', async (t) => {
     const env = stage(t);
     const inputA = { state: { interact: false, use: false }, touchMode: false };
     const inputB = { state: { interact: false, use: false }, touchMode: false };
@@ -1606,7 +1606,7 @@ describe('좀비 물량 막기 방', () => {
 });
 
 describe('기관총은 일반 모드에서 쓸 수 없다(좀비 전용)', () => {
-  test('팀전: 고르기 메시지·아바타 그리기·히트 판정 어느 쪽도 기관총을 받지 않는다', async (t) => {
+  test('팀전: 고르기 메시지, 아바타 그리기, 히트 판정 어느 쪽도 기관총을 받지 않는다', async (t) => {
     const env = stage(t);
     const a = env.client('a', '하늘');
     const b = env.client('b', '구름');
@@ -1812,7 +1812,7 @@ describe('장비 메시지', () => {
     assert.equal(weaponForSlot(null, 1, 'classic', 'mg_m249', true), 'mg_m249', '장비를 모르면 확정된 선택');
     assert.equal(weaponForSlot(gear, 1, 'sniper', null, true), 'sr_bolt', '좀비 방이어도 스나전 규칙에는 기관총이 없다');
     assert.equal(weaponForSlot(gear, 1, 'knife', null, true), 'ml_knife');
-    assert.deepEqual(readGear({ primary: 'mg_m249', pick: 'mg_m249' }), { primary: 'mg_m249', pick: 'mg_m249' }, '글자 읽기는 규칙을 묻지 않는다(그리기·판정에서 거른다)');
+    assert.deepEqual(readGear({ primary: 'mg_m249', pick: 'mg_m249' }), { primary: 'mg_m249', pick: 'mg_m249' }, '글자 읽기는 규칙을 묻지 않는다(그리기, 판정에서 거른다)');
   });
 });
 
@@ -1897,7 +1897,7 @@ describe('방장 이전 복원', () => {
   const claim = (over) => ({ attackerId: 'a', victimId: 'b', dist: 10, ...over });
   const T0 = 100000;
 
-  test('restoreMatch: 반샷이 스냅샷·결과표·나간 사람 줄에 남는다', () => {
+  test('restoreMatch: 반샷이 스냅샷, 결과표, 나간 사람 줄에 남는다', () => {
     const src = createMatch({
       rules: { ruleset: 'sniper', loadoutMs: 0, roundEndMs: 0 },
       players: [{ id: 'a', team: 'owner' }, { id: 'b', team: 'charterer' }, { id: 'c', team: 'charterer' }], seed: 7
@@ -1950,7 +1950,7 @@ describe('로비 메타', () => {
     assert.equal(room.ruleset, 'knife');
     assert.equal(room.mapId, 'dojo');
     assert.equal(room.players, 3);
-    assert.equal(ruleBadge(room.ruleset, room.mode), '칼전 · 개인전');
+    assert.equal(ruleBadge(room.ruleset, room.mode), '칼전 / 개인전');
   });
 
   test('규칙이 없는 옛 항목은 클래식으로 읽는다', () => {
@@ -1964,8 +1964,8 @@ describe('로비 메타', () => {
     assert.equal(packRoomKind('team', undefined), 'team');
     const old = readLobbyEntry({ roomId: 'r', name: 'n', mapId: 'jetty', hostId: 'h', hostName: 'x', players: 1, max: 4, status: 'waiting', term: 1, mode: 'team' });
     assert.equal(old.ruleset, 'classic');
-    assert.equal(ruleBadge(undefined, undefined), '클래식 · 팀전');
-    assert.equal(ruleBadge('없는규칙', 'ffa'), '클래식 · 개인전');
+    assert.equal(ruleBadge(undefined, undefined), '클래식 / 팀전');
+    assert.equal(ruleBadge('없는규칙', 'ffa'), '클래식 / 개인전');
   });
 
   test('개인전 목표 킬은 mode 값 넷째 칸으로 오가고, 셋째 칸까지만 읽던 클라이언트도 비밀번호 여부를 그대로 읽는다', () => {
@@ -1993,8 +1993,8 @@ describe('로비 메타', () => {
     const room = readLobbyEntry(copy(entry));
     assert.equal(room.killTarget, 12);
     assert.equal(room.locked, true);
-    assert.equal(ruleBadge(room.ruleset, room.mode, room.killTarget), '클래식 · 개인전 · 12킬');
-    assert.equal(ruleBadge('knife', 'team', 12), '칼전 · 팀전', '팀전 배지에는 붙이지 않는다');
+    assert.equal(ruleBadge(room.ruleset, room.mode, room.killTarget), '클래식 / 개인전 / 12킬');
+    assert.equal(ruleBadge('knife', 'team', 12), '칼전 / 팀전', '팀전 배지에는 붙이지 않는다');
   });
 
   test('채널 이름은 consts.NET에서 온다', () => {
@@ -2004,7 +2004,7 @@ describe('로비 메타', () => {
     assert.equal(ROOM_TOPIC_PREFIX, 'skalafps:room:');
   });
 
-  test('실제 Room·Lobby: 규칙이 방 메타와 로비 presence까지 간다(채널만 대역, 전송 없음)', async () => {
+  test('실제 Room, Lobby: 규칙이 방 메타와 로비 presence까지 간다(채널만 대역, 전송 없음)', async () => {
     const channels = new Map();
     const socket = {
       rtt: 40,
@@ -2073,7 +2073,7 @@ describe('로비 메타', () => {
   test('맵 고르기는 규칙에 맞는 맵만', () => {
     assert.deepEqual(mapsForRule(MAP_LIST, 'knife').map((m) => m.id), ['rooftop', 'alley', 'dojo', 'nexus']);
     assert.deepEqual(mapsForRule(MAP_LIST, 'sniper').map((m) => m.id), ['longshot', 'dojo', 'nexus', 'jetty']);
-    assert.deepEqual(mapsForRule([{ id: 'old' }], 'classic').map((m) => m.id), ['old'], 'rulesets가 없으면 클래식·스나전');
+    assert.deepEqual(mapsForRule([{ id: 'old' }], 'classic').map((m) => m.id), ['old'], 'rulesets가 없으면 클래식, 스나전');
     assert.deepEqual(mapsForRule([{ id: 'old' }], 'knife').map((m) => m.id), ['old'], '고를 맵이 없으면 그대로');
   });
 });
@@ -2207,7 +2207,7 @@ describe('믿을 수 없는 값', () => {
     assert.deepEqual(unpackRoomKind(BAD), { mode: 'team', ruleset: 'classic', locked: false });
   });
 
-  test('규칙·무기 조회는 문자열이 아니면 던지지 않고 기본값이다', () => {
+  test('규칙, 무기 조회는 문자열이 아니면 던지지 않고 기본값이다', () => {
     assert.equal(normalizeRuleset(BAD), 'classic');
     assert.equal(normalizeRuleset(['knife']), 'classic');
     assert.equal(normalizeRuleset('__proto__'), 'classic');
@@ -2284,7 +2284,7 @@ class FakeEl extends FakeNode {
   }
 }
 
-describe('로비·대기실 화면', () => {
+describe('로비, 대기실 화면', () => {
   const saved = {};
   const NAMES = ['document', 'Node'];
   before(() => {
@@ -2312,7 +2312,7 @@ describe('로비·대기실 화면', () => {
   const byText = (root, text) => root.all((k) => k.tagName === 'BUTTON' && k.textContent.includes(text));
   const lastEmit = (ctx, name) => ctx.emitted.filter((e) => e.name === name).at(-1);
 
-  test('방 만들기 시트의 최대 인원: 상한 16명이면 빠른 선택 4·8·12·16명에 처음 8명, 상한을 안 주면 예전처럼 6명까지', () => {
+  test('방 만들기 시트의 최대 인원: 상한 16명이면 빠른 선택 4, 8, 12, 16명에 처음 8명, 상한을 안 주면 예전처럼 6명까지', () => {
     const open = (props) => {
       const ctx = uiCtx();
       const lobby = createLobby(ctx);
@@ -2357,9 +2357,9 @@ describe('로비·대기실 화면', () => {
       ]
     });
     const badges = lobby.el.all((k) => k.classList.contains('sk-mode-badge')).map((k) => k.textContent);
-    assert.deepEqual(badges, ['칼전 · 개인전 · 20킬', '클래식 · 팀전', '클래식 · 개인전 · 10킬'], '목표 킬을 고른 적이 없는 개인전 방은 20킬');
+    assert.deepEqual(badges, ['칼전 / 개인전 / 20킬', '클래식 / 팀전', '클래식 / 개인전 / 10킬'], '목표 킬을 고른 적이 없는 개인전 방은 20킬');
     const maps = lobby.el.all((k) => k.classList.contains('sk-room-map')).map((k) => k.textContent);
-    assert.equal(maps[0], '빨랫줄 옥상 · 칼전 전용');
+    assert.equal(maps[0], '빨랫줄 옥상 / 칼전 전용');
 
     byText(lobby.el, '방 만들기')[0].fire('click');
     const form = lobby.el.all((k) => k.tagName === 'FORM')[0];
@@ -2393,7 +2393,7 @@ describe('로비·대기실 화면', () => {
     assert.equal(field.hidden, true, '팀전에서는 숨긴다');
     form.all((k) => k.getAttribute('data-mode') === 'ffa')[0].fire('click');
     assert.equal(field.hidden, false);
-    assert.ok(form.textContent.includes('모두가 적 · 20킬'));
+    assert.ok(form.textContent.includes('모두가 적 / 20킬'));
     assert.equal(aria('목표 킬 늘리기').disabled, true, '20킬이 끝');
     aria('목표 킬 줄이기').fire('click');
     assert.ok(killField().textContent.includes('19킬'));
@@ -2406,7 +2406,7 @@ describe('로비·대기실 화면', () => {
     lobby.dispose();
   });
 
-  test('경기 채팅 화면: 팀 경기에서 Tab과 탭 버튼으로 전체·팀을 바꾸고, 고른 범위로 보낸다', () => {
+  test('경기 채팅 화면: 팀 경기에서 Tab과 탭 버튼으로 전체, 팀을 바꾸고, 고른 범위로 보낸다', () => {
     globalThis.document.documentElement = new FakeEl('html');
     const ctx = { ...uiCtx(), later: () => 0, cancel() {} };
     const chat = createChat(ctx);
@@ -2465,7 +2465,7 @@ describe('로비·대기실 화면', () => {
     assert.equal(chat.scope(), 'all');
     chat.setScope('team');
     assert.equal(chat.scope(), 'all', '팀 채팅을 고를 수 없는 경기에서는 늘 전체');
-    assert.equal(field.placeholder, 'Enter 보내기 · Esc 닫기');
+    assert.equal(field.placeholder, 'Enter 보내기 / Esc 닫기');
 
     // 새 경기는 전체부터
     chat.update({ teamChat: true });
@@ -2495,11 +2495,11 @@ describe('로비·대기실 화면', () => {
     const kills = () => ctx.emitted.filter((e) => e.name === 'room:killTarget').map((e) => e.payload.killTarget);
     assert.equal(box().hidden, false);
     assert.equal(picker().hidden, false);
-    assert.ok(room.el.textContent.includes('개인전 · 20킬'), '모드 칩');
+    assert.ok(room.el.textContent.includes('개인전 / 20킬'), '모드 칩');
     assert.equal(aria('목표 킬 늘리기').disabled, true, '20킬이 끝');
 
     exact('10킬').fire('click');
-    assert.ok(room.el.textContent.includes('개인전 · 10킬'), '누르면 바로 보인다');
+    assert.ok(room.el.textContent.includes('개인전 / 10킬'), '누르면 바로 보인다');
     aria('목표 킬 줄이기').fire('click');
     exact('5킬').fire('click');
     assert.equal(aria('목표 킬 줄이기').disabled, true, '5킬이 끝');
@@ -2635,7 +2635,7 @@ describe('로비·대기실 화면', () => {
     results.dispose();
   });
 
-  test('메뉴 좀비 물량 막기: 같이 하기·혼자 하기 중 하나를 고르고 [확인]을 누르면 시트를 닫은 뒤 알리고, 멀티플레이를 못 쓰면 같이 하기를 끈다', () => {
+  test('메뉴 좀비 물량 막기: 같이 하기, 혼자 하기 중 하나를 고르고 [확인]을 누르면 시트를 닫은 뒤 알리고, 멀티플레이를 못 쓰면 같이 하기를 끈다', () => {
     globalThis.document.documentElement = new FakeEl('html');   // 메뉴의 설정·조작법 시트가 휴대폰(pc-touch)인지 본다
     const ctx = {
       ...uiCtx(), every: () => 0, cancel() {}, playerName: '하늘', setPlayerName(n) { ctx.playerName = n; },
@@ -2652,7 +2652,7 @@ describe('로비·대기실 화면', () => {
     assert.ok(sheet.textContent.includes('좀비 물량 막기'));
     assert.equal(emitted.length, 0, '시트를 여는 것만으로는 아무 데도 가지 않는다');
     const opt = (text) => byText(sheet, text)[0];
-    assert.ok(opt('같이 하기 · 공개 방 만들기').textContent.includes('로비에 바로 보이는 좀비 방을 만들어요 · 최대 4명'));
+    assert.ok(opt('같이 하기 / 공개 방 만들기').textContent.includes('로비에 바로 보이는 좀비 방을 만들어요 / 최대 4명'));
     assert.ok(opt('혼자 하기').textContent.includes('증강을 고르는 동안 게임이 멈춰요'));
     assert.equal(opt('같이 하기').getAttribute('aria-checked'), 'true', '처음에는 같이 하기를 고른 채로 연다');
     assert.equal(opt('같이 하기').getAttribute('data-autofocus'), '', '처음 포커스는 같이 하기');
@@ -2683,7 +2683,7 @@ describe('로비·대기실 화면', () => {
     delete globalThis.document.documentElement;
   });
 
-  test('좀비 HUD: 쓰러진 동료 줄은 살리는 중 NN% · 곁에서 3초 눌러 살리기(내 줄은 기다리는 말) · 다음 스테이지 부활, 살리기 막대는 값이 있을 때만', () => {
+  test('좀비 HUD: 쓰러진 동료 줄은 살리는 중 NN% / 곁에서 3초 눌러 살리기(내 줄은 기다리는 말) / 다음 스테이지 부활, 살리기 막대는 값이 있을 때만', () => {
     const hud = createHordeHud({});
     const row = (id, name, over = {}) => ({ id, name, hp: 0, maxHp: 100, alive: false, me: false, picking: false, invuln: false, shield: 0, down: null, canRevive: true, ...over });
     const team = [

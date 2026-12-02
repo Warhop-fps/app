@@ -36,7 +36,7 @@ function run(sys, seconds, clock = { t: 0 }) {
 /* ================================================================== C4 물리 */
 
 describe('C4 수류탄 물리(grenade.js)', () => {
-  test('종류 표: c4는 번호 3, 손 수류탄 중력의 2배·폭발 반경 0.2배로 붙는 발사체다. 유탄·로켓은 그대로', () => {
+  test('종류 표: c4는 번호 3, 손 수류탄 중력의 2배, 폭발 반경 0.2배로 붙는 발사체다. 유탄, 로켓은 그대로', () => {
     assert.deepEqual({ ...PROJECTILES.c4 }, { code: 3, gravity: GRENADE_PHYSICS.gravity * 2, impact: false, sticky: true, radiusMul: 0.2 });
     assert.ok(Object.isFrozen(PROJECTILES.c4));
     assert.deepEqual({ ...PROJECTILES.gl }, { code: 1, gravity: -9, impact: true });
@@ -79,7 +79,7 @@ describe('C4 수류탄 물리(grenade.js)', () => {
     assert.ok(finite3(c4.pos));
   });
 
-  test('유탄·로켓은 예전 그대로: 유탄 중력 -9, 로켓은 곧게 날아간다', () => {
+  test('유탄, 로켓은 예전 그대로: 유탄 중력 -9, 로켓은 곧게 날아간다', () => {
     const r = createGrenade({ pos: [0, 1, 0], vel: [20, 0, 0], kind: 'rocket', fuse: 3 });
     stepGrenade(r, 0.25, null, { floorY: 0 });
     stepGrenade(r, 0.25, null, { floorY: 0 });
@@ -171,7 +171,7 @@ describe('C4 수류탄 물리(grenade.js)', () => {
     assert.equal(sys.stick('c'), false, '터진 뒤에는 없다');
   });
 
-  test('place: 붙은 C4를 옮긴다(잘못된 좌표·없는 id는 false)', () => {
+  test('place: 붙은 C4를 옮긴다(잘못된 좌표, 없는 id는 false)', () => {
     const sys = createGrenadeSystem({ floorY: 0 });
     sys.spawn([0, 2, 0], [1, 0, 0], { kind: 'c4', fuse: 2.5, id: 'p' });
     run(sys, 0.1);
@@ -299,7 +299,7 @@ describe('검기 판정 수학(contact.js)', () => {
 /* ================================================================== C4가 붙는 자리 */
 
 describe('C4가 붙는 자리(contact.js)', () => {
-  test('수류탄이 온 쪽 몸 겉면, 가슴 높이(1.1·s)', () => {
+  test('수류탄이 온 쪽 몸 겉면, 가슴 높이(1.1, s)', () => {
     const z = { x: 2, y: 0.5, z: 3, yaw: 0, s: 1, low: false };
     const off = c4Offset(z, 2, 1.2, 3.5, 0, -6);
     assert.ok(near(off.x, 0) && near(off.y, C4_STICK_H) && near(off.z, 0.24), JSON.stringify(off));
@@ -386,7 +386,7 @@ function fakeScene() {
   return { children: [], add(o) { this.children.push(o); }, remove(o) { this.children = this.children.filter((c) => c !== o); } };
 }
 
-describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', () => {
+describe('검기, 쓰러진 동료, 좀비 찾기(view.js, three.js 대역)', () => {
   const zombie = (id, x, z, o = {}) => ({
     id, boss: null, type: { scale: o.s || 1, low: !!o.low }, pos: [x, o.y || 0, z], yaw: o.yaw || 0, hpFrac: 1, flags: o.flags || 0, dead: !!o.dead
   });
@@ -433,7 +433,7 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.equal(v.autoAim(eye, forward, 30), null);
   });
 
-  test('칼(meleeHits): 사거리·원뿔 안의 좀비는 모두 맞고(광역), 조준선에 닿은 좀비가 맨 앞이며, 뒤·사거리 밖·벽 너머는 빠진다', () => {
+  test('칼(meleeHits): 사거리, 원뿔 안의 좀비는 모두 맞고(광역), 조준선에 닿은 좀비가 맨 앞이며, 뒤, 사거리 밖, 벽 너머는 빠진다', () => {
     const { v } = setup([zombie(1, 0, -1.4), zombie(2, 0.7, -1.2), zombie(3, -0.6, -1.3), zombie(4, 0, 1.2), zombie(5, 0, -6)]);
     const eye = [0, 1.6, 0], fwd = [0, 0, -1];
     const hits = v.meleeHits(eye, fwd, 1.8, 0.6);
@@ -471,7 +471,7 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.deepEqual(hits, ['z1']);
   });
 
-  test('검기는 앞으로만: 출발할 때 겹쳐 있던 뒤·옆 좀비는 맞지 않는다', () => {
+  test('검기는 앞으로만: 출발할 때 겹쳐 있던 뒤, 옆 좀비는 맞지 않는다', () => {
     // 뒤 0.9 m, 옆 0.95 m는 부풀린 몸(0.32 + 0.7 m) 안이라 예전에는 거리 0으로 맞았다
     const { v, frame } = setup([zombie(1, 0, 0.9), zombie(2, 0.95, 0), zombie(3, 0, -3)]);
     const hits = [];
@@ -537,7 +537,7 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.equal(v.wave({ origin: [0, 0, 0], dir: [0, 0, -1], range: 5, local: true }), false, '꺼져 있으면 날리지 않는다');
   });
 
-  test('검기 풀: 한꺼번에 많이 날려도 상한 안에서 다시 쓰고, clear·dispose가 정리한다', () => {
+  test('검기 풀: 한꺼번에 많이 날려도 상한 안에서 다시 쓰고, clear, dispose가 정리한다', () => {
     const { v, scene, frame } = setup([zombie(1, 0, -3)]);
     for (let i = 0; i < 40; i++) v.wave({ origin: [0, 1.6, 0], dir: [Math.sin(i), 0, -Math.cos(i)], range: 10, local: false, kind: 'wave' });
     assert.ok(v.stats.waves <= 16, String(v.stats.waves));
@@ -570,7 +570,7 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.equal(v.stats.downs, 0);
   });
 
-  test('touchingZombie·zombieAt: 그린 좀비 중 닿은 것·번호로 찾기(쓰러진 좀비는 없다)', () => {
+  test('touchingZombie, zombieAt: 그린 좀비 중 닿은 것, 번호로 찾기(쓰러진 좀비는 없다)', () => {
     const { v } = setup([zombie(3, 0, -5, { yaw: 0.5 }), zombie(4, 0.5, -5), zombie(5, 9, 9, { flags: ZF.dead, dead: true })]);
     const t = v.touchingZombie([0.05, 1, -5], 0.45);
     assert.equal(t.id, 3, '가장 가까운 좀비');

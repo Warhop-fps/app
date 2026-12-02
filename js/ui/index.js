@@ -7,6 +7,7 @@
 import { h, ensureStyles, isTextField, relativeAngle } from './dom.js';
 import { createLocalSettings, isSettingsStore, clampSetting, DEFAULT_SETTINGS, UI_KEYS } from './settings.js';
 import { normMap } from './icons.js';
+import { applyLook } from './look.js';
 import { createMenu } from './menu.js';
 import { createNicknameGate } from './nickname.js';
 import { createMyPage } from './mypage.js';
@@ -87,8 +88,11 @@ export function createUI(rootEl, options = {}) {
       if (store.get(k) !== before) changed.push(k);
     }
     if (!changed.length) return;
+    applyLook(snapshot());
     emit('settings:change', { settings: snapshot(), key: changed[0], value: store.get(changed[0]), changed });
   }
+
+  applyLook(snapshot()); // 테마·글자 크기·조준선을 첫 화면부터 입힌다
 
   const ctx = {
     root,

@@ -25,7 +25,7 @@ describe('이모트 목록', () => {
     for (const e of EMOTES) assert.equal(emoteByCode(e.code), e);
   });
 
-  test('작전 성공·무전 확인·수신호는 기본 지급이고 처음 휠에 있다', () => {
+  test('작전 성공, 무전 확인, 수신호는 기본 지급이고 처음 휠에 있다', () => {
     for (const id of ['takeL', 'veggie', 'creamCheese']) {
       const e = EMOTES.find((x) => x.id === id);
       assert.equal(e.price, 0, id);
@@ -68,7 +68,7 @@ describe('휠 정리 (normalizeEmoteWheel)', () => {
     assert.deepEqual(normalizeEmoteWheel('broken'), [...DEFAULT_EMOTE_WHEEL]);
   });
 
-  test('모르는 것·가지지 않은 것·겹친 것은 기본 휠로 채운다', () => {
+  test('모르는 것, 가지지 않은 것, 겹친 것은 기본 휠로 채운다', () => {
     const got = normalizeEmoteWheel(['selfie', 'takeL', 'takeL', 7, '__proto__', 'cheer']);
     assert.equal(got.length, 8);
     assert.equal(new Set(got).size, 8);
@@ -93,7 +93,7 @@ describe('춤과 합성음의 박자', () => {
       if (!e.loop) { assert.equal(loop, 0, `${e.id} 한 번형`); continue; }
       const dance = TRACKS[e.id].beats;
       assert.ok(Number.isInteger(loop) && loop > 0, `${e.id}: 루프 ${loop}박`);
-      assert.equal(loop % dance, 0, `${e.id}: 루프 ${loop}박 · 춤 ${dance}박`);
+      assert.equal(loop % dance, 0, `${e.id}: 루프 ${loop}박 / 춤 ${dance}박`);
     }
   });
 

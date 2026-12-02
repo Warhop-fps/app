@@ -207,7 +207,7 @@ describe('설정과 도우미', () => {
     assert.equal(readApiUrl({ url: 'javascript:alert(1)' }), '');
   });
 
-  test('돌아올 주소·인가 주소·주소 정리', async () => {
+  test('돌아올 주소, 인가 주소, 주소 정리', async () => {
     assert.equal(redirectUriOf(new URL('https://game.test/skala-fps/index.html?x=1#y')), GAME);
     const url = new URL(authorizeUrl({ authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth', clientId: 'gid', scope: 'openid', params: { prompt: 'select_account', state: 'nope' } },
       { redirectUri: GAME, state: 's', nonce: 'n', challenge: 'c' }));
@@ -228,7 +228,7 @@ describe('설정과 도우미', () => {
 });
 
 describe('로그인', () => {
-  test('인가 화면으로 보낸다: PKCE S256·state·nonce를 만들고 sessionStorage에 남긴다', async () => {
+  test('인가 화면으로 보낸다: PKCE S256, state, nonce를 만들고 sessionStorage에 남긴다', async () => {
     const server = backend();
     server.add('철수', T_OLD);
     const storage = memStorage({ [TOKEN_KEY]: T_OLD, 'skalafps.profile.v1': savedProfile('철수') });
@@ -254,7 +254,7 @@ describe('로그인', () => {
     server.add('철수', T_OLD);
     const storage = memStorage({ [TOKEN_KEY]: T_OLD, 'skalafps.profile.v1': savedProfile('철수') });
     const s = await returnFromGoogle(server, { storage });
-    assert.equal(s.hist.calls[0], `${GAME}?debug=1`, 'code·state를 주소에서 지운다');
+    assert.equal(s.hist.calls[0], `${GAME}?debug=1`, 'code, state를 주소에서 지운다');
     assert.equal(s.session.getItem(OAUTH_KEY), null, '떠날 때의 기록은 한 번 쓰고 지운다');
     const ex = server.calls.find((c) => c.fn === 'POST /auth/exchange').body;
     assert.deepEqual(ex, { provider: 'google', code: 'good-code', codeVerifier: 'v'.repeat(43), redirectUri: GAME, nonce: 'n'.repeat(32) });
@@ -386,7 +386,7 @@ describe('로그인', () => {
   });
 });
 
-describe('코인 · 테스트 결제', () => {
+describe('코인 / 테스트 결제', () => {
   async function ready(coins = 0) {
     const server = backend();
     server.add('철수', T_OLD, { coins });

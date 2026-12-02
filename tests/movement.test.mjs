@@ -64,7 +64,7 @@ describe('지면', () => {
     assert.ok(t <= 0.2 + 1e-9, `걸린 시간 ${t.toFixed(3)}초`);
   });
 
-  test('느린 목표 속도(앉기·천천히 걷기·줌)도 묶이지 않고 같은 시간에 붙고 넘지 않는다', () => {
+  test('느린 목표 속도(앉기, 천천히 걷기, 줌)도 묶이지 않고 같은 시간에 붙고 넘지 않는다', () => {
     for (const speed of [0.6, 1.2, PLAYER.SLOW_WALK, PLAYER.CROUCH_SPEED, WALK * 1.1]) {
       const world = flatWorld(), b = newBody();
       let t = 0;
@@ -90,7 +90,7 @@ describe('지면', () => {
   });
 });
 
-describe('점프 · 버니합', () => {
+describe('점프 / 버니합', () => {
   test('점프 최고 높이는 약 1.24 m로 그대로다', () => {
     const world = flatWorld(), b = newBody();
     moveQuake(world, b, noKeys({ jump: true }), DT);
@@ -348,7 +348,7 @@ describe('공중 스트레이프', () => {
   });
 });
 
-describe('착지 · 상한', () => {
+describe('착지 / 상한', () => {
   test('점프를 멈추고 착지하면 0.7초 안에 걷기 속도로 돌아온다', () => {
     for (const wish of [forward, noKeys]) {
       const world = flatWorld(), b = newBody([0, 0, -MOVE.MAX_SPEED]);
@@ -389,7 +389,7 @@ describe('착지 · 상한', () => {
 describe('충돌', () => {
   const R = PLAYER.RADIUS;
 
-  test('MAX_SPEED로 0.3 m 벽에 부딪혀도 뚫지 않는다(땅·공중, 모든 위상)', () => {
+  test('MAX_SPEED로 0.3 m 벽에 부딪혀도 뚫지 않는다(땅, 공중, 모든 위상)', () => {
     const wallX = 6;
     for (const jump of [false, true]) {
       for (let phase = 0; phase < 0.24; phase += 0.02) {
@@ -608,7 +608,7 @@ describe('봇 경로(moveCharacter 기본값)', () => {
     assert.ok(Math.abs(custom.vel[0] - 0.5) < 1e-9);
   });
 
-  test('rawVelocity면 수평 속도를 건드리지 않고, 점프·수직 이동은 같다', () => {
+  test('rawVelocity면 수평 속도를 건드리지 않고, 점프, 수직 이동은 같다', () => {
     const world = flatWorld();
     const a = newBody([2, 0, 3]), c = newBody([2, 0, 3]);
     moveCharacter(world, a, { x: 5.2, z: 0, jump: true }, DT, { rawVelocity: true });
@@ -957,7 +957,7 @@ describe('player + 트리거', () => {
     assert.ok(Math.abs(g.state.pos[0] - 28) < 0.5, `도착 ${g.state.pos}`);
   });
 
-  test('포털: 위치·yaw를 옮기고 속도를 0으로, 카메라 보간(prev)도 맞춘다', () => {
+  test('포털: 위치, yaw를 옮기고 속도를 0으로, 카메라 보간(prev)도 맞춘다', () => {
     const world = triggerWorld({ portals: [{ x: 3, y: 0, z: 0, w: 2, h: 3, d: 2, to: { x: 35, y: 0.5, z: 1, rotY: 1.25 } }] });
     const g = makePlayer(world, { x: 0, y: 0, z: 0 });
     g.state.vel[0] = 5;

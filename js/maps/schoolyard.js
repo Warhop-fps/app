@@ -179,7 +179,7 @@ const decorHalf = [
 
 const decorCenter = [
   sign('+z', -HALF_Z + 0.44, 0, 7.1, 9, 1, '스칼라초등학교', '#1f3f73', '#f4f1e8'),
-  sign('+z', -10.2, 0, 0.55, 5, 0.6, '참되게 · 씩씩하게 · 슬기롭게', '#e8e2cf', '#27333d'),
+  sign('+z', -10.2, 0, 0.55, 5, 0.6, '참되게 / 씩씩하게 / 슬기롭게', '#e8e2cf', '#27333d'),
   // 스탠드 뒤 벽의 응원 현수막
   { type: 'banner', x: -5, y: 2.1, z: HALF_Z - WALL_T - 0.1, rotY: FACE['-z'], w: 4.6, h: 0.9, text: '가을 운동회', bg: '#c4362f', fg: '#f6efe0' },
   { type: 'banner', x: 5, y: 2.1, z: HALF_Z - WALL_T - 0.1, rotY: FACE['-z'], w: 4.6, h: 0.9, text: '청군 백군 모두 힘내라', bg: '#1f3f73', fg: '#f6efe0' },
@@ -222,7 +222,7 @@ const SIGN_EN = {
   '블루': 'BLUE',
   '레드': 'RED',
   '스칼라초등학교': 'SKALA Elementary',
-  '참되게 · 씩씩하게 · 슬기롭게': 'Honest · Brave · Wise',
+  '참되게 / 씩씩하게 / 슬기롭게': 'Honest / Brave / Wise',
   '가을 운동회': 'Fall Sports Day',
   '청군 백군 모두 힘내라': 'Go Blue! Go White!',
   '체육 창고': 'PE Storage',

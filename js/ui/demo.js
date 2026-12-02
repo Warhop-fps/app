@@ -31,7 +31,7 @@ const WEAPONS = [
   },
   {
     id: 'ar_std', slot: 1, name: 'RX-4 돌격소총', short: 'RX-4', icon: '🔫', tagline: '묵직한 연사.',
-    stats: [{ label: '연사', value: '600 rpm' }, { label: '피해', value: '머리 100 · 몸 30' }, { label: '탄약', value: '30 / 90' }, { label: '정조준', value: '2배 줌' }],
+    stats: [{ label: '연사', value: '600 rpm' }, { label: '피해', value: '머리 100 / 몸 30' }, { label: '탄약', value: '30 / 90' }, { label: '정조준', value: '2배 줌' }],
     bars: { power: 45, rate: 85, accuracy: 60, mobility: 75 },
   },
   { id: 'pt_std', slot: 2, name: 'P-9 권총', short: 'P-9', icon: '🔫' },
@@ -57,7 +57,7 @@ const ROOMS = [
   { roomId: 'k7q2', name: '야간 작전 3:3', mapId: 'jetty', hostName: '번개J', players: 3, max: 6, status: 'waiting' },
   { roomId: 'm3x9', name: '탱크 팜 3:3 고수만', mapId: 'tankfarm', hostName: '달빛', players: 6, max: 6, status: 'waiting', mode: 'team' },
   { roomId: 'p1z5', name: '점심 내기 개인전', mapId: 'vlcc', hostName: '불꽃', players: 5, max: 6, status: 'playing', mode: 'ffa' },
-  { roomId: 'a8c4', name: '초보 환영 · 반샷 연습', mapId: 'jetty', hostName: '바람', players: 1, max: 4, status: 'waiting', mode: 'ffa', killTarget: 20 },
+  { roomId: 'a8c4', name: '초보 환영 / 반샷 연습', mapId: 'jetty', hostName: '바람', players: 1, max: 4, status: 'waiting', mode: 'ffa', killTarget: 20 },
   { roomId: 'b2m7', name: '폭탄 해체반 모집', mapId: 'tankfarm', hostName: '새벽', players: 4, max: 6, status: 'playing', mode: 'bomb', ruleset: 'classic' },
 ];
 const CHAT = [
@@ -405,7 +405,7 @@ function startGame(opts = {}) {
   ui.show('hud', hudState());
   if (opts.loadout !== false) {
     ui.show('loadout', ffa
-      ? { weapons: ['sr_bolt', 'ar_std'], seconds: 5, title: '개인전 · 첫 출격 무기', selected: game.primary }
+      ? { weapons: ['sr_bolt', 'ar_std'], seconds: 5, title: '개인전 / 첫 출격 무기', selected: game.primary }
       : { weapons: ['sr_bolt', 'ar_std'], seconds: 5, round: game.score.round, selected: game.primary });
   }
 }
@@ -457,7 +457,7 @@ ui.on('room:mode', ({ mode: roomMode }) => {
 });
 ui.on('room:killTarget', ({ killTarget }) => {
   room.killTarget = killTarget;
-  room.chat = [...room.chat, { system: true, text: `목표 킬이 ${killTarget}킬로 바뀌었어요 · 먼저 ${killTarget}킬을 채우면 우승` }];
+  room.chat = [...room.chat, { system: true, text: `목표 킬이 ${killTarget}킬로 바뀌었어요 / 먼저 ${killTarget}킬을 채우면 우승` }];
   ui.update('room', { killTarget, chat: room.chat });
 });
 ui.on('room:leave', () => ui.show('lobby', lobbyProps()));
@@ -470,11 +470,11 @@ ui.on('loadout:pick', ({ id }) => {
   if (game.mode === 'ffa') {
     if (game.respawn) { game.nextPrimary = id; return; } // 죽어 있는 동안: 다음 부활부터
     setPrimary(id);
-    ui.hud.center('개인전 시작!', 1600, { sub: '모두가 적 · 먼저 20킬' });
+    ui.hud.center('개인전 시작!', 1600, { sub: '모두가 적 / 먼저 20킬' });
     return;
   }
   setPrimary(id);
-  const versus = game.mode === 'bomb' ? `폭파 미션 · ${game.bomb && game.bomb.attack === 'charterer' ? '레드' : '블루'} 공격` : '블루 vs 레드 · 팀 섬멸전';
+  const versus = game.mode === 'bomb' ? `폭파 미션 / ${game.bomb && game.bomb.attack === 'charterer' ? '레드' : '블루'} 공격` : '블루 vs 레드 / 팀 섬멸전';
   ui.hud.center(`라운드 ${game.score.round}`, 1600, { sub: game.score.owner === 2 || game.score.charterer === 2 ? '매치 포인트' : versus });
 });
 ui.on('pause:resume', () => {});
@@ -567,7 +567,7 @@ const SCENES = {
     setPrimary('ar_std');
     game.ammo[1] = 7; game.time = 83;
     demoKillfeed();
-    ui.hud.center('블루 팀 라운드 승리', 60000, { sub: '블루 2 : 1 레드 · 매치 포인트' });
+    ui.hud.center('블루 팀 라운드 승리', 60000, { sub: '블루 2 : 1 레드 / 매치 포인트' });
     game.score = { owner: 2, charterer: 1, target: 3, round: 4 };
     setTimeout(() => ui.hud.hitmarker(true), 700);
   },
@@ -579,7 +579,7 @@ const SCENES = {
     makeRoom(true);
     ui.show('results', {
       winner: 'owner', score: { owner: 3, charterer: 1 }, myTeam: 'owner', mapId: 'vlcc',
-      rounds: [{ winner: 'owner', reason: '섬멸' }, { winner: 'charterer', reason: '시간 종료 · 생존자 수' }, { winner: 'owner', reason: '섬멸' }, { winner: 'owner', reason: '시간 종료 · 체력 합' }],
+      rounds: [{ winner: 'owner', reason: '섬멸' }, { winner: 'charterer', reason: '시간 종료 / 생존자 수' }, { winner: 'owner', reason: '섬멸' }, { winner: 'owner', reason: '시간 종료 / 체력 합' }],
       players: statPlayers(),
     });
   },
@@ -692,7 +692,7 @@ if (!bare) {
   const b = (label, fn) => h('button', { type: 'button', onclick: fn }, label);
   const panel = h('aside', { class: 'qa', 'aria-label': 'QA 패널' },
     h('div', { class: 'qa-head' },
-      h('strong', { text: 'QA · UI 데모' }),
+      h('strong', { text: 'QA / UI 데모' }),
       b('접기', () => panel.classList.toggle('is-min'))),
     h('div', { class: 'qa-body' },
       h('p', { class: 'qa-label', text: '화면' }),
@@ -711,7 +711,7 @@ if (!bare) {
         b('힌트 토글', () => ui.hud.set({ hint: document.querySelector('.sk-hint[hidden]') ? '화면을 클릭하면 조작을 시작해요' : '' }))),
       h('p', { class: 'qa-label', text: '자동' }),
       h('div', { class: 'qa-grid' }, b('▶ 전체 투어', () => tour(0)), b('■ 정지', () => clearTimeout(tourTimer))),
-      h('p', { class: 'qa-help', text: 'HUD에서: 좌클릭 사격 · 우클릭 줌(SR-7) · 1~4 슬롯 · R 재장전 · Tab 점수판 · Esc 일시정지 · B 누르고 있기 = 이모트 휠(마우스로 고르고 떼기, WASD로 취소)' }),
+      h('p', { class: 'qa-help', text: 'HUD에서: 좌클릭 사격 / 우클릭 줌(SR-7) / 1~4 슬롯 / R 재장전 / Tab 점수판 / Esc 일시정지 / B 누르고 있기 = 이모트 휠(마우스로 고르고 떼기, WASD로 취소)' }),
       h('p', { class: 'qa-label', text: '이벤트 로그' }),
       logList));
   if (innerWidth < 700) panel.classList.add('is-min');

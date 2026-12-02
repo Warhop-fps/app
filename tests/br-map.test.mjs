@@ -12,7 +12,7 @@ import { checkMap } from '../tools/check-maps.mjs';
 
 const report = checkMap('harbortown', harbortown);
 
-test('서해 항만 신도시: 이름·배지가 맞고 새 맵 규칙으로 검사기를 경고 없이 통과한다', () => {
+test('서해 항만 신도시: 이름, 배지가 맞고 새 맵 규칙으로 검사기를 경고 없이 통과한다', () => {
   assert.deepEqual([harbortown.id, harbortown.name, harbortown.nameEn, harbortown.tag], ['harbortown', '서해 항만 신도시', 'West Sea Harbor Town', '배틀로얄 전용']);
   assert.deepEqual(harbortown.modes, ['br']);
   assert.deepEqual(report.errors, []);
@@ -21,7 +21,7 @@ test('서해 항만 신도시: 이름·배지가 맞고 새 맵 규칙으로 검
   assert.ok(isBrMap(harbortown) && hasBrData(harbortown));
 });
 
-test('서해 항만 신도시: 8×8 격자(칸 31 m)가 250 m 맵을 덮고, 전리품 100곳 이상(희귀 약 4분의 1)·시작 24곳 이상이다', () => {
+test('서해 항만 신도시: 8×8 격자(칸 31 m)가 250 m 맵을 덮고, 전리품 100곳 이상(희귀 약 4분의 1), 시작 24곳 이상이다', () => {
   const { grid, loot, spawns } = harbortown.br;
   assert.deepEqual([grid.cols, grid.rows, grid.cell], [BR_RULES.GRID, BR_RULES.GRID, 31]);
   assert.deepEqual(harbortown.size, { x: 250, z: 250 });
@@ -75,7 +75,7 @@ function yard(over = {}) {
   return over.mutate ? (over.mutate(data), data) : data;
 }
 
-test('형식 검사: 격자 모양·덮는 범위, 전리품 수·등급·자리, 시작 자리 수를 본다', () => {
+test('형식 검사: 격자 모양, 덮는 범위, 전리품 수, 등급, 자리, 시작 자리 수를 본다', () => {
   assert.deepEqual(validateMap(yard()).warnings, []);
   const warn = (mutate) => validateMap(yard({ mutate })).warnings.join('\n');
   assert.match(warn((d) => { d.br.grid.cols = 6; }), /br\.grid must be 8x8/);
@@ -89,7 +89,7 @@ test('형식 검사: 격자 모양·덮는 범위, 전리품 수·등급·자리
   assert.match(warn((d) => { d.modes = ['royale']; }), /modes: unknown "royale"/);
 });
 
-test('바닥·길 검사: 벽 속·공중·갇힌 곳의 전리품을 잡는다', () => {
+test('바닥, 길 검사: 벽 속, 공중, 갇힌 곳의 전리품을 잡는다', () => {
   assert.deepEqual(checkMap('br_yard', yard()).errors, []);
   const errors = (mutate) => checkMap('br_yard', yard({ mutate })).errors.join('\n');
   // (2.5, 2.5)는 상자 속, 높이 2는 공중, 상자 둘레를 막은 우리 안은 길이 없다

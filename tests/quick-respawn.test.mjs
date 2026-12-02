@@ -89,7 +89,7 @@ describe('경기: respawnNow', () => {
 });
 
 describe('값: 즉시 부활 = 킬 보상 한 번', () => {
-  test('멀티 10 · 연습장 5, 킬 보상 표와 같다', () => {
+  test('멀티 10 / 연습장 5, 킬 보상 표와 같다', () => {
     assert.equal(quickRespawnCost(true), 10);
     assert.equal(quickRespawnCost(false), 5);
     assert.equal(QUICK_RESPAWN_POINTS.multi, MATCH_POINTS.multi.kill);
@@ -184,9 +184,9 @@ describe('메시지: g2r 즉시 부활 요청', () => {
 
 describe('부활 패널 안내 줄', () => {
   test('PC는 E, 휴대폰은 부활 버튼, 포인트가 모자라면 그 사실을 적는다', () => {
-    assert.deepEqual(quickRespawnSpec({ cost: 10, ok: true }), { key: 'E', text: '즉시 부활 · 10 P', ok: true });
-    assert.deepEqual(quickRespawnSpec({ cost: 5, ok: true, touch: true }), { key: '', text: "'부활' 버튼 · 5 P", ok: true });
-    assert.deepEqual(quickRespawnSpec({ cost: 10, ok: false }), { key: '', text: '즉시 부활 10 P · 포인트 부족', ok: false });
+    assert.deepEqual(quickRespawnSpec({ cost: 10, ok: true }), { key: 'E', text: '즉시 부활 / 10 P', ok: true });
+    assert.deepEqual(quickRespawnSpec({ cost: 5, ok: true, touch: true }), { key: '', text: "'부활' 버튼 / 5 P", ok: true });
+    assert.deepEqual(quickRespawnSpec({ cost: 10, ok: false }), { key: '', text: '즉시 부활 10 P / 포인트 부족', ok: false });
     assert.equal(quickRespawnSpec(null), null);
     assert.equal(quickRespawnSpec({ cost: 0 }), null);
   });

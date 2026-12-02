@@ -23,8 +23,8 @@ const C = (x, z, y, r, h, mat) => ({ type: 'cyl', x, y, z, r, h, mat });
 const P = (from, to, r, mat = 'pipe') => ({ type: 'pipe', from, to, r, mat });
 /** 표지판 글자의 영어 짝(core/i18n.js loc). 한국어 글자를 그대로 열쇠로 쓴다 */
 const SIGN_EN = {
-  '선주 OWNER · ACCOMMODATION': 'OWNER · ACCOMMODATION',
-  '용선자 CHARTERER · FORECASTLE': 'CHARTERER · FORECASTLE'
+  '선주 OWNER / ACCOMMODATION': 'OWNER / ACCOMMODATION',
+  '용선자 CHARTERER / FORECASTLE': 'CHARTERER / FORECASTLE'
 };
 const SG = (x, y, z, rotY, w, h, text, bg = '#0b2545', fg = '#ffffff') => ({ type: 'sign', x, y, z, rotY, w, h, text, textEn: SIGN_EN[text], bg, fg });
 const L = (x, y, z, color, intensity, dist) => ({ type: 'light', x, y, z, color, intensity, dist });
@@ -216,21 +216,21 @@ const decor = [
   P([12.8, 0, -24.4], [12.8, 1.9, -24.4], 0.06, 'yellow'), P([15.2, 0, -24.4], [15.2, 1.9, -24.4], 0.06, 'yellow'),
 
   // 표지판 (rotY: 0 = +z를 향함)
-  SG(-50.95, 3.55, 0, PI / 2, 6, 0.9, '선주 OWNER · ACCOMMODATION', NAVY),
+  SG(-50.95, 3.55, 0, PI / 2, 6, 0.9, '선주 OWNER / ACCOMMODATION', NAVY),
   SG(-55.95, 4.6, 0, PI / 2, 3.8, 1.0, 'NOR TENDERED 06:00', '#f1faee', '#1d3557'),
   SG(-65.95, 1.5, 0, PI / 2, 2.4, 1.2, 'SOF BOARD', '#f1faee', '#1d3557'),
   SG(-39.95, 2.2, -4.5, PI / 2, 2.8, 0.7, 'PUMP ROOM'),
   SG(-39.95, 2.2, 4.5, PI / 2, 2.8, 0.7, 'IGS O₂ < 5%', '#2a9d8f'),
   SG(39.95, 2.2, -4.5, -PI / 2, 3.2, 0.7, 'COW IN PROGRESS', '#e9c46a', '#1d1d1d'),
   SG(39.95, 2.2, 4.5, -PI / 2, 2.8, 0.7, 'FOAM ROOM', '#c1121f'),
-  SG(54.95, 1.4, -5, -PI / 2, 5, 0.9, '용선자 CHARTERER · FORECASTLE', ORANGE),
-  SG(54.95, 1.4, 5, -PI / 2, 4.6, 0.8, 'NO SMOKING · NO NAKED LIGHTS', '#c1121f'),
+  SG(54.95, 1.4, -5, -PI / 2, 5, 0.9, '용선자 CHARTERER / FORECASTLE', ORANGE),
+  SG(54.95, 1.4, 5, -PI / 2, 4.6, 0.8, 'NO SMOKING / NO NAKED LIGHTS', '#c1121f'),
   SG(60.45, 3.9, 0, -PI / 2, 2.6, 0.6, 'BOSUN STORE'),
-  SG(0, 0.6, -24.45, 0, 3.4, 0.7, 'MANIFOLD · PORT SIDE', '#e9c46a', '#1d1d1d'),
-  SG(0, 0.6, 24.45, PI, 3.4, 0.7, 'MANIFOLD · STBD SIDE', '#e9c46a', '#1d1d1d'),
+  SG(0, 0.6, -24.45, 0, 3.4, 0.7, 'MANIFOLD / PORT SIDE', '#e9c46a', '#1d1d1d'),
+  SG(0, 0.6, 24.45, PI, 3.4, 0.7, 'MANIFOLD / STBD SIDE', '#e9c46a', '#1d1d1d'),
   SG(14, 0.6, -24.45, 0, 2.6, 0.7, 'PILOT LADDER', '#ffd60a', '#1d1d1d'),
-  SG(-65, 4.1, -18.25, PI, 3, 0.6, 'LIFEBOAT 1 · 25P', '#f1faee', '#c1121f'),
-  SG(-65, 4.1, 18.25, 0, 3, 0.6, 'LIFEBOAT 2 · 25P', '#f1faee', '#c1121f'),
+  SG(-65, 4.1, -18.25, PI, 3, 0.6, 'LIFEBOAT 1 / 25P', '#f1faee', '#c1121f'),
+  SG(-65, 4.1, 18.25, 0, 3, 0.6, 'LIFEBOAT 2 / 25P', '#f1faee', '#c1121f'),
   ...pair([
     SG(-35, 0.8, -11.25, 0, 1.8, 0.45, 'ULLAGE PORT', '#f1faee', '#1d3557'),
     SG(-21.95, 1.6, -21, PI / 2, 2.4, 0.6, 'PAINT STORE'),
@@ -248,7 +248,7 @@ export default {
   id: 'vlcc',
   name: 'VLCC 갑판',
   nameEn: 'Tanker Deck',
-  desc: '묘박지에 투묘한 VLCC 상갑판 — 선미 거주구역·브리지 윙의 수직 근접전, 매니폴드 혼전, 배관 다발 너머 긴 저격 시야선.', descEn: 'The upper deck of a supertanker at anchor — vertical close-quarters around the aft accommodation and bridge wings, a brawl at the manifold, and long sniper lanes over the pipe runs.',
+  desc: '묘박지에 투묘한 VLCC 상갑판 — 선미 거주구역, 브리지 윙의 수직 근접전, 매니폴드 혼전, 배관 다발 너머 긴 저격 시야선.', descEn: 'The upper deck of a supertanker at anchor — vertical close-quarters around the aft accommodation and bridge wings, a brawl at the manifold, and long sniper lanes over the pipe runs.',
   size: { x: 150, z: 50 },
   theme: {
     sky: '#f3c98b', skyTop: '#3d6e9e', fog: [80, 260], sunDir: [0.55, 0.45, -0.35],

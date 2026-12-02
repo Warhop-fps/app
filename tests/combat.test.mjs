@@ -111,7 +111,7 @@ describe('raycastPlayers: 다섯 부위', () => {
     const legsMid = (V.legs.y0 + V.legs.y1) / 2;
     const footMid = (V.foot.y0 + V.foot.y1) / 2;
 
-    test(`${name}: 앞·옆·뒤에서 각 부위를 맞힌다`, () => {
+    test(`${name}: 앞, 옆, 뒤에서 각 부위를 맞힌다`, () => {
       for (const yaw of YAWS) {
         const t = place(yaw, crouch);
         const expect = (part, point, from) => {
@@ -366,7 +366,7 @@ describe('라이플 헤드 1발', () => {
     assert.equal(playerOf(m, 'b').hp, 100);
   });
 
-  test('다리·손·발은 거리 감쇠를 받는다', () => {
+  test('다리, 손발은 거리 감쇠를 받는다', () => {
     assert.equal(firstOf(liveDuel().claimHit(claim({ weaponId: 'ar_std', part: 'legs', dist: 10 })), 'damage').amount, 18);
     assert.equal(firstOf(liveDuel().claimHit(claim({ weaponId: 'ar_std', part: 'hand', dist: 10 })), 'damage').amount, 12);
     assert.equal(firstOf(liveDuel().claimHit(claim({ weaponId: 'ar_std', part: 'foot', dist: 200 })), 'damage').amount, 9);
@@ -420,7 +420,7 @@ describe('저격 반샷', () => {
     });
   }
 
-  test('S-3 스위프트는 몸·다리로 죽지 않고 머리로 죽는다', () => {
+  test('S-3 스위프트는 몸, 다리로 죽지 않고 머리로 죽는다', () => {
     const body = liveDuel().claimHit(claim({ weaponId: 'sr_swift', part: 'body', dist: 50 }));
     assert.equal(firstOf(body, 'damage').amount, 85);
     assert.equal(firstOf(body, 'kill'), undefined);
@@ -433,7 +433,7 @@ describe('저격 반샷', () => {
     assert.equal(firstOf(hand, 'damage').halfShot, true);
   });
 
-  test('반샷은 저격총만이다: 다른 총의 손·발은 반샷이 아니다', () => {
+  test('반샷은 저격총만이다: 다른 총의 손발은 반샷이 아니다', () => {
     for (const id of [...PRIMARY_IDS, ...SECONDARY_IDS]) {
       for (const part of ['hand', 'foot']) assert.equal(isHalfShot(id, part), SNIPERS.includes(id), `${id} ${part}`);
     }
@@ -758,7 +758,7 @@ describe('규칙', () => {
 /* ============================================================ 이벤트 · 통계 */
 
 describe('이벤트와 통계', () => {
-  test('damage와 kill이 part·head·halfShot을 싣는다', () => {
+  test('damage와 kill이 part, head, halfShot을 싣는다', () => {
     const m = liveDuel();
     const first = m.claimHit(claim({ weaponId: 'sr_bolt', part: 'foot', t: T0, shotId: 1 }));
     assert.deepEqual(

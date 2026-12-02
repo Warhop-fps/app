@@ -8,6 +8,8 @@ import { h, btn, setText, clamp } from './dom.js';
 import { sheet } from './parts.js';
 import { t, getLang } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
+import { LOOK_DEFAULTS, XH_STYLES, clampLook } from '../core/look-settings.js';
+import { XH_COLORS, XH_PARTS } from './look.js';
 
 export const SETTINGS_KEY = 'skalafps.settings.v1'; // core/settings.js와 같은 키
 
@@ -18,6 +20,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   fov: 75, // 수직 시야각(°) 60 ~ 100 — three.js PerspectiveCamera.fov 그대로
   volume: 0.8, // 전체 볼륨 0 ~ 1
   fullscreen: 'off', // 'on' | 'off' 전체 화면 유지 · 브라우저 단축키 잠금(Ctrl+W·Tab·Esc를 게임이 받는다)
+  ...LOOK_DEFAULTS, // 테마·밝기·글자 크기·조준선(core/look-settings.js, 화면에 입히기는 ./look.js)
 });
 export const UI_KEYS = Object.freeze(Object.keys(DEFAULT_SETTINGS));
 const RANGES = { sensitivity: [0.1, 5], fov: [60, 100], volume: [0, 1] };
@@ -32,7 +35,8 @@ export function clampSetting(key, value) {
   }
   if (key === 'zoomMode') return value === 'toggle' ? 'toggle' : 'hold';
   if (key === 'fullscreen') return value === 'on' ? 'on' : 'off';
-  return value;
+  const look = clampLook(key, value);
+  return look === undefined ? value : look;
 }
 
 /** core 저장소처럼 get/set이 있는 객체인가 */
@@ -90,10 +94,10 @@ function rangeRow(ctx, { key, label, hint, min, max, step, fmt, toUi = (v) => v,
 }
 
 /** current: 저장 값 대신 화면에 켤 값(언어 '자동'이면 지금 언어), onPick: 고른 뒤 할 일 */
-function segRow(ctx, { key, label, hint, options, current = (s) => s[key], onPick = null }) {
+function segRow(ctx, { key, label, hint, options, current = (s) => s[key], onPick = null, fromUi = (v) => v }) {
   const buttons = options.map(([value, text]) => {
     // 값이 바깥에서 되돌려질 수 있는 항목(전체 화면: 브라우저가 거절하면 '끔')은 잠시 뒤에 한 번 더 읽는다
-    const b = btn(text, () => { ctx.setSetting(key, value); sync(ctx.getSettings()); if (onPick) onPick(value); if (ctx.later) ctx.later(() => sync(ctx.getSettings()), 600); }, 'sk-seg-btn', { role: 'radio', 'data-value': value });
+    const b = btn(text, () => { ctx.setSetting(key, fromUi(value)); sync(ctx.getSettings()); if (onPick) onPick(value); if (ctx.later) ctx.later(() => sync(ctx.getSettings()), 600); }, 'sk-seg-btn', { role: 'radio', 'data-value': value });
     return b;
   });
   const hintEl = h('p', { class: 'sk-set-hint' });
@@ -121,13 +125,69 @@ export function fullscreenHint(value, lockable = canLockKeys()) {
   return value === 'on' ? t('settings.fullscreenOn') : t('settings.fullscreenOff');
 }
 
+/** 경기 화면처럼 어두운 장면 위에 지금 설정의 조준선을 그린다(css/fps.css .sk-xh-preview) */
+function crosshairPreview() {
+  const row = h('div', { class: 'sk-set-row' },
+    h('div', { class: 'sk-xh-preview', role: 'img', 'aria-label': t('settings.xh.preview') },
+      h('span', { class: 'sk-xh-preview-target', 'aria-hidden': 'true' }),
+      h('div', { class: 'sk-xhair', 'aria-hidden': 'true' }, XH_PARTS.map((k) => h('i', { class: `sk-xh-${k}` })))),
+    h('p', { class: 'sk-set-hint', text: t('settings.xh.previewHint') }));
+  return { row, sync() { /* 모양은 <html>의 CSS 변수(ui/look.js)를 그대로 읽는다 */ } };
+}
+
+/** 테마·글자 크기·밝기를 바로 보여 주는 작은 견본 */
+function displayPreview() {
+  const row = h('div', { class: 'sk-set-row' },
+    h('span', { class: 'sk-set-label', text: t('settings.preview') }),
+    h('div', { class: 'sk-look-preview sk-steel' },
+      h('div', { class: 'sk-look-preview-scene', 'aria-hidden': 'true' }),
+      h('div', { class: 'sk-look-preview-text' },
+        h('b', { class: 'sk-look-preview-title', text: t('settings.previewTitle') }),
+        h('p', { text: t('settings.previewBody') }),
+        h('p', { class: 'sk-set-hint', text: t('settings.previewMuted') }),
+        h('span', { class: 'sk-btn sk-btn--primary sk-btn--sm', 'aria-hidden': 'true', text: t('settings.previewBtn') }))));
+  return { row, sync() { /* 테마, 글자 크기는 CSS가 바로 입힌다 */ } };
+}
+
+/** 조준선 색: 견본 여섯 개와 직접 고르기 */
+function colorRow(ctx) {
+  const label = t('settings.xh.color');
+  const swatches = XH_COLORS.map(([value, key]) => btn(h('i', { class: 'sk-swatch-dot', style: `background:${value}` }),
+    () => { ctx.setSetting('xhColor', value); sync(ctx.getSettings()); },
+    'sk-swatch', { role: 'radio', 'data-value': value, 'aria-label': t(key), title: t(key) }));
+  const picker = h('input', { type: 'color', class: 'sk-swatch-pick', 'aria-label': t('settings.xh.custom'), title: t('settings.xh.custom') });
+  picker.addEventListener('input', () => { ctx.setSetting('xhColor', picker.value); sync(ctx.getSettings()); });
+  function sync(s) {
+    for (const b of swatches) {
+      const on = b.getAttribute('data-value') === s.xhColor;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    picker.value = s.xhColor;
+    picker.classList.toggle('is-on', !XH_COLORS.some(([v]) => v === s.xhColor));
+  }
+  const row = h('div', { class: 'sk-set-row' },
+    h('div', { class: 'sk-set-top' }, h('span', { class: 'sk-set-label', text: label })),
+    h('div', { class: 'sk-swatches', role: 'radiogroup', 'aria-label': label }, swatches, picker));
+  return { row, sync };
+}
+
+const onOff = (ctx, key, label, hint) => segRow(ctx, {
+  key, label, hint,
+  options: [['on', t('settings.on')], ['off', t('settings.off')]],
+  current: (s) => (s[key] === false ? 'off' : 'on'),
+  fromUi: (v) => v === 'on',
+});
+const pct = (v) => `${Math.round(v * 100)}%`;
+
 /**
  * 메뉴·일시정지가 각자 하나씩 만든다. 열 때 refresh()로 현재 값을 다시 읽는다.
  * inGame: 일시정지에서 연 시트. 언어는 페이지를 다시 열어야 바뀌므로 경기 중에는 보이지 않는다.
+ * 탭 셋: 일반(감도·줌·전체 화면·시야각·볼륨·언어), 화면(테마·글자 크기·밝기 + 미리 보기), 조준선(모양·색·크기 + 미리 보기)
  */
 export function createSettingsPanel(ctx, { onClose, inGame = false }) {
   const isTouch = document.documentElement.classList.contains('pc-touch');
-  const rows = [
+  const general = [
     rangeRow(ctx, { key: 'sensitivity', label: isTouch ? t('settings.lookSens') : t('settings.mouseSens'), min: 0.1, max: 5, step: 0.05, fmt: (v) => `${Number(v).toFixed(2)}×` }),
     // 휴대폰의 조준 버튼은 언제나 누를 때마다 켜고 끈다
     ...(isTouch ? [] : [segRow(ctx, {
@@ -155,6 +215,56 @@ export function createSettingsPanel(ctx, { onClose, inGame = false }) {
       onPick: (v) => { if (v !== getLang()) location.reload(); },
     })]),
   ];
+  const display = [
+    displayPreview(),
+    segRow(ctx, {
+      key: 'theme', label: t('settings.theme'),
+      options: [['dark', t('settings.themeDark')], ['light', t('settings.themeLight')]],
+      hint: t('settings.themeHint'),
+    }),
+    rangeRow(ctx, { key: 'textScale', label: t('settings.textScale'), hint: t('settings.textScaleHint'), min: 90, max: 140, step: 5, toUi: (v) => Math.round(v * 100), fromUi: (v) => v / 100, fmt: pct }),
+    rangeRow(ctx, { key: 'brightness', label: t('settings.brightness'), hint: t('settings.brightnessHint'), min: 60, max: 140, step: 5, toUi: (v) => Math.round(v * 100), fromUi: (v) => v / 100, fmt: pct }),
+  ];
+  const crosshair = [
+    crosshairPreview(),
+    segRow(ctx, {
+      key: 'xhStyle', label: t('settings.xh.style'),
+      options: XH_STYLES.map((v) => [v, t(`settings.xh.style.${v}`)]),
+    }),
+    colorRow(ctx),
+    rangeRow(ctx, { key: 'xhSize', label: t('settings.xh.size'), min: 2, max: 24, step: 1, fmt: (v) => `${v}px` }),
+    rangeRow(ctx, { key: 'xhThick', label: t('settings.xh.thick'), min: 1, max: 6, step: 1, fmt: (v) => `${v}px` }),
+    rangeRow(ctx, { key: 'xhGap', label: t('settings.xh.gap'), min: 0, max: 24, step: 1, fmt: (v) => `${v}px` }),
+    rangeRow(ctx, { key: 'xhOpacity', label: t('settings.xh.opacity'), min: 20, max: 100, step: 5, toUi: (v) => Math.round(v * 100), fromUi: (v) => v / 100, fmt: pct }),
+    onOff(ctx, 'xhOutline', t('settings.xh.outline')),
+    onOff(ctx, 'xhDynamic', t('settings.xh.dynamic'), t('settings.xh.dynamicHint')),
+  ];
+  const groups = [['general', t('settings.tab.general'), general], ['display', t('settings.tab.display'), display], ['crosshair', t('settings.tab.crosshair'), crosshair]];
+  const rows = groups.flatMap(([, , list]) => list);
+  const panes = groups.map(([id, , list]) => h('div', { class: 'sk-set-pane', 'data-pane': id, role: 'tabpanel', id: `sk-set-pane-${id}${inGame ? '-g' : ''}` }, list.map((r) => r.row)));
+  let cur = 'general';
+  const tabs = groups.map(([id, label]) => h('button', { type: 'button', class: 'sk-tab', onclick: () => show(id), role: 'tab', 'data-tab': id, 'aria-controls': `sk-set-pane-${id}${inGame ? '-g' : ''}`, text: label }));
+  function show(id) {
+    cur = id;
+    for (const b of tabs) {
+      const on = b.getAttribute('data-tab') === id;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+    }
+    for (const p of panes) p.hidden = p.getAttribute('data-pane') !== id;
+  }
+  const tabsEl = h('div', { class: 'sk-tabs sk-set-tabs', role: 'tablist', 'aria-label': t('settings.title') }, tabs);
+  tabsEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const i = groups.findIndex(([id]) => id === cur);
+    const next = groups[(i + (e.key === 'ArrowRight' ? 1 : groups.length - 1)) % groups.length][0];
+    show(next);
+    const b = tabs.find((x) => x.getAttribute('data-tab') === next);
+    if (b) b.focus();
+  });
+  show(cur);
   function refresh() {
     const s = ctx.getSettings();
     for (const r of rows) r.sync(s);
@@ -164,7 +274,7 @@ export function createSettingsPanel(ctx, { onClose, inGame = false }) {
     title: t('settings.title'),
     onClose,
     cls: 'sk-settings',
-    body: [rows.map((r) => r.row), h('p', { class: 'sk-note', text: t('settings.savedNote') })],
+    body: [tabsEl, panes, h('p', { class: 'sk-note', text: t('settings.savedNote') })],
     foot: [btn(t('settings.reset'), () => { ctx.resetSettings(); refresh(); }, 'sk-btn--ghost'), done],
   });
   return { el, refresh };

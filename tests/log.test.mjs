@@ -260,7 +260,7 @@ describe('머리말 검사기', () => {
     assert.ok(script.endsWith(' */\nconsole.log(1);\n'));
   });
 
-  test('SQL·YAML은 한 줄 주석을 쓰고 뒤따르는 다른 주석은 머리말로 보지 않는다', () => {
+  test('SQL, YAML은 한 줄 주석을 쓰고 뒤따르는 다른 주석은 머리말로 보지 않는다', () => {
     const sql = applyHeader('-- 테이블 설명\ncreate table t ();\n', 'DB', '.sql');
     assert.equal(sql, `-- Date: ${HEADER_DATE}\n-- Author: ${HEADER_AUTHOR}\n-- Purpose: DB\n-- 테이블 설명\ncreate table t ();\n`);
     assert.equal(applyHeader(sql, '바뀜', '.sql'), `-- Date: ${HEADER_DATE}\n-- Author: ${HEADER_AUTHOR}\n-- Purpose: 바뀜\n-- 테이블 설명\ncreate table t ();\n`);
@@ -305,7 +305,7 @@ describe('머리말 검사기', () => {
     assert.deepEqual(findBannedWords('평범한 글자 gpt 와 pilot, open ai'), []);
   });
 
-  test('커밋 기록에서 메시지·작성자·커밋자의 금지 단어를 찾는다', () => {
+  test('커밋 기록에서 메시지, 작성자, 커밋자의 금지 단어를 찾는다', () => {
     const rec = (sha, author, committer, body) => `${sha}\x1f${author}\x1f${committer}\x1f${body}\x1e`;
     const owner = '소유자 <owner@example.com>';
     const log = rec('a'.repeat(40), owner, owner, '깨끗한 커밋\n\n본문\n')
@@ -595,7 +595,7 @@ describe('디버그 도구: F6 충돌체 선', () => {
     });
   }
 
-  test('발판·포털·비밀 스팟을 각자의 색으로 넣고 발판 궤적이 목표에 닿는다', () => {
+  test('발판, 포털, 비밀 스팟을 각자의 색으로 넣고 발판 궤적이 목표에 닿는다', () => {
     const triggers = {
       pads: [
         { index: 0, x: 0, y: 0, z: 0, minX: -1, maxX: 1, minZ: -1, maxZ: 1, target: [10, 2, 0], apex: 3, vel: null },
@@ -782,7 +782,7 @@ describe('디버그 도구: 키와 정리', () => {
     assert.equal('logs' in ctx, false);
   });
 
-  test('글자 입력 중에는 키를 가져가지 않고 조합키·반복도 토글하지 않는다', (t) => {
+  test('글자 입력 중에는 키를 가져가지 않고 조합키, 반복도 토글하지 않는다', (t) => {
     const { ctx, frames } = fakeCtx();
     openDebug(t, ctx);
     for (const target of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }, { tagName: 'DIV', isContentEditable: true }, { tagName: 'SELECT' }]) {

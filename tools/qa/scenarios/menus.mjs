@@ -58,7 +58,7 @@ export default {
     t.check((await page.eval('__qa.profile().nickname')) === '바꾼이름', '프로필 닉네임');
     t.check((await page.eval('__qa.ctx.session.name')) === '바꾼이름', '플레이어 이름도 따라 바뀐다');
 
-    t.setSection('마이페이지: 전적·장비');
+    t.setSection('마이페이지: 전적, 장비');
     const stats = await page.eval(`[...document.querySelectorAll('.sk-my-stats .sk-my-stat')].map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent])`);
     t.check(stats.length === 9, '전적 칸 9개', stats);
     t.check(stats.filter(([k]) => k !== 'K/D' && k !== '플레이 시간').every(([, v]) => v === '0'), '새 프로필 전적은 0', stats);
@@ -171,9 +171,9 @@ export default {
     await page.press('Escape');
     await page.waitFor(`document.querySelector('.sk-menu .sk-modal').hidden`, 2000, { label: '조작법 창 닫힘' });
     t.check(await page.eval('__qa.ui.isVisible("menu")'), 'Esc로 창만 닫히고 메뉴는 남는다');
-    t.errorsOk('설정·조작법');
+    t.errorsOk('설정, 조작법');
 
-    t.setSection('상점: 투척무기(연막탄·섬광탄)');
+    t.setSection('상점: 투척무기(연막탄, 섬광탄)');
     page = await openGame(t, '', { profile: { nickname: NICK, points: 1000, createdAt: 1 }, settings: LOW_QUALITY, screen: 'menu' });
     await page.waitFor('__qa.ui.isVisible("menu")', 5000, { label: '메뉴' });
     await page.clickText('.sk-menu-btn--sub', '무기고');
@@ -181,7 +181,7 @@ export default {
     await page.clickText('.sk-shop .sk-tab', '투척무기');
     const throwCard = (name) => `.sk-shop-card[aria-label="${name}"]`;
     const throwNames = await page.eval(`[...document.querySelectorAll('.sk-shop-grid .sk-shop-card')].map((c) => c.getAttribute('aria-label'))`);
-    t.check(throwNames.join() === '수류탄,M-7 연막탄,FL-9 섬광탄', '투척무기 · 수류탄 탭에 수류탄·연막탄·섬광탄', throwNames);
+    t.check(throwNames.join() === '수류탄,M-7 연막탄,FL-9 섬광탄', '투척무기 / 수류탄 탭에 수류탄, 연막탄, 섬광탄', throwNames);
     t.check((await textOf(page, `${throwCard('M-7 연막탄')} .sk-shop-action`)) === '구매 300 P', '연막탄 300 P');
     t.check((await textOf(page, `${throwCard('FL-9 섬광탄')} .sk-shop-action`)) === '구매 400 P', '섬광탄 400 P');
     t.check(await page.eval(`document.querySelector('${throwCard('수류탄')} .sk-shop-action').hidden`), '기본 수류탄은 장착 중이라 버튼이 없다');
@@ -204,7 +204,7 @@ export default {
     await startPractice(page);
     await waitRun(page);
     const quick = await page.eval(`(() => { const o = __qa.run.opts; return { mapId: o.mapId, mode: o.mode, ruleset: o.ruleset, bots: o.ffaBots, difficulty: o.difficulty, n: __qa.run.bots.length, menu: __qa.ui.isVisible('menu'), hud: __qa.ui.isVisible('hud') }; })()`);
-    t.check(quick.mapId === 'alley' && quick.mode === 'ffa' && quick.ruleset === 'classic' && quick.n === 5, '연습장 기본값(항구 골목·개인전·봇 5)', quick);
+    t.check(quick.mapId === 'alley' && quick.mode === 'ffa' && quick.ruleset === 'classic' && quick.n === 5, '연습장 기본값(항구 골목, 개인전, 봇 5)', quick);
     t.check(!quick.menu && quick.hud, '메뉴가 닫히고 HUD가 뜬다', quick);
     await page.waitFor('__qa.ui.isVisible("loadout")', 5000, { label: '무기 선택 화면' });
     await t.shot('quick-start-loadout');
@@ -304,7 +304,7 @@ export default {
     await page.clickText('.sk-sheet-foot .sk-btn', '출격');
     await waitRun(page);
     const bombRun = await page.eval(`(() => { const o = __qa.run.opts; return { mode: o.mode, ruleset: o.ruleset, mapId: o.mapId }; })()`);
-    t.check(bombRun.mode === 'bomb' && bombRun.ruleset === 'classic' && bombRun.mapId === 'relay', '폭파 미션은 클래식 · 미션 맵으로 출격한다', bombRun);
+    t.check(bombRun.mode === 'bomb' && bombRun.ruleset === 'classic' && bombRun.mapId === 'relay', '폭파 미션은 클래식 / 미션 맵으로 출격한다', bombRun);
     await page.waitFor('__qa.run.phase === "live"', 30000, { label: '폭파 미션 live' });
     await leaveToMenu(t, page);
     await page.clickText('.sk-menu-btn', '연습장');
@@ -449,7 +449,7 @@ export default {
     await page.reload();
     await readyGame(page, { screen: 'menu' });
     const kept = await page.eval('__qa.profile()');
-    t.check(kept.loadout.avatar === 'av_scout' && kept.owned.includes('av_scout') && kept.points === 1000 - scout.price, '새로고침 뒤에도 산 캐릭터·장착·포인트 유지', { avatar: kept.loadout.avatar, points: kept.points });
+    t.check(kept.loadout.avatar === 'av_scout' && kept.owned.includes('av_scout') && kept.points === 1000 - scout.price, '새로고침 뒤에도 산 캐릭터, 장착, 포인트 유지', { avatar: kept.loadout.avatar, points: kept.points });
     t.errorsOk('상점 캐릭터');
 
     t.setSection('연습장: 봇 캐릭터와 내 몸');

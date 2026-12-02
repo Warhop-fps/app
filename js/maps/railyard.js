@@ -52,8 +52,8 @@ const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 
 /* ---------------- 폭파 구역 ---------------- */
 
-const SITE_A = { id: 'A', name: 'A 구역 · 신호 취급소', nameEn: 'Site A · Signal Box', x: 17.5, y: 0, z: -18.1, w: 9, h: 3, d: 9 };
-const SITE_B = { id: 'B', name: 'B 구역 · 화물 계량소', nameEn: 'Site B · Weigh Station', x: 17.5, y: 0, z: 18.9, w: 9, h: 3, d: 9 };
+const SITE_A = { id: 'A', name: 'A 구역 / 신호 취급소', nameEn: 'Site A / Signal Box', x: 17.5, y: 0, z: -18.1, w: 9, h: 3, d: 9 };
+const SITE_B = { id: 'B', name: 'B 구역 / 화물 계량소', nameEn: 'Site B / Weigh Station', x: 17.5, y: 0, z: 18.9, w: 9, h: 3, d: 9 };
 
 /* ---------------- 도형 도우미 ---------------- */
 
@@ -484,40 +484,40 @@ const solids = [
 const SIGN_EN = {
   'A 신호 취급소': 'A Signal Box',
   'B 계량소': 'B Weigh Station',
-  '← 건널목 · A 구역': '← Crossing · Site A',
-  '연결기 틈 · A / B': 'Coupler Gap · A / B',
-  '정비고 · B 구역 →': 'Shed · Site B →',
-  '연결기 틈 · A / B →': 'Coupler Gap · A / B →',
-  '← 연결기 틈 · A / B': '← Coupler Gap · A / B',
-  '← A 구역 · 신호 취급소': '← Site A · Signal Box',
-  'B 구역 · 화물 계량소 →': 'Site B · Weigh Station →',
+  '← 건널목 / A 구역': '← Crossing / Site A',
+  '연결기 틈 / A / B': 'Coupler Gap / A / B',
+  '정비고 / B 구역 →': 'Shed / Site B →',
+  '연결기 틈 / A / B →': 'Coupler Gap / A / B →',
+  '← 연결기 틈 / A / B': '← Coupler Gap / A / B',
+  '← A 구역 / 신호 취급소': '← Site A / Signal Box',
+  'B 구역 / 화물 계량소 →': 'Site B / Weigh Station →',
   'A 구역 →': 'Site A →',
   '← B 구역': '← Site B',
   'B 구역 →': 'Site B →',
   '← 측선 야드': '← Siding Yard',
-  '← A 구역 · B 구역 →': '← Site A · Site B →',
-  '← B 구역 · 화물 계량소': '← Site B · Weigh Station',
+  '← A 구역 / B 구역 →': '← Site A / Site B →',
+  '← B 구역 / 화물 계량소': '← Site B / Weigh Station',
   '기관차 사업소': 'Locomotive Depot',
   '검수고': 'Inspection Shed',
-  '유류고 · 화기 엄금': 'Fuel Store · No Open Flames',
+  '유류고 / 화기 엄금': 'Fuel Store / No Open Flames',
   '화물 창고': 'Freight Warehouse',
   '정비고': 'Maintenance Shed',
   '선로반 대기소': 'Track Crew Hut',
   '화물 사무소': 'Freight Office',
   '신호 취급소': 'Signal Box',
   '역무동': 'Station Office',
-  '건널목 · 일단 정지': 'Level Crossing · Stop',
+  '건널목 / 일단 정지': 'Level Crossing / Stop',
   '연결기 틈\n횡단 주의': 'Coupler Gap\nCross With Care',
-  '계량 중 · 접근 금지': 'Weighing · Keep Clear',
+  '계량 중 / 접근 금지': 'Weighing / Keep Clear',
   '진로 제어반\n1번선 개통': 'Route Control\nTrack 1 Clear',
   '폐색 정상': 'Block Clear',
-  '계전기 A1 · 정상': 'Relay A1 · OK',
-  '계전기 A2 · 예비': 'Relay A2 · Standby',
+  '계전기 A1 / 정상': 'Relay A1 / OK',
+  '계전기 A2 / 예비': 'Relay A2 / Standby',
   '축전지 A3': 'Battery A3',
   '계량 단말 B\n화차 42.6 t': 'Weigh Terminal B\nWagon 42.6 t',
   '화물 단말 B-01': 'Cargo Terminal B-01',
   'B-02 송장 대기': 'B-02 Awaiting Waybill',
-  '화물 조차장 운전 취급실\nA 신호 취급소 · B 화물 계량소': 'Freight Yard Control Room\nA Signal Box · B Weigh Station'
+  '화물 조차장 운전 취급실\nA 신호 취급소 / B 화물 계량소': 'Freight Yard Control Room\nA Signal Box / B Weigh Station'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#18232d', fg = '#e8f1f7') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
 /** 구역 글자판: 노랑 바탕에 검은 글자. 다가오는 길에서 멀리서도 읽힌다 */
@@ -588,17 +588,17 @@ const siteSigns = [
 
 const wayfinding = [
   // 스폰 앞 막이벽: 왼쪽이 북쪽이다
-  sign(-31.35, 2.5, -3.7, '-x', 3.2, 0.62, '← 건널목 · A 구역'),
-  sign(-31.35, 2.5, 0, '-x', 3.2, 0.62, '연결기 틈 · A / B'),
-  sign(-31.35, 2.5, 3.7, '-x', 3.2, 0.62, '정비고 · B 구역 →'),
+  sign(-31.35, 2.5, -3.7, '-x', 3.2, 0.62, '← 건널목 / A 구역'),
+  sign(-31.35, 2.5, 0, '-x', 3.2, 0.62, '연결기 틈 / A / B'),
+  sign(-31.35, 2.5, 3.7, '-x', 3.2, 0.62, '정비고 / B 구역 →'),
   // 1번 측선 화차 옆구리: 세 길의 어귀
-  sign(-13.75, 2.5, -13, '-x', 3.2, 0.6, '← 건널목 · A 구역'),
-  sign(-13.75, 2.5, -5.6, '-x', 3, 0.6, '연결기 틈 · A / B →'),
-  sign(-13.75, 2.5, 5.6, '-x', 3, 0.6, '← 연결기 틈 · A / B'),
-  sign(-13.75, 2.5, 11.8, '-x', 3.2, 0.6, '정비고 · B 구역 →'),
+  sign(-13.75, 2.5, -13, '-x', 3.2, 0.6, '← 건널목 / A 구역'),
+  sign(-13.75, 2.5, -5.6, '-x', 3, 0.6, '연결기 틈 / A / B →'),
+  sign(-13.75, 2.5, 5.6, '-x', 3, 0.6, '← 연결기 틈 / A / B'),
+  sign(-13.75, 2.5, 11.8, '-x', 3.2, 0.6, '정비고 / B 구역 →'),
   // 화물 사무소 서쪽 벽: 틈을 나온 길이 여기서 갈린다
-  signA(11.45, 3.9, -3.6, '-x', 3.4, 0.62, '← A 구역 · 신호 취급소'),
-  signB(11.45, 3.9, 3.6, '-x', 3.4, 0.62, 'B 구역 · 화물 계량소 →'),
+  signA(11.45, 3.9, -3.6, '-x', 3.4, 0.62, '← A 구역 / 신호 취급소'),
+  signB(11.45, 3.9, 3.6, '-x', 3.4, 0.62, 'B 구역 / 화물 계량소 →'),
   signA(6.5, 2.6, -10.95, '+z', 2.2, 0.6, 'A 구역 →'),
   // 순환 통로: 화물 사무소 동쪽 벽
   signA(23.55, 3.2, -5, '+x', 2.2, 0.6, 'A 구역 →'),
@@ -607,14 +607,14 @@ const wayfinding = [
   signB(7.55, 3.95, 21.5, '-x', 2.2, 0.6, 'B 구역 →'),
   sign(-8.55, 3.95, 18, '+x', 2.4, 0.6, '← 측선 야드'),
   // 틈 앞 소형 컨테이너, 정비고 동문 맞은편 담
-  sign(5.45, 1.9, 0, '-x', 2.3, 0.6, '← A 구역 · B 구역 →', '#ffd21f', '#111418'),
-  signB(11.45, 2.7, 22, '-x', 2.8, 0.6, '← B 구역 · 화물 계량소')
+  sign(5.45, 1.9, 0, '-x', 2.3, 0.6, '← A 구역 / B 구역 →', '#ffd21f', '#111418'),
+  signB(11.45, 2.7, 22, '-x', 2.8, 0.6, '← B 구역 / 화물 계량소')
 ];
 
 const names = [
   sign(-39.55, 4.3, 0, '+x', 5.2, 1, '기관차 사업소', '#0d2a45', '#ffffff'),
   sign(-27.95, 4.7, 17.5, '+x', 3.2, 0.8, '검수고'),
-  warn(-27.95, 2.6, -16.6, '+x', 3.2, 0.7, '유류고 · 화기 엄금'),
+  warn(-27.95, 2.6, -16.6, '+x', 3.2, 0.7, '유류고 / 화기 엄금'),
   sign(-6.1, 4.4, 3.45, '-z', 3.4, 0.7, '화물 창고'),
   sign(-9.05, 4.5, 18, '-x', 2.6, 0.8, '정비고', '#0d2a45', '#ffffff'),
   sign(8.05, 4.5, 21.5, '+x', 2.4, 0.7, '정비고', '#0d2a45', '#ffffff'),
@@ -623,11 +623,11 @@ const names = [
   sign(17.5, 3.85, -22.75, '+z', 3.6, 0.7, '신호 취급소', '#0d2a45', '#ffffff'),
   sign(28.55, 3.95, 0, '-x', 2.6, 0.7, '역무동'),
   // 주의 표지
-  warn(-1.56, 2.35, -24.2, '-x', 2.4, 0.6, '건널목 · 일단 정지'),
-  warn(1.56, 2.35, -24.2, '+x', 2.4, 0.6, '건널목 · 일단 정지'),
+  warn(-1.56, 2.35, -24.2, '-x', 2.4, 0.6, '건널목 / 일단 정지'),
+  warn(1.56, 2.35, -24.2, '+x', 2.4, 0.6, '건널목 / 일단 정지'),
   sign(-1.5, 2.3, -2.75, '-x', 1.4, 0.6, '연결기 틈\n횡단 주의', '#ffd21f', '#111418'),
   sign(1.56, 2.3, 2.3, '+x', 1.4, 0.6, '연결기 틈\n횡단 주의', '#ffd21f', '#111418'),
-  warn(15.45, 2.1, 19.2, '-x', 2.6, 0.55, '계량 중 · 접근 금지'),
+  warn(15.45, 2.1, 19.2, '-x', 2.6, 0.55, '계량 중 / 접근 금지'),
   sign(28.55, 2.9, 0, '-x', 0.9, 0.9, '05:40', '#f4f1e8', '#111418')
 ];
 
@@ -635,15 +635,15 @@ const screens = [
   // A: 제어 탁자 위 벽, 계전기함
   screen(18.2, 2.05, -23.35, '+z', '진로 제어반\n1번선 개통', 1.7, 0.75),
   screen(19.9, 2.05, -23.35, '+z', '폐색 정상', 1.2, 0.5, GREEN),
-  screen(16.25, 1.7, -20, '+x', '계전기 A1 · 정상', 1.6, 0.42),
-  screen(19.2, 1.7, -14.85, '+z', '계전기 A2 · 예비', 1.6, 0.42),
+  screen(16.25, 1.7, -20, '+x', '계전기 A1 / 정상', 1.6, 0.42),
+  screen(19.2, 1.7, -14.85, '+z', '계전기 A2 / 예비', 1.6, 0.42),
   screen(16.75, 1.7, -11, '-x', '축전지 A3', 1.4, 0.42, AMBER),
   // B: 계량 콘솔, 단말함
   screen(20.57, 1.45, 16.1, '-x', '계량 단말 B\n화차 42.6 t', 1.5, 0.7, '#ff8fb8'),
   screen(12.95, 1.6, 21.9, '+x', '화물 단말 B-01', 1.5, 0.42, '#ff8fb8'),
   screen(21.7, 1.6, 20.75, '-z', 'B-02 송장 대기', 1.5, 0.42, '#ff8fb8'),
   // 역무동 현황판
-  sign(39.55, 2.8, 0, '-x', 6, 1.9, '화물 조차장 운전 취급실\nA 신호 취급소 · B 화물 계량소', '#06141c', '#9fe8ff')
+  sign(39.55, 2.8, 0, '-x', 6, 1.9, '화물 조차장 운전 취급실\nA 신호 취급소 / B 화물 계량소', '#06141c', '#9fe8ff')
 ];
 
 const decorList = [
@@ -761,7 +761,7 @@ export default {
   id: 'railyard',
   name: '화물 조차장',
   nameEn: 'Freight Yard',
-  desc: '본선에 선 화물 열차를 건널목·연결기 틈·정비고 세 곳으로만 건널 수 있는 새벽 조차장에서 신호 취급소(A)와 화물 계량소(B)를 놓고 싸우는 폭파 미션 맵.', descEn: 'Bomb defusal at dawn in a freight yard split by a train on the main line — cross only at the level crossing, the coupler gap or the shed — fighting over the signal box (A) and the weigh station (B).',
+  desc: '본선에 선 화물 열차를 건널목, 연결기 틈, 정비고 세 곳으로만 건널 수 있는 새벽 조차장에서 신호 취급소(A)와 화물 계량소(B)를 놓고 싸우는 폭파 미션 맵.', descEn: 'Bomb defusal at dawn in a freight yard split by a train on the main line — cross only at the level crossing, the coupler gap or the shed — fighting over the signal box (A) and the weigh station (B).',
   tag: '폭파 미션', tagEn: 'Bomb Defusal',
   size: { x: 80, z: 52 },
   rulesets: ['classic'],

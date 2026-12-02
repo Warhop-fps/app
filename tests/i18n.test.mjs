@@ -35,7 +35,7 @@ describe('언어 고르기', () => {
 });
 
 describe('표', () => {
-  test('모든 키가 한국어·영어 짝이고 {자리} 이름이 같으며 영역 사이에 중복이 없다', () => {
+  test('모든 키가 한국어, 영어 짝이고 {자리} 이름이 같으며 영역 사이에 중복이 없다', () => {
     assert.deepEqual(checkTables(TABLES), []);
     assert.equal(checkTables({ a: { 'a.x': ['가 {n}', 'X'] }, b: { 'a.x': ['가', 'X'], 'b.y': ['나', ''] } }).length, 3);
   });
@@ -58,7 +58,7 @@ describe('데이터 짝 칸', () => {
 });
 
 describe('표 밖 한글', () => {
-  test('주석·console·i18n-ok 줄은 세지 않고, 문자열과 정규식은 센다', () => {
+  test('주석, console, i18n-ok 줄은 세지 않고, 문자열과 정규식은 센다', () => {
     const src = [
       '// 주석', '/* 여러', '줄 주석 */ const a = 1;', "console.warn('경고');",
       "const b = '보임';", "const c = /[가-힣]/; // i18n-ok: 판별", 'const d = x / 2; // 나눗셈 뒤 주석', "const e = `템플릿 ${'안'}`;"

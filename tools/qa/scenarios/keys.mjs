@@ -17,7 +17,7 @@ const state = `({
 
 export default {
   name: 'keys',
-  title: '전체 화면 키 잠금(F11 · 일시정지 버튼 · Esc)',
+  title: '전체 화면 키 잠금(F11 / 일시정지 버튼 / Esc)',
   timeoutMs: 4 * 60 * 1000,
   async run(t) {
     t.setSection('창 화면: Ctrl 안내 배너');

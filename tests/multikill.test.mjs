@@ -79,7 +79,7 @@ describe('createMultiKill', () => {
   });
 });
 
-describe('단계표 · 안내 음성 · 그림의 id', () => {
+describe('단계표 / 안내 음성 / 그림의 id', () => {
   test('단계 id = 안내 음성 id = 음성 문장표 id = 그림 id', () => {
     assert.deepEqual([...VOICE_IDS], ids);
     assert.deepEqual(VOICE_LINES.map((l) => l.id), ids);
@@ -100,7 +100,7 @@ describe('단계표 · 안내 음성 · 그림의 id', () => {
     assert.equal(multiKillPalette('__proto__'), MULTI_KILL_ART.double);
   });
 
-  test('효과음 multi_kill · legend_kill이 있다', () => {
+  test('효과음 multi_kill / legend_kill이 있다', () => {
     assert.ok(SOUND_NAMES.includes('multi_kill'));
     assert.ok(SOUND_NAMES.includes('legend_kill'));
   });

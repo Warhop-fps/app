@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PASSWORD_MAX, cleanPassword, roomSecret } from '../js/net/secret.js';
 
-test('같은 방·비밀번호면 같은 hex 24자이고, 하나라도 다르면 다르다', async () => {
+test('같은 방, 비밀번호면 같은 hex 24자이고, 하나라도 다르면 다르다', async () => {
   const a = await roomSecret('room01', '1234');
   assert.match(a, /^[0-9a-f]{24}$/);
   assert.equal(await roomSecret('room01', '  1234  '), a, '앞뒤 공백은 뺀다');

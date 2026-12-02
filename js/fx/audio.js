@@ -219,9 +219,9 @@ function synth(sr, dur, seed) {
 }
 
 /* ───────────── 소리 정의 ─────────────
-   prio: 우선순위(높을수록 중요) · level: 기본 이득 · ref/roll/maxDist: 거리 감쇠(m)
-   muffle: 멀수록 강한 저역 통과 · send: 잔향 양 · max: 같은 소리 동시 상한 · vars: 변형 수
-   jit: 재생 속도 랜덤 폭 · ui: 항상 2D(비위치) */
+   prio: 우선순위(높을수록 중요) / level: 기본 이득 / ref/roll/maxDist: 거리 감쇠(m)
+   muffle: 멀수록 강한 저역 통과 / send: 잔향 양 / max: 같은 소리 동시 상한 / vars: 변형 수
+   jit: 재생 속도 랜덤 폭 / ui: 항상 2D(비위치) */
 const DEFS = {
   rifle: { dur: 0.6, prio: 6, level: 0.8, ref: 8, maxDist: 260, muffle: 1, send: 0.2, max: 6, vars: 3, jit: 0.035,
     r: (S) => S.noise({ dur: 0.03, a: 0.0003, d: 0.005, hp: 1800, g: 1 })

@@ -133,7 +133,7 @@ describe('순위', () => {
   });
 });
 
-describe('경기(match) 환경 피해·회복', () => {
+describe('경기(match) 환경 피해, 회복', () => {
   test('claimHazard는 킬을 주지 않고, heal은 최대 체력까지', () => {
     const m = createMatch({ rules: { mode: 'ffa', killTarget: 50, loadoutMs: 0, spawnProtectMs: 0 }, players: [{ id: 'a' }, { id: 'b', bot: true }] });
     m.start();
@@ -194,20 +194,20 @@ describe('출발 지점', () => {
 });
 
 describe('멀티 방 맵 목록', () => {
-  test('배틀로얄 전용 맵은 멀티 방(팀전·개인전·폭파 미션) 목록에 없고, br 칸이 있는 일반 맵은 남는다', () => {
+  test('배틀로얄 전용 맵은 멀티 방(팀전, 개인전, 폭파 미션) 목록에 없고, br 칸이 있는 일반 맵은 남는다', () => {
     for (const mode of ['team', 'ffa', 'bomb']) assert.ok(!lobbyMaps(MAP_LIST, mode, 'classic').some((m) => m.brOnly), mode);
     assert.ok(lobbyMaps(MAP_LIST, 'team', 'classic').some((m) => m.id === 'tankfarm'));
   });
 });
 
-describe('맵·보상', () => {
+describe('맵, 보상', () => {
   test('탱크 팜 br 칸: 격자 안 보급 100곳 이상, 출발 24곳 이상', () => {
     const b = brMapData(tankfarm);
     assert.ok(b);
     assert.ok(b.loot.length >= 100);
     assert.ok(b.spawns.length >= 24);
   });
-  test('배틀로얄 보상: 우승·상위 3위', () => {
+  test('배틀로얄 보상: 우승, 상위 3위', () => {
     const win = matchReward({ mode: 'br', win: true, placement: 1, players: 12, kills: 2 });
     assert.ok(win.breakdown.some((r) => r.label === '최후의 1인'));
     const third = matchReward({ mode: 'br', placement: 3, players: 12 });

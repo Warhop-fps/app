@@ -71,7 +71,7 @@ function plantA(m, pos, id = 'a1') {
 /* ============================================================ mission.js */
 
 describe('미션 도우미', () => {
-  test('normalizeMission: 구역·진영 스폰을 읽고 이상한 값을 버린다', () => {
+  test('normalizeMission: 구역, 진영 스폰을 읽고 이상한 값을 버린다', () => {
     const m = normalizeMission({ mission: { ...MISSION, sites: [...MISSION.sites, { id: 'A', x: 1, z: 1, w: 2, d: 2 }, { x: 'x' }] } });
     assert.equal(m.sites.length, 2);
     assert.deepEqual(m.sites.map((s) => s.id), ['A', 'B']);
@@ -133,7 +133,7 @@ describe('미션 도우미', () => {
 /* ============================================================ match.js */
 
 describe('폭파 미션 경기', () => {
-  test('규칙 기본값: 1:40, 5판 3선승, 클래식 고정, 설치 3초·해체 5초·폭발 35초', () => {
+  test('규칙 기본값: 1:40, 5판 3선승, 클래식 고정, 설치 3초, 해체 5초, 폭발 35초', () => {
     const { m } = bombMatch({ rules: { ruleset: 'knife' } });
     assert.equal(m.rules.mode, 'bomb');
     assert.equal(m.rules.ruleset, 'classic');
@@ -244,7 +244,7 @@ describe('폭파 미션 경기', () => {
     assert.deepEqual([roundEnd(ev2).winner, roundEnd(ev2).reason], ['owner', 'elimination']);
   });
 
-  test('설치 뒤 공격이 전멸해도 폭발·해체까지 이어진다. 설치 뒤 수비 전멸은 공격 승', () => {
+  test('설치 뒤 공격이 전멸해도 폭발, 해체까지 이어진다. 설치 뒤 수비 전멸은 공격 승', () => {
     const { m, pos } = bombMatch();
     toLive(m);
     plantA(m, pos);
@@ -392,7 +392,7 @@ describe('폭파 미션 경기', () => {
     assert.ok(ev2.some((e) => e.type === 'matchEnd' && e.reason === 'forfeit'), '공격 팀이 모두 나가면 상대 승');
   });
 
-  test('수류탄이 터져도 던진 뒤에 시작한 설치·해체는 이어진다(던질 때의 취소는 세션이 보낸다)', () => {
+  test('수류탄이 터져도 던진 뒤에 시작한 설치, 해체는 이어진다(던질 때의 취소는 세션이 보낸다)', () => {
     const { m, pos } = bombMatch();
     toLive(m);
     pos.a1 = A.slice();
@@ -480,7 +480,7 @@ describe('폭파 미션 경기', () => {
     assert.ok(JSON.stringify(m.snapshot()).length < 1800);
   });
 
-  test('restoreMatch: 점수·진영을 이어 그 라운드를 처음부터 다시 한다', () => {
+  test('restoreMatch: 점수, 진영을 이어 그 라운드를 처음부터 다시 한다', () => {
     const { m, pos } = bombMatch({ carrier: null });
     toLive(m);
     // 1·2라운드: 시간 종료(수비 charterer 승)

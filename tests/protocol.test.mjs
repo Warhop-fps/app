@@ -87,7 +87,7 @@ describe('히트 주장', () => {
     assert.equal(d.shotId, null);
   });
 
-  test('이상한 count·shotId는 보낼 때도 받을 때도 걸러진다', () => {
+  test('이상한 count, shotId는 보낼 때도 받을 때도 걸러진다', () => {
     for (const bad of [0, -3, 'x', null, undefined, NaN, {}, []]) {
       assert.equal(decodeHit(wire(encodeHit(1, { ...base, count: bad }))).count, 1, String(bad));
       assert.equal(decodeHit([1, 'v', 0, 'w', 100, 0, 5, bad]).count, 1, String(bad));
@@ -106,7 +106,7 @@ describe('히트 주장', () => {
     assert.deepEqual(d, { id: 3, victimId: 'v', part: 'foot', weaponId: 'sr_bolt', dist: 150, kind: 'shot', shotT: 99, count: 1, shotId: null });
   });
 
-  test('모르는 부위·종류는 기본값이나 잘린 글자로 온다', () => {
+  test('모르는 부위, 종류는 기본값이나 잘린 글자로 온다', () => {
     assert.equal(decodeHit([1, 'v', 99, 'w', 0, 0, 0]).part, 'body');
     assert.equal(decodeHit([1, 'v', -1, 'w', 0, 0, 0]).part, 'body');
     assert.equal(decodeHit([1, 'v', 1.5, 'w', 0, 0, 0]).part, 'body');
@@ -123,7 +123,7 @@ describe('히트 주장', () => {
     ]) assert.equal(decodeHit(bad), null, JSON.stringify(bad));
   });
 
-  test('거리는 cm로 싣고 음수·큰 값을 자른다', () => {
+  test('거리는 cm로 싣고 음수, 큰 값을 자른다', () => {
     assert.equal(encodeHit(1, { ...base, dist: 1.234 })[4], 123);
     assert.equal(decodeHit(wire(encodeHit(1, { ...base, dist: -5 }))).dist, 0);
     assert.equal(decodeHit([1, 'v', 0, 'w', -500, 0, 0]).dist, 0);
@@ -249,14 +249,14 @@ describe('다른 메시지 왕복', () => {
     assert.deepEqual(decodeMessage(EV.chat, [5, '팀', 1]), { type: 'chat', data: { id: 5, text: '팀', scope: 'team' } });
   });
 
-  test('핑·퐁', () => {
+  test('핑, 퐁', () => {
     assert.deepEqual(decodePing(wire(encodePing(1, 100, 200))), { pid: 1, t0: 100, d0: 200 });
     assert.deepEqual(decodePing(wire(encodePing(1, 100))), { pid: 1, t0: 100, d0: null });
     assert.deepEqual(decodePing(wire(encodePong(1, 100, 110, 120, 130, 5))), { pid: 1, t0: 100, t1: 110, t2: 120, d2: 130, e0: 5 });
     assert.equal(decodePing([1]), null);
   });
 
-  test('각도·벡터·바이트 도우미', () => {
+  test('각도, 벡터, 바이트 도우미', () => {
     assert.ok(Math.abs(wrapAngle(Math.PI * 3) - Math.PI) < 1e-9);
     assert.equal(wrapAngle('x'), 0);
     assert.deepEqual(vec3({ x: 1, y: 'x', z: 3 }), [1, 0, 3]);
@@ -267,7 +267,7 @@ describe('다른 메시지 왕복', () => {
   });
 });
 
-describe('경기 스냅샷·이벤트', () => {
+describe('경기 스냅샷, 이벤트', () => {
   const liveTeam = (rules) => {
     const m = createMatch({ rules: { loadoutMs: 0, ...rules }, players: [{ id: 'a', name: '갑', team: 'owner' }, { id: 'b', name: '을', team: 'charterer' }], seed: 1 });
     m.start();
@@ -275,7 +275,7 @@ describe('경기 스냅샷·이벤트', () => {
     return m;
   };
 
-  test('damage·kill 이벤트의 새 칸이 그대로 간다', () => {
+  test('damage, kill 이벤트의 새 칸이 그대로 간다', () => {
     const m = liveTeam({ ruleset: 'sniper' });
     const half = m.claimHit({ attackerId: 'a', victimId: 'b', weaponId: 'sr_bolt', part: 'foot', dist: 90, t: 1000000, shotId: 1 });
     const d = decodeMatchEvent(wire(encodeMatchEvent(4, half[0])));
@@ -363,7 +363,7 @@ describe('경기 스냅샷·이벤트', () => {
   });
 });
 
-describe('좀비 물량 막기: C4 수류탄·검기 주장', () => {
+describe('좀비 물량 막기: C4 수류탄, 검기 주장', () => {
   /** C4를 더하기 전의 decodeGrenade(옛 클라이언트가 받는 모양) */
   function oldDecodeGrenade(a) {
     if (!Array.isArray(a) || a.length < 8) return null;
@@ -394,7 +394,7 @@ describe('좀비 물량 막기: C4 수류탄·검기 주장', () => {
     assert.equal(decodeGrenade(wire(encodeGrenade(1, { pos: [0, 0, 0], vel: [0, 0, 0], t: 0, kind: 'c4' }))).fuse, 0.05);
   });
 
-  test('종류 번호 표는 앞 순서를 유지하고 유탄·로켓·손 수류탄은 예전과 같은 모양이다', () => {
+  test('종류 번호 표는 앞 순서를 유지하고 유탄, 로켓, 손 수류탄은 예전과 같은 모양이다', () => {
     assert.deepEqual([...GRENADE_KIND_CODES], ['', 'gl', 'rocket', 'c4', 'gravity', 'stake', 'axe', 'bolt', 'smoke', 'flash']);
     // 연막탄·섬광탄(모든 모드)은 뒤에 더한 번호 8·9로 신관과 함께 왕복한다
     assert.equal(decodeGrenade(wire(encodeGrenade(4, { pos: [1, 2, 3], vel: [4, 5, 6], t: 9, kind: 'smoke', fuse: 1.5 }))).kind, 'smoke');
@@ -420,7 +420,7 @@ describe('좀비 물량 막기: C4 수류탄·검기 주장', () => {
     assert.equal(decodeGrenade([3, 100, 0, 0, 0, 0, 0, 5, 2, 3000]).kind, 'rocket');
   });
 
-  test('모르는 종류 번호·깨진 끝 칸은 손 수류탄으로 받는다', () => {
+  test('모르는 종류 번호, 깨진 끝 칸은 손 수류탄으로 받는다', () => {
     const head = [1, 0, 0, 0, 0, 0, 0, 5];
     for (const tail of [[10, 1000], [-1, 1000], [0, 1000], [11, 1000], ['c4', 1000], [3, 'x'], [3, null], [3], [NaN, 1000], [1e300, 1000]]) {
       const d = decodeGrenade(head.concat(tail));
@@ -428,7 +428,7 @@ describe('좀비 물량 막기: C4 수류탄·검기 주장', () => {
       assert.equal(d.kind, undefined, JSON.stringify(tail));
       assert.equal(d.fuse, undefined, JSON.stringify(tail));
     }
-    assert.equal(decodeGrenade(head.concat([3.7, 2500])).kind, 'c4', '정수로 자른다(유탄·로켓과 같게)');
+    assert.equal(decodeGrenade(head.concat([3.7, 2500])).kind, 'c4', '정수로 자른다(유탄, 로켓과 같게)');
   });
 
   test('옛 디코더는 C4를 손 수류탄으로 받는다(앞 8칸은 그대로라 깨지지 않는다)', () => {
@@ -444,7 +444,7 @@ describe('좀비 물량 막기: C4 수류탄·검기 주장', () => {
     }
   });
 
-  test('검기·질풍검 주장 종류: 뒤에만 더했고 앞 코드는 그대로다', () => {
+  test('검기, 질풍검 주장 종류: 뒤에만 더했고 앞 코드는 그대로다', () => {
     assert.deepEqual(KIND_CODES.slice(0, 5), OLD_KINDS);
     assert.equal(KIND_CODES.indexOf('wave'), 5);
     assert.equal(KIND_CODES.indexOf('waveStab'), 6);
@@ -472,7 +472,7 @@ describe('좀비 물량 막기: C4 수류탄·검기 주장', () => {
     assert.equal(OLD_KINDS[a[5]] === undefined ? 'shot' : OLD_KINDS[a[5]], 'shot');
   });
 
-  test('깨뜨린 C4·검기 메시지도 던지지 않는다', () => {
+  test('깨뜨린 C4, 검기 메시지도 던지지 않는다', () => {
     let seed = 777;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const junk = GARBAGE.filter((g) => typeof g !== 'function' && typeof g !== 'symbol');

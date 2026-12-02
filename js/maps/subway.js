@@ -136,8 +136,8 @@ const decor = [
   // 선로 레일(충돌 없는 관)
   ...[-1, 1].flatMap((s) => [-0.75, 0.75].map((o) => ({ type: 'pipe', from: [-HALF_X, TRACK_Y + 0.07, s * 8 + o], to: [HALF_X, TRACK_Y + 0.07, s * 8 + o], r: 0.05, mat: 'steel' }))),
   // 역 이름판과 안내
-  { type: 'sign', x: -15, y: 3.3, z: -HALL_Z + 0.06, rotY: 0, w: 6, h: 0.9, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
-  { type: 'sign', x: 15, y: 3.3, z: HALL_Z - 0.06, rotY: Math.PI, w: 6, h: 0.9, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
+  { type: 'sign', x: -15, y: 3.3, z: -HALL_Z + 0.06, rotY: 0, w: 6, h: 0.9, text: '한빛 환승역 / Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
+  { type: 'sign', x: 15, y: 3.3, z: HALL_Z - 0.06, rotY: Math.PI, w: 6, h: 0.9, text: '한빛 환승역 / Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'sign', x: 0, y: 3.55, z: -HALL_Z + 0.06, rotY: 0, w: 3, h: 0.5, text: '2호선 환승 ↑', textEn: 'Transfer to Line 2 ↑', bg: '#2f9b3c', fg: '#ffffff' },
   { type: 'sign', x: 0, y: 3.55, z: HALL_Z - 0.06, rotY: Math.PI, w: 3, h: 0.5, text: '7호선 환승 ↓', textEn: 'Transfer to Line 7 ↓', bg: '#6b6b25', fg: '#ffffff' },
   { type: 'banner', x: -26.45, y: 2.2, z: 0, rotY: Math.PI / 2, w: 2.6, h: 1, text: '운행 중단', textEn: 'Out of Service', bg: '#a3201b', fg: '#fff3e6' },
@@ -167,10 +167,10 @@ const people = [
 
 // 좀비 문: 굴 넷(승강장 쪽 벽 뒤, 선로 바닥)과 환승 통로 둘(꺾인 끝)
 const GATES = [
-  { id: 'tunnel_nw', name: '북쪽 선로 서쪽 터널', nameEn: 'North Track · West Tunnel', x: -31.8, z: -TRACK_IN - 0.8, rotY: look(-31.8, -6.3, -31.8, -9) },
-  { id: 'tunnel_ne', name: '북쪽 선로 동쪽 터널', nameEn: 'North Track · East Tunnel', x: 31.8, z: -TRACK_IN - 0.8, rotY: look(31.8, -6.3, 31.8, -9) },
-  { id: 'tunnel_sw', name: '남쪽 선로 서쪽 터널', nameEn: 'South Track · West Tunnel', x: -31.8, z: TRACK_IN + 0.8, rotY: look(-31.8, 6.3, -31.8, 9) },
-  { id: 'tunnel_se', name: '남쪽 선로 동쪽 터널', nameEn: 'South Track · East Tunnel', x: 31.8, z: TRACK_IN + 0.8, rotY: look(31.8, 6.3, 31.8, 9) },
+  { id: 'tunnel_nw', name: '북쪽 선로 서쪽 터널', nameEn: 'North Track / West Tunnel', x: -31.8, z: -TRACK_IN - 0.8, rotY: look(-31.8, -6.3, -31.8, -9) },
+  { id: 'tunnel_ne', name: '북쪽 선로 동쪽 터널', nameEn: 'North Track / East Tunnel', x: 31.8, z: -TRACK_IN - 0.8, rotY: look(31.8, -6.3, 31.8, -9) },
+  { id: 'tunnel_sw', name: '남쪽 선로 서쪽 터널', nameEn: 'South Track / West Tunnel', x: -31.8, z: TRACK_IN + 0.8, rotY: look(-31.8, 6.3, -31.8, 9) },
+  { id: 'tunnel_se', name: '남쪽 선로 동쪽 터널', nameEn: 'South Track / East Tunnel', x: 31.8, z: TRACK_IN + 0.8, rotY: look(31.8, 6.3, 31.8, 9) },
   { id: 'transfer_n', name: '북쪽 환승 통로', nameEn: 'North Transfer Passage', x: -12.2, z: -16.2, rotY: look(-12.2, -16.2, 0, -16.2) },
   { id: 'transfer_s', name: '남쪽 환승 통로', nameEn: 'South Transfer Passage', x: 12.2, z: 16.2, rotY: look(12.2, 16.2, 0, 16.2) }
 ];

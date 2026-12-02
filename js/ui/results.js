@@ -58,7 +58,7 @@ export function bombRoundInfo(r) {
   const reason = r.reason || (why ? why.label : '');
   const won = r.winner === 'draw' ? '' : bombSide(r.winner, r.attack);
   const side = won ? t('results.sideWin', { side: SIDE_NAME[won] }) : '';
-  const title = [`R${r.n}`, reason && (why ? `${why.icon} ${reason}` : reason), side, r.attack ? t('results.teamAttack', { team: TEAMS[r.attack].name }) : ''].filter(Boolean).join(' · ');
+  const title = [`R${r.n}`, reason && (why ? `${why.icon} ${reason}` : reason), side, r.attack ? t('results.teamAttack', { team: TEAMS[r.attack].name }) : ''].filter(Boolean).join(' / ');
   return { icon: why ? why.icon : '', reason, won, side, title };
 }
 
@@ -243,7 +243,7 @@ export function createResults(ctx) {
     let v = '';
     if (me) v = winner && (winner.me || (winner.id != null && winner.id === me.id)) ? t('results.youWon') : t('results.myRank', { rank: me.rank, total: rows.length });
     const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);
-    setText(verdict, [v, m && m.name].filter(Boolean).join(' · '));
+    setText(verdict, [v, m && m.name].filter(Boolean).join(' / '));
 
     // 시상대: 2위 · 1위 · 3위 순서로 놓는다
     const top3 = rows.slice(0, 3);
@@ -273,7 +273,7 @@ export function createResults(ctx) {
     setText(titleEl, t('results.zombieTitle', { stage }));
     setText(scoreEl, cleared ? t('results.zombieCleared', { cleared, time: fmtMs(p.ms) }) : t('results.zombieSurvived', { time: fmtMs(p.ms) }));
     const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);
-    setText(verdict, [p.newBest ? t('results.newBest') : best ? t('results.best', { best }) : '', m && m.name].filter(Boolean).join(' · '));
+    setText(verdict, [p.newBest ? t('results.newBest') : best ? t('results.best', { best }) : '', m && m.name].filter(Boolean).join(' / '));
     // 고른 카드(내 것): 왼쪽 칸 · 기록 요약: 오른쪽 칸
     const cards = Array.isArray(p.cards) ? p.cards : [];
     rounds.replaceChildren(...(cards.length ? cards.map((c) => h('li', { class: 'sk-res-round sk-res-card', title: c.desc || null, style: { '--cd-color': c.color || '#c9d4e0' } },
@@ -323,7 +323,7 @@ export function createResults(ctx) {
     setText(scoreEl, me ? t('results.brScore', { kills: me.kills, time: fmtMs(me.survivedMs) }) : '');
     const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);
     const wn = p.winnerName || '';
-    setText(verdict, [won ? t('results.brBeatAll') : wn ? t('results.brWinner', { name: wn }) : t('results.brUndecided'), m && m.name].filter(Boolean).join(' · '));
+    setText(verdict, [won ? t('results.brBeatAll') : wn ? t('results.brWinner', { name: wn }) : t('results.brUndecided'), m && m.name].filter(Boolean).join(' / '));
     summary.hidden = !me;
     if (me) {
       summary.replaceChildren(...[[t('results.colRank'), `#${me.place} / ${total}`], [t('results.kills'), me.kills], [t('results.brSurvived'), fmtMs(me.survivedMs)], [t('results.colHead'), me.head]]
@@ -399,12 +399,12 @@ export function createResults(ctx) {
 
     el.dataset.winner = winner;
     setText(titleEl, winner === 'draw' ? t('results.draw') : t('results.teamWins', { team: TEAMS[winner].name }));
-    setText(scoreEl, (bomb ? t('results.bombPrefix') + ' · ' : '') + t('results.scoreLine', { blue: Math.floor(num(sc.owner, 0)), red: Math.floor(num(sc.charterer, 0)) }));
+    setText(scoreEl, (bomb ? t('results.bombPrefix') + ' / ' : '') + t('results.scoreLine', { blue: Math.floor(num(sc.owner, 0)), red: Math.floor(num(sc.charterer, 0)) }));
     let v = '';
     if (myTeam && winner !== 'draw') v = myTeam === winner ? t('results.teamWon') : t('results.teamLost');
     else if (winner === 'draw') v = t('results.noWinner');
     const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);
-    setText(verdict, [v, m && m.name].filter(Boolean).join(' · '));
+    setText(verdict, [v, m && m.name].filter(Boolean).join(' / '));
 
     const rs = normRounds(p.rounds);
     rounds.replaceChildren(...(rs.length ? rs.map((r) => roundItem(r, bomb))

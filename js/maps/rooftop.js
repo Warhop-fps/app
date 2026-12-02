@@ -252,10 +252,10 @@ const decor = [
   ...decorHalf,
   ...rotate180(decorHalf),
   // 계단실 표지(팀 색)
-  { type: 'sign', x: -0.9, y: 2.2, z: -8.67, rotY: 0, w: 2.2, h: 0.5, text: '옥상 출입 · 1동', textEn: 'Roof Access · Bldg 1', bg: '#1f3a6e', fg: '#ffe9b8' },
-  { type: 'sign', x: 0.9, y: 2.2, z: 8.67, rotY: PI, w: 2.2, h: 0.5, text: '옥상 출입 · 2동', textEn: 'Roof Access · Bldg 2', bg: '#7a3a12', fg: '#ffe9b8' },
+  { type: 'sign', x: -0.9, y: 2.2, z: -8.67, rotY: 0, w: 2.2, h: 0.5, text: '옥상 출입 / 1동', textEn: 'Roof Access / Bldg 1', bg: '#1f3a6e', fg: '#ffe9b8' },
+  { type: 'sign', x: 0.9, y: 2.2, z: 8.67, rotY: PI, w: 2.2, h: 0.5, text: '옥상 출입 / 2동', textEn: 'Roof Access / Bldg 2', bg: '#7a3a12', fg: '#ffe9b8' },
   // 이웃 건물 간판
-  { type: 'sign', x: 17.94, y: 0.6, z: 2, rotY: -PI / 2, w: 4.2, h: 1, text: '세탁 · 수선', textEn: 'Laundry · Alterations', bg: '#160d24', fg: '#ff6fb0' },
+  { type: 'sign', x: 17.94, y: 0.6, z: 2, rotY: -PI / 2, w: 4.2, h: 1, text: '세탁 / 수선', textEn: 'Laundry / Alterations', bg: '#160d24', fg: '#ff6fb0' },
   { type: 'sign', x: -17.94, y: 0.6, z: -2, rotY: PI / 2, w: 4.2, h: 1, text: '24시 국밥', textEn: '24H Gukbap', bg: '#0c1a24', fg: '#5ff0ff' },
   { type: 'sign', x: 23.5, y: 7.2, z: -16, rotY: 0, w: 5, h: 1.2, text: '별빛 피아노', textEn: 'Starlight Piano', bg: '#120e22', fg: '#ffd166' },
   { type: 'sign', x: -23.5, y: 7.2, z: 16, rotY: PI, w: 5, h: 1.2, text: '달동네 사진관', textEn: 'Hillside Photo Studio', bg: '#120e22', fg: '#9ff5d2' }

@@ -146,10 +146,10 @@ const decorHalf = [
   // 가림막 바깥쪽(공터 쪽)과 울타리 안쪽의 공사장 표지
   notice('+x', -12.85, -3, 1.7, 2.4, 0.6, '안전 제일'),
   notice('+x', -12.85, 3, 1.7, 2.4, 0.6, '안전모 착용'),
-  sign('+z', -HALF_Z + FENCE_T, -9, 2.05, 5.2, 0.8, '재개발 예정 구역 · 관계자 외 출입 금지', '#8f241f', '#f6efe0'),
+  sign('+z', -HALF_Z + FENCE_T, -9, 2.05, 5.2, 0.8, '재개발 예정 구역 / 관계자 외 출입 금지', '#8f241f', '#f6efe0'),
   sign('+x', -HALF_X + FENCE_T, 8.5, 2, 3, 0.7, '자재 적치장', '#27333d', '#f1e9d0'),
   // 덤프트럭 짐칸 옆판
-  sign('-z', 6.75, -5.9, 1.56, 2.6, 0.5, '흙 · 골재 운반', '#30414c', '#f1e9d0'),
+  sign('-z', 6.75, -5.9, 1.56, 2.6, 0.5, '흙 / 골재 운반', '#30414c', '#f1e9d0'),
   // 울타리 귀퉁이 작업등(빛나는 구)과 기둥
   { type: 'pipe', from: [-17.5, 0, -12.5], to: [-17.5, 5.2, -12.5], r: 0.06, mat: 'steel' },
   { type: 'light', x: -17.2, y: 5.3, z: -12.2, color: '#ffe2b0', intensity: 1.1, dist: 16 },
@@ -193,9 +193,9 @@ const SIGN_EN = {
   '레드': 'RED',
   '안전 제일': 'Safety First',
   '안전모 착용': 'Hard Hats Required',
-  '재개발 예정 구역 · 관계자 외 출입 금지': 'Redevelopment Zone · Authorized Personnel Only',
+  '재개발 예정 구역 / 관계자 외 출입 금지': 'Redevelopment Zone / Authorized Personnel Only',
   '자재 적치장': 'Material Yard',
-  '흙 · 골재 운반': 'Soil · Aggregate'
+  '흙 / 골재 운반': 'Soil / Aggregate'
 };
 const withEn = (d) => (SIGN_EN[d.text] ? { ...d, textEn: SIGN_EN[d.text] } : d);
 

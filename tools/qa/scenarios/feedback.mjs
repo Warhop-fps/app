@@ -69,7 +69,7 @@ async function waitNode(cond, timeoutMs, label) {
 
 export default {
   name: 'feedback',
-  title: '건의함: 메뉴·일시정지에서 보내기 · 중복 거절 · 운영자 답 표시 · 닫힌 서버 · 휴대폰 폭',
+  title: '건의함: 메뉴, 일시정지에서 보내기 / 중복 거절 / 운영자 답 표시 / 닫힌 서버 / 휴대폰 폭',
   timeoutMs: 6 * 60 * 1000,
   async run(t) {
     const fake = await startFakeSupabase({});
@@ -111,9 +111,9 @@ export default {
       t.check(/보냈어요/.test(st.status) && st.text === '', '보냈다고 알리고 글 칸을 비운다', st);
       t.check(fake.feedback.length === 1, '서버에 한 건이 들어간다', fake.feedback.length);
       const sent = fake.feedback[0] || {};
-      t.check(sent.kind === 'bug' && sent.body === '중계 기지 B 구역 계단을 오르면\n\n벽에 끼어요', '정리한 본문(줄 끝 공백·긴 빈 줄)과 종류가 간다', sent.body);
-      t.check(sent.info && sent.info.where === 'menu' && sent.info.ver && /^\d+x\d+$/.test(sent.info.scr) && sent.info.touch === false && /\S/.test(sent.info.br), '진단 정보: 연 곳·버전·화면 크기·터치·브라우저', sent.info);
-      t.check(!('mode' in (sent.info || {})) && !('map' in (sent.info || {})), '메뉴에서 보내면 모드·맵은 없다', sent.info);
+      t.check(sent.kind === 'bug' && sent.body === '중계 기지 B 구역 계단을 오르면\n\n벽에 끼어요', '정리한 본문(줄 끝 공백, 긴 빈 줄)과 종류가 간다', sent.body);
+      t.check(sent.info && sent.info.where === 'menu' && sent.info.ver && /^\d+x\d+$/.test(sent.info.scr) && sent.info.touch === false && /\S/.test(sent.info.br), '진단 정보: 연 곳, 버전, 화면 크기, 터치, 브라우저', sent.info);
+      t.check(!('mode' in (sent.info || {})) && !('map' in (sent.info || {})), '메뉴에서 보내면 모드, 맵은 없다', sent.info);
       await page.waitFor(`document.querySelectorAll('.sk-feedback .sk-fb-item').length === 1`, 5000, { label: '목록에 한 건' });
       st = await page.fn(sheetState);
       t.check(st.items.length === 1 && st.items[0].kind === '버그' && st.items[0].status === '접수' && st.items[0].reply === null, '내가 보낸 건의가 목록에 접수로 보인다', st.items);
@@ -169,11 +169,11 @@ export default {
       await page.type('다리는 두 방이면 좋겠어요');
       st = await page.fn(sheetState);
       t.check(st.text.startsWith('brg 1 저격총') && st.text.includes('\n다리는'), '친 글자가 글 칸에 들어간다(Enter는 줄바꿈)', st.text);
-      t.check(!(await page.eval('__qa.ui.isVisible("emotes")')) && (await page.eval('__qa.ui.isVisible("pause")')), '글을 쳐도 이모트 휠·게임 조작이 열리지 않는다');
+      t.check(!(await page.eval('__qa.ui.isVisible("emotes")')) && (await page.eval('__qa.ui.isVisible("pause")')), '글을 쳐도 이모트 휠, 게임 조작이 열리지 않는다');
       await page.click('.sk-pause .sk-feedback .sk-fb-send');
       await page.waitFor(`document.querySelector('.sk-pause .sk-feedback .sk-fb-status').dataset.tone === 'good'`, 8000, { label: '일시정지에서 보냄' });
       const second = fake.feedback[1] || {};
-      t.check(second.kind === 'balance' && second.info && second.info.where === 'pause' && typeof second.info.mode === 'string' && typeof second.info.map === 'string', '일시정지에서 보내면 연 곳·모드·맵이 함께 간다', second.info);
+      t.check(second.kind === 'balance' && second.info && second.info.where === 'pause' && typeof second.info.mode === 'string' && typeof second.info.map === 'string', '일시정지에서 보내면 연 곳, 모드, 맵이 함께 간다', second.info);
       await t.shot('pause-sheet');
       await page.press('Escape');
       await page.waitFor(`!document.querySelector('.sk-pause .sk-modal:not([hidden])')`, 3000, { label: '시트 닫힘' });

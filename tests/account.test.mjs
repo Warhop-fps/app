@@ -2084,7 +2084,7 @@ describe('supabase/schema.sql', () => {
     for (const id of ZOMBIE_ONLY) assert.ok(!m[0].includes(`'${id}'`), id);
   });
 
-  test('fps_features는 캐릭터 구매·건의함을 열고 서버 가격표를 알린다(클라이언트가 읽는 모양 { ok:true, avatars:true, feedback:true, prices })', () => {
+  test('fps_features는 캐릭터 구매, 건의함을 열고 서버 가격표를 알린다(클라이언트가 읽는 모양 { ok:true, avatars:true, feedback:true, prices })', () => {
     const m = code.match(/function public\.fps_features\(\)[\s\S]*?\$\$;/);
     assert.ok(m, 'fps_features 정의');
     assert.ok(m[0].includes("jsonb_build_object('ok', true, 'avatars', true, 'feedback', true, 'prices', public.fps_price_table(), 'delta', true)"), m[0]);
@@ -2159,7 +2159,7 @@ describe('supabase/schema.sql', () => {
     assert.match(code, /name_key text not null unique/);
   });
 
-  test('RPC는 SECURITY DEFINER이고 anon·authenticated만 실행할 수 있다', () => {
+  test('RPC는 SECURITY DEFINER이고 anon, authenticated만 실행할 수 있다', () => {
     for (const [name, args] of Object.entries(RPCS)) {
       assert.ok(functionHead(name).includes('security definer set search_path = public, extensions'), name);
       assert.ok(code.includes(`revoke all on function public.${name}(${args}) from public;`), name);
@@ -2183,7 +2183,7 @@ describe('supabase/schema.sql', () => {
     assert.match(m[0], /exception when unique_violation then\s+return jsonb_build_object\('ok', false, 'error', 'NAME_TAKEN'\)/);
   });
 
-  test('토큰은 해시만 저장하고 순위표는 이름·킬·승리·포인트만 내보낸다', () => {
+  test('토큰은 해시만 저장하고 순위표는 이름, 킬, 승리, 포인트만 내보낸다', () => {
     assert.ok(!/p_token\s+(?:text\s+)?(?:not null\s+)?unique/i.test(code));
     assert.match(code, /encode\(digest\(p_token, 'sha256'\), 'hex'\)/);
     const m = code.match(/function public\.fps_top_players[\s\S]*?\$\$;/);

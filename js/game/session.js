@@ -2285,14 +2285,14 @@ export function createSession(options = {}) {
       const atk = (ev && ev.attack) || (v && v.attack) || null;
       const swap = round === ((v && v.rules && v.rules.swapAfter) || 2) + 1;
       const side = c.team ? (c.team === atk ? t('room.sideAttack') : t('room.sideDefense')) : t('room.spectating');
-      const sub = `${side}${mp.length ? t('room.matchPointSuffix', { teams: mp.map((tm) => TEAM_NAME[tm]).join(' · ') }) : ''}`;
+      const sub = `${side}${mp.length ? t('room.matchPointSuffix', { teams: mp.map((tm) => TEAM_NAME[tm]).join(' / ') }) : ''}`;
       H('center', swap ? t('room.roundSwap', { round }) : t('room.round', { round }), 2800, { sub, tone: swap ? 'warn' : mp.length === 1 ? mp[0] : undefined });
       if (v) W('setBomb', bombInfo(v));
       W('sound', 'round_start');
       return;
     }
     const sub = ev && ev.replay ? t('room.replayRound')
-      : mp.length ? t('room.matchPoint', { teams: mp.map((tm) => TEAM_NAME[tm]).join(' · ') }) : t('room.startSoon');
+      : mp.length ? t('room.matchPoint', { teams: mp.map((tm) => TEAM_NAME[tm]).join(' / ') }) : t('room.startSoon');
     H('center', t('room.round', { round }), 2600, { sub, tone: mp.length === 1 ? mp[0] : undefined });
     W('sound', 'round_start');
   }
@@ -2451,7 +2451,7 @@ export function createSession(options = {}) {
         ? t(e.winner === e.attack ? 'room.bombWhyAttack' : 'room.bombWhyDefense', { reason: BOMB_REASON_LABELS[e.reason] || e.reason || '' })
         : (REASON_LABELS[e.reason] || '');
       H('center', `${t('room.teamWin', { team: TEAM_NAME[e.winner] })}${c.team ? (mine ? ' 🏆' : '') : ''}`, 3600, {
-        sub: `${why} · ${line}${e.final ? t('room.matchOverSuffix') : ''}`, tone: e.winner
+        sub: `${why} / ${line}${e.final ? t('room.matchOverSuffix') : ''}`, tone: e.winner
       });
       if (c.team) W('sound', mine ? 'round_win' : 'round_lose');
     } else {
@@ -2869,7 +2869,7 @@ export function createSession(options = {}) {
     if (wasHost || (room && room.isHost())) safeMeta({ status: 'waiting' });
     if (props.mode === 'ffa') {
       const w = props.ranking.find((r) => r.id === props.winnerId);
-      const why = FFA_REASON_TEXT[props.reason] ? ' · ' + FFA_REASON_TEXT[props.reason] : '';
+      const why = FFA_REASON_TEXT[props.reason] ? ' / ' + FFA_REASON_TEXT[props.reason] : '';
       pushChat({ system: true, text: props.winnerName ? t('room.ffaOverWin', { name: props.winnerName, kills: w ? t('room.ffaOverKills', { k: w.kills }) : '', why }) : t('room.ffaOverDraw', { why }) }, false);
     } else {
       const label = res.winner === 'owner' || res.winner === 'charterer' ? t('room.teamWin', { team: TEAM_NAME[res.winner] }) : t('room.draw');

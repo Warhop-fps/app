@@ -39,7 +39,7 @@ function fakeImpl(over = {}) {
 const noBlock = { show() {}, hide() {} };
 
 describe('포털 판별', () => {
-  test('쿼리·빌드 설정·crazygames.com 주소에서만 CrazyGames다', () => {
+  test('쿼리, 빌드 설정, crazygames.com 주소에서만 CrazyGames다', () => {
     assert.equal(detectPortal({ hostname: 'example.io', search: '?portal=crazygames' }), 'crazygames');
     assert.equal(detectPortal({ hostname: 'example.io', config: { portal: { id: 'crazygames' } } }), 'crazygames');
     assert.equal(detectPortal({ hostname: 'skala-fps-io.game-files.crazygames.com' }), 'crazygames');
@@ -70,7 +70,7 @@ describe('포털 판별', () => {
 });
 
 describe('공통 규칙', () => {
-  test('로딩·게임플레이 신호는 상태가 바뀔 때만 보낸다', () => {
+  test('로딩, 게임플레이 신호는 상태가 바뀔 때만 보낸다', () => {
     const impl = fakeImpl();
     const p = createPlatform(impl, { blocker: noBlock });
     p.loadingStart(); p.loadingStart(); p.loadingStop(); p.loadingStop();
@@ -132,7 +132,7 @@ describe('공통 규칙', () => {
 });
 
 describe('채팅 욕설 거르기', () => {
-  test('영어·한국어 욕설을 같은 길이로 가리고 평범한 낱말은 둔다', () => {
+  test('영어, 한국어 욕설을 같은 길이로 가리고 평범한 낱말은 둔다', () => {
     assert.equal(maskProfanity('what the fuck'), 'what the ****');
     assert.equal(maskProfanity('sh1t happens'), '**** happens');
     assert.equal(maskProfanity('f u c k'), '* * * *');
@@ -160,7 +160,7 @@ describe('CrazyGames 제출본 만들기(tools/build-site.mjs --portal crazygame
     for (const banned of ['_headers', '.nojekyll', 'docs', 'tests', 'tools', 'server', 'dev']) assert.ok(!PORTAL_SHIPPED.includes(banned), banned);
   });
 
-  test('zip은 표준 도구가 읽을 수 있는 모양이다(지역 머리·중앙 목록·끝 기록)', async () => {
+  test('zip은 표준 도구가 읽을 수 있는 모양이다(지역 머리, 중앙 목록, 끝 기록)', async () => {
     const { makeZip } = await import('../tools/build-site.mjs');
     const { inflateRawSync } = await import('node:zlib');
     const data = Buffer.from('hello hello hello hello'.repeat(10));
@@ -176,7 +176,7 @@ describe('CrazyGames 제출본 만들기(tools/build-site.mjs --portal crazygame
 });
 
 describe('결과 화면의 중간 광고 자리', () => {
-  test('계속 플레이하는 단추(다시 하기 · 방으로 돌아가기)에만 붙고 메뉴·로비 이동 단추에는 붙지 않는다', async () => {
+  test('계속 플레이하는 단추(다시 하기 / 방으로 돌아가기)에만 붙고 메뉴, 로비 이동 단추에는 붙지 않는다', async () => {
     const { midgameOnLeave } = await import('../js/ui/results.js');
     assert.equal(midgameOnLeave('results:back'), true);
     assert.equal(midgameOnLeave('results:lobby'), false);

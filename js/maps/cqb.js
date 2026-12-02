@@ -253,8 +253,8 @@ const decorHalf = [
   notice('+x', SCREEN_E, -TRACK_Z, 1.9, 1.7, 0.46, '이동 표적 주의'),
   notice('+x', SCREEN_E, TRACK_Z, 1.9, 1.7, 0.46, '이동 표적 주의'),
   // 표적실 창 위
-  notice('-z', -2, -3.5, 2.46, 1.8, 0.42, '표적실 · 출입 금지', '#ece5cf', '#8f241f'),
-  notice('+z', 2, -3.5, 2.46, 1.8, 0.42, '표적실 · 출입 금지', '#ece5cf', '#8f241f'),
+  notice('-z', -2, -3.5, 2.46, 1.8, 0.42, '표적실 / 출입 금지', '#ece5cf', '#8f241f'),
+  notice('+z', 2, -3.5, 2.46, 1.8, 0.42, '표적실 / 출입 금지', '#ece5cf', '#8f241f'),
   // 도약대 안쪽 벽
   sign('-x', -6, 0, 2.05, 2, 0.5, '지붕 통로 ▲', '#e2b21a', '#1d1d1b'),
   // 종이 표적: 날개벽, 가림벽, 바깥 벽, 대기실 벽 바깥쪽, 표적실 안, 가운데 통로, 통제탑과 이음벽
@@ -350,7 +350,7 @@ const SIGN_EN = {
   '가운데 통로': 'Center Passage',
   '관측탑': 'Observation Tower',
   '이동 표적 주의': 'Caution: Moving Targets',
-  '표적실 · 출입 금지': 'Target Room · No Entry',
+  '표적실 / 출입 금지': 'Target Room / No Entry',
   '지붕 통로 ▲': 'Roof Walkway ▲',
   '← 1번 사로': '← Lane 1',
   '2번 사로 →': 'Lane 2 →',

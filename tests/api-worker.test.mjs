@@ -295,7 +295,7 @@ beforeEach(() => {
 });
 
 // ─────────────────────────────── 부품 ───────────────────────────────
-describe('부품: PKCE·로그인 표·HTTP 도우미', () => {
+describe('부품: PKCE, 로그인 표, HTTP 도우미', () => {
   test('PKCE S256: RFC 7636 부록 B의 예와 같다', async () => {
     assert.equal(await sha256B64url('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
   });
@@ -316,7 +316,7 @@ describe('부품: PKCE·로그인 표·HTTP 도우미', () => {
     await assert.rejects(() => signTicket({ provider: 'google', subject: 'u1' }, 'short', now));
   });
 
-  test('Origin·되돌아갈 주소·HTML 이스케이프', () => {
+  test('Origin, 되돌아갈 주소, HTML 이스케이프', () => {
     assert.ok(originAllowed(GAME, ENV.ALLOWED_ORIGINS));
     assert.ok(originAllowed('http://localhost:8080', ENV.ALLOWED_ORIGINS));
     assert.ok(!originAllowed('https://evil.test', ENV.ALLOWED_ORIGINS));
@@ -349,7 +349,7 @@ describe('ID 토큰 검증', () => {
   const opts = () => ({ provider: PROVIDERS.google, clientId: ENV.GOOGLE_CLIENT_ID, nonce: 'n'.repeat(24) });
   const fetchJwks = async () => res(jwks);
 
-  test('서명·발급자·대상·만료·nonce가 맞으면 sub를 돌려준다', async () => {
+  test('서명, 발급자, 대상, 만료, nonce가 맞으면 sub를 돌려준다', async () => {
     const r = await verifyIdToken(await signJwt(googleClaims()), opts(), fetchJwks);
     assert.deepEqual(r, { ok: true, subject: 'google-user-1' });
   });
@@ -386,7 +386,7 @@ describe('ID 토큰 검증', () => {
 
 // ─────────────────────────────── 주소 ───────────────────────────────
 describe('주소와 CORS', () => {
-  test('/features: 설정이 없으면 모두 닫고, 다 있으면 제공자·상품을 알린다', async () => {
+  test('/features: 설정이 없으면 모두 닫고, 다 있으면 제공자, 상품을 알린다', async () => {
     const empty = world({ SUPABASE_SECRET_KEY: '', TOSS_CLIENT_KEY: '', GOOGLE_CLIENT_ID: '', KAKAO_CLIENT_ID: '' });
     const off = await (await empty.call('GET', '/features')).json();
     assert.equal(off.db, false);
@@ -439,7 +439,7 @@ describe('로그인 연결', () => {
     provider: 'google', code: '4/abc-code', codeVerifier: 'v'.repeat(43), redirectUri: RETURN, nonce, ...over
   });
 
-  test('인가 코드를 secret·verifier와 함께 바꾸고, ID 토큰을 검증해 로그인 표를 준다', async () => {
+  test('인가 코드를 secret, verifier와 함께 바꾸고, ID 토큰을 검증해 로그인 표를 준다', async () => {
     const w = world();
     w.google.idToken = await signJwt(googleClaims());
     const r = await w.post('/auth/exchange', exchangeBody());
@@ -451,10 +451,10 @@ describe('로그인 연결', () => {
     assert.equal(sent.client_secret, ENV.GOOGLE_CLIENT_SECRET);
     assert.equal(sent.code_verifier, 'v'.repeat(43));
     assert.equal(sent.redirect_uri, RETURN);
-    assert.deepEqual(Object.keys(r.body).sort(), ['linkedName', 'ok', 'provider', 'ticket'], '액세스 토큰·ID 토큰은 돌려주지 않는다');
+    assert.deepEqual(Object.keys(r.body).sort(), ['linkedName', 'ok', 'provider', 'ticket'], '액세스 토큰, ID 토큰은 돌려주지 않는다');
   });
 
-  test('다른 Origin의 redirect_uri·짧은 verifier·꺼진 제공자는 받지 않는다', async () => {
+  test('다른 Origin의 redirect_uri, 짧은 verifier, 꺼진 제공자는 받지 않는다', async () => {
     const w = world({ KAKAO_CLIENT_ID: '' });
     assert.equal((await w.post('/auth/exchange', exchangeBody({ redirectUri: 'https://evil.test/' }))).status, 400);
     assert.equal((await w.post('/auth/exchange', exchangeBody({ codeVerifier: 'short' }))).status, 400);
@@ -610,7 +610,7 @@ describe('테스트 결제', () => {
     assert.equal((await visit(w, '/pay/fail?code=X')).status, 200, '주문을 모르면 안내 페이지');
   });
 
-  test('하루 한도·잘못된 상품·다른 사이트로 돌아가기는 막는다', async () => {
+  test('하루 한도, 잘못된 상품, 다른 사이트로 돌아가기는 막는다', async () => {
     const w = world({ PAY_DAILY_LIMIT: '1' });
     w.db.addPlayer('철수', T1);
     const o = await order(w);

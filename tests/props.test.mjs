@@ -151,7 +151,7 @@ test('propMass: 지정값을 쓰고, 없으면 큰 소품이 더 무겁다', () 
   assert.equal(propMass('crate', small, -1), propMass('crate', small));
 });
 
-test('normalizeProps: 잘못된 항목을 버리고 밑면 y·기본값을 채운다', () => {
+test('normalizeProps: 잘못된 항목을 버리고 밑면 y, 기본값을 채운다', () => {
   const list = [
     crate(1, 2, 3, { size: 1, mass: 10 }),
     { type: 'barrel', x: 0, z: 0 },
@@ -182,7 +182,7 @@ test('normalizeProps: LIMITS.PROPS개에서 자른다', () => {
 
 /* ---------------- 품질 · 시간 · 폭발 ---------------- */
 
-test('qualityProfile: low는 활성 수·솔버 반복·서브스텝을 줄인다', () => {
+test('qualityProfile: low는 활성 수, 솔버 반복, 서브스텝을 줄인다', () => {
   const low = qualityProfile('low'), high = qualityProfile('high');
   assert.equal(high.maxActive, LIMITS.PROPS);
   assert.ok(low.maxActive < high.maxActive);
@@ -259,7 +259,7 @@ test('selectStaticColliders: max를 넘으면 가까운 것부터 남긴다', ()
   assert.deepEqual(out.map((c) => c.minX), [2, 4]);
 });
 
-test('selectStaticColliders: 원통·경사로도 고른다', () => {
+test('selectStaticColliders: 원통, 경사로도 고른다', () => {
   const specs = normalizeProps([crate(0)]);
   const cyl = solidToCollider({ type: 'cyl', x: 2, y: 0, z: 0, r: 0.5, h: 3 });
   const ramp = solidToCollider({ type: 'ramp', x: 0, y: 0, z: 3, w: 4, h: 1, d: 2, dir: '+x' });
@@ -293,7 +293,7 @@ for (const dir of ['+x', '-x', '+z', '-z']) {
   });
 }
 
-test('worldLimits · isOutOfWorld: 외곽 벽이 있으면 벽 밖, 없으면 넉넉히, NaN은 밖', () => {
+test('worldLimits / isOutOfWorld: 외곽 벽이 있으면 벽 밖, 없으면 넉넉히, NaN은 밖', () => {
   const specs = normalizeProps([crate(0)]);
   const walled = worldLimits([makeBox(-20, -20, -20, 20, 80, 20, 'invisible', { tag: 'bounds' }), makeBox(0, -4, 0, 1, 0, 1)], specs);
   assert.deepEqual([walled.minX, walled.maxX, walled.minZ, walled.maxZ], [-20, 20, -20, 20]);
@@ -366,7 +366,7 @@ test('모듈이 이상해도 던지지 않고 고정 소품이 된다', async ()
   assert.equal(env.props.stats().mode, 'static');
 });
 
-test('load 인자를 생략하면 getMapData·getColliders를 쓴다', async () => {
+test('load 인자를 생략하면 getMapData, getColliders를 쓴다', async () => {
   const env = makeProps({ loadCannon: failingLoader, getMapData: () => ({ props: [crate(4)] }), getColliders: () => [] });
   await captureWarnings(() => env.props.load());
   assert.equal(env.props.stats().total, 1);
@@ -386,7 +386,7 @@ test('불러오는 사이에 clear하면 늦게 도착한 모듈을 쓰지 않�
   assert.equal(env.props.stats().total, 0);
 });
 
-test('clear와 dispose: 장면에서 빼고 형상·재질·인스턴스를 해제한다', async () => {
+test('clear와 dispose: 장면에서 빼고 형상, 재질, 인스턴스를 해제한다', async () => {
   const env = makeProps({ loadCannon: failingLoader });
   await captureWarnings(() => env.props.load({ props: [crate(0), { type: 'barrel', x: 2, y: 0, z: 0 }] }, []));
   assert.equal(env.scene.children.length, 1);
@@ -633,7 +633,7 @@ test('시뮬레이션: 벽 틈에 끼어 계속 떨리는 소품도 결국 잠�
   assert.equal(env.props.stats().steps, steps);
 });
 
-test('시뮬레이션: 물과 clip은 통과하고 원통·경사로에는 얹힌다', { skip: needsCannon }, async () => {
+test('시뮬레이션: 물과 clip은 통과하고 원통, 경사로에는 얹힌다', { skip: needsCannon }, async () => {
   const env = makeProps();
   const ramp = solidToCollider({ type: 'ramp', x: 0, y: 0, z: 0, w: 4, h: 1, d: 3, dir: '+x' });
   const pillar = solidToCollider({ type: 'cyl', x: 6, y: 0, z: 0, r: 0.8, h: 1.2 });

@@ -216,7 +216,7 @@ async function boot() {
     window.__noticePanel = { state: () => ({ ...state, current: state.current ? { ...state.current } : null }) };
   }
   if (!noticeCryptoAvailable()) { fatal('이 브라우저(또는 주소)에서는 서명을 쓸 수 없어요. https 주소로 열어 주세요.'); return; }
-  if (cfg.transport !== 'relay' || !relay) { fatal('게임이 중계 서버를 쓰지 않도록 설정돼 있어요(js/config.js의 transport·relay.url). 공지는 중계 서버로만 보냅니다.'); return; }
+  if (cfg.transport !== 'relay' || !relay) { fatal('게임이 중계 서버를 쓰지 않도록 설정돼 있어요(js/config.js의 transport, relay.url). 공지는 중계 서버로만 보냅니다.'); return; }
   if (!publicText) { fatal('공지 공개 열쇠가 설정돼 있지 않아요(js/config.js의 notice.key).'); return; }
   try { publicKey = await importNoticePublicKey(publicText); } catch (err) { fatal(`${err.message}(js/config.js의 notice.key).`); return; }
 
@@ -247,7 +247,7 @@ async function boot() {
   // 뒤로 가기로 되살아난 창은 연결이 닫힌 채다. 새로 불러와 다시 붙는다
   window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   sender.open().catch(() => {
-    if (!state.connected) { el.conn.textContent = '중계 서버에 연결하지 못함 · 다시 시도하는 중…'; el.conn.dataset.tone = 'bad'; }
+    if (!state.connected) { el.conn.textContent = '중계 서버에 연결하지 못함 / 다시 시도하는 중…'; el.conn.dataset.tone = 'bad'; }
   });
   refresh();
 }

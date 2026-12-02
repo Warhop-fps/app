@@ -54,7 +54,7 @@ function swing(d, Z, at) {
 }
 
 describe('QA 요청 증강 묶음', () => {
-  test('수류탄 폭심 기본 피해는 1000(손 수류탄·C4), 유탄 발사기·바주카포는 그대로', () => {
+  test('수류탄 폭심 기본 피해는 1000(손 수류탄, C4), 유탄 발사기, 바주카포는 그대로', () => {
     assert.equal(nadeDamage(100, {}), 1000);
     assert.equal(nadeDamage(100, {}, false, 'c4'), 1000);
     assert.equal(nadeDamage(50, {}), 500, '반경 안쪽은 거리 감쇠 그대로');
@@ -233,7 +233,7 @@ describe('QA 요청 증강 묶음', () => {
   });
 });
 
-describe('상점·증강 새 무기(2026-11-20)', () => {
+describe('상점, 증강 새 무기(2026-11-20)', () => {
   /** p1(원점)에서 +x로 dist m 떨어진 곳에 살아 있는 좀비 하나를 세운다(체력 넉넉히) */
   function zombieAt(d, dist) {
     const Z = alive(d)[0];
@@ -252,7 +252,7 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     assert.ok(vx > 4 && Math.abs(vx - vy) < 1e-6, `사수 반대쪽(+x)으로 위 45°: ${vx.toFixed(2)}, ${vy.toFixed(2)}`);
     let top = 0;
     for (let i = 0; i < 400 && Z.knockUntil; i++) { step(d); top = Math.max(top, Z.body.pos[1]); }
-    assert.ok(top > 1 && Z.body.pos[0] > 6, `높이 ${top.toFixed(2)} m · 거리 ${Z.body.pos[0].toFixed(2)} m`);
+    assert.ok(top > 1 && Z.body.pos[0] > 6, `높이 ${top.toFixed(2)} m / 거리 ${Z.body.pos[0].toFixed(2)} m`);
     assert.equal(Z.knockUntil, 0, '내려앉으면 끝난다');
     assert.ok(Math.abs(Z.body.pos[1]) < 1e-6, '처음 높이에 내려앉는다');
   });
@@ -265,11 +265,11 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
       return Math.hypot(Z.body.vel[0], Z.body.vel[1]);
     };
     const slash = push('ml_case', 'slash'), stab = push('ml_case', 'stab');
-    assert.ok(slash > 0 && stab > slash * 1.5, `휘두르기 ${slash.toFixed(2)} · 내려치기 ${stab.toFixed(2)} m/s`);
+    assert.ok(slash > 0 && stab > slash * 1.5, `휘두르기 ${slash.toFixed(2)} / 내려치기 ${stab.toFixed(2)} m/s`);
     assert.equal(push('ml_knife', 'slash'), 0);
   });
 
-  test('말뚝건 450 · 투척 도끼는 주장 하나에 한 마리 700 · 제우스의 번개는 카드가 있어야 하고 여섯 마리까지 150씩', () => {
+  test('말뚝건 450 / 투척 도끼는 주장 하나에 한 마리 700 / 제우스의 번개는 카드가 있어야 하고 여섯 마리까지 150씩', () => {
     const dealt = (cards, kind, times) => {
       const { d } = makeFlat({ p1: [0, 0, 0] }, cards);
       const Z = zombieAt(d, 6);
@@ -284,7 +284,7 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     assert.equal(cardById('zeus').instant.primary, 'zs_bolt');
   });
 
-  test('질풍검: 두 번 맞힌 뒤 세 번째 공격은 빗나가도 바닥 충격파, 맞은 좀비는 비틀거리고 느려지며 처음 맞은 보스만 칼 피해 10배(순간이동·무적·띄우기 없음)', () => {
+  test('질풍검: 두 번 맞힌 뒤 세 번째 공격은 빗나가도 바닥 충격파, 맞은 좀비는 비틀거리고 느려지며 처음 맞은 보스만 칼 피해 10배(순간이동, 무적, 띄우기 없음)', () => {
     const { d, p } = makeFlat({ p1: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, slot: 3 } }, ['yasuoSword']);
     const Z = zombieAt(d, 1.5);
     const swing = (id) => d.claimSwordSwing({ attackerId: 'p1', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId: id });
@@ -326,7 +326,7 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
       assert.ok(z.slowUntil > S.clock && z.slowMul === 0.5, '맞은 좀비는 느려진다');
       assert.ok(!(z.knockUntil > S.clock), '띄우거나 밀지 않는다');
     }
-    assert.ok(!evs.some((e) => e.type === 'yasuo'), '순간이동·착지 같은 후속 이벤트가 없다');
+    assert.ok(!evs.some((e) => e.type === 'yasuo'), '순간이동, 착지 같은 후속 이벤트가 없다');
     assert.deepEqual(p.pos, before, '사람은 제자리에 있다');
     assert.ok(!(p.invulnUntil > S.clock), '무적이 되지 않는다');
   });
@@ -342,7 +342,7 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
 });
 
 describe('완벽주의자', () => {
-  test('머리 총 피해 ×4, 몸·손·다리·발 총 피해 ×0.1, 칼은 그대로', () => {
+  test('머리 총 피해 ×4, 몸, 손, 다리, 발 총 피해 ×0.1, 칼은 그대로', () => {
     const base = computePerks([]);
     const perfect = computePerks(['perfect']);
     const hit = (part, weaponId = 'ar_std') => {
@@ -362,7 +362,7 @@ describe('완벽주의자', () => {
 });
 
 describe('거인 학살자', () => {
-  test('보스는 네 배, 일반 좀비는 절반: 총·칼·수류탄 피해에 적용', () => {
+  test('보스는 네 배, 일반 좀비는 절반: 총, 칼, 수류탄 피해에 적용', () => {
     const base = computePerks([]);
     const giant = computePerks(['giant']);
     for (const weaponId of ['ar_std', 'ml_knife']) for (const boss of [false, true]) {
@@ -419,7 +419,7 @@ describe('희귀 증강', () => {
     assert.equal(computePerks(['multiNade', 'multiNade', 'multiNade']).nadeMulti, 3);
   });
 
-  test('사냥 본능 피해 증가와 전술 재장전 탄창 증가가 실제 무기 피해·탄 수에 반영된다', () => {
+  test('사냥 본능 피해 증가와 전술 재장전 탄창 증가가 실제 무기 피해, 탄 수에 반영된다', () => {
     const c = { weaponId: 'ar_std', part: 'body', dist: 5, kind: 'shot' };
     const base = zombieHitDamage(c, computePerks([]), {}, {}).dmg;
     assert.ok(Math.abs(zombieHitDamage(c, computePerks(['hunter']), {}, {}).dmg - base * 1.24) < 1e-9);
@@ -533,7 +533,7 @@ describe('여덟 번째 요청 증강', () => {
     assert.ok(Math.abs(three.mul - 0.4) < 1e-9, '세기는 60%에서 멈추고 시간만 는다');
   });
 
-  test('폭발 반응 장갑: 좀비에게 맞으면 내 자리에서 손 수류탄이 터지고(수류탄 피해·반경 증강), 단계만큼 기다렸다 다시 터진다', () => {
+  test('폭발 반응 장갑: 좀비에게 맞으면 내 자리에서 손 수류탄이 터지고(수류탄 피해, 반경 증강), 단계만큼 기다렸다 다시 터진다', () => {
     const run = (cards) => {
       const { d } = makeFlat({ p1: [0, 0, 0] }, cards);
       const [Z, near, far] = alive(d);

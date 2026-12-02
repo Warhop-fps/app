@@ -217,7 +217,7 @@ const decorHalf = [
   { type: 'tree', x: 13, y: 0, z: -15.4, h: 6.2 },
   { type: 'tree', x: -18.2, y: 0, z: -8.5, h: 5.6 },
   // 뒤안길 벽의 안내
-  sign('-z', -HOUSE_Z, 3, FLOOR + 1.5, 2.6, 0.5, '미닫이문 · 다가가면 열려요', '#e8dcc0', '#3a2a1c')
+  sign('-z', -HOUSE_Z, 3, FLOOR + 1.5, 2.6, 0.5, '미닫이문 / 다가가면 열려요', '#e8dcc0', '#3a2a1c')
 ];
 
 /** 팀 색 깃발. 대기 자리에서 바로 보이는 집채 서쪽 벽에 건다 */
@@ -253,7 +253,7 @@ const propsHalf = [
 const SIGN_EN = {
   '블루': 'BLUE',
   '레드': 'RED',
-  '미닫이문 · 다가가면 열려요': 'Sliding doors · open as you approach',
+  '미닫이문 / 다가가면 열려요': 'Sliding doors / open as you approach',
   '대청': 'Main Hall',
   '사랑방': 'Guest Room',
   '건넌방 뒷문': 'Side Room Back Door',

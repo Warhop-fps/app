@@ -115,21 +115,21 @@ export default {
     const page = await openGame(t, q, { profile: richProfile(), settings: LOW_QUALITY, width: 960, height: 540, screen: 'sandbox' });
     await waitRun(page);
     t.check((await page.eval('__qa.run.mode')) === 'bomb', '연습장이 폭파 미션으로 열린다', await page.eval('__qa.run.mode'));
-    t.check(!!(await page.fn(siteOf, 'A')) && !!(await page.fn(siteOf, 'B')), '맵에 A·B 구역이 있다');
+    t.check(!!(await page.fn(siteOf, 'A')) && !!(await page.fn(siteOf, 'B')), '맵에 A, B 구역이 있다');
     await page.eval('__qa.freezeBots()');   // 1라운드는 모든 봇이 서 있는다(아군 봇이 수비를 전멸시키면 폭발까지 못 본다)
     await waitLive(page);
     let s = await page.fn(bombState);
     t.check(s.attack === 'owner' && s.side === 'attack', '1라운드: 블루(나) 공격', s);
     t.check(s.bomb.carrier === (await page.eval('__qa.world.localId')) && s.carrying, '폭탄은 내가 든다(bombcarrier=me)', s.bomb);
     t.check(/A 또는 B/.test(s.goal || ''), '목표 문장이 보인다', s.goal);
-    t.check(s.markers.includes('A') && s.markers.includes('B'), 'A·B 구역 표시가 있다', s.markers);
+    t.check(s.markers.includes('A') && s.markers.includes('B'), 'A, B 구역 표시가 있다', s.markers);
     await t.shot('round1-start');
     // 점수판: 팀 머리글에 공격·수비, 폭탄을 든 아군 줄에 💣
     await page.key('Tab', 'down');
     const sbOpen = await page.waitFor('__qa.ui.isVisible("scoreboard")', 3000, { label: '점수판' }).then(() => true, () => false);
     if (sbOpen) {
       const sb = await page.eval(`(() => { const el = document.querySelector('.sk-scoreboard') || document.querySelector('[class*="sk-sb"]'); return el ? el.textContent : ''; })()`);
-      t.check(/공격/.test(sb) && /수비/.test(sb), '점수판에 공격·수비가 보인다', sb.slice(0, 200));
+      t.check(/공격/.test(sb) && /수비/.test(sb), '점수판에 공격, 수비가 보인다', sb.slice(0, 200));
       t.check(/💣/.test(sb), '점수판에 폭탄을 든 사람이 보인다(공격 팀 화면)', sb.slice(0, 200));
       await t.shot('scoreboard');
     } else t.check(false, '점수판이 열린다');
@@ -142,7 +142,7 @@ export default {
     t.check(s.view.state === 'planted' && s.view.site === 'A', 'A 구역에 설치됨', s.view);
     // HUD 타이머는 화면 시간(시간 배율로 나눈 값)이고 경기가 센 남은 시간과 같아야 한다(바쁜 기계에서도 같은 순간을 잰다)
     const fuse = s.view.explodeInMs / 1000 / TIMESCALE;
-    t.check(s.timer > 0 && s.timer <= 35 / TIMESCALE && Math.abs(s.timer - fuse) < 0.6, `폭발까지 남은 시간이 보인다(HUD ${s.timer} · 경기 ${fuse})`);
+    t.check(s.timer > 0 && s.timer <= 35 / TIMESCALE && Math.abs(s.timer - fuse) < 0.6, `폭발까지 남은 시간이 보인다(HUD ${s.timer} / 경기 ${fuse})`);
     t.check(/A 구역/.test(s.status || ''), '설치된 구역이 상태 줄에 보인다', s.status);
     await lookAtBomb(page, 3);
     await t.shot('planted-bomb');
@@ -191,7 +191,7 @@ export default {
     await page.eval('__qa.unfreezeBots()');
     await page.waitFor('__qa.run.phase === "matchEnd"', 240000, { label: '경기 끝' }).catch((e) => t.check(false, '경기가 끝난다', e.message));
     log = await page.fn(bombLog);
-    t.log(`   라운드: ${log.rounds.map((r) => `${r.round}R ${r.attack}공격 → ${r.winner}/${r.reason}`).join(' · ')}`);
+    t.log(`   라운드: ${log.rounds.map((r) => `${r.round}R ${r.attack}공격 → ${r.winner}/${r.reason}`).join(' / ')}`);
     t.check(log.rounds.every((r) => ['bomb', 'defuse', 'elimination', 'time'].includes(r.reason)), '라운드 사유는 넷 중 하나', log.rounds);
     const bad = log.rejects.filter((r) => !['victim_dead', 'attacker_dead', 'not_live', 'friendly_fire', 'grenade_limit', 'busy', 'not_in_site', 'too_far'].includes(r));
     t.check(bad.length === 0, '예상하지 못한 판정 거절이 없다', bad);
@@ -217,10 +217,10 @@ export default {
       const p2 = await openGame(t, `sandbox=${mapId}&mode=bomb&bots=3&autoplay=1&timescale=8&bombcarrier=bot`, { profile: richProfile(), settings: LOW_QUALITY, width: 960, height: 540, screen: 'sandbox' });
       await waitRun(p2);
       t.check((await p2.eval('__qa.run.mode')) === 'bomb' && (await p2.eval('__qa.run.opts.mapId')) === mapId, `${mapId}: 폭파 미션으로 열린다`);
-      t.check(!!(await p2.fn(siteOf, 'A')) && !!(await p2.fn(siteOf, 'B')), `${mapId}: A·B 구역이 있다`);
+      t.check(!!(await p2.fn(siteOf, 'A')) && !!(await p2.fn(siteOf, 'B')), `${mapId}: A, B 구역이 있다`);
       await p2.waitFor('__qa.run.phase === "matchEnd"', 420000, { label: `${mapId} 경기 끝` }).catch((e) => t.check(false, `${mapId}: 경기가 끝난다`, e.message));
       const lg = await p2.fn(bombLog);
-      t.log(`   ${mapId} 라운드: ${lg.rounds.map((r) => `${r.round}R ${r.attack}공격 → ${r.winner}/${r.reason}`).join(' · ')}`);
+      t.log(`   ${mapId} 라운드: ${lg.rounds.map((r) => `${r.round}R ${r.attack}공격 → ${r.winner}/${r.reason}`).join(' / ')}`);
       t.check(lg.rounds.length >= 3 && lg.rounds.every((r) => ['bomb', 'defuse', 'elimination', 'time'].includes(r.reason)), `${mapId}: 세 라운드 이상, 사유는 넷 중 하나`, lg.rounds);
       t.check(lg.bomb.some((e) => e.act === 'plant'), `${mapId}: 봇이 구역까지 가서 폭탄을 설치한다`, lg.bomb.map((e) => `${e.act}@${e.site || ''}`));
       const badR = lg.rejects.filter((r) => !['victim_dead', 'attacker_dead', 'not_live', 'friendly_fire', 'grenade_limit', 'busy', 'not_in_site', 'too_far'].includes(r));

@@ -288,7 +288,7 @@ describe('바닥의 총 목록(drops.js)', () => {
   });
 });
 
-describe('프로토콜(g2d·g2k)', () => {
+describe('프로토콜(g2d, g2k)', () => {
   test('버린 총이 왕복한다. 위치는 cm 해상도, 무제한은 −1로 간다', () => {
     const a = wire(encodeDrop(5, { dropId: 'p1#2', weaponId: 'ar_std', pos: [1.234, 0.5, -7.891], mag: 12, reserve: 30 }));
     assert.deepEqual(decodeDrop(a), { id: 5, dropId: 'p1#2', weaponId: 'ar_std', pos: [1.23, 0.5, -7.89], mag: 12, reserve: 30 });

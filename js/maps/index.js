@@ -43,7 +43,7 @@ export const TEST_MAP = Object.freeze({
   id: 'testyard',
   name: '연습 창고 마당',
   nameEn: 'Practice Yard',
-  desc: '코어 점검용 작은 창고 마당 — 수로·컨테이너·탱크·창고 2층(메자닌)', descEn: 'A small warehouse yard for core testing — canal, containers, tanks and a mezzanine.',
+  desc: '코어 점검용 작은 창고 마당 — 수로, 컨테이너, 탱크, 창고 2층(메자닌)', descEn: 'A small warehouse yard for core testing — canal, containers, tanks and a mezzanine.',
   rulesets: RULESET_NAMES,
   tag: '테스트', tagEn: 'Test',
   size: { x: 64, z: 52 },
@@ -127,7 +127,7 @@ export const TEST_MAP = Object.freeze({
     { type: 'box', x: -2, y: 0, z: 21.5, w: 2.6, h: 2.7, d: 2.6, mat: 'white' }
   ],
   decor: [
-    { type: 'sign', x: 16, y: 5, z: 4.05, rotY: 0, w: 5.2, h: 1, text: '창고 A · WAREHOUSE A', textEn: 'WAREHOUSE A', bg: '#0b2545', fg: '#ffffff' },
+    { type: 'sign', x: 16, y: 5, z: 4.05, rotY: 0, w: 5.2, h: 1, text: '창고 A / WAREHOUSE A', textEn: 'WAREHOUSE A', bg: '#0b2545', fg: '#ffffff' },
     { type: 'sign', x: -6, y: 0.62, z: -18.47, rotY: 0, w: 3.4, h: 0.9, text: '구역 1\nZONE 1', textEn: 'ZONE 1', bg: '#14325c', fg: '#ffd166' },
     { type: 'sign', x: -17.5, y: 0.4, z: 12.02, rotY: Math.PI, w: 4.6, h: 0.72, text: '위험물 저장소 DANGEROUS GOODS', textEn: 'DANGEROUS GOODS', bg: '#b3261e', fg: '#ffffff' },
     { type: 'sign', x: -2, y: 2.25, z: 20.15, rotY: Math.PI, w: 2.6, h: 0.6, text: '경비실 GATE', textEn: 'GATE', bg: '#1b4332', fg: '#ffffff' },

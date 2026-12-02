@@ -34,7 +34,7 @@ export default {
     let s = await page.eval(state);
     t.check(!s.list, '라운드가 시작될 때 무기 선택 화면이 저절로 뜨지 않는다', s);
     t.check(s.prompt && /을 눌러 무기 교체!/.test(s.promptText), '"N 을 눌러 무기 교체!" 안내가 뜬다', s);
-    t.check(/지금 .+ · \d+초 뒤 시작/.test(s.promptText), '지금 든 무기와 남은 시간을 보여 준다', s.promptText);
+    t.check(/지금 .+ \/ \d+초 뒤 시작/.test(s.promptText), '지금 든 무기와 남은 시간을 보여 준다', s.promptText);
     const first = s.held;
     await lockPointer(page);
     await waitTicks(page, 3);
@@ -65,7 +65,7 @@ export default {
       const drop = !!w.addDrop({ id: 'qa#mg', weaponId: 'mg_m249', pos: [0, 0, 0], mag: 10, reserve: 10 });
       return { set, drop, before, after: __qa.arsenal.getLoadout().primary };
     })()`);
-    t.check(gate.set === false && gate.drop === false && gate.after === gate.before && gate.after !== 'mg_m249', '팀전: 월드가 좀비 전용 기관총을 받지 않는다(고르기·바닥 총)', gate);
+    t.check(gate.set === false && gate.drop === false && gate.after === gate.before && gate.after !== 'mg_m249', '팀전: 월드가 좀비 전용 기관총을 받지 않는다(고르기, 바닥 총)', gate);
     await t.shot('list');
 
     // 무기를 누르면 바로 바뀌고 닫힌다

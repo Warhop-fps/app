@@ -215,7 +215,7 @@ describe('터치 모드 입력', () => {
     input.dispose();
   });
 
-  test('점프·앉기·장전·무기·점수판', async () => {
+  test('점프, 앉기, 장전, 무기, 점수판', async () => {
     const { input, of } = stage();
     await input.requestLock();
     input.setEnabled(true);
@@ -307,7 +307,7 @@ describe('터치 모드 입력', () => {
     input.dispose();
   });
 
-  test('폭탄 설치·해체 버튼: 누르고 뗄 때 한 번씩 input:use를 내고, 잠금이 풀리면 뗀다', async () => {
+  test('폭탄 설치, 해체 버튼: 누르고 뗄 때 한 번씩 input:use를 내고, 잠금이 풀리면 뗀다', async () => {
     const { input, of } = stage();
     await input.requestLock();
     input.touch.use(false);

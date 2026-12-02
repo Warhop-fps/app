@@ -56,7 +56,7 @@ describe('구급상자 채널링', () => {
     assert.equal(ch.step(4000), false, '끝난 뒤에는 다시 끝나지 않는다');
   });
 
-  test('사용 중 입력: 누르고 있는 사격·조준·재장전은 막고, 새 사격·교체는 취소로 받는다', () => {
+  test('사용 중 입력: 누르고 있는 사격, 조준, 재장전은 막고, 새 사격, 교체는 취소로 받는다', () => {
     const a = channelInput({ fireDown: true, firePressed: false, zoomDown: true, zoomToggle: true, reloadPressed: true, slot: null, wheel: 0 });
     assert.equal(a.cancel, false);
     assert.deepEqual([a.wi.fireDown, a.wi.zoomDown, a.wi.zoomToggle, a.wi.reloadPressed], [false, false, false, false]);
@@ -103,7 +103,7 @@ describe('구급상자 채널링', () => {
     assert.equal(kit.channelling, true);
   });
 
-  test('봇 규칙: 보이는 적·맞은 직후에는 시작하지 않고, 사용 중 적이 보이면 취소, 사용 중에는 쏘지 않는다', () => {
+  test('봇 규칙: 보이는 적, 맞은 직후에는 시작하지 않고, 사용 중 적이 보이면 취소, 사용 중에는 쏘지 않는다', () => {
     const base = { alive: true, hp: 40, medkits: 1, healHp: 60, targetId: null, hurt: false };
     assert.equal(botMayStartHeal(base), true);
     assert.equal(botMayStartHeal({ ...base, targetId: 'p1' }), false);
@@ -160,7 +160,7 @@ describe('구급상자 채널링', () => {
 });
 
 describe('가방 등급 상한', () => {
-  test('등급표: 없음 60/2/2 → 대형 240/7/5, 계열 배율(산탄 ½·저격탄 ¼)', () => {
+  test('등급표: 없음 60/2/2 → 대형 240/7/5, 계열 배율(산탄 ½, 저격탄 ¼)', () => {
     assert.deepEqual(PACK_TIERS.map((p) => [p.ammo, p.throws, p.medkits]), [[60, 2, 2], [120, 3, 3], [180, 5, 4], [240, 7, 5]]);
     assert.equal(ammoCap(0, 'rifle'), 60);
     assert.equal(ammoCap(3, 'shell'), 120);
@@ -215,7 +215,7 @@ describe('가방 등급 상한', () => {
     assert.equal(kit.offer({ id: 'p2', kind: 'backpack', ref: '2', pos: [0, 0, 0] }).ok, false);
   });
 
-  test('탈락하면 총·부착물·탄약·투척·구급상자·가방을 모두 떨어뜨리고 비운다', () => {
+  test('탈락하면 총, 부착물, 탄약, 투척, 구급상자, 가방을 모두 떨어뜨리고 비운다', () => {
     const { arsenal, kit } = setup();
     kit.offer(gunDrop('ar_std'));
     kit.offer({ id: 'o', kind: 'attach', ref: 'op_4x', pos: [0, 0, 0] });
@@ -233,7 +233,7 @@ describe('가방 등급 상한', () => {
 });
 
 describe('부착물', () => {
-  test('끼울 수 있는 총: 4배율은 소총·지정사수, 6배율은 저격총까지, 확장 탄창은 소총·기관단총·지정사수', () => {
+  test('끼울 수 있는 총: 4배율은 소총, 지정사수, 6배율은 저격총까지, 확장 탄창은 소총, 기관단총, 지정사수', () => {
     assert.equal(canAttach('op_4x', 'ar_std'), true);
     assert.equal(canAttach('op_4x', 'dm_mark'), true);
     assert.equal(canAttach('op_4x', 'sm_vx3'), false);
@@ -255,7 +255,7 @@ describe('부착물', () => {
     assert.equal(isUpgrade('op_4x', {}, 'sm_vx3'), false);
   });
 
-  test('스탯: 확장 탄창 +50%, 수직 손잡이 세로 반동 −20%, 앵글 손잡이 가로 반동 −15%·빠른 조준, 소염기는 불꽃을 줄이고 조용하다', () => {
+  test('스탯: 확장 탄창 +50%, 수직 손잡이 세로 반동 −20%, 앵글 손잡이 가로 반동 −15%, 빠른 조준, 소염기는 불꽃을 줄이고 조용하다', () => {
     const s = attachStats('ar_std', { mag: 'mg_ext', grip: 'gp_vert', muzzle: 'mz_hider' });
     assert.equal(s.mag, 1.5);
     assert.equal(s.recoilV, 0.8);
@@ -268,7 +268,7 @@ describe('부착물', () => {
     assert.equal(attachStats('ar_std', {}).zoom, undefined);
   });
 
-  test('무기 모듈에 실제로 걸린다: 탄창 45발, 세로 반동 0.8배, 4배율 조준(스코프 오버레이·조준경 레티클)', () => {
+  test('무기 모듈에 실제로 걸린다: 탄창 45발, 세로 반동 0.8배, 4배율 조준(스코프 오버레이, 조준경 레티클)', () => {
     const plain = setup();
     plain.kit.offer(gunDrop('ar_std'));
     run(plain.arsenal, plain.kit);
@@ -333,7 +333,7 @@ describe('주무기 두 자루', () => {
     assert.equal(h.slot, 1);
   });
 
-  test('키 1·2로 바꿔 들고, 탄창 수는 총마다 따로 남는다. 예비 탄은 계열 공용', () => {
+  test('키 1, 2로 바꿔 들고, 탄창 수는 총마다 따로 남는다. 예비 탄은 계열 공용', () => {
     const { arsenal, kit } = setup();
     kit.offer(gunDrop('ar_std', { mag: 30 }));
     kit.offer(gunDrop('ar_std', { mag: 7 }));
@@ -404,7 +404,7 @@ describe('주무기 두 자루', () => {
 
 describe('보급품', () => {
   const pts = Array.from({ length: 600 }, (_, i) => ({ pos: [i, 0, 0], tier: i % 2 ? 'rare' : 'common' }));
-  test('굴림: 가방·부착물·투척도 나오고, 이름(ref)이 맞다', () => {
+  test('굴림: 가방, 부착물, 투척도 나오고, 이름(ref)이 맞다', () => {
     const items = rollLoot(9, pts);
     assert.deepEqual(items, rollLoot(9, pts));
     const kinds = new Set(items.map((x) => x.kind));
@@ -416,7 +416,7 @@ describe('보급품', () => {
       if (it.kind === 'throw') { assert.ok(getDef(it.ref)); assert.ok(it.n >= 1); }
     }
   });
-  test('항목: 보급품은 ref·n을 지니고, 배틀로얄은 탄이 없는 총도 놓는다', () => {
+  test('항목: 보급품은 ref, n을 지니고, 배틀로얄은 탄이 없는 총도 놓는다', () => {
     const d = createDrops({ now: () => 0, max: 50 });
     const a = d.add({ id: 'b', kind: 'backpack', ref: 2, pos: [0, 0, 0] }, { supply: true, ttl: Infinity }).drop;
     assert.equal(a.ref, '2');

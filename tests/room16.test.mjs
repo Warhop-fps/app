@@ -40,7 +40,7 @@ describe('보조 자리: crowdSpots', () => {
   };
   const col = buildCollision(data);
 
-  test('모자란 만큼 찾고, 벽 뒤·벽 속·기둥·남의 자리는 고르지 않는다', () => {
+  test('모자란 만큼 찾고, 벽 뒤, 벽 속, 기둥, 남의 자리는 고르지 않는다', () => {
     const base = col.spawns.owner;
     const extra = col.spawns.extra.owner;
     assert.equal(base.length, 4);
@@ -104,7 +104,7 @@ describe('실제 맵: 16명이 겹치지 않게 선다', () => {
   for (const id of MAP_IDS) {
     const data = MAPS[id];
     if (!data || data.test) continue;
-    test(`${id}: 팀전 8:8 · 개인전 16명${hasMission(data) ? ' · 폭파 미션 8:8' : ''}`, () => {
+    test(`${id}: 팀전 8:8 / 개인전 16명${hasMission(data) ? ' / 폭파 미션 8:8' : ''}`, () => {
       const col = buildCollision(data);
       const { spawns } = col;
       for (const team of ['owner', 'charterer']) {
@@ -144,7 +144,7 @@ describe('실제 맵: 16명이 겹치지 않게 선다', () => {
   }
 });
 
-test('16명·이름 24자(한글) 경기 스냅샷이 메시지 한도 안에서 무손실로 왕복한다', () => {
+test('16명, 이름 24자(한글) 경기 스냅샷이 메시지 한도 안에서 무손실로 왕복한다', () => {
   const name = (i) => `가나다라마바사아자차카타파하가나다라마바사아자${String.fromCharCode(0xac00 + i)}`.slice(0, 24);
   const players = ids(16).map((id, i) => ({ id, name: name(i), team: i < 8 ? 'owner' : 'charterer' }));
   const m = createMatch({ rules: { maxPlayers: 16, maxPerTeam: 8 }, players, seed: 2 });

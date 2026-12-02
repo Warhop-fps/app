@@ -97,8 +97,8 @@ const REWARD = Object.freeze({
 const TEAM_RESULT = Object.freeze({
   ruleset: 'classic', winner: 'owner', score: { owner: 3, charterer: 2 }, myTeam: 'owner', mapId: 'alley', meId: 'me', reward: REWARD,
   rounds: [
-    { winner: 'owner', reason: '섬멸' }, { winner: 'charterer', reason: '시간 종료 · 생존자 수' }, { winner: 'owner', reason: '섬멸' },
-    { winner: 'charterer', reason: '섬멸' }, { winner: 'owner', reason: '시간 종료 · 체력 합' },
+    { winner: 'owner', reason: '섬멸' }, { winner: 'charterer', reason: '시간 종료 / 생존자 수' }, { winner: 'owner', reason: '섬멸' },
+    { winner: 'charterer', reason: '섬멸' }, { winner: 'owner', reason: '시간 종료 / 체력 합' },
   ],
   players: TEAM_STATS, mvp: { id: 'me', name: NICK_LONG, team: 'owner', kills: 12, deaths: 4, head: 6 },
   backLabel: '다시 하기', lobbyLabel: '메뉴로',
@@ -409,7 +409,7 @@ export default {
       await see('shop-scrolled');
       await tap(page, '.sk-shop .sk-tab', '주무기');
       await rewind(page, '.sk-shop');
-      t.errorsOk(`${phone.id} 메뉴·상점`);
+      t.errorsOk(`${phone.id} 메뉴, 상점`);
 
       t.setSection(`${phone.id}: 로비`);
       await uiShow(page, 'lobby', { rooms: ROOMS, name: NICK_LONG });
@@ -447,7 +447,7 @@ export default {
       await see('room-16', '.sk-room');
       await swipe(page, '.sk-room', 0, 900);
       await see('room-16-end');
-      t.errorsOk(`${phone.id} 로비·대기실`);
+      t.errorsOk(`${phone.id} 로비, 대기실`);
 
       t.setSection(`${phone.id}: 일시정지`);
       await uiShow(page, 'hud', {});
@@ -470,7 +470,7 @@ export default {
       await swipe(page, '.sk-loadout', 0, 300);
       await see('loadout-classic-end');
       await page.fn(() => { window.__qa.ui.hide('loadout'); });
-      await uiShow(page, 'loadout', { ruleset: 'sniper', seconds: 60, selected: 'sr_bolt', title: '개인전 · 무기 선택' });
+      await uiShow(page, 'loadout', { ruleset: 'sniper', seconds: 60, selected: 'sr_bolt', title: '개인전 / 무기 선택' });
       await see('loadout-sniper', '.sk-loadout');
       await page.fn(() => { window.__qa.ui.hide('loadout'); });
       await uiShow(page, 'loadout', { ruleset: 'knife', seconds: 0, selected: 'ml_knife', round: 1 });
@@ -642,7 +642,7 @@ export default {
       t.check((await page.eval('__qa.world.internals.drops.size')) >= 1, `${phone.id} 실제 경기: 죽으면 들고 있던 총이 떨어진다`);
       // 즉시 부활: 휴대폰은 죽은 동안 아래 가운데(무기 칸 위)에 '부활' 버튼이 뜬다(연습장 5 P)
       t.check(!!useBtn && useBtn.text === '부활', `${phone.id} 실제 경기: 즉시 부활 버튼이 보인다`, useBtn);
-      t.check(!!useBtn && inside(useBtn, d.vw, d.vh) && ![d.lc, d.rsp, d.hint, d.slots].some((r) => overlaps(useBtn, r)), `${phone.id} 실제 경기: 부활 버튼이 화면 안에 있고 무기 패널·부활 안내·아래 안내·무기 칸에 닿지 않는다`, { useBtn, d });
+      t.check(!!useBtn && inside(useBtn, d.vw, d.vh) && ![d.lc, d.rsp, d.hint, d.slots].some((r) => overlaps(useBtn, r)), `${phone.id} 실제 경기: 부활 버튼이 화면 안에 있고 무기 패널, 부활 안내, 아래 안내, 무기 칸에 닿지 않는다`, { useBtn, d });
       t.check(!!useBtn && !!fireRect && !overlaps(useBtn, fireRect), `${phone.id} 실제 경기: 부활 버튼이 발사 버튼 자리를 피한다`, { useBtn, fireRect });
       t.check(!!useBtn && useBtn.w >= TAP_MIN && useBtn.h >= TAP_MIN, `${phone.id} 실제 경기: 부활 버튼이 ${TAP_MIN}px 이상이다`, useBtn);
       t.check(/부활.*5 P/.test(quickText), `${phone.id} 실제 경기: 부활 안내에 즉시 부활 값`, quickText);

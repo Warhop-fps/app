@@ -1427,8 +1427,8 @@ export function createViewmodel(camera, opts = {}) {
       kick: { z: 0, pitch: 0, roll: 0 }, flash: 0,
     };
   }
-  const buildGrSmoke = () => buildGrCan(0x5d6b4e, 0xd8dccf, 'SMOKE', 'M-7 · 14 S', false);
-  const buildGrFlash = () => buildGrCan(0x9aa3ab, 0x2c3138, 'FLASH', 'FL-9 · 1.6 S', true);
+  const buildGrSmoke = () => buildGrCan(0x5d6b4e, 0xd8dccf, 'SMOKE', 'M-7 / 14 S', false);
+  const buildGrFlash = () => buildGrCan(0x9aa3ab, 0x2c3138, 'FLASH', 'FL-9 / 1.6 S', true);
 
   // ── 조준기 ──────────────────────────────────────────────────
   const reticle = (parent, y, z, r = 0.0017) => add(new THREE.CircleGeometry(r, 12), M.dot, parent, 0, y, z, 3);

@@ -206,7 +206,7 @@ export default {
       t.check(sum.endReason === 'kills', '목표 킬로 끝난다', sum.endReason);
       for (const [reason, n] of Object.entries(sum.reasons)) t.check(reason !== 'grenade_limit' && EXPECTED_REJECTS.has(reason), `시간 배율 1에서 예상하지 못한 판정 거절 ${reason} ${n}건`);
       t.check((await page.eval('__qa.profile().stats.matches')) === 1, '경기 기록 1번');
-      t.log(`   봇·경기 틱 비용: ${JSON.stringify(await page.eval('__qa.run.stats'))}`);
+      t.log(`   봇, 경기 틱 비용: ${JSON.stringify(await page.eval('__qa.run.stats'))}`);
       await t.shot('realtime-results');
       t.errorsOk('realtime');
     }

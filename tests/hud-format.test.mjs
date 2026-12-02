@@ -79,7 +79,7 @@ describe('bannerSpec', () => {
 
 describe('swapPromptSpec: 라운드 시작 전 무기 교체 안내', () => {
   test('PC는 N 키 안내, 지금 든 무기와 남은 시간을 아래 줄에 보여 준다', () => {
-    assert.deepEqual(swapPromptSpec({ seconds: 3.2, weaponName: 'RX-4' }), { key: 'N', main: '을 눌러 무기 교체!', sub: '지금 RX-4 · 4초 뒤 시작' });
+    assert.deepEqual(swapPromptSpec({ seconds: 3.2, weaponName: 'RX-4' }), { key: 'N', main: '을 눌러 무기 교체!', sub: '지금 RX-4 / 4초 뒤 시작' });
     assert.deepEqual(swapPromptSpec({ seconds: 0.2 }), { key: 'N', main: '을 눌러 무기 교체!', sub: '1초 뒤 시작' });
     assert.equal(swapPromptSpec({ seconds: 0, weaponName: ' ' }).sub, '');
   });
@@ -97,7 +97,7 @@ describe('swapPromptSpec: 라운드 시작 전 무기 교체 안내', () => {
     for (const bad of [null, undefined, 0, 'x']) assert.equal(swapPromptSpec(bad), null);
   });
   test('좀비 물량 막기(기한 없음): 남은 시간 대신 덧말을 붙인다', () => {
-    assert.deepEqual(swapPromptSpec({ seconds: 0, weaponName: 'RX-4', note: '모든 무기 · 언제든' }), { key: 'N', main: '을 눌러 무기 교체!', sub: '지금 RX-4 · 모든 무기 · 언제든' });
+    assert.deepEqual(swapPromptSpec({ seconds: 0, weaponName: 'RX-4', note: '모든 무기 / 언제든' }), { key: 'N', main: '을 눌러 무기 교체!', sub: '지금 RX-4 / 모든 무기 / 언제든' });
     assert.equal(swapPromptSpec({ seconds: 0, note: '  ' }).sub, '');
   });
 });
@@ -182,21 +182,21 @@ describe('팀 이름: 오렌지 → 레드', () => {
 });
 
 describe('모드: 폭파 미션', () => {
-  test("modeKey는 'ffa'·'bomb'만 그대로, 나머지는 'team'", () => {
+  test("modeKey는 'ffa', 'bomb'만 그대로, 나머지는 'team'", () => {
     assert.equal(modeKey('ffa'), 'ffa');
     assert.equal(modeKey('bomb'), 'bomb');
     for (const m of ['team', undefined, null, '', 'BOMB', 'x']) assert.equal(modeKey(m), 'team');
   });
 
-  test('이름 · 아이콘 · 표시 문구', () => {
+  test('이름 / 아이콘 / 표시 문구', () => {
     assert.equal(MODE_NAME.bomb, '폭파 미션');
     assert.equal(MODE_ICON.bomb, '💣');
-    assert.equal(modeLabel('bomb'), '폭파 미션 · 5판 3선승');
-    assert.equal(modeLabel('team'), '팀전 · 5판 3선승');
-    assert.equal(modeLabel('ffa', { killTarget: 15 }), '개인전 · 15킬');
+    assert.equal(modeLabel('bomb'), '폭파 미션 / 5판 3선승');
+    assert.equal(modeLabel('team'), '팀전 / 5판 3선승');
+    assert.equal(modeLabel('ffa', { killTarget: 15 }), '개인전 / 15킬');
     assert.deepEqual(MODE_IDS, ['team', 'ffa', 'bomb', 'zombie']);
     assert.equal(MODE_NAME.zombie, '좀비 물량 막기');
-    assert.equal(modeLabel('zombie'), '좀비 물량 막기 · 최대 4명');
+    assert.equal(modeLabel('zombie'), '좀비 물량 막기 / 최대 4명');
   });
 
   test('진영: 공격 팀과 같으면 attack, 다르면 defense, 모르면 빈 값', () => {
@@ -297,7 +297,7 @@ describe('bombSpec', () => {
   });
 });
 
-describe('킬피드 · 맵 정보', () => {
+describe('킬피드 / 맵 정보', () => {
   test("weaponId 'bomb'은 💥 폭탄이다(무기 표에 없어도)", () => {
     const w = weaponInfo(new Map(), 'bomb');
     assert.deepEqual([w.id, w.icon, w.name, w.short], ['bomb', '💥', '폭탄', '폭탄']);
@@ -313,7 +313,7 @@ describe('킬피드 · 맵 정보', () => {
   });
 });
 
-describe('로비 · 대기실: 폭파 미션 규칙과 맵', () => {
+describe('로비 / 대기실: 폭파 미션 규칙과 맵', () => {
   const maps = [
     { id: 'alley', rulesets: ['classic', 'knife'] },
     { id: 'relay', rulesets: ['classic'], mission: true },
@@ -325,9 +325,9 @@ describe('로비 · 대기실: 폭파 미션 규칙과 맵', () => {
     assert.equal(ruleForMode('bomb', 'knife'), 'classic');
     assert.equal(ruleForMode('team', 'knife'), 'knife');
     assert.equal(ruleForMode('ffa', 'nope'), 'classic');
-    assert.equal(ruleBadge('knife', 'bomb'), '클래식 · 폭파 미션');
-    assert.equal(ruleBadge(undefined, 'bomb'), '클래식 · 폭파 미션');
-    assert.equal(ruleBadge('knife', 'ffa'), '칼전 · 개인전');
+    assert.equal(ruleBadge('knife', 'bomb'), '클래식 / 폭파 미션');
+    assert.equal(ruleBadge(undefined, 'bomb'), '클래식 / 폭파 미션');
+    assert.equal(ruleBadge('knife', 'ffa'), '칼전 / 개인전');
   });
 
   test('미션 맵은 mission이 true이고 클래식을 고를 수 있는 맵만, 없으면 빈 목록', () => {
@@ -354,7 +354,7 @@ describe('결과: 폭파 미션 라운드 칸', () => {
     const info = (r) => bombRoundInfo(normRounds([r])[0]);
     const a = info({ winner: 'owner', reason: '폭탄 폭파', reasonCode: 'bomb', attack: 'owner' });
     assert.deepEqual([a.icon, a.reason, a.won, a.side], ['💥', '폭탄 폭파', 'attack', '공격 승']);
-    assert.equal(a.title, 'R1 · 💥 폭탄 폭파 · 공격 승 · 블루 공격');
+    assert.equal(a.title, 'R1 / 💥 폭탄 폭파 / 공격 승 / 블루 공격');
     const d = info({ winner: 'charterer', reasonCode: 'defuse', attack: 'owner' });
     assert.deepEqual([d.icon, d.reason, d.won, d.side], ['✂️', '폭탄 해체', 'defense', '수비 승'], 'reason이 없으면 기본 문구');
     assert.deepEqual([info({ winner: 'owner', reasonCode: 'elimination', attack: 'charterer' }).icon, info({ winner: 'owner', reasonCode: 'time', attack: 'charterer' }).icon], ['☠️', '⏱']);

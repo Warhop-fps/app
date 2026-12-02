@@ -62,7 +62,7 @@ export function statusMeta(it) {
   const parts = [];
   if (it.leftMs != null) parts.push(t('shop.status.left', { s: statusTimeText(it.leftMs) }));
   if (it.stacks > 1) parts.push(t('shop.status.stacks', { n: it.stacks }));
-  return parts.join(' · ');
+  return parts.join(' / ');
 }
 
 /**
@@ -110,11 +110,11 @@ export function createStatusRow(o = {}) {
       if (c.badge !== it.badge) { c.badge = it.badge; setText(c.n, it.badge); c.n.hidden = !it.badge; }
       // 이름·설명(남은 시간은 넣지 않는다: 매 프레임 속성을 바꾸지 않게)
       const kindText = it.kind === 'debuff' ? t('shop.status.debuff') : t('shop.status.buff');
-      const label = `${kindText} · ${it.name}${it.desc ? ` — ${it.desc}` : ''}`;
+      const label = `${kindText} / ${it.name}${it.desc ? ` — ${it.desc}` : ''}`;
       if (c.label !== label) {
         c.label = label;
         c.el.setAttribute('aria-label', label);
-        if (tips) { setText(c.tipName, `${kindText} · ${it.name}`); setText(c.tipDesc, it.desc); c.tipDesc.hidden = !it.desc; }
+        if (tips) { setText(c.tipName, `${kindText} / ${it.name}`); setText(c.tipDesc, it.desc); c.tipDesc.hidden = !it.desc; }
         else c.el.title = label;
       }
       const timed = it.leftMs != null;

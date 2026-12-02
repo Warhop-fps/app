@@ -196,7 +196,7 @@ describe('칼전 봇', () => {
 describe('스나전 봇', () => {
   const snipers = pickableWeapons('sniper');
 
-  test('슬롯 2·4를 고르지 않는다', () => {
+  test('슬롯 2, 4를 고르지 않는다', () => {
     for (const pick of snipers) {
       for (const difficulty of ['easy', 'normal', 'hard']) {
         for (let seed = 1; seed <= 3; seed++) {

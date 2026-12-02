@@ -156,7 +156,7 @@ test('서명한 줄은 그대로 확인되고, 한 글자라도 고치면 거절
   assert.equal(await bad({ sig: (line.sig[0] === 'A' ? 'B' : 'A') + line.sig.slice(1) }), 'signature');
   // 마지막 글자는 2비트만 서명이고 4비트는 남는 자리다. 남는 자리만 바꾼 글자(같은 서명의 다른 표기)도 받지 않는다
   const twin = { A: 'B', Q: 'R', g: 'h', w: 'x' }[line.sig.slice(-1)];
-  assert.ok(twin, `서명의 마지막 글자는 A·Q·g·w 가운데 하나다: ${line.sig.slice(-1)}`);
+  assert.ok(twin, `서명의 마지막 글자는 A, Q, g, w 가운데 하나다: ${line.sig.slice(-1)}`);
   assert.equal(await bad({ sig: line.sig.slice(0, -1) + twin }), 'format');
   // 마지막 글자의 서명 비트를 바꾸면 서명이 틀려진다
   assert.equal(await bad({ sig: line.sig.slice(0, -1) + (line.sig.endsWith('A') ? 'Q' : 'A') }), 'signature');

@@ -108,7 +108,7 @@ export default {
       await game.waitFor(`(() => { const el = document.querySelector('.sk-notice'); return el && !el.hidden && el.classList.contains('is-in'); })()`, 8000, { label: '띠가 뜸' });
       await sleep(400);
       b = await game.fn(banner);
-      t.check(b.text === '오늘 밤 9시에 팀전 한 판 합니다!' && b.tag === '공지', '보낸 글자가 그대로 뜬다(앞뒤·중복 공백은 정리)', b);
+      t.check(b.text === '오늘 밤 9시에 팀전 한 판 합니다!' && b.tag === '공지', '보낸 글자가 그대로 뜬다(앞뒤, 중복 공백은 정리)', b);
       t.check(b.centered && b.rect.y <= 12 && b.rect.y >= 0, '화면 맨 위 가운데에 뜬다', b.rect);
       t.check(b.pointer === 'none', '클릭을 가로채지 않는다', b.pointer);
       t.check(await game.eval('__qa.ui.isVisible("menu")'), '메뉴는 그대로 쓸 수 있다');
@@ -131,7 +131,7 @@ export default {
       b = await game.fn(banner);
       t.check(b.text === '오늘 밤 9시에 팀전 한 판 합니다!', '새로 연 화면에도 떠 있는 공지가 온다', b);
       t.check(b.reserve && b.hudTopMargin >= b.rect.h, '경기 HUD의 윗줄이 띠 높이만큼 내려간다', b);
-      t.check(b.hudTop >= b.rect.y + b.rect.h, '점수·타이머가 띠에 가려지지 않는다', { hudTop: b.hudTop, banner: b.rect });
+      t.check(b.hudTop >= b.rect.y + b.rect.h, '점수, 타이머가 띠에 가려지지 않는다', { hudTop: b.hudTop, banner: b.rect });
       await t.shot('match');
 
       /* ---------- 바꾸기 ---------- */

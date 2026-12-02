@@ -13,15 +13,15 @@ import { moduleGraph, addModulePreload } from '../tools/build-site.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-test('main.js에서 닿는 모듈: 메뉴·엔진·동적 import까지, 모두 실제 파일', () => {
+test('main.js에서 닿는 모듈: 메뉴, 엔진, 동적 import까지, 모두 실제 파일', () => {
   const mods = moduleGraph(ROOT);
   for (const m of ['js/main.js', 'js/ui/menu.js', 'js/core/i18n.js', 'js/core/brand.js']) assert.ok(mods.includes(m), m);
   assert.ok(mods.length > 100, '모듈 수 ' + mods.length);
   for (const m of mods) assert.ok(existsSync(join(ROOT, m)), m);
-  assert.ok(!mods.some((m) => m.includes('..') || !m.startsWith('js/')), '저장소 밖·js 밖 경로 없음');
+  assert.ok(!mods.some((m) => m.includes('..') || !m.startsWith('js/')), '저장소 밖, js 밖 경로 없음');
 });
 
-test('정적·동적·부수 효과 import를 따라가고 이름 import(three)는 뺀다', () => {
+test('정적, 동적, 부수 효과 import를 따라가고 이름 import(three)는 뺀다', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mp-'));
   try {
     mkdirSync(join(dir, 'js', 'a'), { recursive: true });

@@ -571,7 +571,7 @@ const decor = [
   sign(-88.2, 15.6, -78.5, R90, 4, 2, '103동', 'Bldg 103', '#f4f1e8', '#2b4c7e'),
   sign(-47.94, 13, -78.5, R90, 5, 2.6, '104동', 'Bldg 104', '#f4f1e8', '#2b4c7e'),
   sign(-102, 24, -114.21, R, 12, 2.2, '해솔마을 1단지', 'Haesol Village Complex 1', '#f4f1e8', '#1e6a3a'),
-  sign(-55, 4.6, -51.74, 0, 10, 1, '해솔프라자 · 편의점 · 약국', 'Haesol Plaza · Mart · Pharmacy', '#c8352c'),
+  sign(-55, 4.6, -51.74, 0, 10, 1, '해솔프라자 / 편의점 / 약국', 'Haesol Plaza / Mart / Pharmacy', '#c8352c'),
   // 차고지·위판장·냉동창고·주유소
   sign(-20.25, 4.9, -103.44, 0, 9, 0.9, '해솔 공영차고지', 'Haesol Bus Depot', '#1e6a3a'),
   sign(37, 6, -87.94, 0, 12, 1, '해솔 수산물 위판장', 'Haesol Fish Auction House', '#0b2545'),
@@ -580,10 +580,10 @@ const decor = [
   // 전통시장: 문 간판, 가게 간판
   sign(MARKET_X0 - 0.66, 6.4, 0, -R90, 9, 1, '해솔 전통시장', 'Haesol Market', '#a3201b', '#fff3e6'),
   sign(MARKET_X1 + 0.66, 6.4, 0, R90, 9, 1, '해솔 전통시장', 'Haesol Market', '#a3201b', '#fff3e6'),
-  sign(-64.5, 4.6, -7.14, 0, 8, 1, '바다 건어물 · 갯벌 젓갈', 'Dried Seafood · Salted Fish', '#f2c14e', '#111111'),
-  sign(-22.5, 4.6, -7.14, 0, 8, 1, '할매 국밥 · 손칼국수', 'Granny\'s Soup · Noodles', '#2b2d31'),
-  sign(-64.5, 4.6, 7.14, R, 8, 1, '청과 상회 · 제철 과일', 'Greengrocer · Fresh Fruit', '#1e6a3a'),
-  sign(-22.5, 4.6, 7.14, R, 8, 1, '서해 횟집 · 활어 직판', 'West Sea Sashimi · Live Fish', '#0b2545'),
+  sign(-64.5, 4.6, -7.14, 0, 8, 1, '바다 건어물 / 갯벌 젓갈', 'Dried Seafood / Salted Fish', '#f2c14e', '#111111'),
+  sign(-22.5, 4.6, -7.14, 0, 8, 1, '할매 국밥 / 손칼국수', 'Granny\'s Soup / Noodles', '#2b2d31'),
+  sign(-64.5, 4.6, 7.14, R, 8, 1, '청과 상회 / 제철 과일', 'Greengrocer / Fresh Fruit', '#1e6a3a'),
+  sign(-22.5, 4.6, 7.14, R, 8, 1, '서해 횟집 / 활어 직판', 'West Sea Sashimi / Live Fish', '#0b2545'),
   // 홍보관·학교·행정복지센터·마트
   sign(30, 6.4, 12.06, 0, 12, 1.2, '해솔 신도시 홍보관', 'Haesol New Town Showroom', '#f4f1e8', '#1d3b6b'),
   sign(-34, 6.75, 93.74, R, 10, 0.8, '해솔초등학교', 'Haesol Elementary School', '#f4f1e8', '#1e6a3a'),
@@ -594,14 +594,14 @@ const decor = [
   sign(88, 7, 85.94, R, 10, 1.2, '보세창고 3동', 'Bonded Warehouse 3', '#2b2d31', '#f2c14e'),
   sign(113.94, 3, 0, -R90, 14, 2, '해솔호', 'HAESOL', '#2b2d31'),
   // 공사현장·방조제·언덕
-  sign(-110, 1.6, 45.84, R, 12, 1.4, '해솔 3블록 신축 공사 · 안전제일', 'Haesol Block 3 Construction · Safety First', '#e2b21a', '#1d1d1b'),
+  sign(-110, 1.6, 45.84, R, 12, 1.4, '해솔 3블록 신축 공사 / 안전제일', 'Haesol Block 3 Construction / Safety First', '#e2b21a', '#1d1d1b'),
   sign(0, 4, 113.94, R, 10, 1, '해솔 방조제 산책로', 'Haesol Seawall Promenade', '#1e6a3a'),
   sign(-91.94, 1.6, 6, R90, 6, 0.8, '솔바람 언덕공원', 'Solbaram Hill Park', '#1e6a3a'),
 
   // 시장 골목 현수막과 좌판 위 상자
   { type: 'banner', x: -53, y: 5.2, z: 0, rotY: R90, w: 1.2, h: 2.6, text: '오늘 특가', textEn: 'Today\'s Deal', bg: '#a3201b', fg: '#fff3e6' },
   { type: 'banner', x: -35, y: 5.2, z: 0, rotY: -R90, w: 1.2, h: 2.6, text: '신선 수산', textEn: 'Fresh Fish', bg: '#1d3b6b', fg: '#ffffff' },
-  { type: 'banner', x: -44, y: 6.2, z: -4.6, rotY: 0, w: 4, h: 0.9, text: '제철 과일 · 건어물', textEn: 'Seasonal Fruit · Dried Fish', bg: '#f2c14e', fg: '#111111' },
+  { type: 'banner', x: -44, y: 6.2, z: -4.6, rotY: 0, w: 4, h: 0.9, text: '제철 과일 / 건어물', textEn: 'Seasonal Fruit / Dried Fish', bg: '#f2c14e', fg: '#111111' },
   { type: 'banner', x: -110, y: 2.2, z: 46.3, rotY: 0, w: 4, h: 0.9, text: '안전제일', textEn: 'Safety First', bg: '#e2b21a', fg: '#1d1d1b' },
   ...[[-70, -5.7], [-44, -5.7], [-22, -5.7], [-60, 5.7], [-29, 5.7], [-16, 5.7]].map(([x, z], i) => ({ type: 'crateStack', x, y: 1, z, rotY: i * 0.3, size: 0.6, levels: 1 })),
   { type: 'crateStack', x: -96, y: 4, z: 64, rotY: 0.2, size: 0.9, levels: 2 },

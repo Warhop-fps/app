@@ -12,7 +12,7 @@ function visibleButtons(selector) {
 
 export default {
   name: 'debug',
-  title: '?debug=1 패널과 F3·F4·F6, dev 데모 페이지',
+  title: '?debug=1 패널과 F3, F4, F6, dev 데모 페이지',
   timeoutMs: 6 * 60 * 1000,
   async run(t) {
     t.setSection('F3 패널');
@@ -85,7 +85,7 @@ export default {
     t.check(!(await page.eval(`!!document.querySelector('.skala-debug-panel')`)), 'F3을 눌러도 패널이 없다');
     t.errorsOk('디버그 없음');
 
-    t.setSection('?log·?logns 플래그');
+    t.setSection('?log, ?logns 플래그');
     page = await openGame(t, 'sandbox=alley&mode=ffa&bots=1&log=debug&logns=props', { profile: richProfile(), settings: LOW_QUALITY, width: 480, height: 270, screen: 'sandbox' });
     await waitRun(page);
     await sleep(500);

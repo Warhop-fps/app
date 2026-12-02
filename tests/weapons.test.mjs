@@ -134,7 +134,7 @@ describe('무기 표(DESIGN 3.2)', () => {
   });
 
   for (const [id, t] of Object.entries(TABLE)) {
-    test(`${id}: 이름·방식·피해·감쇠·탄·이동·가격`, () => {
+    test(`${id}: 이름, 방식, 피해, 감쇠, 탄, 이동, 가격`, () => {
       const d = WEAPONS[id];
       assert.equal(d.id, id);
       assert.equal(d.name, t.name);
@@ -167,7 +167,7 @@ describe('무기 표(DESIGN 3.2)', () => {
   });
 
   for (const [id, t] of Object.entries(MELEE_TABLE)) {
-    test(`${id}: 베기·찌르기 표`, () => {
+    test(`${id}: 베기, 찌르기 표`, () => {
       const d = WEAPONS[id];
       assert.equal(d.name, t.name);
       assert.equal(d.kind, 'melee');
@@ -243,7 +243,7 @@ describe('무기 표(DESIGN 3.2)', () => {
     for (const id of ALL_IDS) assert.equal(WEAPONS[id].category, expected[id], id);
   });
 
-  test('사운드·이펙트 이름(DESIGN 3.5)', () => {
+  test('사운드, 이펙트 이름(DESIGN 3.5)', () => {
     const sound = {
       ar_std: 'rifle', ar_rapid: 'rifle', ar_line: 'rifle', ar_burst: 'rifle', dm_mark: 'dmr', sm_vx3: 'smg', sg_bx12: 'shotgun',
       sg_pump: 'shotgun', sg_double: 'shotgun', sg_auto: 'shotgun', sm_uzi_dual: 'smg', mg_minigun: 'lmg',
@@ -267,7 +267,7 @@ describe('무기 표(DESIGN 3.2)', () => {
       const text = d.stats.map((s) => `${s.label} ${s.value}`).join('\n');
       assert.ok(text.includes(`${d.mag} / ${d.premium ? '무제한' : d.reserve}`), `${id} 탄약`);
       assert.ok(text.includes(`머리 ${d.damage.head}`) && text.includes(`몸 ${d.damage.body}`) && text.includes(`다리 ${d.damage.legs}`), `${id} 피해`);
-      assert.ok(text.includes(`손·발 ${d.damage.hand}`), `${id} 손·발`);
+      assert.ok(text.includes(`손발 ${d.damage.hand}`), `${id} 손발`);
       assert.ok(text.includes(`이동 ${Math.round(d.moveMul * 100)}%`), `${id} 이동`);
       if (d.falloff) assert.ok(text.includes(`${d.falloff.start}~${d.falloff.end} m → ${Math.round(d.falloff.min * 100)}%`), `${id} 감쇠`);
       else assert.ok(text.includes('감쇠 없음'), `${id} 감쇠 없음`);
@@ -285,19 +285,19 @@ describe('무기 표(DESIGN 3.2)', () => {
       const text = WEAPONS[id].stats.map((s) => s.value).join(' ');
       for (const k of ['slash', 'stab']) {
         const m = WEAPONS[id].melee[k];
-        assert.ok(text.includes(`${m.damage} · ${m.cooldown}초 · ${m.range} m`), `${id} ${k}`);
+        assert.ok(text.includes(`${m.damage} / ${m.cooldown}초 / ${m.range} m`), `${id} ${k}`);
       }
     }
     assert.ok(WEAPONS.ml_katana.stats.some((s) => s.label === '강타'));
   });
 
-  test('"반샷"은 손·발 반피 타격만 뜻하고, 빠른 줌 사격은 "퀵스코프"다', () => {
+  test('"반샷"은 손발 반피 타격만 뜻하고, 빠른 줌 사격은 "퀵스코프"다', () => {
     const rows = ALL_IDS.flatMap((id) => WEAPONS[id].stats.map((s) => ({ id, ...s })));
     const half = rows.filter((r) => `${r.label}${r.value}`.includes('반샷'));
     assert.deepEqual(half.map((r) => r.id).sort(), [...SNIPER_IDS].sort());
     for (const r of half) {
       assert.equal(r.label, '반샷');
-      assert.ok(r.value.includes(`손·발 ${WEAPONS[r.id].damage.hand}`), r.id);
+      assert.ok(r.value.includes(`손발 ${WEAPONS[r.id].damage.hand}`), r.id);
       assert.ok(!r.value.includes('줌'), r.id);
     }
     for (const id of SNIPER_IDS) {
@@ -348,7 +348,7 @@ describe('무기 표(DESIGN 3.2)', () => {
 });
 
 /* ---------- 반동·탄퍼짐 ---------- */
-describe('반동·탄퍼짐', () => {
+describe('반동, 탄퍼짐', () => {
   const sumAbs = (pat, axis) => pat.reduce((s, p) => s + Math.abs(p[axis]), 0);
   const climbAfter = (id, seconds) => {
     const a = createArsenal({ primary: id, rng: () => 0 });
@@ -442,7 +442,7 @@ describe('computeDamage', () => {
     assert.equal(computeDamage('sm_vx3', 'head', 500), 33);
   });
 
-  test('저격 반샷: sr_bolt·sr_twin은 손·발 50, 머리·몸은 1발 킬, 다리는 85(밸런스 패치)', () => {
+  test('저격 반샷: sr_bolt, sr_twin은 손발 50, 머리, 몸은 1발 킬, 다리는 85(밸런스 패치)', () => {
     for (const id of ['sr_bolt', 'sr_twin']) {
       for (const dist of [0, 100, 400, 2000]) {
         assert.equal(computeDamage(id, 'hand', dist), 50, `${id} 손 ${dist}`);
@@ -455,7 +455,7 @@ describe('computeDamage', () => {
     }
   });
 
-  test('밸런스 패치: 자동화기는 몸 10 m 0.3~0.7초, 점사 한 번·보조무기로 0.45초 아래 킬이 없다', () => {
+  test('밸런스 패치: 자동화기는 몸 10 m 0.3~0.7초, 점사 한 번, 보조무기로 0.45초 아래 킬이 없다', () => {
     const shotsToKill = (id, dist) => { let hp = PLAYER_HP, n = 0; while (hp > 0) { n++; hp -= computeDamage(id, 'body', dist); } return n; };
     assert.equal(shotsToKill('ar_std', 10), 5);
     assert.equal(shotsToKill('ar_burst', 10), 4, 'BR-3은 점사 한 번(3발)으로 끝나지 않는다');
@@ -472,7 +472,7 @@ describe('computeDamage', () => {
     assert.equal(computeDamage('sr_swift', 'hand', 0), 40);
   });
 
-  test('sr_heavy는 머리·몸·다리 1발, 반샷 70', () => {
+  test('sr_heavy는 머리, 몸, 다리 1발, 반샷 70', () => {
     for (const part of ['head', 'body', 'legs']) assert.ok(computeDamage('sr_heavy', part, 500) >= PLAYER_HP, part);
     assert.equal(computeDamage('sr_heavy', 'hand', 500), 70);
     assert.equal(computeDamage('sr_heavy', 'foot', 500), 70);
@@ -525,7 +525,7 @@ describe('computeDamage', () => {
     assert.equal(computeDamage('constructor', 'head', 0), 0);
   });
 
-  test('normalizePart는 손·발을 뭉개지 않고 별칭을 묶는다', () => {
+  test('normalizePart는 손발을 뭉개지 않고 별칭을 묶는다', () => {
     const cases = {
       head: 'head', neck: 'head', helmet: 'head', HEAD: 'head',
       body: 'body', chest: 'body', torso: 'body', arm: 'body', arms: 'body',
@@ -934,7 +934,7 @@ describe('다단 줌(sr_twin)', () => {
     assert.equal(a.getZoom().curMag, 4);
   });
 
-  test('getViewState가 무기·단계를 알려 준다', () => {
+  test('getViewState가 무기, 단계를 알려 준다', () => {
     const a = twin();
     assert.deepEqual((({ weaponId, level, levels }) => [weaponId, level, levels])(a.getViewState(75)), ['sr_twin', 0, 2]);
     tapZoom(a);
@@ -1115,7 +1115,7 @@ describe('단일 배율 줌 회귀', () => {
     }
   });
 
-  test('줌이 없는 무기는 level·levels가 0이다', () => {
+  test('줌이 없는 무기는 level, levels가 0이다', () => {
     for (const primary of ['sg_bx12']) {
       const a = createArsenal({ primary });
       run(a, 0.5, { zoomDown: true });
@@ -1131,7 +1131,7 @@ describe('단일 배율 줌 회귀', () => {
 
 /* ---------- 슬롯 제한 ---------- */
 describe('허용 슬롯', () => {
-  test('칼전: 칼로 시작하고 1·2·4번 키와 휠, select가 아무 일도 하지 않는다', () => {
+  test('칼전: 칼로 시작하고 1, 2, 4번 키와 휠, select가 아무 일도 하지 않는다', () => {
     const a = createArsenal({ primary: 'sr_bolt', melee: 'ml_knife', allowedSlots: [3] });
     assert.equal(a.getWeapon().id, 'ml_knife');
     assert.equal(a.getWeapon().slot, 3);
@@ -1462,7 +1462,7 @@ describe('로드아웃', () => {
   });
 
   for (const [id, heavy] of [['ml_knife', [100, 1.8, 12]], ['ml_katana', [120, 2.9, 14]]]) {
-    test(`${id}: swing·melee 이벤트가 표의 값과 실제 id를 싣는다`, () => {
+    test(`${id}: swing, melee 이벤트가 표의 값과 실제 id를 싣는다`, () => {
       const a = createArsenal({ melee: id, allowedSlots: [3] });
       const evs = run(a, 0.5, { zoomDown: true });
       const [s] = only(evs, 'swing');
@@ -1650,7 +1650,7 @@ describe('MG-100 기관총(mg_m249, 좀비 전용)', () => {
   const D = WEAPONS.mg_m249;
   const gun = () => createArsenal({ primary: 'mg_m249', rng: () => 0 });
 
-  test('표: 주무기 · 연사 750rpm · 탄창 100발 · 예비 두 탄창 · 이동 70% · 상점 값 없는 좀비 전용', () => {
+  test('표: 주무기 / 연사 750rpm / 탄창 100발 / 예비 두 탄창 / 이동 70% / 상점 값 없는 좀비 전용', () => {
     assert.equal(D.slot, 1);
     assert.equal(D.kind, 'lmg');
     assert.equal(D.category, 'lmg');
@@ -1671,7 +1671,7 @@ describe('MG-100 기관총(mg_m249, 좀비 전용)', () => {
 
   test('카드 문구가 표의 숫자와 같다', () => {
     const text = D.stats.map((s) => `${s.label} ${s.value}`).join('\n');
-    for (const want of ['100 / 200', '이동 70%', '750 rpm', '머리 90', '몸 22', '다리 16', '손·발 11', '25~70 m → 70%', '1.4배 · 이동 60%']) {
+    for (const want of ['100 / 200', '이동 70%', '750 rpm', '머리 90', '몸 22', '다리 16', '손발 11', '25~70 m → 70%', '1.4배 / 이동 60%']) {
       assert.ok(text.includes(want), want);
     }
   });
@@ -1712,7 +1712,7 @@ describe('MG-100 기관총(mg_m249, 좀비 전용)', () => {
     assert.equal(a.getAmmo().reserve, 100, '예비 200에서 100발을 채웠다');
   });
 
-  test('라이플보다 무겁다: 꺼내기·재장전이 길고 탄이 더 퍼지고 반동이 크다', () => {
+  test('라이플보다 무겁다: 꺼내기, 재장전이 길고 탄이 더 퍼지고 반동이 크다', () => {
     const std = WEAPONS.ar_std;
     assert.ok(D.drawTime > std.drawTime * 1.5 && D.reload > std.reload * 1.8 && D.reloadEmpty >= D.reload);
     for (const k of ['hip', 'ads', 'move', 'adsMove', 'bloomMax']) assert.ok(D.spread[k] > std.spread[k], `탄퍼짐 ${k}`);
@@ -1735,7 +1735,7 @@ describe('MG-100 기관총(mg_m249, 좀비 전용)', () => {
     assert.ok(a.getRecoilKick().pitch > 0, '쏘면 카메라가 솟는다');
   });
 
-  test('피해는 몸 22 · 머리 90이고 25 m부터 줄어 70 m에서 70%다(머리도 줄어든다)', () => {
+  test('피해는 몸 22 / 머리 90이고 25 m부터 줄어 70 m에서 70%다(머리도 줄어든다)', () => {
     assert.equal(computeDamage('mg_m249', 'body', 0), 22);
     assert.equal(computeDamage('mg_m249', 'head', 0), 90);
     assert.equal(computeDamage('mg_m249', 'body', 25), 22);

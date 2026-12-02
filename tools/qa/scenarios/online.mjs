@@ -60,7 +60,7 @@ function typeNick(name) {
 
 export default {
   name: 'online',
-  title: '로그인 연결·코인: 게이트에서 불러오기 · 계정 연결 칸 · 코인 탭 충전·환불 · 코인으로 사기 · 로그아웃 · 새 닉네임 잇기',
+  title: '로그인 연결, 코인: 게이트에서 불러오기 / 계정 연결 칸 / 코인 탭 충전, 환불 / 코인으로 사기 / 로그아웃 / 새 닉네임 잇기',
   timeoutMs: 5 * 60 * 1000,
   async run(t) {
     const supa = await startFakeSupabase({});
@@ -81,13 +81,13 @@ export default {
       await t.shot('gate-login');
       await page.clickText('.sk-nick-login .sk-login-btn', '구글로 불러오기');
       await page.waitFor('window.__qa && __qa.ctx && __qa.ctx.account && __qa.ctx.account.profile.nickname === "철수"', 40000, { label: '철수로 로그인' });
-      await page.waitFor('__qa.ctx.account.online.state.coins === 120 && !__qa.ui.isVisible("nickname")', 15000, { label: '코인·게이트 닫힘' });
+      await page.waitFor('__qa.ctx.account.online.state.coins === 120 && !__qa.ui.isVisible("nickname")', 15000, { label: '코인, 게이트 닫힘' });
       v = await view(page);
-      t.check(v.search === '?debug=1', '돌아온 주소에서 code·state·scope를 지우고 다른 쿼리는 남긴다', v.search);
+      t.check(v.search === '?debug=1', '돌아온 주소에서 code, state, scope를 지우고 다른 쿼리는 남긴다', v.search);
       t.check(/^[0-9a-f]{64}$/.test(v.token) && v.token !== OLD_TOKEN, '이 기기는 새 토큰을 만들어 쓴다(다른 기기의 토큰을 옮기지 않는다)', v.token);
       t.check(supa.players.get(v.token) && supa.players.get(v.token).name === '철수', '서버가 새 토큰을 그 닉네임에 더했다');
       const ex = api.exchanges[0] || {};
-      t.check(ex.codeVerifier && ex.codeVerifier.length === 43 && ex.redirectUri === t.base && ex.code === 'qa-code' && ex.nonce, 'code와 PKCE verifier·nonce·돌아올 주소를 서버에 넘긴다', ex);
+      t.check(ex.codeVerifier && ex.codeVerifier.length === 43 && ex.redirectUri === t.base && ex.code === 'qa-code' && ex.nonce, 'code와 PKCE verifier, nonce, 돌아올 주소를 서버에 넘긴다', ex);
       t.check(/불러왔어요/.test(v.toast), '불러왔다고 알린다', v.toast);
       t.check(await page.eval('__qa.ctx.account.profile.points') === 777, '다른 기기의 포인트가 들어온다');
       await t.shot('after-login');
@@ -107,7 +107,7 @@ export default {
       await page.eval('__qa.ui.show("shop", { tab: "coins" })');
       await page.waitFor('!!document.querySelector(".sk-tab[data-tab=coins].is-on")', 5000, { label: '코인 탭' });
       v = await view(page);
-      t.check(v.coinTab && v.balance === '120개' && v.products === 2 && v.orders.length === 0, '잔액·충전 상품 둘·빈 구매 내역', v);
+      t.check(v.coinTab && v.balance === '120개' && v.products === 2 && v.orders.length === 0, '잔액, 충전 상품 둘, 빈 구매 내역', v);
       await t.shot('shop-coins');
       await page.eval('document.querySelector(".sk-game-toast").hidden = true');   // 로그인 알림(7초)이 아래쪽 버튼을 가리지 않게 닫는다
       await page.click('.sk-coin-card .sk-shop-action');
@@ -140,7 +140,7 @@ export default {
       await page.waitFor('[...document.querySelectorAll(".sk-coin-order-status")].some((e) => e.textContent === "환불함")', 5000, { label: '환불함 표시' });
       v = await view(page);
       t.check(/환불했어요/.test(v.coinNote) && !v.orders[0].refund, '환불했다고 알리고 환불 버튼이 사라진다', v);
-      t.errorsOk('코인으로 사기·환불');
+      t.errorsOk('코인으로 사기, 환불');
 
       /* ---------- 로그아웃 ---------- */
       t.setSection('로그아웃');

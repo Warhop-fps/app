@@ -53,7 +53,7 @@ describe('낙하 추적기', () => {
     assert.equal(r.damage, fallDamage(7.2));
     assert.equal(r.exempt, null);
   });
-  test('땅에 붙어 있는 틱·공중 틱에는 결과가 없다', () => {
+  test('땅에 붙어 있는 틱, 공중 틱에는 결과가 없다', () => {
     const fall = createFallTracker(0);
     assert.equal(fall.step(0, true, true), null);
     assert.equal(fall.step(1, false, true), null);
@@ -162,7 +162,7 @@ function makePlayer(w, spawn = { x: 0, y: 0, z: 0 }) {
   return { bus, input, player, state: player.state, run, list };
 }
 
-describe('player: 턱 오르기·넘기', () => {
+describe('player: 턱 오르기, 넘기', () => {
   test('W + Space로 1.8 m 상자에 오른다(점프로는 닿지 않는 높이)', () => {
     const g = makePlayer(world(makeBox(-2, 0, -3, 2, 1.8, -1)), { x: 0, y: 0, z: -0.6 });
     g.input.state.forward = true;

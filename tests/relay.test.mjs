@@ -326,7 +326,7 @@ describe('중계 허브', () => {
     assert.equal(hub.size, 0);
   });
 
-  test('잠들었다 깨어나면 연결마다 남긴 상태로 참가·presence를 되살린다', () => {
+  test('잠들었다 깨어나면 연결마다 남긴 상태로 참가, presence를 되살린다', () => {
     const first = roomWith(['pa', 'pb']);
     first.hub.receive(first.conns.pa, trackText({ id: 'pa', name: '방장' }));
     const savedA = first.conns.pa.saved, savedB = first.conns.pb.saved;
@@ -435,7 +435,7 @@ describe('클라이언트와 중계 서버의 약속', () => {
     s.close();
   });
 
-  test('설정으로 전송을 고른다: relay면 허브 주소로 붙고 mesh·rate를 쓴다', async () => {
+  test('설정으로 전송을 고른다: relay면 허브 주소로 붙고 mesh, rate를 쓴다', async () => {
     const urls = [];
     class FakeWS {
       constructor(url) { urls.push(url); this.readyState = 1; queueMicrotask(() => this.onopen && this.onopen()); }

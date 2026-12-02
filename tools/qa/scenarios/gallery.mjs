@@ -172,7 +172,7 @@ async function avatarSection(t) {
     if (!r.ok) break;
     await waitTicks(page, 12);
     const got = await page.fn((ids) => ids.map((id) => { const a = window.__qa.ctx.avatars.get(id); return a ? `${a.avatarId}:${a.team}` : null; }), r.ids);
-    t.check(got.every((g, i) => g === `${all[i]}:${team}`), `${team}: 액터가 고른 캐릭터·팀으로 그려진다`, got);
+    t.check(got.every((g, i) => g === `${all[i]}:${team}`), `${team}: 액터가 고른 캐릭터, 팀으로 그려진다`, got);
     await page.eval(`__qa.world.internals.vm.setVisible(false)`);
     await sleep(250);
     await t.shot(`avatars-lineup-${team}`);
@@ -273,7 +273,7 @@ export default {
     await waitRun(page);
     await waitLive(page);
     await page.waitFor('!__qa.ui.isVisible("loadout")', 5000, { label: '무기 선택 닫힘' });
-    await page.eval(`__qa.ui.show('loadout', { ruleset: 'classic', seconds: 0, selected: 'ar_std', title: '개인전 · 무기 선택' })`);
+    await page.eval(`__qa.ui.show('loadout', { ruleset: 'classic', seconds: 0, selected: 'ar_std', title: '개인전 / 무기 선택' })`);
     await see('ffa-loadout', '.sk-loadout');
     await page.eval(`__qa.ui.hide('loadout')`);
     await lockPointer(page);

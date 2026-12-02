@@ -23,7 +23,7 @@ function readGlb() {
   return JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
 }
 
-test('아트 바이블 색: 팀 전투복·강조색과 대원 장비 색', () => {
+test('아트 바이블 색: 팀 전투복, 강조색과 대원 장비 색', () => {
   assert.deepEqual(TEAM_LOOK.owner, { uniform: '#2B3A55', accent: '#3F8CFF' });
   assert.deepEqual(TEAM_LOOK.charterer, { uniform: '#5A2A2E', accent: '#FF4F5E' });
   const gear = { av_trooper: 'black', av_scout: 'olive', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray' };

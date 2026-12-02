@@ -88,7 +88,7 @@ test('잘못된 항목은 버리고 기본값을 채운다', () => {
   assert.deepEqual(normalizeMovers('nope'), []);
 });
 
-test('moverBox·moverSweep: 쉬는 자리, 옮긴 자리, 지나가는 부피', () => {
+test('moverBox, moverSweep: 쉬는 자리, 옮긴 자리, 지나가는 부피', () => {
   const s = normalizeMover(SLED);
   assert.deepEqual(moverBox(s, 0), { minX: -5, maxX: -3, minY: 0, maxY: 2.2, minZ: -0.25, maxZ: 0.25 });
   assert.deepEqual(moverBox(s, 8), { minX: 3, maxX: 5, minY: 0, maxY: 2.2, minZ: -0.25, maxZ: 0.25 });
@@ -255,7 +255,7 @@ test('시계가 튀어 한 틱에 너무 많이 움직였으면 실어 나르지
   assert.deepEqual(body.pos, [-4, 1, 0]);
 });
 
-test('validateMap: movers 형식·한도·속도·범위를 검사한다', () => {
+test('validateMap: movers 형식, 한도, 속도, 범위를 검사한다', () => {
   const ok = validateMap(mapWith([SLED, LIFT]));
   assert.deepEqual(ok.warnings, []);
   assert.ok(ok.ok);
@@ -391,7 +391,7 @@ test('문: 사람이 오면 open초에 열리고, 떠나면 linger초 뒤 close�
   assert.equal(m.open, 1, '시계가 뒤로 가면 진행하지 않는다');
 });
 
-test('문: 닫혀 있으면 사람·총알·시야를 막고, 다가가면 열려 지나간다', () => {
+test('문: 닫혀 있으면 사람, 총알, 시야를 막고, 다가가면 열려 지나간다', () => {
   const col = buildCollision(mapWith([DOOR], DOOR_WALL));
   stepMovers(col.world, 0, null);
   const eyeA = [0, 1.5, -3], eyeB = [0, 1.5, 3];
@@ -419,7 +419,7 @@ test('문: 닫혀 있으면 사람·총알·시야를 막고, 다가가면 열�
   assert.equal(lineOfSight(col2.world, eyeA, eyeB), true, '열린 문으로는 보인다');
 });
 
-test('validateMap: 문은 주기·속도 검사를 받지 않고, door 값과 열림 폭을 검사한다', () => {
+test('validateMap: 문은 주기, 속도 검사를 받지 않고, door 값과 열림 폭을 검사한다', () => {
   assert.deepEqual(validateMap(mapWith([DOOR], DOOR_WALL)).warnings, []);
   assert.deepEqual(validateMap(mapWith([{ ...DOOR, door: { range: 2, open: 0.2, close: 0.4, linger: 1 } }], DOOR_WALL)).warnings, []);
   const warn = (m) => validateMap(mapWith([{ ...DOOR, ...m }], DOOR_WALL)).warnings.join('\n');

@@ -5,6 +5,7 @@
  */
 import firstRun from './first-run.mjs';
 import menus from './menus.mjs';
+import look from './look.mjs';
 import practice from './practice.mjs';
 import bomb from './bomb.mjs';
 import weapons from './weapons.mjs';
@@ -32,4 +33,4 @@ import zombieCoop from './zombie-coop.mjs';
 import feedback from './feedback.mjs';
 import online from './online.mjs';
 
-export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps];
+export const SCENARIOS = [firstRun, menus, look, practice, bomb, swap, keys, movers, notice, feedback, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps];

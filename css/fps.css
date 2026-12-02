@@ -116,9 +116,9 @@
   --sk-line: #26313d;
   --sk-line-hi: #3a4756;
   /* 글자 / 흐린 글자(바탕 0~2 모두 4.5:1 이상) */
-  --sk-text: #d8e1ea;
-  --sk-muted: #8494a6;
-  --sk-dim: #7d8da0;
+  --sk-text: #e6edf4;
+  --sk-muted: #a6b3c2;
+  --sk-dim: #9aa8b8;
   /* 강조(호박색): 주요 버튼, 선택 */
   --sk-accent: #e8a33d;
   --sk-accent-hi: #f2c27a;
@@ -174,6 +174,46 @@
 .sk-ui :focus-visible { outline: 2px solid var(--sk-accent); outline-offset: 2px; }
 .sk-ui .sk-btn--primary:focus-visible, .sk-ui .sk-deploy:focus-visible, .sk-ui .sk-tab.is-on:focus-visible { outline-color: var(--sk-text); }
 .sk-ui [tabindex="-1"]:focus { outline: none; }
+
+/* ===================== 1-1. 화면 모양: 테마 · 글자 크기 · 밝기 =====================
+ * ui/look.js가 설정을 <html>에 넣는다: data-sk-theme(dark|light), --sk-zoom(글자 크기 배율), data-sk-bright + --sk-bright(3D 장면 밝기).
+ * 화이트 테마는 메뉴 화면(.sk-page)과 창(.sk-modal·닉네임)만 바꾸고, 경기 HUD와 3D 장면 위의 메인 메뉴는 그대로 둔다. */
+html[data-sk-theme="light"] :is(.sk-page:not(.sk-menu), .sk-modal, .sk-nick) {
+  --sk-bg0: #eef1f5;
+  --sk-bg1: #ffffff;
+  --sk-bg2: #e3e8ee;
+  --sk-line: #cdd5de;
+  --sk-line-hi: #96a3b2;
+  --sk-text: #111922;
+  --sk-muted: #3c4855;
+  --sk-dim: #4a5664;
+  --sk-accent: #a95f00;
+  --sk-accent-hi: #874b00;
+  --sk-accent-lo: #d38b2a;
+  --sk-on-accent: #ffffff;
+  --sk-ok: #1b7f4b;
+  --sk-bad: #c4262c;
+  --sk-warn: #a95f00;
+  --sk-well: rgba(227, 232, 238, .95);
+  color: var(--sk-text);
+  color-scheme: light;
+}
+html[data-sk-theme="light"] .sk-page:not(.sk-menu) {
+  background:
+    linear-gradient(90deg, rgba(17, 25, 34, .05) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(0deg, rgba(17, 25, 34, .05) 1px, transparent 1px) 0 0 / 40px 40px,
+    var(--sk-bg0);
+}
+html[data-sk-theme="light"] :is(.sk-page, .sk-modal) .sk-steel { box-shadow: 0 6px 18px rgba(17, 25, 34, .1); }
+html[data-sk-theme="light"] :is(.sk-page, .sk-modal) .sk-tab:hover { background: rgba(17, 25, 34, .07); }
+html[data-sk-theme="light"] :is(.sk-page, .sk-modal) .sk-key { box-shadow: inset 0 0 0 1px var(--sk-line-hi), 0 2px 0 rgba(17, 25, 34, .15); }
+html[data-sk-theme="light"] :is(.sk-page, .sk-modal) .sk-meter { background: var(--sk-bg2); }
+html[data-sk-theme="light"] :is(.sk-page, .sk-modal) .sk-shop-stat { border-top-color: var(--sk-line); }
+/* 글자 크기: 메뉴 안쪽 화면과 창을 통째로 키운다(칸이 글자와 함께 커져 넘치지 않는다) */
+.sk-ui :is(.sk-shop, .sk-mypage, .sk-results, .sk-lobby) .sk-page-inner { zoom: var(--sk-zoom, 1.1); }
+.sk-ui .sk-sheet { zoom: var(--sk-zoom, 1.1); max-height: calc((100dvh - 32px) / var(--sk-zoom, 1.1)); }
+/* 밝기: 1이 아닐 때만 필터를 건다(그리는 비용이 없게) */
+html[data-sk-bright] #pc-view canvas { filter: brightness(var(--sk-bright, 1)); }
 
 /* ===================== 2. 공용 장식 ===================== */
 .sk-stencil { font-family: var(--sk-display); font-weight: 800; letter-spacing: -.005em; }
@@ -382,21 +422,49 @@
 .sk-bar-sub { margin-top: 2px; font-size: 13px; color: var(--sk-muted); }
 .sk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .sk-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sk-note, .sk-set-hint { font-size: 12px; color: var(--sk-dim); }
+.sk-note, .sk-set-hint { font-size: 13px; color: var(--sk-dim); }
 
 /* ===================== 5. 설정 · 조작법 시트 ===================== */
 .sk-set-row { display: flex; flex-direction: column; gap: 6px; }
 .sk-set-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .sk-set-label { font-size: 14.5px; font-weight: 800; }
 .sk-set-val { min-width: 56px; text-align: right; font: 800 15px/1 var(--sk-mono); color: var(--sk-accent-hi); }
+/* 설정 창: 탭(일반·화면·조준선), 미리 보기, 조준선 색 견본 */
+.sk-set-tabs { align-self: stretch; }
+.sk-set-tabs .sk-tab { flex: 1; justify-content: center; }
+.sk-set-pane { display: flex; flex-direction: column; gap: 16px; }
+.sk-xh-preview {
+  position: relative; height: 150px; overflow: hidden; border-radius: var(--sk-radius);
+  --sk-scope: 0; --spread: 2px;
+  background: linear-gradient(90deg, #c7d2dc 0 50%, #262c33 50% 100%);
+  box-shadow: inset 0 0 0 1px var(--sk-line-hi);
+}
+.sk-xh-preview-target {
+  position: absolute; left: 50%; top: 50%; width: 36px; height: 92px; transform: translate(-50%, -18%);
+  border-radius: 16px 16px 4px 4px; background: #6b4a3a; opacity: .9;
+}
+.sk-ui .sk-xh-preview .sk-xhair, .sk-ui.sk-cursor .sk-xh-preview .sk-xhair { visibility: visible; }
+.sk-look-preview { display: flex; align-items: center; gap: 14px; padding: 12px; box-shadow: none; }
+.sk-look-preview-scene {
+  flex: none; width: 104px; height: 78px; border-radius: var(--sk-radius);
+  background: linear-gradient(180deg, #7fa3c4 0, #b8cad8 55%, #6b5f4f 56%, #3e362d 100%);
+  filter: brightness(var(--sk-bright, 1));
+}
+.sk-look-preview-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.sk-look-preview-title { font-size: 16px; font-weight: 800; }
+.sk-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sk-swatch { width: 38px; min-height: 36px; padding: 0; display: grid; place-items: center; }
+.sk-swatch.is-on, .sk-swatch-pick.is-on { box-shadow: inset 0 0 0 2px var(--sk-accent); }
+.sk-swatch-dot { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.sk-swatch-pick { width: 46px; height: 36px; padding: 3px; border: 0; border-radius: var(--sk-radius); background: var(--sk-bg2); box-shadow: inset 0 0 0 1px var(--sk-line-hi); cursor: pointer; }
 
 .sk-controls { width: min(760px, 100%); }
 .sk-keys { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
 .sk-keys-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
 .sk-keys-caps { display: flex; flex-wrap: wrap; gap: 3px; flex: none; width: 112px; }
-.sk-keys-desc { font-size: 13px; font-weight: 600; color: #d8e1ea; }
+.sk-keys-desc { font-size: 13px; font-weight: 600; color: var(--sk-text); }
 .sk-sub-title { font-size: 13px; font-weight: 800; letter-spacing: .04em; color: var(--sk-accent-hi); }
-.sk-rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #d8e1ea; }
+.sk-rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--sk-text); }
 
 /* ===================== 6. 메인 메뉴 = 작전 지휘소(COMMAND) =====================
  * 무대(전투 장면, game/lobby-battle.js)가 메뉴 뒤 전체 배경이고, 왼쪽 위 게임 제목 로고, 오른쪽 위 로그인(이름·포인트),
@@ -874,7 +942,7 @@
 .sk-lo-card.is-sel { border-color: var(--sk-accent); background: rgba(232, 163, 61, .1); box-shadow: inset 3px 0 0 var(--sk-accent); }
 .sk-lo-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sk-lo-head .sk-key { flex: none; min-width: 22px; height: 22px; padding: 0 5px; font-size: 11px; }
-.sk-lo-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 2px; font-size: 22px; line-height: 1; background: rgba(11, 15, 20, .62); box-shadow: inset 0 0 0 1px var(--sk-edge); }
+.sk-lo-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 2px; font-size: 22px; line-height: 1; background: var(--sk-well); box-shadow: inset 0 0 0 1px var(--sk-edge); }
 .sk-lo-names { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .sk-lo-name { font-size: 14.5px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk-lo-tagline { font-size: 11.5px; color: var(--sk-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -906,15 +974,34 @@
 .sk-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 40, 30, 0) 45%, rgba(255, 40, 30, .55) 100%); }
 
 /* 크로스헤어: --gap(px)이 탄퍼짐 */
-.sk-xhair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --gap: 6px; --len: 9px; opacity: calc(1 - var(--sk-scope, 0) * 2.5); }
-.sk-xhair i { position: absolute; display: block; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); transition: transform .06s linear; }
-.sk-xh-t, .sk-xh-b { width: 2px; height: var(--len); left: -1px; }
-.sk-xh-l, .sk-xh-r { width: var(--len); height: 2px; top: -1px; }
+/* 조준선: 모양·색·길이·두께·빈칸·불투명도·테두리는 설정(ui/look.js가 <html>에 넣는 --xh-* 변수와 data-xh), 벌어짐은 hud.js의 --spread */
+.sk-xhair {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  --spread: 2px; --len: var(--xh-len, 9px); --th: var(--xh-thick, 2px);
+  --gap: calc(var(--xh-gap, 4px) + var(--spread) * var(--xh-dyn, 1));
+  opacity: calc(var(--xh-alpha, 1) * (1 - var(--sk-scope, 0) * 2.5));
+}
+.sk-xhair i { position: absolute; display: block; background: var(--xh-color, #fff); box-shadow: 0 0 0 var(--xh-ol, 1px) rgba(0, 0, 0, .6); transition: transform .06s linear; }
+.sk-xh-t, .sk-xh-b { width: var(--th); height: var(--len); left: calc(var(--th) / -2); }
+.sk-xh-l, .sk-xh-r { width: var(--len); height: var(--th); top: calc(var(--th) / -2); }
 .sk-xh-t { top: calc(-1 * var(--len)); transform: translateY(calc(-1 * var(--gap))); }
 .sk-xh-b { top: 0; transform: translateY(var(--gap)); }
 .sk-xh-l { left: calc(-1 * var(--len)); transform: translateX(calc(-1 * var(--gap))); }
 .sk-xh-r { left: 0; transform: translateX(var(--gap)); }
-.sk-xh-dot { width: 2px; height: 2px; left: -1px; top: -1px; }
+.sk-xh-dot { width: var(--th); height: var(--th); left: calc(var(--th) / -2); top: calc(var(--th) / -2); }
+.sk-xhair .sk-xh-ring {
+  --d: calc(var(--gap) * 2 + var(--len));
+  width: var(--d); height: var(--d); left: calc(var(--d) / -2); top: calc(var(--d) / -2);
+  background: none; border: var(--th) solid var(--xh-color, #fff); border-radius: 50%;
+  box-shadow: 0 0 0 var(--xh-ol, 1px) rgba(0, 0, 0, .6), inset 0 0 0 var(--xh-ol, 1px) rgba(0, 0, 0, .6);
+  transition: width .06s linear, height .06s linear, left .06s linear, top .06s linear;
+}
+/* 모양: cross 십자 · cross-dot 십자+점(기본) · dot 점 · circle 원+점 · t 위 선이 없는 T자 */
+.sk-xhair .sk-xh-ring, html[data-xh="cross"] .sk-xh-dot, html[data-xh="t"] .sk-xh-dot, html[data-xh="t"] .sk-xh-t,
+html[data-xh="dot"] :is(.sk-xh-t, .sk-xh-b, .sk-xh-l, .sk-xh-r),
+html[data-xh="circle"] :is(.sk-xh-t, .sk-xh-b, .sk-xh-l, .sk-xh-r) { display: none; }
+html[data-xh="circle"] .sk-xhair .sk-xh-ring { display: block; }
+html[data-xh="dot"] .sk-xh-dot { width: calc(var(--th) + 2px); height: calc(var(--th) + 2px); left: calc(var(--th) / -2 - 1px); top: calc(var(--th) / -2 - 1px); border-radius: 50%; }
 /* 커서가 필요한 화면(로드아웃·일시정지)이 떠 있으면 조준 표시는 숨긴다 */
 .sk-ui.sk-cursor .sk-xhair, .sk-ui.sk-cursor .sk-hit { visibility: hidden; }
 
@@ -1081,7 +1168,7 @@ html[lang="en"] .sk-ts.is-mine::before { content: "YOUR TEAM"; }
 .sk-kf.is-out { opacity: 0; transform: translateX(14px); }
 .sk-kf.is-mine { background: rgba(10, 44, 56, .85); box-shadow: inset 0 0 0 1px rgba(232, 163, 61, .65); }
 .sk-kf-name { overflow: hidden; text-overflow: ellipsis; max-width: 12em; }
-.sk-kf-wpn { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 2px; background: rgba(255, 255, 255, .08); color: #d8e1ea; font-size: 11.5px; }
+.sk-kf-wpn { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 2px; background: rgba(255, 255, 255, .08); color: var(--sk-text); font-size: 11.5px; }
 .sk-kf-ico { font-size: 14px; line-height: 1.2; }
 .sk-hs-ico { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--sk-accent); stroke-width: 1.6; }
 .sk-hs-ico .sk-hs-dot { fill: var(--sk-accent); stroke: none; }
@@ -1102,7 +1189,7 @@ html[lang="en"] .sk-ts.is-mine::before { content: "YOUR TEAM"; }
   content: ""; display: block; width: min(420px, 70vw); height: 2px; margin: 6px auto 0; opacity: .85;
   background: linear-gradient(90deg, transparent, var(--sk-tone) 30%, var(--sk-tone) 70%, transparent);
 }
-.sk-center-sub { margin-top: 8px; font-size: clamp(13px, 1.6vw, 17px); font-weight: 800; color: #d8e1ea; text-shadow: 0 2px 4px rgba(0, 0, 0, .6); }
+.sk-center-sub { margin-top: 8px; font-size: clamp(13px, 1.6vw, 17px); font-weight: 800; color: var(--sk-text); text-shadow: 0 2px 4px rgba(0, 0, 0, .6); }
 
 .sk-spec, .sk-hint {
   position: absolute; left: 50%; transform: translateX(-50%); padding: 7px 16px; border-radius: 2px; white-space: nowrap;
@@ -1300,7 +1387,7 @@ html[lang="en"] .sk-ts.is-mine::before { content: "YOUR TEAM"; }
 }
 .sk-rsp-top { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 10px; }
 .sk-rsp-main { font-size: 18px; font-weight: 900; }
-.sk-rsp-wpn { padding: 2px 8px; border-radius: 2px; font-size: 12.5px; font-weight: 800; color: #d8e1ea; background: rgba(255, 255, 255, .08); }
+.sk-rsp-wpn { padding: 2px 8px; border-radius: 2px; font-size: 12.5px; font-weight: 800; color: var(--sk-text); background: rgba(255, 255, 255, .08); }
 .sk-rsp-line { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 6px; color: var(--sk-muted); font-weight: 800; }
 .sk-rsp-num { font: 900 34px/1 var(--sk-display); color: var(--sk-accent-hi); }
 .sk-rsp-num:empty { display: none; }
@@ -1769,10 +1856,10 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
 .sk-premium { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 2px; font-size: 11px; font-weight: 800; vertical-align: middle; color: #241a02; background: linear-gradient(135deg, #ffe08a, #ffbe2e); }
 .sk-shop-card.is-owned .sk-shop-state { color: var(--sk-muted); }
 .sk-shop-card.is-equipped .sk-shop-state { color: var(--sk-accent); }
-.sk-shop-stats { display: grid; margin: 0; font-size: 12px; }
+.sk-shop-stats { display: grid; margin: 0; font-size: 13px; }
 .sk-shop-stat { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 6px; padding: 3px 0; border-top: 1px solid rgba(255, 255, 255, .05); }
 .sk-shop-stat dt { font-weight: 700; color: var(--sk-muted); }
-.sk-shop-stat dd { margin: 0; color: #d8e1ea; }
+.sk-shop-stat dd { margin: 0; color: var(--sk-text); }
 .sk-shop-foot { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
 .sk-shop-need { font-size: 12.5px; font-weight: 700; color: var(--sk-accent-hi); }
 .sk-shop-need:empty { display: none; }
@@ -2771,6 +2858,12 @@ html.pc-touch .sk-hz-revive.is-down { bottom: calc(180px + env(safe-area-inset-b
 .sk-zpick-ico { font-size: 26px; }
 .sk-choice-ico .sk-uico { font-size: 15px; }
 .sk-tab-ico { font-size: 16px; }
+.sk-tab-img { flex: none; width: 24px; height: 24px; object-fit: contain; }
+/* 고른 탭(호박색 바탕)에서는 그림을 어둡게 눌러 글자와 같은 톤으로 */
+.sk-tab.is-on .sk-tab-img { filter: brightness(0) saturate(100%) opacity(.85); }
+/* 화이트 테마: 밝은 바탕에서는 흰 그림이 묻히므로 어두운 실루엣, 고른 탭(진한 호박색 바탕·흰 글자)에서는 흰색 */
+html[data-sk-theme="light"] .sk-page .sk-tab-img { filter: brightness(0) opacity(.72); }
+html[data-sk-theme="light"] .sk-page .sk-tab.is-on .sk-tab-img { filter: brightness(0) invert(1); }
 .sk-res-ico { vertical-align: -.15em; }
 .sk-emo-preview .sk-uico { font-size: 12px; }
 .sk-pl-name { display: flex; align-items: center; }

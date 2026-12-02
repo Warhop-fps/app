@@ -476,7 +476,7 @@ export default {
     page = await startMatch(t, 'sandbox=longshot&mode=ffa&ruleset=sniper&bots=1&killtarget=50');
     const sniperInfo = await page.eval(`({ slots: __qa.arsenal.getAllowedSlots(), kind: __qa.arsenal.getWeapon().def.kind, hud: [...document.querySelectorAll('.sk-slots .sk-slot')].map((e) => !e.hidden) })`);
     t.check(sniperInfo.slots.join() === '1,3' && sniperInfo.kind === 'sniper', '스나전은 저격총을 든다', sniperInfo);
-    t.check(JSON.stringify(sniperInfo.hud) === JSON.stringify([true, false, true, false]), 'HUD에 1·3번 칸만 보인다', sniperInfo.hud);
+    t.check(JSON.stringify(sniperInfo.hud) === JSON.stringify([true, false, true, false]), 'HUD에 1, 3번 칸만 보인다', sniperInfo.hud);
     for (const slot of [2, 4]) {
       await page.press(`Digit${slot}`);
       await waitTicks(page, 4);

@@ -98,7 +98,7 @@ describe('이동 확인', () => {
     assert.equal(g.feed('b', { t: 100, pos: [-40, 0, -39] }), null);
   });
 
-  test('점프보다 빨리 솟으면 상승 위반이다. 점프·계단은 통과한다', () => {
+  test('점프보다 빨리 솟으면 상승 위반이다. 점프, 계단은 통과한다', () => {
     const g = createMoveGuard({ getMap: () => null });
     g.feed('a', { t: 0, pos: [0, 0, 0] });
     assert.equal(g.feed('a', { t: 100, pos: [0, PLAYER.JUMP_V * 0.1, 0] }), null, '점프');

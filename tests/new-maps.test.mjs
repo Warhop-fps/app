@@ -25,7 +25,7 @@ const reports = new Map();
 const report = (id, map) => { if (!reports.has(id)) reports.set(id, checkMap(id, map)); return reports.get(id); };
 
 for (const [id, map] of Object.entries({ ...BOMB, ...NARROW })) {
-  test(`${id}: 이름·배지가 맞고 새 맵 규칙으로 검사기를 경고 없이 통과한다`, () => {
+  test(`${id}: 이름, 배지가 맞고 새 맵 규칙으로 검사기를 경고 없이 통과한다`, () => {
     assert.equal(map.id, id);
     assert.deepEqual([map.name, map.nameEn, map.tag], NAMES[id]);
     assert.ok(typeof map.desc === 'string' && map.desc.length > 10);
@@ -41,13 +41,13 @@ for (const [id, map] of Object.entries({ ...BOMB, ...NARROW })) {
 /* ---------------- 폭파 미션 맵 ---------------- */
 
 for (const [id, map] of Object.entries(BOMB)) {
-  test(`${id}: A·B 구역, 진영 스폰 다섯, 팀전·개인전 스폰`, () => {
+  test(`${id}: A, B 구역, 진영 스폰 다섯, 팀전, 개인전 스폰`, () => {
     const m = normalizeMission(map);
     assert.ok(m, 'mission parses');
     assert.deepEqual(m.sites.map((s) => s.id), ['A', 'B']);
     for (const s of m.sites) {
       assert.ok(s.w >= 7 && s.w <= 10 && s.d >= 7 && s.d <= 10, `${s.id} is ${s.w} x ${s.d} m`);
-      assert.match(s.name, new RegExp(`^${s.id} 구역 · `));
+      assert.match(s.name, new RegExp(`^${s.id} 구역 / `));
     }
     assert.equal(m.attack.length, 5);
     assert.equal(m.defense.length, 5);
@@ -82,7 +82,7 @@ const MAX_SIZE = { cqb: [34, 24], sorthub: [48, 34] };
 const MOVER_COUNT = { cqb: 2, sorthub: 6 };
 
 for (const [id, map] of Object.entries(NARROW)) {
-  test(`${id}: 좁고, 클래식·칼전이고, 양 팀이 180° 대칭이다`, () => {
+  test(`${id}: 좁고, 클래식, 칼전이고, 양 팀이 180° 대칭이다`, () => {
     assert.ok(map.size.x <= MAX_SIZE[id][0] && map.size.z <= MAX_SIZE[id][1], `size ${JSON.stringify(map.size)}`);
     assert.deepEqual(map.rulesets, ['classic', 'knife']);
     assert.equal(map.mission, undefined);

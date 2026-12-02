@@ -34,7 +34,7 @@ function functions() {
 const FNS = functions();
 const API_FNS = [...FNS.keys()].filter((n) => n.startsWith('fps_api_'));
 
-describe('schema.sql 로그인 연결·테스트 결제 절', () => {
+describe('schema.sql 로그인 연결, 테스트 결제 절', () => {
   test('fps_api_* 함수는 SECURITY DEFINER이고 service_role만 부른다', () => {
     assert.ok(API_FNS.length >= 16, API_FNS.join());
     for (const name of API_FNS) {
@@ -85,7 +85,7 @@ describe('schema.sql 로그인 연결·테스트 결제 절', () => {
     assert.ok(body.includes('ceil('));
   });
 
-  test('주문 번호·상품이 SQL 제약 안이다', () => {
+  test('주문 번호, 상품이 SQL 제약 안이다', () => {
     const check = code.match(/order_id text primary key check \(order_id ~ '([^']+)'\)/)[1];
     assert.equal(check, ORDER_RE.source, 'Worker와 SQL의 주문 번호 모양이 같다');
     assert.ok(ORDER_RE.test(`skala_${'ab'.repeat(16)}`));
@@ -96,7 +96,7 @@ describe('schema.sql 로그인 연결·테스트 결제 절', () => {
     }
   });
 
-  test('로그아웃·만료는 지우지 않고 표시한다(다시 실행해도 안전한 파일 규칙)', () => {
+  test('로그아웃, 만료는 지우지 않고 표시한다(다시 실행해도 안전한 파일 규칙)', () => {
     assert.ok(!/\b(delete from|truncate)\b/i.test(code));
     assert.ok(FNS.get('fps_api_logout').body.includes('set revoked_at = now()'));
     assert.ok(FNS.get('fps_api_login').body.includes('limit 10'), '한 사람의 로그인 기기 토큰은 10개까지');

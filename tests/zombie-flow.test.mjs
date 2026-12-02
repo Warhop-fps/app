@@ -238,7 +238,7 @@ describe('멀티 살리기', () => {
     const env = rig(t, { touchMode: true });
     env.apply([player('me'), downed('b', [1, 0, 0])]);
     env.frame();
-    assert.deepEqual(env.world.last('setHordeInteract'), { hint: '살리기 버튼을 3초 누르고 있으세요 · 🩹 구름', touch: true });
+    assert.deepEqual(env.world.last('setHordeInteract'), { hint: '살리기 버튼을 3초 누르고 있으세요 / 🩹 구름', touch: true });
     env.input.state.use = true;
     env.frame();
     assert.deepEqual(env.world.last('setHordeInteract'), { hint: '🩹 구름 살리는 중…', touch: true });
@@ -292,7 +292,7 @@ describe('멀티 살리기', () => {
   });
 });
 
-describe('살리기·쓰러짐 소식', () => {
+describe('살리기, 쓰러짐 소식', () => {
   test("'revive': 일어난 나는 가운데 안내, 살린 나는 콜아웃, 다른 사람은 누가 누구를 살렸는지. 채팅 줄도 남긴다", (t) => {
     const env = rig(t);
     env.apply([player('me'), downed('b', [1, 0, 0]), player('c')]);
@@ -303,11 +303,11 @@ describe('살리기·쓰러짐 소식', () => {
       { type: 'revive', id: 'me', by: 'c' }
     ]);
     assert.equal(env.world.last('spawnLocal').spawn.x, 0, '쓰러진 자리에서 일어난다');
-    assert.equal(env.world.last('spawnLocal').keepArsenal, true, '살리기는 쓰러질 때의 무기·탄을 그대로 쓴다(새 탄 없음)');
+    assert.equal(env.world.last('spawnLocal').keepArsenal, true, '살리기는 쓰러질 때의 무기, 탄을 그대로 쓴다(새 탄 없음)');
     assert.equal(env.world.last('setLocalHp'), HORDE.reviveHp);
     const c = env.ui.hud.centers.at(-1);
     assert.equal(c.text, '다시 일어났어요!');
-    assert.equal(c.sub, '바다님이 살렸어요 · 2초 무적');
+    assert.equal(c.sub, '바다님이 살렸어요 / 2초 무적');
     assert.equal(env.feed.at(-1), '🩹 바다님이 하늘님을 살렸어요');
     env.apply([player('me'), player('b'), player('c')], [{ type: 'revive', id: 'b', by: 'me' }]);
     assert.equal(env.ui.hud.callouts.at(-1), '🩹 구름님을 살렸어요');
@@ -320,7 +320,7 @@ describe('살리기·쓰러짐 소식', () => {
     const multi = rig(t);
     multi.apply([player('me'), player('b')]);
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me' }]);
-    assert.equal(multi.ui.hud.centers.at(-1).sub, '동료가 F를 3초 누르면 일어나요 · 아니면 다음 스테이지에');
+    assert.equal(multi.ui.hud.centers.at(-1).sub, '동료가 F를 3초 누르면 일어나요 / 아니면 다음 스테이지에');
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me', stage: 30 }], { stage: 30 });
     assert.match(multi.ui.hud.centers.at(-1).sub, /라운드 자동 부활 없음/);
     assert.equal(multi.world.calls('killLocal').length, 1);
@@ -352,7 +352,7 @@ describe('밀려남', () => {
 });
 
 describe('탄창 줍기', () => {
-  test('탄창을 주우면 주무기·보조무기의 탄창과 예비 탄을 모두 가득 채우고 수류탄도 채운다(같은 이벤트는 한 번)', (t) => {
+  test('탄창을 주우면 주무기, 보조무기의 탄창과 예비 탄을 모두 가득 채우고 수류탄도 채운다(같은 이벤트는 한 번)', (t) => {
     const env = rig(t);
     env.apply([player('me')]);
     const loot = (id) => ({ type: 'loot', id, kind: 'mag', by: 'me' });
@@ -361,18 +361,18 @@ describe('탄창 줍기', () => {
     assert.deepEqual([env.world.ammo.ar_std.mag, env.world.ammo.ar_std.reserve], [30, 90], '주무기 가득');
     assert.deepEqual([env.world.ammo.pt_std.mag, env.world.ammo.pt_std.reserve], [12, 72], '보조무기도 가득');
     assert.equal(env.world.nades, 4);
-    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약 · 모든 총 탄 가득 · 💣 투척 장비 가득');
+    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약 / 모든 총 탄 가득 / 💣 투척 장비 가득');
     env.apply([player('me')], [loot(7)]);
     assert.equal(env.world.calls('refillAmmo').length, 1, '같은 이벤트는 한 번');
     env.apply([player('me')], [loot(8)]);
-    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약 · 모든 총 탄 가득', '수류탄이 이미 가득이면 알리지 않는다');
+    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약 / 모든 총 탄 가득', '수류탄이 이미 가득이면 알리지 않는다');
     env.apply([player('me')], [{ type: 'loot', id: 10, kind: 'mag', by: 'b' }]);
     assert.equal(env.world.calls('refillAmmo').length, 2, '남이 주운 탄창은 내 탄을 채우지 않는다');
   });
 });
 
 describe('증강 값', () => {
-  test('C4·검기 증강을 World에 넘기고, 남의 검기 거리도 그 사람 증강으로 잰다', (t) => {
+  test('C4, 검기 증강을 World에 넘기고, 남의 검기 거리도 그 사람 증강으로 잰다', (t) => {
     const env = rig(t);
     env.apply([player('me', { cards: ['c4', 'wave4'] }), player('b', { cards: ['wave4'] })]);
     const k = env.world.last('setHordePerks');
@@ -513,7 +513,7 @@ describe('검토 뒤 고친 것', () => {
     client.dispose();
   });
 
-  test('보급 투하: 고른 즉시는 그대로, 다음 스테이지부터 주·보조 총 탄창·예비 탄과 수류탄을 한 번씩 채운다', async (t) => {
+  test('보급 투하: 고른 즉시는 그대로, 다음 스테이지부터 주, 보조 총 탄창, 예비 탄과 수류탄을 한 번씩 채운다', async (t) => {
     const { createArsenal } = await import('../js/weapons/logic.js');
     mockNow(t);
     const a = createArsenal({ primary: 'ar_std', secondary: 'pt_std' });
@@ -545,7 +545,7 @@ describe('검토 뒤 고친 것', () => {
     client.dispose();
   });
 
-  test('동료가 살리면 쓰러질 때의 장비 그대로(새 탄·교체 창·보조무기 다시 주기 없음), 다음 스테이지 부활은 예전처럼 새 장비', (t) => {
+  test('동료가 살리면 쓰러질 때의 장비 그대로(새 탄, 교체 창, 보조무기 다시 주기 없음), 다음 스테이지 부활은 예전처럼 새 장비', (t) => {
     const env = rig(t);
     env.apply([player('me', { cards: ['sideGl'] }), player('b')]);
     env.world.localAlive = false;
@@ -581,7 +581,7 @@ describe('검토 뒤 고친 것', () => {
     assert.deepEqual(env.world.last('setHordeInteract'), { hint: '🩹 바다님이 구름 살리는 중', touch: false });
   });
 
-  test('살리기 안내·막대가 떠 있는 동안 아래 경고 줄(무적·탄약)을 감춘다', (t) => {
+  test('살리기 안내, 막대가 떠 있는 동안 아래 경고 줄(무적, 탄약)을 감춘다', (t) => {
     const env = rig(t);
     env.apply([player('me', { invuln: true, invulnMs: 2500 }), player('b')]);
     env.frame(250);

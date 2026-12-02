@@ -131,8 +131,8 @@ describe('섬광탄 세기', () => {
   });
 });
 
-describe('투척 정의 · 가격표', () => {
-  test('M-7 연막탄 · FL-9 섬광탄은 투척 칸 4의 상점 물건이고 기본 수류탄은 그대로다', () => {
+describe('투척 정의 / 가격표', () => {
+  test('M-7 연막탄 / FL-9 섬광탄은 투척 칸 4의 상점 물건이고 기본 수류탄은 그대로다', () => {
     const s = WEAPONS.gr_smoke, f = WEAPONS.gr_flash;
     assert.deepEqual([s.slot, s.kind, s.category, s.fire, s.count, s.throwable], [4, 'grenade', 'grenade', 'throw', 1, 'smoke']);
     assert.deepEqual([f.slot, f.kind, f.category, f.fire, f.count, f.throwable], [4, 'grenade', 'grenade', 'throw', 1, 'flash']);

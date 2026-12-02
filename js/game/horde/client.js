@@ -240,7 +240,7 @@ export function createHordeClient(o) {
     } else if (ev.phase === 'wave' && !ev.resumed) {
       const bosses = Array.isArray(ev.bosses) ? ev.bosses : [];
       const secs = Math.round((ev.stageMs || HORDE.stageMs) / 1000);
-      H.center(t('horde.c.stage', { n: ev.stage }), 2000, { sub: bosses.length ? t('horde.c.bossSub', { list: bosses.map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') }) : t('horde.c.waveSub', { secs, n: ev.count || 0 }), tone: bosses.length ? 'charterer' : undefined });
+      H.center(t('horde.c.stage', { n: ev.stage }), 2000, { sub: bosses.length ? t('horde.c.bossSub', { list: bosses.map((b) => `${b.icon || ''} ${bossName(b)}`).join(' / ') }) : t('horde.c.waveSub', { secs, n: ev.count || 0 }), tone: bosses.length ? 'charterer' : undefined });
       W('sound', 'horde_wave');
     }
   }
@@ -311,7 +311,7 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🪽', title: t('horde.c.second'), sub: t('horde.c.secondSub') });
         break;
       case 'boss':
-        if (H) H.banner({ icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
+        if (H) H.banner({ icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' / ') });
         break;
       case 'bossDown':
         if (H) H.banner({ icon: '🏆', title: t('horde.c.bossDown', { name: bossName(ev) }), sub: ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '' });
@@ -321,7 +321,7 @@ export function createHordeClient(o) {
       case 'card': {
         const c = cardById(ev.card);
         if (String(ev.id) === meId) { W('sound', 'card_pick'); if (H && c) H.callout(ev.auto ? t('horde.c.cardAuto', { icon: c.icon, name: c.name }) : `${c.icon} ${c.name}`); }
-        if (o.onFeed && c) o.onFeed(`${nameOf(String(ev.id))} · ${c.icon} ${c.name}`);
+        if (o.onFeed && c) o.onFeed(`${nameOf(String(ev.id))} / ${c.icon} ${c.name}`);
         break;
       }
       case 'reroll': if (String(ev.id) === meId) W('sound', 'card_shuffle'); break;

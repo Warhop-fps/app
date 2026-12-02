@@ -140,7 +140,7 @@ function corpseView() {
 async function checkCorpse(t, page) {
   await page.waitFor('(() => { const a = __qa.ctx.avatars.get(__qa.run.bots[0].id); return !a.death || a.death.t >= 1.5; })()', 5000, { intervalMs: 30, label: '쓰러짐 동작 끝' });
   const lying = await page.fn(corpseView);
-  t.check(lying && lying.t !== null && lying.headY < 0.6 && lying.shown && !lying.tag && !lying.target, '쓰러진 몸은 바닥에 누워 있고 히트 대상·이름표에서 빠진다', lying);
+  t.check(lying && lying.t !== null && lying.headY < 0.6 && lying.shown && !lying.tag && !lying.target, '쓰러진 몸은 바닥에 누워 있고 히트 대상, 이름표에서 빠진다', lying);
   await page.waitFor('(() => { const a = __qa.ctx.avatars.get(__qa.run.bots[0].id); return !a.death || a.death.t >= 2.95; })()', 5000, { intervalMs: 20, label: '쓰러진 몸 사라짐' });
   const gone = await page.fn(corpseView);
   if (gone && gone.t !== null) t.check(!gone.shown && !gone.target, '쓰러진 몸은 3초 안에 사라진다', gone);
@@ -185,7 +185,7 @@ export default {
     t.check(body.hp === 100 - wantBody, '표적 체력', body.hp);
     t.errorsOk('라이플');
 
-    t.setSection('저격 몸·다리·머리');
+    t.setSection('저격 몸, 다리, 머리');
     const finish = await shootPart(t, page, 'sr_bolt', 'body');
     t.check(finish.kill && !finish.kill.halfShot, '체력이 깎인 표적도 몸 1발에 쓰러진다', finish.kill);
     await readyTarget(page, far);
@@ -415,7 +415,7 @@ export default {
     });
     await page.press('KeyE');
     const quick = await page.waitFor('__qa.world.localAlive', 2500, { intervalMs: 50, label: '즉시 부활' }).then(() => true, () => false);
-    t.check(/E\s*즉시 부활 · 5 P/.test(dead.quick), '부활 패널에 E 즉시 부활 · 5 P', dead);
+    t.check(/E\s*즉시 부활 \/ 5 P/.test(dead.quick), '부활 패널에 E 즉시 부활 / 5 P', dead);
     t.check(quick, 'E를 누르면 나온다', dead);
     const pointsBefore = dead.points;
     t.check((await page.eval('__qa.ctx.account.profile.points')) === pointsBefore - 5, '즉시 부활에 5 P를 낸다', { pointsBefore, now: await page.eval('__qa.ctx.account.profile.points') });

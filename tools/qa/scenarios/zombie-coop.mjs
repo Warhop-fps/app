@@ -126,7 +126,7 @@ async function pickCard(page, index) {
 
 export default {
   name: 'zombie-coop',
-  title: '좀비 물량 막기 멀티: 같이 하기 방 · 동기화 · 손님 사격 · 증강(무적 · 안 노림) · 동료 살리기 · 부활',
+  title: '좀비 물량 막기 멀티: 같이 하기 방 / 동기화 / 손님 사격 / 증강(무적 / 안 노림) / 동료 살리기 / 부활',
   timeoutMs: 10 * 60 * 1000,
   async run(t) {
     const fake = await startFakeSupabase({});
@@ -137,7 +137,7 @@ export default {
       : fake.config);
     let guest = null;
     try {
-      t.setSection('같이 하기 한 번으로 공개 좀비 방 · 손님은 로비 목록에서');
+      t.setSection('같이 하기 한 번으로 공개 좀비 방 / 손님은 로비 목록에서');
       const host = await t.newPage();
       await openPlayer(t, host, '방장');
       guest = await t.browser.newPage({ isolated: true });
@@ -162,7 +162,7 @@ export default {
         return { roomOff: room.disabled, roomOn: room.getAttribute('aria-checked') === 'true', roomSub: room.querySelector('.sk-zpick-sub').textContent,
           note: note.hidden ? '' : note.textContent, focusRoom: document.activeElement === room };
       })()`);
-      t.check(!zp.roomOff && zp.roomOn && !zp.note && /로비에 바로 보이는 좀비 방을 만들어요 · 최대 4명/.test(zp.roomSub), '온라인이면 같이 하기가 켜져 있고 고른 채로 열린다', zp);
+      t.check(!zp.roomOff && zp.roomOn && !zp.note && /로비에 바로 보이는 좀비 방을 만들어요 \/ 최대 4명/.test(zp.roomSub), '온라인이면 같이 하기가 켜져 있고 고른 채로 열린다', zp);
       t.check(zp.focusRoom, '시트를 열면 같이 하기에 포커스', zp);
       await t.shot('zombie-pick-online');
       await host.clickText('.sk-zpick .sk-btn', '확인');
@@ -171,12 +171,12 @@ export default {
         return { name: m.name, mode: m.mode, max: m.max, locked: !!m.locked, mapId: m.mapId, isHost: s.isHost, title: __qa.text('.sk-room-title'), map: __qa.text('.sk-room-mapcur'),
           zpick: !!document.querySelector('.sk-zpick') }; })()`);
       t.check(meta.isHost && meta.mode === 'zombie' && meta.name === '방장의 좀비 방' && meta.title === '방장의 좀비 방', '같이 하기 + 확인으로 내 이름의 좀비 방을 만들고 방장으로 대기실에 들어간다', meta);
-      t.check(meta.max === 4 && !meta.locked && meta.mapId === 'restarea' && /고속도로 휴게소/.test(meta.map), '공개 방(비밀번호 없음) · 최대 4명 · 첫 좀비 전용 맵', meta);
+      t.check(meta.max === 4 && !meta.locked && meta.mapId === 'restarea' && /고속도로 휴게소/.test(meta.map), '공개 방(비밀번호 없음) / 최대 4명 / 첫 좀비 전용 맵', meta);
       const solo = await host.eval(`!document.querySelector('.sk-room-foot .sk-btn--primary').disabled`);
       t.check(solo, '좀비 방은 혼자서도 시작할 수 있다');
       await guest.waitFor(`document.querySelectorAll('.sk-room-row').length === 1`, 10000, { label: '목록에 좀비 방' });
       const row = await guest.eval(`({ text: document.querySelector('.sk-room-row').textContent, lock: !!document.querySelector('.sk-room-row .sk-room-lock') })`);
-      t.check(/좀비 물량 막기/.test(row.text) && /방장의 좀비 방/.test(row.text) && !row.lock, '로비 목록에 공개 좀비 방(이름 · 좀비 배지 · 자물쇠 없음)', row);
+      t.check(/좀비 물량 막기/.test(row.text) && /방장의 좀비 방/.test(row.text) && !row.lock, '로비 목록에 공개 좀비 방(이름 / 좀비 배지 / 자물쇠 없음)', row);
       await guest.click('.sk-room-join');
       await guest.waitFor('__qa.ctx.screen === "room" && __qa.ui.isVisible("room")', 10000, { label: '손님 대기실' });
       t.check(!(await guest.eval(`!!document.querySelector('.sk-pw-sheet')`)), '공개 방이라 비밀번호를 묻지 않는다');
@@ -255,9 +255,9 @@ export default {
         (err) => t.check(false, '손님의 예비 탄이 탄창 하나(30발)만큼 는다', err.message));
       const gn = await guest.eval(`({ nade: __qa.arsenal.getAmmo('gr_frag'), callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent) })`);
       t.check(gn.nade.mag === gn.nade.magSize && gn.nade.magSize >= 1, '손님의 수류탄도 최대까지 찬다', gn.nade);
-      t.check(gn.callouts.some((x) => /탄창 \+30발 · 💣 수류탄 가득/.test(x)), '손님 알림: 탄창 +30발 · 수류탄 가득', gn.callouts);
+      t.check(gn.callouts.some((x) => /탄창 \+30발 \/ 💣 수류탄 가득/.test(x)), '손님 알림: 탄창 +30발 / 수류탄 가득', gn.callouts);
 
-      t.setSection('팀 레벨 업 → 둘 다 증강 · 고르는 사람은 무적이고 좀비가 노리지 않는다');
+      t.setSection('팀 레벨 업 → 둘 다 증강 / 고르는 사람은 무적이고 좀비가 노리지 않는다');
       await host.eval(FREEZE);
       await guest.eval(CARD_LOG);
       const lv = await host.eval(`(() => { const d = ${DIRECTOR}, S = d.internals.S, R = d.rules;
@@ -292,9 +292,9 @@ export default {
       const gc = await guest.eval(`({ ...${CARD_STATE}, warn: __qa.text('.sk-hz-warn') })`);
       const secs = Number((/⏳ (\d+)초/.exec(gc.timer || '') || [])[1]);
       t.check(gc.cards.length === 3 && /레벨 업! Lv 2/.test(gc.title), '손님에게도 레벨 업 증강 3장', gc);
-      t.check(/고르는 동안 무적이에요/.test(gc.sub) && secs > 5 && secs <= HORDE.cardMs / 1000, `손님 카드: 고르는 동안 무적 · ${HORDE.cardMs / 1000}초 제한 표시`, gc);
+      t.check(/고르는 동안 무적이에요/.test(gc.sub) && secs > 5 && secs <= HORDE.cardMs / 1000, `손님 카드: 고르는 동안 무적 / ${HORDE.cardMs / 1000}초 제한 표시`, gc);
       const team = await host.eval(`[...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent)`);
-      t.check(team.some((x) => /손님/.test(x) && /증강 고르는 중 🛡/.test(x)), '방장 HUD 동료 줄: 손님 · 증강 고르는 중 🛡', team);
+      t.check(team.some((x) => /손님/.test(x) && /증강 고르는 중 🛡/.test(x)), '방장 HUD 동료 줄: 손님 / 증강 고르는 중 🛡', team);
       t.page = guest;
       await t.shot('guest-cards');
       t.page = host;
@@ -339,13 +339,13 @@ export default {
       t.check(Array.isArray(down.pos) && down.phase === 'wave', '좀비에게 쓰러진 자리(downPos)를 방장이 기억하고 경기는 이어진다', down);
       await guest.waitFor(`!__qa.world.localAlive`, 8000, { label: '손님 쓰러짐' }).then(() => t.check(true, '손님 화면도 쓰러진다'), (err) => t.check(false, '손님 화면도 쓰러진다', err.message));
       const gsub = await guest.waitFor(`/동료가 F를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
-      t.check(/동료가 F를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 F를 3초 누르면 · 아니면 다음 스테이지', gsub);
+      t.check(/동료가 F를 3초 누르면 일어나요 \/ 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 F를 3초 누르면 / 아니면 다음 스테이지', gsub);
       await host.waitFor(`__qa.world.horde.downs.length === 1`, 4000, { label: '방장 화면의 쓰러진 동료 표시' });
       const mark = await host.eval(`({ downs: __qa.world.horde.downs, stats: __qa.world.horde.stats, team: [...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent) })`);
       const md = mark.downs[0];
       t.check(md.id === gid && md.name === '손님' && Math.hypot(md.pos[0] - down.pos[0], md.pos[2] - down.pos[2]) < 0.05 && !md.by && md.progress === 0, '방장 화면: 쓰러진 자리에 손님 표식(아직 살리는 사람 없음)', mark.downs);
       t.check(mark.stats.downs === 1, '쓰러진 동료 표시 하나', mark.stats);
-      t.check(mark.team.some((x) => /💀 손님/.test(x) && /곁에서 3초 눌러 살리기/.test(x)), '방장 HUD 동료 줄: 💀 손님 · 곁에서 3초 눌러 살리기', mark.team);
+      t.check(mark.team.some((x) => /💀 손님/.test(x) && /곁에서 3초 눌러 살리기/.test(x)), '방장 HUD 동료 줄: 💀 손님 / 곁에서 3초 눌러 살리기', mark.team);
       // 방장이 쓰러진 자리 1 m 옆으로 가서 그쪽을 본다
       await host.bringToFront();
       await lockPointer(host);
@@ -397,12 +397,12 @@ export default {
       await host.key('KeyF', 'up');
       t.check(took >= HORDE.reviveHoldMs - 300 && took < HORDE.reviveHoldMs + 2500, `살리는 데 걸린 시간이 ${HORDE.reviveHoldMs / 1000}초쯤`, took);
       const up = await host.eval(`({ hp: ${PL(gid)}.hp, inv: ${PL(gid)}.invulnUntil - ${DIRECTOR}.internals.S.clock, downPos: ${PL(gid)}.downPos, revives: ${DIRECTOR}.internals.revives.size })`);
-      t.check(up.hp === HORDE.reviveHp && up.inv > 0 && up.inv <= HORDE.reviveInvulnMs && !up.downPos && up.revives === 0, `살아난 손님: 체력 ${HORDE.reviveHp} · ${HORDE.reviveInvulnMs / 1000}초 무적(방장)`, up);
+      t.check(up.hp === HORDE.reviveHp && up.inv > 0 && up.inv <= HORDE.reviveInvulnMs && !up.downPos && up.revives === 0, `살아난 손님: 체력 ${HORDE.reviveHp} / ${HORDE.reviveInvulnMs / 1000}초 무적(방장)`, up);
       await guest.waitFor(`__qa.world.localAlive && __qa.ctx.player.state.hp === ${HORDE.reviveHp}`, 5000, { label: '손님 화면에서 일어남' }).then(
         () => t.check(true, `손님 화면도 그 자리에서 체력 ${HORDE.reviveHp}으로 일어난다`), (err) => t.check(false, '손님 화면도 일어난다', err.message));
       const gup = await guest.eval(`({ pos: __qa.ctx.player.state.pos.slice(), main: __qa.text('.sk-center-main'), sub: __qa.text('.sk-center-sub') })`);
       t.check(Math.hypot(gup.pos[0] - down.pos[0], gup.pos[2] - down.pos[2]) < 0.6, '쓰러진 자리에서 일어난다(다음 스테이지 스폰 자리가 아니다)', { pos: gup.pos, down: down.pos });
-      t.check(/다시 일어났어요!/.test(gup.main) && /방장님이 살렸어요 · 2초 무적/.test(gup.sub), '손님 안내: 다시 일어났어요! · 방장님이 살렸어요 · 2초 무적', gup);
+      t.check(/다시 일어났어요!/.test(gup.main) && /방장님이 살렸어요 \/ 2초 무적/.test(gup.sub), '손님 안내: 다시 일어났어요! / 방장님이 살렸어요 / 2초 무적', gup);
       const hcall = await host.eval(`({ callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent), downs: __qa.world.horde.downs.length, hint: __qa.text('.sk-hint') || '' })`);
       t.check(hcall.callouts.some((x) => /🩹 손님님을 살렸어요/.test(x)), '방장 알림: 🩹 손님님을 살렸어요', hcall.callouts);
       t.check(hcall.downs === 0 && !/살리/.test(hcall.hint), '살린 뒤 표식과 안내가 사라진다', hcall);
@@ -440,6 +440,6 @@ export default {
       if (relay) await relay.close();
     }
     if (relayUrl) t.note('실시간 메시지는 Node 중계 서버로 보냈다');
-    t.note('가짜 서버라서 실서버의 지연·전송 한도는 검증하지 못했다');
+    t.note('가짜 서버라서 실서버의 지연, 전송 한도는 검증하지 못했다');
   }
 };

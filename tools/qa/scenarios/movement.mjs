@@ -306,7 +306,7 @@ async function triggersCheck(t, mapId, ruleset) {
     t.log(`   ${mapId} 비밀: 포털로 들어감`);
   } else {
     await page.fn((x) => { window.__qa.teleport(x.x, x.y + 0.3, x.z); }, secret);
-    t.log(`   ${mapId} 비밀: 상자 안으로 옮김(발판·포털이 바로 닿지 않음)`);
+    t.log(`   ${mapId} 비밀: 상자 안으로 옮김(발판, 포털이 바로 닿지 않음)`);
   }
   await page.waitFor(`__qa.busCount('player:secret') >= 1`, 5000, { intervalMs: 20, label: `${mapId}: 비밀 스팟 발견` });
   await waitTicks(page, 3);
@@ -379,7 +379,7 @@ async function triggersCheck(t, mapId, ruleset) {
 
 export default {
   name: 'movement',
-  title: '버니합, 스윙 가속, 속도계, 앉기, 새 맵 여섯의 발판·포털·비밀 스팟',
+  title: '버니합, 스윙 가속, 속도계, 앉기, 새 맵 여섯의 발판, 포털, 비밀 스팟',
   timeoutMs: 12 * 60 * 1000,
   async run(t) {
     const maps = NEW_MAPS.filter(([id]) => !t.filter || id.includes(t.filter));

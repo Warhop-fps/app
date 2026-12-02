@@ -116,7 +116,7 @@ describe('상점 화면', () => {
     return account;
   }
 
-  test('show의 tab은 열 때만 따른다: 계정이 바뀌어 update해도 보던 탭·스크롤이 그대로다', (t) => {
+  test('show의 tab은 열 때만 따른다: 계정이 바뀌어 update해도 보던 탭, 스크롤이 그대로다', (t) => {
     const account = offlineAccount(t);
     const s = makeShop(t, account);
     s.shop.show({ tab: 'avatar' });               // 마이페이지 → 캐릭터 상점
@@ -137,17 +137,17 @@ describe('상점 화면', () => {
     assert.equal(s.onTab(), '캐릭터', '새로 열 때 tab을 주면 그 탭');
   });
 
-  test('무기는 큰 탭(주무기·보조무기·근접무기·투척무기) 아래 종류별 작은 탭으로 나뉜다', (t) => {
+  test('무기는 큰 탭(주무기, 보조무기, 근접무기, 투척무기) 아래 종류별 작은 탭으로 나뉜다', (t) => {
     const s = makeShop(t, offlineAccount(t));
     s.shop.show({ tab: null });
     const tabs = s.shop.el.all((k) => k.classList.contains('sk-tab')).map((k) => k.textContent);
     assert.deepEqual(tabs, ['주무기', '보조무기', '근접무기', '투척무기', '이모트', '캐릭터', '코인']);
-    assert.deepEqual([s.onTab(), s.onSub()], ['주무기', '라이플'], '처음에는 주무기 · 라이플');
+    assert.deepEqual([s.onTab(), s.onSub()], ['주무기', '라이플'], '처음에는 주무기 / 라이플');
     assert.deepEqual(s.subs(), ['라이플', '저격', 'SMG', '샷건', '기관총']);
     s.tab('보조무기').fire('click');
     assert.deepEqual(s.subs(), ['권총', '샷건', '좀비 전용']);
     s.sub('샷건').fire('click');
-    assert.ok(s.card(WEAPONS.sg_shorty.name), '단축 산탄총은 보조무기 · 샷건');
+    assert.ok(s.card(WEAPONS.sg_shorty.name), '단축 산탄총은 보조무기 / 샷건');
     assert.equal(s.card(WEAPONS.sg_pump.name), undefined, '주무기 샷건은 보조무기 탭에 없다');
     s.tab('투척무기').fire('click');
     assert.deepEqual(s.subs(), ['수류탄', '좀비 전용']);
@@ -155,20 +155,20 @@ describe('상점 화면', () => {
     assert.ok(nade, '수류탄 카드');
     assert.ok(s.action(nade).hidden, '수류탄은 기본 지급이라 사거나 장착하지 않는다');
     s.sub('좀비 전용').fire('click');
-    assert.ok(s.card(WEAPONS.th_axe.name), '투척 도끼는 투척무기 · 좀비 전용');
+    assert.ok(s.card(WEAPONS.th_axe.name), '투척 도끼는 투척무기 / 좀비 전용');
     s.tab('근접무기').fire('click');
-    assert.ok(s.card(WEAPONS.ml_saw.name) && s.card(WEAPONS.ml_case.name), '근접무기에 전기톱·BC-7 서류 가방');
+    assert.ok(s.card(WEAPONS.ml_saw.name) && s.card(WEAPONS.ml_case.name), '근접무기에 전기톱, BC-7 서류 가방');
     s.shop.show({ tab: 'pistol' });
-    assert.deepEqual([s.onTab(), s.onSub()], ['보조무기', '권총'], '예전 종류 이름으로 열어도 그 큰 탭·작은 탭');
+    assert.deepEqual([s.onTab(), s.onSub()], ['보조무기', '권총'], '예전 종류 이름으로 열어도 그 큰 탭, 작은 탭');
   });
 
-  test('투척무기 탭: 연막탄·섬광탄을 사서 장착하면 기본 수류탄 카드에 다시 "장착"이 보인다', (t) => {
+  test('투척무기 탭: 연막탄, 섬광탄을 사서 장착하면 기본 수류탄 카드에 다시 "장착"이 보인다', (t) => {
     const account = offlineAccount(t);
     const s = makeShop(t, account);
     s.shop.show({ tab: null });
     s.tab('투척무기').fire('click');
     const smoke = s.card(WEAPONS.gr_smoke.name), flash = s.card(WEAPONS.gr_flash.name), frag = s.card(WEAPONS.gr_frag.name);
-    assert.ok(smoke && flash, '연막탄·섬광탄 카드');
+    assert.ok(smoke && flash, '연막탄, 섬광탄 카드');
     assert.equal(s.action(smoke).textContent, `구매 ${WEAPONS.gr_smoke.price} P`);
     assert.equal(s.action(flash).textContent, `구매 ${WEAPONS.gr_flash.price} P`);
     s.action(smoke).fire('click');
@@ -202,7 +202,7 @@ describe('상점 화면', () => {
     }
     s.tab('보조무기').fire('click');
     s.sub('좀비 전용').fire('click');
-    for (const id of ['pn_air', 'sk_stake']) assert.ok(s.card(WEAPONS[id].name), `${id}는 보조무기 · 좀비 전용에서 판다`);
+    for (const id of ['pn_air', 'sk_stake']) assert.ok(s.card(WEAPONS[id].name), `${id}는 보조무기 / 좀비 전용에서 판다`);
   });
 
   test('캐릭터 탭에서 사고 입어도 누른 버튼이 그대로 붙어 있다(포커스 유지)', (t) => {
