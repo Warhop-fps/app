@@ -224,7 +224,7 @@ export default {
   'horde.cardDesc.chain': ['처치한 좀비가 터져 3 m 안의 좀비에게 그 좀비 최대 체력의 25% 피해', 'Killed zombies explode, dealing 25% of their max HP to zombies within 3 m'],
   'horde.cardDesc.luck': ['카드 제안마다 다시 뽑기 +1', '+1 reroll per offer'],
   'horde.cardDesc.wide': ['카드 제안이 4장으로 늘어난다', 'Offers show 4 cards'],
-  'horde.cardDesc.medkit': ['체력을 가득 회복', 'Fully restore HP'],
+  'horde.cardDesc.medkit': ['체력을 가득 회복 · 보호막 +200', 'Fully restore HP · +200 shield'],
   'horde.cardDesc.syringe': ['체력 50% 회복 · 초당 체력 0.5 회복', 'Heal 50% HP · Regen 0.5 HP/s'],
   'horde.cardDesc.drop': ['스테이지마다 든 총들의 탄창·예비 탄과 수류탄을 모두 가득 채운다', 'Every stage, fully refill all your guns\' mags, reserves and grenades'],
   'horde.cardDesc.hunter': ['모든 피해 +24% · 이동 속도 +12%', 'All damage +24% · Move speed +12%'],

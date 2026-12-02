@@ -483,6 +483,7 @@ export function createHorde(o = {}) {
     if (P.alive) {
       if (inst.heal) healPlayer(P, inst.heal);
       if (inst.healPct) healPlayer(P, P.maxHp * inst.healPct);
+      if (inst.shield) P.shield += inst.shield;   // 응급 처치: 고른 순간 보호막을 더한다(스테이지 시작의 채우기는 더 큰 값을 남긴다)
       // 최대 체력이 늘면 늘어난 만큼 함께 차오른다(체력 카드가 아니어도)
       if (P.maxHp > beforeMax && !inst.heal) healPlayer(P, P.maxHp - beforeMax);
     } else if (P.maxHp > beforeMax) P.hp = Math.min(P.maxHp, P.hp + (P.maxHp - beforeMax));
