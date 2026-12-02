@@ -264,7 +264,8 @@ export default {
       hint: [...document.querySelectorAll('.sk-sheet .sk-field-hint')].map((e) => e.textContent).join(' | ') })`);
     t.check(/좀비 물량 막기/.test(quick.on) && /예비 탄 3배/.test(quick.hint), '혼자 하기는 좀비 모드를 고른 연습장 시트를 연다', quick);
     t.check(/40초/.test(quick.hint) && /레벨이 오르면 증강/.test(quick.hint) && /같이 하기/.test(quick.hint), '안내는 지금 규칙(40초 스테이지 · 레벨 업 증강 · 같이 하기)', quick.hint);
-    const green = await page.eval(`(() => { const b = [...document.querySelectorAll('.sk-menu-btn')].find((x) => /좀비 물량 막기/.test(x.textContent)); const cs = getComputedStyle(b); return { bg: cs.backgroundImage, cls: b.className }; })()`);
+    const green = await page.eval(`(() => { const b = [...document.querySelectorAll('.sk-menu-btn')].find((x) => /좀비 물량 막기/.test(x.textContent)); const cs = getComputedStyle(b); return { bg: cs.backgroundImage !== 'none' ? cs.backgroundImage : cs.backgroundColor, cls: b.className }; })()`);
+    // 메뉴 정리 뒤로 단추는 그라데이션이 아니라 단색 배경(var(--sk-ok))이다. 둘 중 있는 쪽의 색을 본다
     const rgb = (green.bg.match(/rgba?\((\d+), (\d+), (\d+)/) || []).slice(1).map(Number);
     t.check(/sk-menu-btn--zombie/.test(green.cls) && rgb.length === 3 && rgb[1] > rgb[0] && rgb[1] > rgb[2], '메인 메뉴의 좀비 물량 막기 버튼은 초록색이다', green);
     const quickMaps = await page.eval(`[...document.querySelectorAll('.sk-sheet .sk-mapcard-name')].map((e) => e.textContent)`);
@@ -325,13 +326,16 @@ export default {
       title: __qa.text('.sk-lo-title'), count: !document.querySelector('.sk-lo-count').hidden })`);
     const primaries = Object.values(WEAPONS).filter((w) => w.slot === 1 && !w.cardOnly).length;
     t.check(list.cards.length === primaries && list.cards[primaries - 1] === WEAPONS.mg_m249.name, `준비 시간에 고를 수 있는 주무기 ${primaries}자루(카드 전용 무기 제외, 좀비 전용 기관총이 맨 끝)`, list.cards);
-    t.check(list.extras.length === 2 && list.extras[0] === 2 && list.extras[1] === 4, '보조 2·근접 4 빠른 교체 줄도 모두(좀비 전용 발사기는 증강으로만)', list.extras);
+    // 빠른 교체 줄(보조·근접·투척): 좀비 전용 무기는 상점 물건만 나오고 발사기(gl·rl·gv)는 증강으로만 얻는다(ui/loadout.js)
+    const extraWant = [2, 3, 4].map((s) => Object.values(WEAPONS).filter((w) => w.slot === s && (!w.zombieOnly || w.shop)).length);
+    t.check(JSON.stringify(list.extras) === JSON.stringify(extraWant), `보조 ${extraWant[0]}·근접 ${extraWant[1]}·투척 ${extraWant[2]} 빠른 교체 줄도 모두(좀비 전용 발사기는 증강으로만)`, { got: list.extras, want: extraWant });
     t.check(/좀비 물량 막기/.test(list.title) && !list.count, '좀비 모드 교체 창은 시간 막대 없이 준비 시간 동안 열린다', list);
     await t.shot('swap-list');
     await page.clickText('.sk-loadout .sk-lo-card .sk-lo-name', WEAPONS.ar_rapid.name);
     await page.waitFor(`!__qa.ui.isVisible('loadout') && __qa.arsenal.getLoadout().primary === 'ar_rapid'`, 3000, { label: 'RX-9로 바뀜' });
     const rx9 = await page.eval(`__qa.arsenal.getAmmo('ar_rapid')`);
     t.check(rx9.mag === WEAPONS.ar_rapid.mag && rx9.reserve === hordeAmmo(WEAPONS.ar_rapid).reserve, '처음 드는 총은 탄을 가득 받는다(예비 3배)', rx9);
+    await lockPointer(page);   // 카드를 누르면 잠금이 풀리고, 다시 잠길 때까지 입력이 꺼져 N을 받지 않는다
     await page.press('KeyN');
     await page.waitFor(`__qa.ui.isVisible('loadout')`, 3000, { label: '무기 목록 다시' });
     await page.clickText('.sk-loadout .sk-lo-card .sk-lo-name', WEAPONS.ar_std.name);
@@ -341,6 +345,7 @@ export default {
     t.errorsOk('준비 시간 무기 교체');
 
     t.setSection('기관총 MG-100(좀비 전용): 고르기 · 탄창 100발 · 이동 70% · 사격 · 조준 · 재장전');
+    await lockPointer(page);
     await page.press('KeyN');
     await page.waitFor(`__qa.ui.isVisible('loadout')`, 3000, { label: '무기 목록(기관총)' });
     await page.clickText('.sk-loadout .sk-lo-card .sk-lo-name', WEAPONS.mg_m249.name);
@@ -401,6 +406,7 @@ export default {
     t.check(mgDrop, '좀비 모드의 월드는 바닥에 놓인 기관총을 받는다', mgDrop);
     t.errorsOk('기관총');
     // 이어지는 시험을 위해 RX-4로 돌아온다
+    await lockPointer(page);
     await page.press('KeyN');
     await page.waitFor(`__qa.ui.isVisible('loadout')`, 3000, { label: '무기 목록(RX-4로)' });
     await page.clickText('.sk-loadout .sk-lo-card .sk-lo-name', WEAPONS.ar_std.name);
@@ -412,6 +418,7 @@ export default {
     await page.waitFor(`__qa.run.phase === 'wave'`, 10000, { label: '1스테이지' });
     await page.waitFor(`!__qa.visible('.sk-swap')`, 3000, { label: '교체 안내가 사라진다' }).then(
       () => t.check(true, '1스테이지가 시작되면 무기 교체 안내가 사라진다'), (err) => t.check(false, '1스테이지가 시작되면 무기 교체 안내가 사라진다', err.message));
+    await lockPointer(page);   // 잠긴(입력이 켜진) 채로 눌러야 "N이 아무것도 열지 않는다"를 제대로 본다
     await page.press('KeyN');
     await sleep(400);
     t.check(!(await page.eval(`__qa.ui.isVisible('loadout')`)), '스테이지 중에는 N을 눌러도 무기 목록이 열리지 않는다(무기는 준비 시간에만)');
@@ -530,10 +537,11 @@ export default {
     await page.waitFor(`!__qa.ui.isVisible('cards')`, 5000, { label: '카드 닫힘' });
     await page.waitFor(`${ME}.cards.length === 1 && __qa.run.director.phase === 'wave'`, 5000, { label: '카드 반영' });
     const after = await page.eval(`({ cards: ${ME}.cards, mods: __qa.arsenal.getMods(), perk: { ...__qa.world.internals.hordePerk }, locked: __qa.ctx.input.locked,
-      invuln: ${ME}.invulnUntil - __qa.run.director.internals.S.clock })`);
+      invuln: ${ME}.invulnUntil - __qa.run.director.internals.S.clock, invulnMs: __qa.run.director.rules.pickInvulnMs })`);
     t.check(after.cards.length === 1, '[확인]을 누르면 고른 카드가 내 카드가 되고 게임이 다시 돈다', after);
     t.check(after.locked, '확인 클릭으로 포인터가 다시 잠긴다', after);
-    t.check(after.invuln > HORDE.pickInvulnMs - 1000 && after.invuln <= HORDE.pickInvulnMs, `고른 직후 ${HORDE.pickInvulnMs / 1000}초 무적(방장)`, after.invuln);
+    // 혼자 하기는 고른 뒤 무적이 멀티(HORDE.pickInvulnMs)보다 길다(horde/solo.js SOLO_RULES). 돌고 있는 규칙의 값과 비교한다
+    t.check(after.invuln > after.invulnMs - 1000 && after.invuln <= after.invulnMs, `고른 직후 ${after.invulnMs / 1000}초 무적(혼자 규칙)`, after);
     await page.waitFor(`/무적/.test(__qa.text('.sk-hz-warn') || '')`, 2000, { label: '무적 표시' }).then(
       () => t.check(true, 'HUD에 고른 뒤 무적 표시'), (err) => t.check(false, 'HUD에 고른 뒤 무적 표시', err.message));
     t.note(`고른 카드 ${re.cards[pickAt]} · 배율 ${JSON.stringify(before.mods)} → ${JSON.stringify(after.mods)} · 이동 ${before.perk.speed} → ${after.perk.speed}`);
@@ -627,14 +635,16 @@ export default {
     t.check(boom.dead || boom.hp < czHp, '붙은 좀비가 폭발 피해를 받는다(방장)', { before: czHp, after: boom });
     t.errorsOk('C4 수류탄');
 
-    t.setSection('검기: 칼을 휘두르면 초승달이 날아가 4~8 m 좀비를 벤다');
+    t.setSection('검기: 칼로 우클릭 찌르기를 하면 초승달이 날아가 처음 닿는 좀비 한 마리를 벤다');
+    // 규칙(horde.cardDesc.wave · game/world.js launchWave): 찌르기(우클릭)만 검기를 날리고, 좌클릭 베기에는 검기가 없다.
+    // 검기는 검기 거리 안에서 처음 닿는 좀비 한 마리에게 찌르기 피해를 준다
     await page.eval(FREEZE);
     const gw = await page.fn(giveCard, 'wave3');
     t.check(gw.ok && gw.perks.wave === 10, '검기 III: 검기 10 m(방장 능력치)', gw);
     await page.waitFor(`__qa.world.internals.hordePerk.waveRange === 10`, 3000, { label: '내 화면에 검기 반영' });
     await page.fn(standOnLane, lane);
     await ensureZombies(page, 4);
-    // 4 · 6 · 8 m는 닿고 14 m는 검기 거리(10 m) 밖이다
+    // 4 m 좀비가 처음 닿는 한 마리, 6 · 8 m는 그 뒤라 맞지 않고, 14 m는 검기 거리(10 m) 밖이다
     const wz = await page.fn(placeOnLane, { lane, spots: [{ dist: 4 }, { dist: 6 }, { dist: 8 }, { dist: 14 }] });
     t.check(wz.length === 4, '좀비 넷을 길 위 4·6·8·14 m에 세운다', wz);
     await waitPlaced(page, wz);
@@ -648,45 +658,45 @@ export default {
     // 좀비 체력과 내 능력치(레벨 업에서 고른 카드 포함). 기대 피해는 방장과 같은 공식으로 계산한다
     const ZST = `${JSON.stringify(wz)}.map((id) => { const Z = __qa.run.director.internals.zombies.get(id); return Z && Z.state !== 'dead' ? { hp: Z.hp, maxHp: Z.maxHp } : { hp: 0, maxHp: 1 }; })`;
     const MYST = `({ perks: { ...${ME}.perks }, frac: ${ME}.hp / Math.max(1, ${ME}.maxHp) })`;
+    const WAVES = `__qa.world.horde.stats.waves`;
+
+    // 좌클릭 베기: 검기가 없다
+    await page.eval('__qa.clearLogs()');
+    const zsSlash = await page.eval(ZST), waves0 = await page.eval(WAVES);
+    await clickFire(page, 2);
+    await waitTicks(page, 20);
+    const sl = await page.eval(`({ waves: ${WAVES}, claims: __qa.worldEvents.filter((e) => e.evt === 'hitClaim' && String(e.kind).startsWith('wave')).length, zs: ${ZST} })`);
+    t.check(sl.waves === waves0 && sl.claims === 0 && sl.zs.every((z, i) => z.hp === zsSlash[i].hp), '좌클릭 베기에는 검기가 날아가지 않는다(4 m 밖 좀비는 그대로)', { before: zsSlash, after: sl });
+    await waitIdle(page);
+    await page.fn(standOnLane, lane);
+    await waitTicks(page, 3);
+
+    // 우클릭 찌르기: 검기 하나가 처음 닿는 좀비 한 마리를 벤다
     const zs0 = await page.eval(ZST), my0 = await page.eval(MYST);
     await page.eval('__qa.clearLogs()');
     await page.eval(COUNT_NUMBERS);
-    await clickFire(page, 2);
-    await page.waitFor(`__qa.world.horde.stats.waves > 0`, 3000, { intervalMs: 15, label: '검기가 날아간다' });
+    await clickFire(page, 3, 2);
+    await page.waitFor(`${WAVES} > ${sl.waves}`, 3000, { intervalMs: 15, label: '검기가 날아간다' });
     // 사진: 검기는 0.4초 만에 지나가므로, 2~3 m쯤 날았을 때 World를 잠깐 멈춰(검기는 그 자리에 그려진다) 찍고 다시 돌린다
     await sleep(60);
     await page.eval('__qa.world.setPaused(true)');
     await t.shot('wave-crescent');
-    const crescent = (await page.eval(`__qa.world.horde.stats.waves`)) > 0;
+    const crescent = (await page.eval(WAVES)) > sl.waves;
     await page.eval('__qa.world.setPaused(false)');
     if (!crescent) t.note('검기 사진: 멈추기 전에 검기가 사라졌다(사진을 눈으로 확인)');
-    await page.waitFor(`__qa.worldEvents.filter((e) => e.evt === 'hitClaim' && e.kind === 'wave').length >= 3`, 3000, { label: '검기 주장 셋' }).catch(() => {});
+    await page.waitFor(`__qa.worldEvents.some((e) => e.evt === 'hitClaim' && e.kind === 'waveStab')`, 3000, { label: '검기 주장' }).catch(() => {});
     await waitTicks(page, 10);
-    const wv = await page.eval(`({ claims: __qa.worldEvents.filter((e) => e.evt === 'hitClaim' && (e.kind === 'wave' || e.kind === 'waveStab')).map((e) => ({ id: e.victimId, kind: e.kind, dist: e.dist, shot: e.shotId, weapon: e.weaponId })),
+    const wv = await page.eval(`({ claims: __qa.worldEvents.filter((e) => e.evt === 'hitClaim' && String(e.kind).startsWith('wave')).map((e) => ({ id: e.victimId, kind: e.kind, dist: e.dist, shot: e.shotId, weapon: e.weaponId })),
       zs: ${ZST}, numbers: __qa.world.internals.horde.__dn.slice() })`);
-    const near = wz.slice(0, 3).map((id) => 'z' + id);
-    t.check(wv.claims.length === 3 && near.every((id) => wv.claims.some((c) => c.id === id && c.kind === 'wave')), '검기가 4·6·8 m 좀비 셋에 닿아 주장(kind wave)이 나간다', wv.claims);
-    t.check(!wv.claims.some((c) => c.id === 'z' + wz[3]), '검기 거리(10 m) 밖 14 m 좀비는 맞지 않는다', wv.claims);
-    t.check(new Set(wv.claims.map((c) => c.shot)).size === 1 && wv.claims.every((c) => c.weapon === melee), '검기 하나는 shotId 하나 · 칼 무기로 주장', wv.claims);
-    t.check(wv.claims.every((c) => { const i = near.indexOf(c.id); return i >= 0 && c.dist > [4, 6, 8][i] - 1.5 && c.dist < [4, 6, 8][i]; }), '주장 거리 = 검기가 날아간 거리(좀비 앞 겉면)', wv.claims);
-    const slashWant = [0, 1, 2].map((i) => expectedHit(my0.perks, melee, 'wave', zs0[i], my0.frac));
-    t.check([0, 1, 2].every((i) => slashWant[i].includes(zs0[i].hp - wv.zs[i].hp)) && wv.zs[3].hp === zs0[3].hp,
-      `방장: 셋 모두 칼 베기와 같은 피해(${WEAPONS[melee].melee.slash.damage} · 칼 증강 포함), 14 m 좀비는 그대로`, { before: zs0, after: wv.zs, want: slashWant });
-    const nums = wv.numbers.filter((n) => n.kind === 'melee').map((n) => n.amount).sort((a, b) => a - b);
-    t.check(nums.length === 3 && nums.join() === slashWant.map((w) => w[0]).sort((a, b) => a - b).join(), '맞은 좀비마다 칼 피해 숫자(하늘색)가 하나씩 뜬다', { numbers: wv.numbers, want: slashWant });
-    // 찌르기(우클릭)도 검기를 날린다: kind waveStab, 찌르기 피해
-    await waitIdle(page);
-    await page.fn(standOnLane, lane);
-    await waitTicks(page, 3);
-    await page.eval('__qa.clearLogs()');
-    const zs1 = await page.eval(ZST), my1 = await page.eval(MYST);
-    await clickFire(page, 3, 2);
-    await page.waitFor(`__qa.worldEvents.filter((e) => e.evt === 'hitClaim' && e.kind === 'waveStab').length >= 3`, 3000, { label: '찌르기 검기 주장 셋' }).catch(() => {});
-    await waitTicks(page, 10);
-    const ws = await page.eval(`({ claims: __qa.worldEvents.filter((e) => e.evt === 'hitClaim' && String(e.kind).startsWith('wave')).map((e) => ({ id: e.victimId, kind: e.kind })), zs: ${ZST} })`);
-    t.check(ws.claims.length === 3 && ws.claims.every((c) => c.kind === 'waveStab'), '찌르기도 검기를 날린다(kind waveStab)', ws.claims);
-    const stabWant = [0, 1, 2].map((i) => expectedHit(my1.perks, melee, 'waveStab', zs1[i], my1.frac).map((v) => Math.min(zs1[i].hp, v)));
-    t.check([0, 1, 2].every((i) => stabWant[i].includes(zs1[i].hp - ws.zs[i].hp)), `찌르기 검기는 찌르기 피해(${WEAPONS[melee].melee.stab.damage} · 칼 증강 포함)`, { before: zs1, after: ws.zs, want: stabWant });
+    const first = 'z' + wz[0];
+    t.check(wv.claims.length === 1 && wv.claims[0].id === first && wv.claims[0].kind === 'waveStab', '찌르기 검기는 처음 닿는 4 m 좀비 한 마리에게만 주장(kind waveStab)이 나간다', wv.claims);
+    t.check(wv.claims.every((c) => c.weapon === melee), '검기는 칼 무기로 주장한다', wv.claims);
+    t.check(wv.claims.every((c) => c.dist > 4 - 1.5 && c.dist < 4), '주장 거리 = 검기가 날아간 거리(좀비 앞 겉면)', wv.claims);
+    const stabWant = expectedHit(my0.perks, melee, 'waveStab', zs0[0], my0.frac).map((v) => Math.min(zs0[0].hp, v));
+    t.check(stabWant.includes(zs0[0].hp - wv.zs[0].hp) && [1, 2, 3].every((i) => wv.zs[i].hp === zs0[i].hp),
+      `방장: 4 m 좀비만 찌르기 피해(${WEAPONS[melee].melee.stab.damage} · 칼 증강 포함), 뒤의 6 · 8 · 14 m 좀비는 그대로`, { before: zs0, after: wv.zs, want: stabWant });
+    const nums = wv.numbers.filter((n) => n.kind === 'melee').map((n) => n.amount);
+    t.check(nums.length === 1 && stabWant.includes(nums[0]), '맞은 좀비 위에 칼 피해 숫자(하늘색)가 하나 뜬다', { numbers: wv.numbers, want: stabWant });
     t.errorsOk('검기');
 
     t.setSection('밀려남: 좀비에게 맞으면 그 반대쪽으로 밀려난다 · 부동자세면 90% 덜 밀린다');
@@ -747,10 +757,11 @@ export default {
     await page.waitFor(`!__qa.run.director.internals.loot.has(__qa.LOOT_MAG)`, 5000, { label: '탄창 주움' });
     await waitTicks(page, 3);
     const mag = await page.eval(`({ ammo: __qa.arsenal.getAmmo('ar_std'), nade: __qa.arsenal.getAmmo('gr_frag'), far: __qa.run.director.internals.loot.has(__qa.LOOT_FAR), drawn: __qa.world.horde.loot.map((L) => L.kind) })`);
-    t.check(mag.ammo.reserve === 20 + WEAPONS.ar_std.mag, `닿은 탄창을 주워 든 총의 예비 탄이 탄창 하나(${WEAPONS.ar_std.mag}발)만큼 는다`, mag.ammo);
+    // 탄창 보급품은 가진 총의 탄창과 예비 탄을 모두 최대까지 채운다(horde/client.js onLoot → arsenal.refillAmmo)
+    t.check(mag.ammo.mag === mag.ammo.magSize && mag.ammo.reserve === mag.ammo.reserveMax && mag.ammo.reserveMax > 20, '닿은 탄창을 주우면 든 총의 탄창과 예비 탄이 최대까지 찬다', mag.ammo);
     t.check(mag.nade.mag === mag.nade.magSize && mag.nade.magSize >= 3, '탄창을 주우면 수류탄도 최대까지 채운다(0 → 최대)', mag.nade);
-    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /탄창 \\+\\d+발 · 💣 수류탄 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
-      () => t.check(true, '알림: 탄창 +N발 · 수류탄 가득'), async (err) => t.check(false, '알림: 탄창 +N발 · 수류탄 가득', { err: err.message, callouts: await callouts(page) }));
+    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /모든 총 탄 가득 · 💣 투척 장비 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
+      () => t.check(true, '알림: 모든 총 탄 가득 · 투척 장비 가득'), async (err) => t.check(false, '알림: 모든 총 탄 가득 · 투척 장비 가득', { err: err.message, callouts: await callouts(page) }));
     t.check(mag.far && mag.drawn.includes('mag'), '닿지 않은 보급품은 그대로 바닥에 그려진다', mag);
     await t.shot('loot');
     await page.eval(`(() => { __qa.run.director.internals.loot.delete(__qa.LOOT_FAR); return true; })()`);
@@ -767,7 +778,7 @@ export default {
     await page.waitFor(`!__qa.run.director.internals.loot.has(__qa.LOOT_MAG2)`, 5000, { label: '칼을 든 채 탄창 주움' });
     await waitTicks(page, 3);
     const knifeMag = await page.eval(`({ held: __qa.arsenal.getAmmo().weaponId, melee: __qa.arsenal.getLoadout().melee, ammo: __qa.arsenal.getAmmo('ar_std') })`);
-    t.check(knifeMag.held === knifeMag.melee && knifeMag.ammo.reserve === 20 + WEAPONS.ar_std.mag, '칼을 든 채 주운 탄창은 주무기의 예비 탄이 된다', knifeMag);
+    t.check(knifeMag.held === knifeMag.melee && knifeMag.ammo.mag === knifeMag.ammo.magSize && knifeMag.ammo.reserve === knifeMag.ammo.reserveMax, '칼을 든 채 주운 탄창도 주무기를 최대까지 채운다', knifeMag);
     await page.eval(`__qa.arsenal.select(1)`);
     const medBase = await page.eval(`(() => {
       const d = __qa.run.director, S = d.internals.S, p = __qa.ctx.player.state.pos, P = ${ME};

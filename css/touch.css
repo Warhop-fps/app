@@ -46,6 +46,8 @@ html.pc-touch #pc-view canvas { touch-action: none; }
 .pc-tb--reload { right: calc(120px + env(safe-area-inset-right)); bottom: 128px; width: 54px; height: 54px; }
 .pc-tb--jump { right: calc(120px + env(safe-area-inset-right)); bottom: 22px; width: 68px; height: 68px; font-size: 15px; }
 .pc-tb--crouch { right: calc(196px + env(safe-area-inset-right)); bottom: 18px; width: 54px; height: 54px; }
+/* 뒤로 돌기(↻): 장전 왼쪽 위. 앉기(넓은·좁은 화면 둘 다)·설치 버튼·발사 엄지 자리와 닿지 않는다 */
+.pc-tb--turn { right: calc(196px + env(safe-area-inset-right)); bottom: 150px; width: 46px; height: 46px; font-size: 20px; }
 /* 폭파 미션 설치/해체(touch:use가 켤 때만 보임): 장전 위, 조준 왼쪽. 좁은 화면의 앉기 자리와 아래 가운데 안내(폭탄 안내 · 안내 줄)에 닿지 않는다 */
 .pc-tb--use {
   right: calc(120px + env(safe-area-inset-right)); bottom: 192px; width: 64px; height: 64px; font-size: 15px;

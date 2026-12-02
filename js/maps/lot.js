@@ -4,7 +4,7 @@
  * Purpose: 재개발 공터(Vacant Lot). 가설 울타리로 둘러친 36×26 m 흙바닥 공터로, 움직이는 것 없이 흙더미·흄관·덤프트럭·벽돌 더미만 놓인 개활지 맵이다.
  */
 import { TEAMS } from '../core/consts.js';
-import { box, ramp, cyl, rotate180 } from './kit.js';
+import { box, ramp, cyl, clipAbove, rotate180 } from './kit.js';
 
 // 방위: 북 = -z, 남 = +z. 블루 = -x, 레드 = +x. 서쪽 절반만 적고 rotate180으로 동쪽을 만든다. 아래 그림은 서쪽 절반이다.
 //
@@ -26,6 +26,8 @@ import { box, ramp, cyl, rotate180 } from './kit.js';
 //  가운데 흙더미(높이 1 m)는 동서 비탈로만 오른다. 꼭대기 남북 가장자리에 모래주머니 턱(0.6 m)이 있어 앉으면 남북에서 가려진다.
 //  덤프트럭 짐칸(바닥 1.2 m)은 뒤쪽 디딤 상자를 밟고 뛰어 오른다. 짐칸 안이 비밀 스팟이다(돌리지 않은 서쪽 트럭만).
 //  울타리 위는 clip으로 덮어 운전석 지붕에서 뛰어도 올라서지 못한다.
+//  북쪽 울타리 밑에 눕혀 둔 박스 암거(길이 3.2 m)는 앉아야만 지나가는 굴이다. 양 끝이 열려 있어 숨어도 앞뒤에서 보이고,
+//  위는 clip으로 덮어 올라서지 못한다. 굴 안이 비밀 스팟이다(돌리지 않은 서쪽 굴만. docs/MAP_SECRETS.md).
 
 /* ---------------- 치수 ---------------- */
 
@@ -41,6 +43,7 @@ const BED = 1.2;         // 덤프트럭 짐칸 바닥
 const BED_WALL = 1.9;    // 짐칸 옆판 윗면
 const CAB = 2.3;         // 운전석 지붕
 const LID_TOP = 9;       // 막이 윗면
+const CULVERT = Object.freeze({ x0: -8.6, x1: -5.4, z0: -HALF_Z + FENCE_T, z1: -11.26, wall: 0.12, top: 1.5, roof: 0.14 });   // 박스 암거: 안 폭 1.2 m, 안 높이 1.36 m(앉은키 1.25 m)
 
 const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 const out = (dir) => (dir[0] === '+' ? 1 : -1);
@@ -101,6 +104,11 @@ const field = [
   rect(-8.2, 6.9, -8.05, 9.1, BED, CAB, 'steel'),
   // 짐칸으로 오르는 디딤 상자(0.6 m)
   rect(-3.5, 7.4, -2.7, 8.6, 0, 0.6, 'wood'),
+  // 박스 암거(비밀 스팟·숨을 곳): 양옆 벽과 윗판. 안은 앉아서만 지나간다. 위에는 올라서지 못하게 막이를 올린다
+  rect(CULVERT.x0, CULVERT.z0, CULVERT.x1, CULVERT.z0 + CULVERT.wall, 0, CULVERT.top - CULVERT.roof, 'concrete'),
+  rect(CULVERT.x0, CULVERT.z1 - CULVERT.wall, CULVERT.x1, CULVERT.z1, 0, CULVERT.top - CULVERT.roof, 'concrete'),
+  rect(CULVERT.x0, CULVERT.z0, CULVERT.x1, CULVERT.z1, CULVERT.top - CULVERT.roof, CULVERT.top, 'concrete'),
+  clipAbove(rect(CULVERT.x0, CULVERT.z0, CULVERT.x1, CULVERT.z1, CULVERT.top - CULVERT.roof, CULVERT.top, 'concrete'), LID_TOP - CULVERT.top),
   // 팰릿 더미와 철근 다발(남쪽 울타리 앞)
   rect(-11.6, 10.6, -10.2, 11.8, 0, 0.6, 'wood'),
   rect(-6, 11.4, -2.5, 12, 0, 0.35, 'rust')
@@ -228,6 +236,10 @@ export default {
   pads: [],
   movers: [],
   portals: [],
-  secrets: [{ id: 'lot_truck_bed', name: '덤프트럭 짐칸', nameEn: 'Dump Truck Bed', x: -6, y: BED, z: 8, w: 3.6, h: 2.2, d: 2, points: 100, reach: 'jump' }],
+  secrets: [
+    { id: 'lot_truck_bed', name: '덤프트럭 짐칸', nameEn: 'Dump Truck Bed', x: -6, y: BED, z: 8, w: 3.6, h: 2.2, d: 2, points: 100, reach: 'jump' },
+    // 박스 암거 굴 한가운데(앉아서만 들어간다)
+    { id: 'lot_culvert', name: '암거 굴', nameEn: 'Culvert Crawl', x: (CULVERT.x0 + CULVERT.x1) / 2, y: 0, z: (CULVERT.z0 + CULVERT.z1) / 2, w: 1.4, h: 1.3, d: 0.9, points: 100, reach: 'crouch' }
+  ],
   props: [...propsHalf, ...rotate180(propsHalf)]
 };

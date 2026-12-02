@@ -116,6 +116,9 @@ const yard = [
   rect(-37.6, 17, -33.6, 23.6, 0, 1.2, 'concrete'),
   ramp(-32.4, 0, 20.3, 2.4, 1.2, 3.6, '-x', 'concrete'),
   crate(-37.4, 21.6, -36.2, 22.8, 2.4, 1.2),
+  // 컨테이너 더미 남서쪽 구석의 상자 계단(1 m, 2 m): 아래 컨테이너 지붕(2.6 m)으로 오르는 비밀 길. 하역장 담(4.5 m)이 더 높아 구역은 보이지 않는다
+  crate(-36.2, -10.9, -35, -9.7, 1),
+  crate(-37.5, -10.9, -36.3, -9.7, 2),
   rect(-37.6, -10.9, -27.6, 16.9, 0, 0.02, 'concrete')
 ];
 
@@ -642,7 +645,8 @@ export default {
   decor: decorList.flat(Infinity),
   pads: [],
   portals: [],
-  secrets: [],
+  // 하역장 컨테이너 지붕(공격 진영 안, 담보다 낮아 구역 쪽 시야가 없다. docs/MAP_SECRETS.md)
+  secrets: [{ id: 'relay_container_roof', name: '컨테이너 지붕', nameEn: 'Container Roof', x: -34.5, y: 2.6, z: -12.14, w: 5.6, h: 2.2, d: 2.2, points: 100, reach: 'jump' }],
   props: [
     { type: 'barrel', x: -29.4, y: 0, z: 9.5 },
     { type: 'barrel', x: -29.2, y: 0, z: -9 },

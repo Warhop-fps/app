@@ -35,6 +35,7 @@
 | 무기·소품 모델, 3인칭에서 손에 드는 무기 모형, 1인칭 소매·장갑의 천·가죽 결(대원 장비는 아래 줄) | `js/weapons/viewmodel.js`, `js/engine/decor.js`, `js/engine/operator-gear.js` 등 | three.js 기본 도형을 코드로 조립, 결은 캔버스에 잡음으로 그린 텍스처(`grainTexture`). Blender로 만든 무기 모형이 있으면 그것을 쓰고(3절), 없으면 이 도형으로 그린다 | 직접 만듦. 대원 몸 자체는 파일 자산(3절 `operators.glb`) |
 | 대원 14명의 장비 묶음(머리 장비·완장·조끼판·배낭·망토 등), 머리카락·얼굴 꾸밈, 체형 보정(여성·기계), 대원 재질의 천 결·얼룩 무늬·하이라이트·발광, 이모트 소품(깃발·쌍안경), 이모트 효과 입자(하트·반짝임·색종이·음표·먼지) | `js/engine/operator-prims.js`(도형 도우미), `operator-gear.js`·`operator-kits.js`(장비 묶음·소품), `operator-hair.js`(머리 모양), `operator-build.js`(체형), `operator-model.js`(재질), `emote-fx.js`(입자) | 모서리를 깎은 정점색 도형을 코드로 조립. 그림 파일 없이 셰이더가 표면 종류별로 결·무늬·빛을 그린다. 체형은 3절 `operators.glb`의 몸을 코드로 밀고 당긴 것이라 새 모델 파일이 없다(docs/art/CHARACTER_ART.md) | 직접 만듦(2026-12-01). 실존 부대 휘장·상표·실존 위장 무늬, 다른 작품의 캐릭터를 옮기지 않음 |
 | 맵 | `js/maps/*.js` | 데이터 표(상자·원통·경사로)와 캔버스 글자 표지판 | 직접 설계. 실제 시설·상용 게임 맵을 옮기지 않음 |
+| 맵 꾸밈(얼룩·균열·맨홀·벽보 데칼, 먼 경치 실루엣, 구름·별, 사암 지층, 벽 설비·차·나무 같은 낮은 폴리곤 소품) | `js/engine/dress-atlas.js`, `js/engine/dress-props.js`, `js/engine/surface.js`, `js/engine/materials.js` | 캔버스에 직접 그린 텍스처와 three.js 기본 도형 조립. 내려받는 그림 파일 없음. 벽보에는 실제 글자·상표를 넣지 않고, 숨은 스텐실만 브랜드 글자 파일(`assets/brand/wordmark.png`)을 읽어 물들임 | 직접 만듦 |
 | 연속 킬 그림 | `js/ui/multikill.js` | SVG 도형 | 직접 만듦 |
 | 화면 아이콘(무기·이모트·버프의 그림 글자) | `js/weapons/defs.js`, `js/core/consts.js` 등의 `icon` | 유니코드 이모지 글자. 그림은 플레이어 기기의 글꼴이 그린다 | 글자 코드만 씀. 그림 파일을 배포하지 않음 |
 

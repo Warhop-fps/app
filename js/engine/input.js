@@ -24,17 +24,20 @@
  *   input.keyboardLocked   // 전체 화면 + Keyboard Lock이 걸려 브라우저 단축키를 게임이 받고 있는가
  *   input.canKeyboardLock  // 이 브라우저가 Keyboard Lock을 지원하는가(크로뮴 계열)
  *
- * 키는 e.code 기준(한/영 상태와 무관): WASD(+화살표) · Space · Shift · Ctrl/C(앉기) · R · E(폭탄 설치·해체) · F(무기 살펴보기 · 좀비 멀티 동료 살리기) · G(들고 있는 총 버리기) · 1~4 · Tab · Esc · Enter(채팅)
- *   · N(라운드 시작 전 무기 교체, input:loadout) · F11(전체 화면 켜고 끄기, input:fullscreenToggle)
- * Space: input.state.jump = 누르는 동안 true(player가 착지 즉시 다시 뛰는 데 쓴다), input:jump는 누른 순간 1번.
+ * 키는 e.code 기준(한/영 상태와 무관)이고 동작마다 바꿀 수 있다(core/keybinds.js, 설정 'keys'). 기본 배치:
+ *   WASD(+화살표) · Space 점프 · Shift 걷기 · C(+Ctrl) 앉기 · F 뒤로 돌기 · R 재장전 · E 상호작용 · V 무기 살펴보기 · G 총 버리기 · N 무기 교체
+ *   · B 이모트 휠 · 1~5 무기 칸 · Tab 점수판 · Enter 채팅. Esc(일시정지)와 F11(전체 화면, input:fullscreenToggle)은 바꿀 수 없다.
+ *   배치가 바뀌면(setActiveBindings) 눌려 있던 입력을 모두 떼고, 전체 화면 키 잠금 중이면 바뀐 키로 다시 잠근다.
+ * 점프: input.state.jump = 누르는 동안 true(player가 착지 즉시 다시 뛰는 데 쓴다), input:jump는 누른 순간 1번.
  *        잠금을 잃거나 창 포커스를 잃으면 풀리고, 키 반복으로는 다시 켜지지 않는다.
- * E(폭파 미션 설치·해체, 개인전 부활 대기 중 즉시 부활 — 둘 다 World가 듣는다): 누르는 동안 input.state.use = true. 누른 순간 input:use{down:true}, 뗀 순간(눌려 있었을 때만) input:use{down:false}.
- *        키 반복은 무시하고, 입력이 꺼져 있으면 눌리지 않는다. 잠금·창 포커스를 잃거나 setEnabled(false)면 떼어진다(releaseAll).
- *        휴대폰은 설치/해체 버튼이 input.touch.use(down)으로 같은 상태와 이벤트를 낸다.
- * F(무기 살펴보기 + 좀비 멀티에서 쓰러진 동료 살리기 — 살리기는 horde/client.js가 폴링한다): 누른 순간 input:inspect는 그대로 내고,
- *        누르는 동안 input.state.interact = true. 누른 순간 input:interact{down:true}, 뗀 순간(눌려 있었을 때만) input:interact{down:false}.
- *        E와 같이 키 반복은 무시하고, 입력이 꺼져 있으면 눌리지 않으며, 잠금·창 포커스를 잃거나 setEnabled(false)면 떼어진다(releaseAll).
- * bus 이벤트: input:lock{locked} · input:fire{down} · input:aim{active,source} · input:zoom{down}(터치 조준 버튼) · input:reload · input:inspect · input:drop · input:slot{slot}
+ * 상호작용(기본 E): 폭파 미션 설치·해체, 개인전 부활 대기 중 즉시 부활, 배틀로얄 구급상자(World·bombView가 input:use를 듣는다),
+ *        좀비 멀티에서 쓰러진 동료 살리기(horde/client.js가 state.interact·state.use를 폴링한다).
+ *        누르는 동안 input.state.use = input.state.interact = true. 누른 순간 input:use{down:true}·input:interact{down:true},
+ *        뗀 순간(눌려 있었을 때만) {down:false}. 키 반복은 무시하고, 입력이 꺼져 있으면 눌리지 않는다.
+ *        잠금·창 포커스를 잃거나 setEnabled(false)면 떼어진다(releaseAll). 휴대폰은 설치/해체 버튼이 input.touch.use(down)으로 같은 상태와 이벤트를 낸다.
+ * 뒤로 돌기(기본 F): 누른 순간 input:quickTurn(키 반복 제외). 실제로 도는 것은 player.js다(죽었거나 이모트 중이면 돌지 않는다). 휴대폰은 input.touch.quickTurn().
+ * 무기 살펴보기(기본 V): 누른 순간 input:inspect.
+ * bus 이벤트: input:lock{locked} · input:fire{down} · input:aim{active,source} · input:zoom{down}(터치 조준 버튼) · input:reload · input:inspect · input:quickTurn · input:drop · input:slot{slot}
  *            input:cycle{dir} · input:jump · input:walk{down} · input:crouch{down} · input:use{down} · input:interact{down} · input:scoreboard{open} · input:menu{reason}
  *            input:key{code,down} (모든 키, 반복 제외) · input:chat (잠금 중 Enter, 휴대폰은 채팅 버튼. 멀티플레이 경기면 session이 채팅 입력칸을 연다)
  *            input:emoteWheel{open,cursor,selected,id,code,tap,cancelled?} · input:emotePick{id,code,selected} · input:emoteCancel{reason}
@@ -62,24 +65,26 @@
  */
 import { MOUSE, DEFAULT_EMOTE_WHEEL, EMOTE_WHEEL, emoteById, emoteSlotAt } from '../core/consts.js';
 import { TOUCH } from './touch-logic.js';
+import { codeMap, getActiveBindings, onBindingsChange } from '../core/keybinds.js';
 
-const MOVE_KEYS = {
-  KeyW: 'forward', ArrowUp: 'forward',
-  KeyS: 'back', ArrowDown: 'back',
-  KeyA: 'left', ArrowLeft: 'left',
-  KeyD: 'right', ArrowRight: 'right'
-};
+const MOVE_ACTIONS = new Set(['forward', 'back', 'left', 'right']);
 // 5는 배틀로얄 투척 칸(가방 인벤토리: 1·2 주무기, 3 권총, 4 근접, 5 투척). 다른 모드의 무기 모듈은 1~4만 받는다
-const SLOT_KEYS = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4, Numpad5: 5 };
-const CROUCH_KEYS = new Set(['ControlLeft', 'ControlRight', 'KeyC']);
+const SLOT_ACTIONS = { slot1: 1, slot2: 2, slot3: 3, slot4: 4, slot5: 5 };
 /**
  * 전체 화면에서 Keyboard Lock으로 잡을 키. 게임 키와, 앉은 채(Ctrl) 누르면 브라우저가 가져가던 조합의 키
  * (W 탭 닫기 · T 새 탭 · N 새 창 · Tab 탭 전환 · 숫자 탭 이동)를 모두 넣는다. Esc와 F11도 잡아서 게임이 직접 다룬다
  */
-export const LOCK_KEYS = Object.freeze(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyR', 'KeyE', 'KeyF', 'KeyG', 'KeyB', 'KeyN', 'KeyT', 'KeyQ',
+export const LOCK_KEYS = Object.freeze(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyR', 'KeyE', 'KeyF', 'KeyG', 'KeyB', 'KeyN', 'KeyT', 'KeyQ', 'KeyV',
   'Space', 'Tab', 'Enter', 'Escape', 'F11',
   'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
   'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+/** 키 배치(core/keybinds.js)에 맞춘 잠글 키: LOCK_KEYS에 바꾼 키를 더한다(바꾼 키를 눌러도 브라우저가 가져가지 않게) */
+export function lockKeysFor(bindings) {
+  const out = new Set(LOCK_KEYS);
+  for (const code of codeMap(bindings).keys()) out.add(code);
+  return [...out];
+}
 
 /** 이 브라우저가 Keyboard Lock을 지원하는가(크로뮴 계열) */
 function keyboardLockApi() {
@@ -108,6 +113,13 @@ export function createInput({ element, bus, settings, touch = false } = {}) {
   let lastWheel = 0;
   let kbLock = false;          // 전체 화면 + Keyboard Lock이 걸려 있다(Esc·Ctrl+W를 게임이 받는다)
   const emit = (evt, data) => { if (bus) bus.emit(evt, data); };
+  // 키 → 동작(core/keybinds.js). 배치가 바뀌면 눌려 있던 키를 모두 떼고(뗄 때 다른 동작으로 읽히지 않게) 전체 화면 키 잠금도 다시 건다
+  let keyMap = codeMap(getActiveBindings());
+  const offBindings = onBindingsChange((b) => {
+    keyMap = codeMap(b);
+    releaseAll();
+    if (kbLock && typeof document !== 'undefined' && document.fullscreenElement) relockKeys();
+  });
   let touchZoomHold = false;   // 터치 조준 버튼: false = 누를 때마다 켜고 끔, true = 누르는 동안(라이플 조준 사격)
   const zoomMode = () => (touch ? (touchZoomHold ? 'hold' : 'toggle') : (settings && settings.get('zoomMode')) || 'hold');
 
@@ -200,51 +212,59 @@ export function createInput({ element, bus, settings, touch = false } = {}) {
       if (!locked) emit('input:menu', { reason: 'esc' });
       return;
     }
-    if (code === 'Tab') {
+    const act = keyMap.get(code);
+    if (act === 'scoreboard') {
       e.preventDefault();
       if (enabled && !state.scoreboard) { state.scoreboard = true; emit('input:scoreboard', { open: true }); }
       return;
     }
+    if (code === 'Tab' && locked) e.preventDefault();   // 점수판을 다른 키로 옮겨도 경기 중 Tab이 포커스를 옮기지 않게
     if (!enabled) return;
-    // Enter = 채팅 열기. 채팅칸에 포커스가 가면 위의 isTyping에서 걸러져 다시 열지 않는다
-    if (code === 'Enter' || code === 'NumpadEnter') {
+    // 채팅 열기(기본 Enter). 채팅칸에 포커스가 가면 위의 isTyping에서 걸러져 다시 열지 않는다
+    if (act === 'chat') {
       if (!e.repeat && locked && !wheel.open) { e.preventDefault(); emit('input:chat', {}); }
       return;
     }
     // 게임 중 Ctrl 조합(앉아서 움직이기 등)은 브라우저 기본 동작을 막는다(막을 수 있는 것만: Ctrl+W·T·N·Tab은 불가)
     if (locked && e.ctrlKey) e.preventDefault();
-    if (CROUCH_KEYS.has(code)) { crouchDown.add(code); syncCrouch(); return; }
-    const mv = MOVE_KEYS[code];
-    if (mv) { state[mv] = true; if (locked) e.preventDefault(); return; }
-    if (e.repeat) { if (code === 'Space') e.preventDefault(); return; }
-    if (code === 'Space') { e.preventDefault(); state.jump = true; emit('input:jump', {}); return; }
-    if (code === 'ShiftLeft' || code === 'ShiftRight') { state.walk = true; emit('input:walk', { down: true }); return; }
-    if (code === 'KeyR') { emit('input:reload', {}); return; }
-    if (code === 'KeyE') { if (locked) e.preventDefault(); setUse(true); return; }
-    if (code === 'KeyF') { if (locked) e.preventDefault(); emit('input:inspect', {}); setInteract(true); return; }
-    if (code === 'KeyG') { if (locked) e.preventDefault(); emit('input:drop', {}); return; }
-    if (code === 'KeyB') { openWheel(); return; }
-    if (code === 'KeyN') { if (locked) e.preventDefault(); emit('input:loadout', {}); return; }
-    const slot = SLOT_KEYS[code];
-    if (slot) { emit('input:slot', { slot }); return; }
+    if (!act) return;
+    if (act === 'crouch') { crouchDown.add(code); syncCrouch(); if (locked) e.preventDefault(); return; }
+    if (MOVE_ACTIONS.has(act)) { state[act] = true; if (locked) e.preventDefault(); return; }
+    if (locked || act === 'jump') e.preventDefault();   // 게임 키는 경기 중 브라우저 기본 동작을 막는다(점프 키는 늘: Space 스크롤)
+    if (e.repeat) return;
+    switch (act) {
+      case 'jump': state.jump = true; emit('input:jump', {}); return;
+      case 'walk': if (!state.walk) { state.walk = true; emit('input:walk', { down: true }); } return;
+      case 'reload': emit('input:reload', {}); return;
+      // 상호작용(기본 E): 폭탄 설치·해체, 개인전 즉시 부활, 구급상자, 좀비 멀티 동료 살리기(누르고 있기)
+      case 'interact': setUse(true); setInteract(true); return;
+      case 'inspect': emit('input:inspect', {}); return;
+      case 'quickTurn': emit('input:quickTurn', {}); return;
+      case 'drop': emit('input:drop', {}); return;
+      case 'emote': openWheel(); return;
+      case 'swap': emit('input:loadout', {}); return;
+      default: {
+        const slot = SLOT_ACTIONS[act];
+        if (slot) emit('input:slot', { slot });
+      }
+    }
   }
 
   function onKeyUp(e) {
     const code = e.code;
     emit('input:key', { code, down: false });
-    if (code === 'Tab') {
+    const act = keyMap.get(code);
+    if (act === 'scoreboard') {
       e.preventDefault();
       if (state.scoreboard) { state.scoreboard = false; emit('input:scoreboard', { open: false }); }
       return;
     }
-    if (CROUCH_KEYS.has(code)) { crouchDown.delete(code); syncCrouch(); return; }
-    if (code === 'KeyB') { closeWheel(true); return; }
-    if (code === 'KeyE') { setUse(false); return; }
-    if (code === 'KeyF') { setInteract(false); return; }
-    const mv = MOVE_KEYS[code];
-    if (mv) { state[mv] = false; return; }
-    if (code === 'Space') { state.jump = false; return; }
-    if (code === 'ShiftLeft' || code === 'ShiftRight') {
+    if (act === 'crouch') { crouchDown.delete(code); syncCrouch(); return; }
+    if (act === 'emote') { closeWheel(true); return; }
+    if (act === 'interact') { setUse(false); setInteract(false); return; }
+    if (MOVE_ACTIONS.has(act)) { state[act] = false; return; }
+    if (act === 'jump') { state.jump = false; return; }
+    if (act === 'walk') {
       if (state.walk) { state.walk = false; emit('input:walk', { down: false }); }
     }
   }
@@ -346,6 +366,8 @@ export function createInput({ element, bus, settings, touch = false } = {}) {
     use(down) { setUse(!!down); },
     slot(n) { if (enabled) emit('input:slot', { slot: n }); },
     drop() { if (enabled) emit('input:drop', {}); },
+    /** 뒤로 돌기 버튼(PC의 F) */
+    quickTurn() { if (locked && enabled && !wheel.open) emit('input:quickTurn', {}); },
     scoreboard(open) {
       if (open && enabled && !state.scoreboard) { state.scoreboard = true; emit('input:scoreboard', { open: true }); }
       else if (!open && state.scoreboard) { state.scoreboard = false; emit('input:scoreboard', { open: false }); }
@@ -394,7 +416,7 @@ export function createInput({ element, bus, settings, touch = false } = {}) {
     if (!kb) return;
     if (document.fullscreenElement) {
       try {
-        const p = kb.lock(LOCK_KEYS.slice());
+        const p = kb.lock(lockKeysFor(getActiveBindings()));
         if (p && typeof p.then === 'function') p.then(() => setKeyboardLock(!!document.fullscreenElement), () => setKeyboardLock(false));
         else setKeyboardLock(true);
       } catch (err) { setKeyboardLock(false); }
@@ -402,6 +424,16 @@ export function createInput({ element, bus, settings, touch = false } = {}) {
       try { kb.unlock(); } catch (err) { /* ignore */ }
       setKeyboardLock(false);
     }
+  }
+
+  /** 전체 화면 중 키 배치가 바뀌었다: 바뀐 키 목록으로 다시 잠근다 */
+  function relockKeys() {
+    const kb = keyboardLockApi();
+    if (!kb) return;
+    try {
+      const p = kb.lock(lockKeysFor(getActiveBindings()));
+      if (p && typeof p.then === 'function') p.then(() => {}, () => {});
+    } catch (err) { /* 그대로 둔다 */ }
   }
 
   /** 사용자 제스처(클릭) 안에서 호출해야 한다. 결과는 pointerlockchange → input:lock 으로도 온다 */
@@ -511,6 +543,7 @@ export function createInput({ element, bus, settings, touch = false } = {}) {
     get enabled() { return enabled; },
     releaseAll,
     dispose() {
+      offBindings();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('mousemove', onMouseMove);

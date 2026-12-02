@@ -111,8 +111,9 @@ test('재개발 공터: 가운데 흙더미는 비탈로 오르고, 덤프트럭
   const body = { pos: [-6.2, 0, 0], vel: [0, 0, 0], onGround: true };
   for (let i = 0; i < 70; i++) moveCharacter(col.world, body, { x: PLAYER.WALK, z: 0 }, TICK_DT);
   assert.ok(Math.abs(body.pos[1] - 1) < 0.02 && body.pos[0] > -2.2, `흙더미 위: ${body.pos}`);
-  assert.deepEqual(lot.secrets.map((s) => s.id), ['lot_truck_bed']);
-  assert.deepEqual(report('lot', lot).secrets, [{ id: 'lot_truck_bed', via: 'jump x1' }]);
+  // 암거 굴(앉아서만 들어가는 비밀 스팟)은 tests/map-secrets.test.mjs가 따로 본다
+  assert.deepEqual(lot.secrets.map((s) => s.id), ['lot_truck_bed', 'lot_culvert']);
+  assert.deepEqual(report('lot', lot).secrets, [{ id: 'lot_truck_bed', via: 'jump x1' }, { id: 'lot_culvert', via: 'crouch' }]);
 });
 
 test('초등학교 운동장: 구령대는 계단으로, 스탠드는 걸어서 오른다', () => {

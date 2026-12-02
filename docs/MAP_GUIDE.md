@@ -125,6 +125,7 @@ export default {
 ```js
 portals: [{ x, y, z, w, h, d, to: { x, y, z, rotY }, color }]
 secrets: [{ id, name, x, y, z, w, h, d, points: 100, reach: 'jump' }]
+secrets: [{ id, egg: true, points: 0, name, nameEn, say, sayEn, sound: 'egg_plop', icon: '🪙', x, y, z, w, h, d }]   // 이스터 에그
 ```
 
 - 둘 다 x, z는 바닥 중심, y는 바닥 높이다. 몸 중심이 사각형 안이고 몸이 상자 높이와 겹치면 발동한다.
@@ -133,6 +134,9 @@ secrets: [{ id, name, x, y, z, w, h, d, points: 100, reach: 'jump' }]
 - 비밀 `id`는 맵 안에서 겹치지 않아야 한다. 계정 보상이 이 값으로 묶이므로 출시 뒤에는 바꾸지 않는다.
 - 비밀 상자는 사람이 서는 자리를 덮게 놓는다. 지붕이면 `y`를 지붕 높이로, `h`를 2.5 정도로 한다.
 - 검사기는 스폰에서 걷기와 점프로 닿는지, 닿을 수 있는 발판의 착지나 포털 도착이 2 m 안인지 본다. 달리기 점프로만 가는 곳은 `reach: 'jump'`를 적는다. 그러면 점프 시뮬레이션으로 실제 도달을 확인한다.
+- 앉아야만 들어가는 곳(안 높이 1.3~1.7 m)은 `reach: 'crouch'`를 적는다. 검사기가 키를 앉은키(1.25 m)로 낮춘 내비로 걸어 들어갈 수 있는지 본다. 안 폭은 1.2 m 이상으로 한다(내비 칸 0.5 m가 걸리는 폭). 봇은 들어가지 않는다.
+- `egg: true`면 이스터 에그다. 포인트와 기록 없이 배너에 `say`(영어는 `sayEn`)를 띄우고 `sound`(`js/fx/audio.js`의 소리 이름)를 낸다. `points`는 0으로 적는다.
+- 숨긴 것은 모두 `docs/MAP_SECRETS.md`에 적는다(`npm test`가 빠진 id를 잡는다). 폭파 미션 맵의 높은 자리는 구역이 보이지 않아야 한다.
 
 ## 7. 검사기
 
@@ -176,6 +180,7 @@ node tools/check-maps.mjs --file 경로.js # MAP_IDS에 없는 작업 파일
 - `sign`은 하나마다 드로우콜 하나다. `banner`는 같은 그림끼리 합쳐진다.
 - 나무는 한 그루에 약 600삼각형, 대나무는 줄기 하나에 약 250삼각형이다. 합쳐서 인스턴싱되지만 삼각형 수는 그대로 늘어난다.
 - 시야가 짧은 맵은 `theme.fog`를 당겨 먼 곳을 가린다.
+- 꾸밈(14절)은 맵마다 메시 다섯 안팎을 더한다. `npm run qa:hidden -- --only maplook`이 꾸밈을 끈 것과 켠 것의 그리기 호출·삼각형·텍스처 메모리를 잰다.
 
 ## 9. 직접 설계 원칙
 
@@ -253,6 +258,44 @@ tag: '폭파 미션'
 `--json`에는 맵마다 `mission: { sites: [{ id, name, nodes, area, attack: { min, avg, n }, defense }], attack, defense, los }`가 붙는다. `mission`이 없는 맵은 `null`이다. 테스트에서는 `checkMission(data, nav, out)`을 바로 부른다.
 
 메뉴는 `js/maps/index.js`의 `MAP_LIST` 항목 `mission`과 `mapsForMode('bomb')`로 폭파 미션 맵을 거른다.
+
+### 세 갈래 길 맵과 길목 시간
+
+경쟁용 폭파·팀전 맵은 스폰 방 둘, 길 셋(A 길 · 가운데 · B 길), 구역마다 정해진 문 몇 개로 짠다. 예시는 `js/maps/fishmarket.js`(새벽 수산시장)와 `terminal.js`(시외버스 터미널)다.
+
+- **스폰 방**: 담으로 두르고 나가는 문을 길마다 하나씩 둔다. 문 앞에 막이벽을 세워 길에서 스폰이 보이지 않게 한다.
+- **구역의 문**: 공격 쪽 둘(그 길의 정문 + 가운데 길에서 꺾어 드는 쪽문), 수비 쪽 하나(뒷문). 문마다 안쪽에 몸을 가리는 엄폐물을 둔다.
+- **가운데 길**: 30~45 m 시야 하나만 길게 열고, 양 끝에 서서 가리는 엄폐물과 앉아서 가리는 엄폐물을 둔다. 다른 길의 시야는 이보다 짧게 끊는다.
+- **이음길**: 가운데 길에서 A 길·B 길로 가는 짧은 통로를 공격 쪽에 하나씩 둔다. 길을 바꾸는 데 걸리는 시간이 곧 수비가 자리를 옮길 시간이다.
+- **길목**: 길마다 두 진영이 처음 마주치는 문이나 모퉁이다. 맵에 `lanes` 칸으로 적어 두면 도구와 시험이 걷는 시간을 잰다(엔진은 읽지 않는다).
+
+```js
+lanes: [
+  { id: 'a',   name: 'A 길 · 얼음 부두',    nameEn: 'A Lane · Ice Dock',     choke: { x: 0.2, z: -24.8 } },
+  { id: 'mid', name: '가운데 길 · 경매 통로', nameEn: 'Mid · Auction Aisle',   choke: { x: 0, z: 0 } },
+  { id: 'b',   name: 'B 길 · 수조 골목',    nameEn: 'B Lane · Tank Alley',   choke: { x: 0.2, z: 24.8 } }
+]
+```
+
+```bash
+node tools/lane-timing.mjs fishmarket          # 길목과 구역까지 진영별 최단 내비 길이와 걷는 시간(5.2 m/s)
+node tools/lane-timing.mjs --file 경로.js --json
+```
+
+```text
+[fishmarket] 걷는 속도 5.2 m/s · lead = 수비가 먼저 닿는 시간(초)
+choke   a        45.8 m   8.8 s      44.4 m   8.5 s       0.3  A 길 · 얼음 부두
+choke   mid      39.9 m   7.7 s      38.7 m   7.4 s       0.3  가운데 길 · 경매 통로
+choke   b        46.6 m     9 s      46.2 m   8.9 s       0.1  B 길 · 수조 골목
+site    A        63.8 m  12.3 s      27.6 m   5.3 s         7  A 구역 · 냉동 하역장
+```
+
+| 기준(`tests/lane-maps.test.mjs`) | 값 |
+|---|---|
+| 길목마다 두 진영의 도착 시간 차(`lead`) | ±1.0초 안. 수비가 0~1초 먼저면 가장 좋다 |
+| 길목까지의 거리 | 두 진영 모두 30 m 이상(스폰을 나오자마자 싸우지 않게) |
+| 세 길목의 도착 시간 | 서로 2초 안 |
+| 구역 | 수비가 3초 넘게 먼저 닿는다 |
 
 ## 11. 움직이는 지형
 
@@ -404,3 +447,134 @@ spawns: { owner, charterer, ffa: [] }  // 검사기·16인방 보조 자리용. 
 | 출력 | `br: 격자 8x8 · 칸 31 m · 전리품 117(희귀 29, 25%) · 시작 30, 가장 가까운 두 시작 자리 22.2 m · 내비 69978칸 345 ms` |
 
 메뉴는 `js/maps/index.js`의 `MAP_LIST` 항목 `br`(배틀로얄 칸이 있음)·`brOnly`(배틀로얄 전용)와 `mapsForMode('br')`로 배틀로얄 맵을 거르고, `mapsForRuleset`은 배틀로얄 전용 맵을 뺀다.
+
+## 14. 꾸밈 (보기만 하는 것)
+
+맵이 상자를 쌓아 놓은 것처럼 보이지 않게 하는 층이다. 충돌 도형(`solids`)을 읽어 그 위에 **보기만 하는 것**을 저절로 얹는다. 충돌, 내비, 스폰, 폭파 구역은 건드리지 않는다.
+코드는 `js/engine/dress.js`(만들기), `js/engine/surface.js`(재질 셰이더 보정), `js/engine/dress-atlas.js`(그림), `js/engine/dress-props.js`(소품 모양)이고,
+맵마다의 설정은 `js/maps/dress/index.js`에 있다. 그림은 모두 캔버스로 그려 내려받는 파일이 없다(브랜드 글자 `assets/brand/wordmark.png`만 읽는다).
+
+| 무엇 | 어떻게 | 그리기 호출 |
+|---|---|---|
+| 표면 보정 | 재질 셰이더에서 넓은 얼룩, 세로 물때, 벽 밑동의 때와 그늘, 하늘로 열린 벽의 빗물 자국, 처마 밑 그늘을 섞는다(텍스처 읽기 2번) | 0 |
+| 닿는 그늘 | 도형이 바닥과 만나는 변마다 바닥에 흐린 그늘 띠를 깐다. 바닥이 없거나 다른 도형이 막은 구간은 건너뛴다 | 데칼과 합쳐 1 |
+| 데칼 | 바닥의 얼룩·균열·웅덩이·맨홀·낙엽, 벽의 물때·이끼·벗겨진 회벽·벽보·낙서·탄흔. 한 장(1024², 저사양 512²)에 모아 그린다 | 위와 같은 1 |
+| 테두리 | 나무 상자(`wood`)의 모서리 각재, 얇은 담의 갓돌. 이미 있는 재질 배치에 합친다 | 0 |
+| 소품 | 벽 설비(실외기·분전함·계량기·카메라·벽등), 벽 밑 잡동사니(자루·종이 상자·팰릿·타이어), 맵 밖 건물 창·나무·전봇대·차·컨테이너. 정점색으로 한 메시에 합친다 | 1 |
+| 먼 경치 | 맵 둘레 170~400 m에 실루엣 띠(도시·항구·산·사막·숲·공장). 하늘빛에 섞어 멀어 보이게 한다 | 1 |
+| 구름·별 | 카메라를 따라다니는 구름 판. 밤 맵은 별을 찍는다 | 1 |
+| 맵 끝 표시 | 빗금 벽을 2~7 m 안에서만 보이게 한다(멀리서는 사라진다) | 0 |
+
+규칙
+
+- **충돌이 없으므로 몸을 가릴 만한 것은 사람이 다니는 자리에 두지 않는다.** 저절로 놓이는 것은 바닥 데칼, 높이 0.4 m 이하의 잡동사니, 바닥에서 2.45 m 위의 벽 설비, 벽에 납작하게 붙는 분전함·계량기, 맵 밖 경치뿐이다.
+- 담 갓돌은 충돌 높이 안에 그린다(윗선이 달라지면 낮은 담 너머 시야가 바뀐다). 상자 각재는 1.4 cm만 튀어나온다.
+- 무작위 자리는 맵 id로 씨앗을 정해 누구 화면에서나 같다. 표지판·현수막·환기구 둘레와 스폰 둘레 1.8 m는 비운다.
+- 안개 끝 거리(`theme.fog[1]`)는 꾸밈에서 바꾸지 못한다. 봇 시야가 그 값에 묶여 있다.
+- 품질: `high`는 전부, `medium`(자동 품질이 한 단계 내려간 상태)은 표면 보정만 끔, `low`는 표면 보정·구름·벽 설비·잡동사니·상자 각재·맵 밖 건물의 창을 끄고, 데칼을 절반으로, 맵 밖 나무·차를 몇 개로 줄이며, 그림 크기를 반으로 한다.
+- `?dress=0`을 주소에 붙이면 꾸밈 없는 옛 모습으로 열린다(전후 비교, 성능 측정).
+
+### 맵에 설정 적기
+
+새 맵은 아무것도 적지 않아도 기본 꾸밈(`urban`)을 받는다. 분위기를 맞추려면 `js/maps/dress/index.js`의 `DRESS`에 한 줄을 더하거나, 맵 파일에 `dress: { ... }`를 적는다(맵 파일 쪽이 나중에 덮는다). `dress: false`면 그 맵은 꾸미지 않는다.
+
+```js
+// js/maps/dress/index.js
+mymap: {
+  style: 'industrial',                                   // urban | harbor | industrial | desert | garden | indoor
+  night: true,                                           // 먼 건물 창에 불
+  backdrop: { kind: 'plant', dark: '#3a4046', dist: 200 },   // city | harbor | hills | mesa | forest | plant | none
+  clouds: { cover: 0.6, stars: false },                  // false면 구름 없음
+  outskirts: { sides: { n: 'city', s: 'lot', e: 'trees', w: 'yard' }, gap: 5 },   // 북 = -z. 바다 쪽은 'none'
+  walls: { density: 8, leaks: 1.5, posters: 0 },         // 벽 데칼 비중(0이면 그 종류 없음)
+  ground: { density: 5, puddles: 0.2, tires: 0.4 },
+  fixtures: { density: 1.6, ac: 0.2, junction: 0.8 },
+  skin: { sand: 'sandstone' },                           // 그 재질 상자의 옆면에만 다른 재질(충돌 재질과 윗면은 그대로)
+  theme: { ambient: 0.5, sunIntensity: 1.1 },            // 분위기 색 고침(sky, skyTop, sunColor, sunDir, fogNear도 된다)
+  props: [{ type: 'car', x: 30, y: 0, z: 4, rotY: 1.57, color: '#7c8894' }],      // 손으로 놓는 소품(충돌 없음)
+  decals: [{ kind: 'warhop', face: '+x', x: -15, y: 1.5, z: 15.7, w: 1.9, h: 0.48 }]   // 손으로 붙이는 데칼
+}
+```
+
+- 소품 종류(`PROP_TYPES`): `acUnit junction meter camera lamp`(벽에 붙는다. 뒷면이 원점, +z로 튀어나온다), `pallet bags cardboard tire`(낮은 잡동사니),
+  `car truck pole streetlight antenna dish tank stack tree bush drum container fence billboard boat`(맵 밖이나 사람이 못 가는 지붕에만 둔다).
+- 데칼 종류: `stain1 stain2 puddle manhole crack1 crack2 moss peel leak1 leak2 rustleak poster1 poster2 poster3 litter tag1 tag2 grate arrow stripe holes tire warhop`.
+  `face: 'up'`이면 바닥(`rotY`로 돌린다), `'+x'`·`'-x'`·`'+z'`·`'-z'`면 그쪽을 보는 벽면이다. `x·y·z`는 데칼 중심, `w·h`는 크기(m)다.
+- `skin`에 쓸 수 있는 꾸밈 전용 재질은 `sandstone`(사암 지층)이다. 맵 데이터의 `mat`로는 쓰지 못한다.
+
+### 확인
+
+```bash
+npm run qa:hidden -- --only maplook --filter alley          # 꾸밈 끔·켬·저사양을 같은 자리에서 찍고 수치를 잰다
+npm run qa:hidden -- --only maplook --filter alley/square   # 한 자리만
+```
+
+사진과 `maplook-stats.txt`(그리기 호출, 삼각형, 텍스처 메모리)가 스크린샷 폴더에 남는다. 꾸밈이 더한 그리기 호출이 12, 장면 삼각형이 6만, 텍스처가 16 MB를 넘으면 실패한다.
+## 15. 점프맵 칸
+
+점프맵은 혼자 발판을 밟고 뛰어 도착 지점까지 가는 연습장 모드다(MODES.md 16절). 맵에 `jump` 칸이 있고 `modes`가 `['jump']`면 점프맵 전용 맵이고, 다른 모드의 목록에는 나오지 않는다. 예시는 `js/maps/hopdock.js`(쉬움), `hopsteel.js`(보통), `hopneon.js`(어려움)이고, 발판을 적는 도우미는 `js/maps/jumpkit.js`다.
+
+```js
+modes: ['jump'],
+rulesets: ['knife'],                     // 점프맵은 기본 칼만 든다(누구나 같은 속도 5.7 m/s)
+tag: '점프맵 · 쉬움', tagEn: 'Jump Map · Easy',
+jump: {
+  difficulty: 'easy',                    // 'easy' | 'medium' | 'hard'
+  killY: 0.7,                            // 발이 이 높이보다 낮아지면 떨어진 것으로 치고 마지막 체크포인트로 되돌린다
+  start: { x, y, z, rotY },              // 출발 자리(발 위치, rotY는 스폰 규약)
+  checkpoints: [{ id, name, nameEn, x, y, z, w, d, rotY, killY? }],   // 바닥 가운데 · 바닥 높이 · 크기. killY를 적으면 그 뒤 구간의 낙하 높이
+  finish: { x, y, z, w, d },
+  route: [[x, y, z], { p: [x, y, z], pad: true }, ...],   // 출발부터 도착까지 차례로 서는 자리(발판 가운데). pad = 점프 발판을 밟는 점
+  par: 50,                               // 목표 시간(초, 선택)
+  shortcuts: [{ id, name, nameEn, desc, descEn }]          // 숨은 지름길 설명(문서용)
+},
+spawns: { owner: startSpawns(start, rotY), charterer: startSpawns(start, rotY), ffa: [] }   // 검사기의 팀 스폰 칸(출발 발판 위 넷)
+```
+
+| jumpkit 함수 | 돌려주는 것 | 설명 |
+|---|---|---|
+| `slab(x0, z0, x1, z1, top, mat, base=-1.5)` | 하나 | 윗면 높이로 적는 발판. `top`·`x0`·`x1`·`z0`·`z1`을 함께 담아 길과 체크포인트를 적을 때 쓴다 |
+| `post(x, z, r, top, mat, base)` | 하나 | 둥근 발판(말뚝·부표·물탱크) |
+| `on(s, fx=0, fz=0)` | `[x, top, z]` | 발판 윗면의 한 점. `fx`·`fz`는 가운데에서 가장자리까지의 비율 |
+| `ring(s, mat, inset)` | 배열 | 발판 둘레의 얇은 빛 띠(체크포인트 청록, 도착 분홍) |
+| `zoneOn(s, rotY, extra)` | 상자 | 발판 윗면 전체를 체크포인트·도착 상자로 |
+| `startSpawns(p, rotY)` | 배열 | 출발 자리 둘레 스폰 넷 |
+
+### 뛸 수 있는 거리
+
+점프맵에서는 모두 기본 칼(이동 배율 1.1)을 들어 걷는 속도가 5.72 m/s다. 중력 16, 점프 초속 6.3이라 공중에 0.79초 떠 있다. 몸은 가장자리 밖 0.34 m까지 걸치고, 발이 윗면보다 0.225 m 낮아도 올라선다.
+
+| 오르는 높이 | 몸 가운데가 건너는 거리(칼) | 배율 1.0일 때 | 코스에 쓰는 가장자리 사이 틈 |
+|---|---|---|---|
+| 0 m(평지) | 4.5 m | 4.1 m | 쉬움 1.6~2.6 · 보통 2.0~3.0 · 어려움 2.7~3.5 |
+| +0.6 m | 4.1 m | 3.8 m | 3.2 이하 |
+| +1.0 m | 3.6 m | 3.3 m | 2.6 이하 |
+| +1.46 m | 물리 한계 | | 쓰지 않는다 |
+| 1.5~2.0 m 턱 | 붙어 있으면 앞으로 + Space로 오른다(턱 오르기) | | 틈 0, 발판에 붙인다 |
+
+- 내리막은 더 멀리 간다(2.5 m 아래로는 약 6 m). 좁은 자리에 내려서야 하는 내리막은 어려움 코스에만 쓴다.
+- 바닥(물·땅)에서 2 m 안쪽 높이의 발판은 공중에서도 Space를 누른 채 가장자리에 닿으면 턱 오르기로 올라선다(쉬움 코스의 여유). 높은 코스에서는 되지 않는다.
+- `killY`는 발판보다 1 m쯤 아래에 둔다. 체크포인트마다 `killY`를 올려 적으면 아래층 발판에 떨어져도 바로 되돌아온다. 길 밖의 꾸밈 도형은 낙하 높이보다 낮게 두거나 `clip`으로 덮는다.
+- 숨은 지름길은 길(route)에 넣지 않는다. 뒤 체크포인트를 먼저 밟으면 앞 번호는 건너뛴 것으로 친다.
+- 움직이는 지형과 비밀 스팟은 아직 점프맵에 둘 수 없다(검사기가 막는다).
+
+### 검사
+
+`npm run check:maps`는 점프맵 전용 맵에서 팀 스폰끼리 보이는지·16인방 보조 자리·스폰 사이 내비 길을 보지 않고, 대신 코스를 달려 본다.
+
+| 검사 | 내용 |
+|---|---|
+| 형식 | `validateMap`: 난이도, `killY`, 출발·체크포인트·도착의 좌표와 크기, 길 두 점 이상, 모두 맵 크기 안이고 낙하 높이보다 위 |
+| 설 자리 | 출발 자리, 체크포인트로 되돌아오는 자리, 도착 상자 가운데에 사람이 설 수 있고 적은 높이에 바닥이 있다 |
+| 길 | 길이 출발 자리에서 시작해 체크포인트를 차례로 지나 도착 상자에서 끝나고, 모든 점이 그 구간의 낙하 높이보다 위다 |
+| 완주 | 자동 주행(`js/game/jump/autopilot.js`)이 실제 플레이어 이동 코드(`engine/player.js`: 이동·턱 오르기·발판)로 한 번도 떨어지지 않고 완주한다. 칼의 속도와 배율 1.0 두 번 달린다 |
+| 발판 | 5절의 발판 검사 그대로(착지·천장·벽). 스폰에서 내비로 닿는지는 보지 않는다 |
+
+```text
+[hopdock] (new-map rules)
+  jump: easy · 체크포인트 3 · 길 25점 · 자동 주행 24.33 s(배율 1.0으로 25.48 s) · 점프 15 · 턱 오르기 3 · 발판 0 · 가장 먼 점프 4.04 m(평지 한계 4.5 m) · 가장 높은 점프 0.4 m · 목표 50 s
+```
+
+`--json`에는 `jump: { difficulty, checkpoints, route, seconds, slowSeconds, jumps, mantles, pads, longest, highest, reach, par }`가 붙는다. 시험에서는 `simulateCourse(data, { speedScale })`(`js/game/jump/sim.js`)를 바로 부른다. 자동 주행은 길의 점을 차례로 보고 달리다 가장자리 끝에서 뛰고, 공중에서는 넘치거나 옆으로 흐르는 만큼만 반대로 민다 — 사람이 하는 입력 그대로라서, 자동 주행이 못 가는 길은 사람도 못 간다고 보면 된다.
+
+메뉴는 `js/maps/index.js`의 `MAP_LIST` 항목 `jump`와 `mapsForMode('jump')`로 점프맵 전용 맵을 거르고, `mapsForRuleset`과 멀티 방의 맵 목록(`ui/lobby.js mapsForRule`)은 점프맵 전용 맵을 뺀다.

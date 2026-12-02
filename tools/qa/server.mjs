@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PREFIX = '/skala-fps/';
@@ -26,7 +27,8 @@ function notFound(res) {
 }
 
 /**
- * @param {{ root?:string, config?:string|null }} [options]
+ * @param {{ root?:string, config?:string|null, gzip?:boolean }} [options]
+ *   gzip: 글자 파일(html·js·css·json·svg)을 CDN처럼 gzip으로 내려준다(부팅 시간 재기용, scenarios/crazygames.mjs). 기본은 끔
  *   config: js/config.js 대신 내려줄 글자. 기본은 OFFLINE_CONFIG이고, null이면 저장소의 파일을 그대로 내려준다.
  *   server.setConfig로 나중에 바꿀 수 있고, setConfig(null)은 서버를 시작할 때의 설정으로 돌아간다.
  * @returns {Promise<{ url:string, base:string, port:number, requests:{url:string,status:number}[], setConfig(text):void, close():Promise<void> }>}
@@ -37,7 +39,9 @@ export function relaxCsp(html) {
   return html.replace("connect-src 'self' ", () => "connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:* ");
 }
 
-export async function startServer({ root = ROOT, config = OFFLINE_CONFIG } = {}) {
+const GZIP_TYPES = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg']);
+
+export async function startServer({ root = ROOT, config = OFFLINE_CONFIG, gzip = false } = {}) {
   let configText = config;
   const requests = [];
 
@@ -62,7 +66,12 @@ export async function startServer({ root = ROOT, config = OFFLINE_CONFIG } = {})
       let body = await readFile(full);
       // 가짜 서버·오프라인 설정으로 시험할 때는 index.html의 CSP가 127.0.0.1의 가짜 Supabase를 막지 않게 로컬 주소를 더한다
       if (configText != null && extname(full).toLowerCase() === '.html') body = Buffer.from(relaxCsp(body.toString('utf8')), 'utf8');
-      res.writeHead(200, { 'Content-Type': TYPES[extname(full).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+      const headers = { 'Content-Type': TYPES[extname(full).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' };
+      if (gzip && GZIP_TYPES.has(extname(full).toLowerCase()) && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+        body = gzipSync(body, { level: 6 });
+        headers['Content-Encoding'] = 'gzip';
+      }
+      res.writeHead(200, headers);
       res.end(body);
       return 200;
     } catch (err) {

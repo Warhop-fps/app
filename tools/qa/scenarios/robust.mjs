@@ -3,6 +3,8 @@
  * Author: Minkyu Jung
  * Purpose: 시나리오 12. 어긋난 상황을 검사한다. 깨진 저장값, 이상한 URL 플래그, 없는 맵, 플러그인 없는 core 모드, 맵을 오갈 때의 메모리 누수, 창 크기 변경, 맵 밖 낙하, 팀전 관전, 무기 선택 숫자키.
  */
+import { WEAPONS } from '../../../js/weapons/defs.js';
+import { pickableWeapons } from '../../../js/game/modes.js';
 import { LOW_QUALITY, NICK, lockPointer, openGame, qaInit, readyGame, richProfile, sleep, startPractice, waitLive, waitRun, waitTicks } from '../kit.mjs';
 
 const memory = (page) => page.eval(`(() => { const r = __qa.ctx.renderer.three.info; return { geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs.length }; })()`);
@@ -182,7 +184,8 @@ export default {
       await page.waitFor('__qa.ctx.screen === "menu"', 10000, { label: '메뉴' });
     };
     await startIn({ mapId: 'longshot', ruleset: 'sniper' });
-    t.check(JSON.stringify(await hudSlots()) === JSON.stringify([true, false, true, false]), '스나전 HUD 칸', await hudSlots());
+    // HUD 칸은 다섯 개다(5번은 배틀로얄 투척 칸이라 다른 모드에서는 늘 숨는다)
+    t.check(JSON.stringify(await hudSlots()) === JSON.stringify([true, false, true, false, false]), '스나전 HUD 칸', await hudSlots());
     // 줌을 건 채로 나가도 다음 경기의 FOV·감도·스코프가 처음 값이다
     await page.mouseDown(2);
     await page.waitFor('__qa.arsenal.getZoom().progress >= 1', 4000, { label: '줌' });
@@ -192,7 +195,7 @@ export default {
     const afterZoom = await page.eval(`({ fov: __qa.ctx.renderer.camera.fov, base: __qa.ctx.renderer.baseFov, look: __qa.ctx.input.getLookScale(), scope: __qa.visible('.sk-scope'), slot: __qa.arsenal.getWeapon().slot, vm: __qa.world.internals.vm.getWeaponId(), hud: [...document.querySelectorAll('.sk-slots .sk-slot')].map((e) => !e.hidden) })`);
     t.check(afterZoom.fov === afterZoom.base && afterZoom.look === 1 && !afterZoom.scope, '줌한 채 나가도 다음 경기 시야는 처음 값이다', afterZoom);
     t.check(afterZoom.slot === 3 && /^ml_/.test(afterZoom.vm), '칼전으로 바꾸면 모형도 칼이다', afterZoom);
-    t.check(JSON.stringify(afterZoom.hud) === JSON.stringify([false, false, true, false]), '칼전 HUD 칸', afterZoom.hud);
+    t.check(JSON.stringify(afterZoom.hud) === JSON.stringify([false, false, true, false, false]), '칼전 HUD 칸', afterZoom.hud);
     // 이모트 중에 나가도 다음 경기는 1인칭이고 쏠 수 있다
     await page.eval(`__qa.world.startEmote('takeL')`);
     await page.waitFor('__qa.ctx.player.thirdPerson > 0.5', 3000, { label: '이모트' });
@@ -202,7 +205,7 @@ export default {
     const afterEmote = await page.eval(`({ emote: __qa.ctx.player.state.emote, third: __qa.ctx.player.thirdPerson, lock: __qa.ctx.input.emoteLock, vm: __qa.world.internals.vm.group.visible, id: __qa.world.internals.vm.getWeaponId(), slot: __qa.arsenal.getWeapon().slot, banner: __qa.visible('.sk-emote-banner'), hud: [...document.querySelectorAll('.sk-slots .sk-slot')].map((e) => !e.hidden) })`);
     t.check(afterEmote.emote === 0 && afterEmote.third === 0 && !afterEmote.lock && afterEmote.vm && !afterEmote.banner, '이모트 중에 나가도 다음 경기는 1인칭이다', afterEmote);
     t.check(afterEmote.slot === 1 && afterEmote.id === 'ar_std', '클래식으로 돌아오면 주무기를 든다', afterEmote);
-    t.check(afterEmote.hud.every(Boolean), '클래식 HUD 칸', afterEmote.hud);
+    t.check(JSON.stringify(afterEmote.hud) === JSON.stringify([true, true, true, true, false]), '클래식 HUD 칸(1~4번, 5번 배틀로얄 칸은 숨는다)', afterEmote.hud);
     await page.eval('__qa.clearLogs()');
     await page.mouseDown(0);
     await waitTicks(page, 8);
@@ -294,7 +297,9 @@ export default {
     await page.press('KeyN');
     await page.waitFor('__qa.ui.isVisible("loadout")', 8000, { label: '무기 목록' });
     const cards = await page.eval(`[...document.querySelectorAll('.sk-lo-card')].map((c) => c.title)`);
-    t.check(cards.length === 11, '보유한 주무기가 모두 보인다', cards);
+    // 기대 목록은 무기 표에서 만든다(고정 개수 11은 무기가 늘며 낡았다). 모든 무기를 가진 프로필이라 클래식에서 고를 수 있는 주무기 전부다
+    const wantCards = pickableWeapons('classic').map((id) => WEAPONS[id].name);
+    t.check(cards.length === wantCards.length && wantCards.every((n) => cards.includes(n)), '보유한 주무기가 모두 보인다', { cards, want: wantCards });
     t.check(!cards.includes('MG-100 기관총'), '좀비 전용 기관총은 팀전 무기 목록에 없다(모든 무기를 가진 프로필이어도)', cards);
     await page.press('Digit2');
     await page.waitFor('!__qa.ui.isVisible("loadout")', 2000, { label: '숫자키로 선택' });

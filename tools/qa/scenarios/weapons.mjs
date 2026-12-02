@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 시나리오 4. 살아 있는 페이지에서 모든 무기를 로드아웃 경로로 쥐고 진짜 키·마우스로 사격, 재장전, 교체, 줌, 점사, 산탄, 칼 베기·강타, 수류탄, F 살펴보기를 검사한다.
+ * Purpose: 시나리오 4. 살아 있는 페이지에서 모든 무기를 로드아웃 경로로 쥐고 진짜 키·마우스로 사격, 재장전, 교체, 줌, 점사, 산탄, 칼 베기·강타, 수류탄, V 살펴보기를 검사한다.
  *          칼전과 스나전이 다른 슬롯을 정말 막는지도 본다.
  */
 import { MELEE_IDS, PRIMARY_IDS, SECONDARY_IDS, WEAPONS, zoomFov } from '../../../js/weapons/defs.js';
@@ -170,8 +170,8 @@ async function zoomCheck(t, page, id) {
 async function inspectCheck(t, page, id) {
   await waitIdle(page);
   await sleep(150);
-  await page.press('KeyF');
-  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: F로 살펴보기가 시작된다`));
+  await page.press('KeyV');
+  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: V로 살펴보기가 시작된다`));
   await t.shot(`${id}-inspect`);
   await page.press('Digit3');
   await waitTicks(page, 3);
@@ -190,17 +190,24 @@ async function meleeCheck(t, page, id) {
     const swing = evs.find((e) => e.type === 'swing');
     const hit = evs.find((e) => e.type === 'melee');
     const m = def.melee[kind];
-    t.check(evs.filter((e) => e.type === 'swing').length === 1 && swing.kind === kind && swing.weaponId === id, `${id}: ${label} 동작`, evs);
+    // 누르고 있으면 쿨다운마다 다시 벤다(전기톱 갈기는 0.04초마다라 2틱 누름에 여러 번). 칼도 바쁜 PC에서 손을 늦게 떼면 한 번 더 벨 수 있다.
+    // 그래서 '한 번'이 아니라 '한 번 이상이고, 연달아 벤 간격이 쿨다운보다 짧지 않다'를 본다
+    const swings = evs.filter((e) => e.type === 'swing');
+    // 쿨다운이 틱(1/60초)보다 잘게 나뉘지 않아 한 번의 간격은 한 틱까지 짧을 수 있다(전기톱 0.04초 → 2·3틱). 평균은 쿨다운을 넘지 않는다
+    const TICK = 1 / 60;
+    const spaced = swings.every((e, i) => i === 0 || e.t - swings[i - 1].t >= m.cooldown - TICK - 1e-3)
+      && (swings.length < 3 || (swings[swings.length - 1].t - swings[0].t) / (swings.length - 1) >= m.cooldown - 1e-3);
+    t.check(swings.length >= 1 && spaced && swings.every((e) => e.kind === kind && e.weaponId === id), `${id}: ${label} 동작`, evs);
     t.check(near(swing.duration, m.cooldown, 0.001) && near(swing.windup, m.windup, 0.001), `${id}: ${label} 쿨다운과 선딜`, swing);
     t.check(hit.at >= swing.at && hit.kind === kind && hit.damage === m.damage && near(hit.range, m.range, 0.001), `${id}: ${label} 판정 값`, hit);
     const shown = await page.eval(`__qa.worldEvents.filter((e) => e.evt === 'fire').map((e) => [e.weaponId, e.kind])`);
-    t.check(shown.length === 1 && shown[0][0] === id && shown[0][1] === kind, `${id}: ${label} 월드 이벤트`, shown);
+    t.check(shown.length === swings.length && shown.every(([w, k]) => w === id && k === kind), `${id}: ${label} 월드 이벤트(벤 횟수만큼)`, shown);
     if (kind === 'slash') await t.shot(`${id}-slash`);
     await waitIdle(page);
   }
   await sleep(100);
-  await page.press('KeyF');
-  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: F로 칼을 살펴본다`));
+  await page.press('KeyV');
+  await page.waitFor('__qa.world.internals.vm.isInspecting()', 3000, { label: `${id} 살펴보기` }).catch(() => t.check(false, `${id}: V로 칼을 살펴본다`));
   await t.shot(`${id}-inspect`);
   await clickFire(page, 2);
   await waitTicks(page, 2);
@@ -455,7 +462,8 @@ export default {
     const knifeInfo = await page.eval(`({ slots: __qa.arsenal.getAllowedSlots(), held: __qa.arsenal.getWeapon().slot, list: __qa.arsenal.getSlots().map((s) => [s.slot, s.id, s.allowed]), hud: [...document.querySelectorAll('.sk-slots .sk-slot')].map((e) => !e.hidden) })`);
     t.check(knifeInfo.slots.join() === '3' && knifeInfo.held === 3, '칼전은 처음부터 칼을 든다', knifeInfo);
     t.check(knifeInfo.list.filter((x) => x[2]).length === 1, '쓸 수 있는 슬롯이 하나다', knifeInfo);
-    t.check(JSON.stringify(knifeInfo.hud) === JSON.stringify([false, false, true, false]), 'HUD에 칼 칸만 보인다', knifeInfo.hud);
+    // HUD 칸은 다섯 개다(5번은 배틀로얄 투척 칸이라 다른 모드에서는 늘 숨는다)
+    t.check(JSON.stringify(knifeInfo.hud) === JSON.stringify([false, false, true, false, false]), 'HUD에 칼 칸만 보인다', knifeInfo.hud);
     for (const slot of [1, 2, 4]) {
       await page.press(`Digit${slot}`);
       await waitTicks(page, 4);
@@ -477,7 +485,7 @@ export default {
     page = await startMatch(t, 'sandbox=longshot&mode=ffa&ruleset=sniper&bots=1&killtarget=50');
     const sniperInfo = await page.eval(`({ slots: __qa.arsenal.getAllowedSlots(), kind: __qa.arsenal.getWeapon().def.kind, hud: [...document.querySelectorAll('.sk-slots .sk-slot')].map((e) => !e.hidden) })`);
     t.check(sniperInfo.slots.join() === '1,3' && sniperInfo.kind === 'sniper', '스나전은 저격총을 든다', sniperInfo);
-    t.check(JSON.stringify(sniperInfo.hud) === JSON.stringify([true, false, true, false]), 'HUD에 1·3번 칸만 보인다', sniperInfo.hud);
+    t.check(JSON.stringify(sniperInfo.hud) === JSON.stringify([true, false, true, false, false]), 'HUD에 1·3번 칸만 보인다', sniperInfo.hud);
     for (const slot of [2, 4]) {
       await page.press(`Digit${slot}`);
       await waitTicks(page, 4);

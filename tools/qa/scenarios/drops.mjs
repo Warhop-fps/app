@@ -4,11 +4,16 @@
  * Purpose: 시나리오 6. 프리미엄 탄약과 칼 상점, 들고 있는 총 G로 버리기(주무기·보조), 죽으면 든 총이 떨어짐, 빈 칸이면 줍기(남은 탄 그대로),
  *          봇이 죽으며 떨어뜨린 총, 3인칭 칼 휘두르기를 실제 경기 화면에서 돌려 본다.
  */
-import { PREMIUM_PRICE, WEAPONS } from '../../../js/weapons/defs.js';
+import { MELEE_IDS, PREMIUM_PRICE, WEAPONS } from '../../../js/weapons/defs.js';
 import { DROP_TTL_MS } from '../../../js/game/drops.js';
 import { LOW_QUALITY, clickFire, lockPointer, openGame, richProfile, sleep, waitIdle, waitLive, waitRun, waitTicks } from '../kit.mjs';
 
 const dropCount = `__qa.world.internals.drops.size`;
+/**
+ * 페이지에서: 지금 바닥의 총이 사라지지 않게 한다. 수명(DROP_TTL_MS 4초)은 벽시계라서, 다른 작업으로 CPU가 바쁜 PC에서는
+ * 버리기·줍기 검사 사이의 대기만으로 첫 총이 사라져 개수 검사가 어긋났다. 수명 자체는 아래 '시간이 지나 사라진다'가 따로 본다
+ */
+const keepDrops = `__qa.world.internals.drops.list().forEach((d) => { d.ttl = Infinity; })`;
 const dropMeshes = `__qa.ctx.renderer.scene.children.filter((o) => o.name === 'world:drop').length`;
 
 /** 페이지에서: 서로 보이는 평지 두 곳. 발판·포털과 떨어져 있어야 한다 */
@@ -70,9 +75,11 @@ export default {
     const premiumNames = Object.values(badges).flat().sort();
     const want = Object.values(WEAPONS).filter((d) => d.premium).map((d) => d.name).sort();
     t.check(JSON.stringify(premiumNames) === JSON.stringify(want), '프리미엄 표시가 무기 표와 같다', badges);
-    t.check(badges['근접'].length === 0, '칼에는 프리미엄 표시가 없다');
+    t.check(badges['근접무기/'].length === 0, '칼에는 프리미엄 표시가 없다', badges);   // 키는 '큰 탭/작은 탭'이다(근접은 작은 탭이 없다)
     const cards = await page.eval(`[...document.querySelectorAll('.sk-shop-grid .sk-shop-card')].map((c) => [c.getAttribute('aria-label'), c.querySelector('.sk-shop-state').textContent])`);
-    t.check(cards.length === 4 && cards[0][1] === '장착 중', '근접 탭: 칼 넷, 기본 칼을 장착 중', cards);
+    // 상점의 근접 무기 수는 무기 표에서 센다(좀비 전용 칼은 상점에 없다). 고정 개수 4는 서류 가방·전기톱이 더해지며 낡았다
+    const meleeShop = MELEE_IDS.filter((id) => !WEAPONS[id].zombieOnly).length;
+    t.check(cards.length === meleeShop && cards[0][1] === '장착 중', `근접 탭: 근접 무기 ${meleeShop}개, 기본 칼을 장착 중`, cards);
     t.check(cards.some(([n, s]) => n === WEAPONS.ml_katana.name && /1,200/.test(s)), '카타나는 가격이 붙어 있다', cards);
     await t.shot('shop-melee');
     const buy = await page.eval(`__qa.ctx.account.buy('ml_katana')`);
@@ -102,6 +109,7 @@ export default {
     const at0 = await page.eval('__qa.ctx.player.state.pos.slice()');
     await page.press('KeyG');
     await page.waitFor(`${dropCount} === 1`, 2000, { intervalMs: 30, label: '총이 떨어진다' });
+    await page.eval(keepDrops);
     const d0 = await page.eval(`(() => { const d = __qa.world.internals.drops.list()[0]; return { id: d.id, weaponId: d.weaponId, pos: d.pos, mag: d.mag, reserve: d.reserve }; })()`);
     t.check(d0.weaponId === 'ar_std' && d0.mag === left.mag && d0.reserve === left.reserve, '들고 있던 주무기가 남은 탄약 그대로 떨어진다', { d0, left });
     const gap = Math.hypot(d0.pos[0] - at0[0], d0.pos[2] - at0[2]);
@@ -115,6 +123,7 @@ export default {
     await page.waitFor(`__qa.arsenal.getWeapon().state === 'idle'`, 3000, { intervalMs: 30, label: '보조무기 준비' });
     await page.press('KeyG');
     await page.waitFor(`${dropCount} === 2`, 2000, { intervalMs: 30, label: '보조무기도 버린다' });
+    await page.eval(keepDrops);
     await page.waitFor(`__qa.arsenal.getWeapon().id === 'ml_knife'`, 2000, { intervalMs: 30, label: '칼만 남는다' });
     const mul = await page.eval('__qa.arsenal.getMoveMul()');
     t.check(mul > WEAPONS.ar_std.moveMul, '칼을 들면 더 빨리 달린다', { mul, rifle: WEAPONS.ar_std.moveMul });
@@ -141,11 +150,12 @@ export default {
     await waitIdle(page);
     await page.press('KeyG');
     await page.waitFor(`${dropCount} === 1`, 2000, { intervalMs: 30, label: '다시 버린다' });
-    const bornAt = Date.now();
+    // 수명은 페이지 시계로 잰다: 태어난 시각은 항목의 at, 사라진 시각은 사라진 것을 본 페이지 시각. 바쁜 PC에서 이 창과 페이지 사이의 지연이 섞이지 않는다
+    const bornAt = await page.eval('__qa.world.internals.drops.list()[0].at');
     await t.shot('dropped-gun');
     await goTo([d0.pos[0] + 6, d0.pos[1], d0.pos[2]]);
-    await page.waitFor(`${dropCount} === 0`, DROP_TTL_MS + 3000, { intervalMs: 100, label: '시간이 지나 사라진다' });
-    const lived = Date.now() - bornAt;
+    const goneAt = await page.waitFor(`${dropCount} === 0 && performance.now()`, DROP_TTL_MS + 3000, { intervalMs: 100, label: '시간이 지나 사라진다' });
+    const lived = Math.round(goneAt - bornAt);
     t.check(lived >= DROP_TTL_MS - 400 && lived <= DROP_TTL_MS + 1500, '떨어진 총은 4초쯤 뒤에 사라진다', { lived });
     t.check((await page.eval(dropMeshes)) === 0, '사라지면 바닥에서도 안 보인다');
 
@@ -180,6 +190,7 @@ export default {
     await page.waitFor('!__qa.run.bots[0].alive', 4000, { intervalMs: 30, label: '봇이 쓰러진다' });
     await page.eval('window.__qaRng = null');
     await page.waitFor(`${dropCount} === 1`, 2000, { intervalMs: 30, label: '봇의 총이 떨어진다' });
+    await page.eval(keepDrops);
     const bd = await page.eval(`(() => { const d = __qa.world.internals.drops.list()[0]; return { id: d.id, weaponId: d.weaponId, pos: d.pos, mag: d.mag, reserve: d.reserve }; })()`);
     t.check(bd.weaponId === 'ar_std' && Math.hypot(bd.pos[0] - spot.b.x, bd.pos[2] - spot.b.z) < 1, '봇이 들던 총이 그 자리에 떨어진다', bd);
     await goTo(bd.pos);

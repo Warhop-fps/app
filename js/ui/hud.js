@@ -6,16 +6,20 @@
  *          hud.set()은 매 프레임 불러도 되고 값이 바뀐 곳만 DOM에 쓴다.
  */
 import { h, setText, clamp, fmtTime, num, TEAMS, TEAM_KEYS, teamKey, FFA_TARGET, SIDE_NAME, bombSide } from './dom.js';
-import { makeScreen } from './parts.js';
+import { makeScreen, paintWeaponArt } from './parts.js';
 import { headshotIcon, weaponInfo, uiIcon, weaponGlyph } from './icons.js';
 import { multiKillArt, multiKillPalette, MULTI_KILL_ART } from './multikill.js';
 import { createStatusRow } from './status.js';
 import { intelHit, intelAim, intelPick, intelState, INTEL_SHOW_MS, INTEL_LOW } from './intel.js';
 import { PLAYER, MOVE } from '../core/consts.js';
 import { t as tr, isEnglish } from '../core/i18n.js';
+import { actionKey } from '../core/keybinds.js';
 
 const KILLFEED_MAX = 5;
 const KILLFEED_MS = 5000;
+/** PC에서 무기를 바꾼 뒤 가운데 아래 무기 칸 줄이 보이는 시간(그 뒤 사라진다). 휴대폰은 누르는 단추라 늘 보인다 */
+const SLOT_PEEK_MS = 2500;
+const isTouch = () => typeof document !== 'undefined' && document.documentElement.classList.contains('pc-touch');
 const DMG_MAX = 6;
 const MINIMAP_PX = 192;
 const MINIMAP_PAD = 10;
@@ -26,7 +30,7 @@ const SPEED_TINT_LOW = [0x35, 0xe0, 0xff];
 const SPEED_TINT_HIGH = [0xff, 0x4d, 0x8d];
 
 // 콜아웃: 줄 DOM과 Animation을 둘씩만 만들어 돌려 쓴다
-const CALLOUT_TONES = Object.freeze(['head', 'half', 'kill', 'info']);
+const CALLOUT_TONES = Object.freeze(['head', 'half', 'back', 'kill', 'info']);
 const CALLOUT_ROWS = 2;
 const CALLOUT_KEYFRAMES = [
   { opacity: 0, transform: 'translateY(0) scale(1.22)', easing: 'ease-out' },
@@ -86,7 +90,7 @@ export function swapPromptSpec(swap, touch = false) {
     : (touch ? tr('hud.swapTap') : tr('hud.swapKey'));
   const note = swap.note == null ? '' : String(swap.note).trim();
   const sub = [name ? tr('hud.swapNow', { name }) : '', secs > 0 ? tr('hud.swapIn', { n: secs }) : '', note].filter(Boolean).join(' · ');
-  return { key: touch || swap.open ? '' : 'N', main, sub };
+  return { key: touch || swap.open ? '' : actionKey('swap'), main, sub };
 }
 
 /**
@@ -100,7 +104,7 @@ export function quickRespawnSpec(quick) {
   if (quick.ok === false) return { key: '', text: tr('hud.quickPoor', { cost }), ok: false };
   return quick.touch
     ? { key: '', text: tr('hud.quickTouch', { cost }), ok: true }   // 휴대폰 한 줄 패널이 넓어지지 않게 짧게(버튼 글자가 '부활'이다)
-    : { key: 'E', text: tr('hud.quickKey', { cost }), ok: true };
+    : { key: actionKey('interact'), text: tr('hud.quickKey', { cost }), ok: true };
 }
 
 export function bannerSpec(o) {
@@ -189,7 +193,7 @@ export function bombSpec(b) {
 export function createHud(ctx) {
   const st = {
     hp: null, maxHp: 100, ammo: undefined, reserve: undefined, mag: undefined, magSeen: 0, hasAmmo: false,
-    reload: null, reloading: false, slot: null, slotList: null, slotSig: '', slotSeen: [false, false, false, false, false],
+    reload: null, reloading: false, slot: null, slotList: null, slotSig: '', slotSeen: [false, false, false, false, false], slotPeekTimer: null,
     weaponName: null, weaponLabel: '',
     spread: 0, spreadPx: null, fov: null, gap: -1, time: undefined, scoreSig: '', aliveSig: '',
     alive: null, size: null, team: null, centerTimer: null, hitAnim: null,
@@ -597,9 +601,15 @@ export function createHud(ctx) {
       if (s || (royale && i < 2)) st.slotSeen[i] = true;
       se.el.hidden = i >= norm.length || !st.slotSeen[i];
       se.el.classList.toggle('is-empty', !s);
-      // 칸 아이콘은 무기 종류 선 아이콘(무기고와 같은 그림). 다른 모드는 칸 번호(i + 1)가 곧 무기 칸이다
+      // 칸 그림: PC는 무기고와 같은 모형 옆모습(그림이 없으면 선 아이콘), 휴대폰은 누르는 작은 단추라 선 아이콘만. 다른 모드는 칸 번호(i + 1)가 곧 무기 칸이다
       const glyph = s ? weaponGlyph(s.id, royale ? [1, 1, 2, 3, 4][i] : i + 1) : '';
-      if (se.ico.dataset.glyph !== glyph) { se.ico.dataset.glyph = glyph; se.ico.replaceChildren(...(glyph ? [uiIcon(glyph)] : [])); }
+      const art = s && !isTouch() ? s.id : '';
+      const key = art + '|' + glyph;
+      if (se.ico.dataset.glyph !== key) {
+        se.ico.dataset.glyph = key;
+        if (art) paintWeaponArt(se.ico, art, glyph);
+        else { se.ico.classList.remove('has-art'); se.ico.replaceChildren(...(glyph ? [uiIcon(glyph)] : [])); }
+      }
       setText(se.nm, s ? s.name : tr('hud.empty'));
       se.el.title = s ? s.full : '';
     });
@@ -642,9 +652,22 @@ export function createHud(ctx) {
     const v = Math.round(num(n, 0));
     if (v === st.slot) return;
     if (st.slot != null) st.magSeen = 0;
+    // 손에 든 무기를 바꿀 때만(처음 받을 때 말고) 무기 칸 줄을 잠깐 보인다
+    if (st.slot != null && st.slot > 0 && v > 0) peekSlots();
     st.slot = v;
     slotEls.forEach((se, i) => se.el.classList.toggle('is-active', i + 1 === v));
     applyWeaponName();
+  }
+  /** PC: 무기 칸 줄을 가운데 아래에 SLOT_PEEK_MS 동안 보이고 사라지게 한다(fps.css .sk-slots.is-peek). 휴대폰은 늘 보인다 */
+  function peekSlots() {
+    if (st.slotPeekTimer != null) ctx.cancel(st.slotPeekTimer);
+    slotsEl.classList.add('is-peek');
+    st.slotPeekTimer = ctx.later(() => { st.slotPeekTimer = null; slotsEl.classList.remove('is-peek'); }, SLOT_PEEK_MS);
+  }
+  function hideSlotPeek() {
+    if (st.slotPeekTimer != null) ctx.cancel(st.slotPeekTimer);
+    st.slotPeekTimer = null;
+    slotsEl.classList.remove('is-peek');
   }
   function applyWeaponName() {
     const s = st.slotList && st.slot ? st.slotList[st.slot - 1] : null;
@@ -821,6 +844,7 @@ export function createHud(ctx) {
     rspQuick.hidden = !quick;
     if (quick) {
       rspQuickKey.hidden = !quick.key;
+      if (quick.key) setText(rspQuickKey, quick.key);
       setText(rspQuickTxt, quick.text);
       rspQuick.classList.toggle('is-off', !quick.ok);
     }
@@ -946,6 +970,7 @@ export function createHud(ctx) {
     swapEl.hidden = !s;
     if (!s) return;
     swapKey.hidden = !s.key;
+    if (s.key) setText(swapKey, s.key);
     setText(swapMain, s.main);
     setText(swapSub, s.sub);
     swapSub.hidden = !s.sub;
@@ -1019,7 +1044,7 @@ export function createHud(ctx) {
   }
 
   /**
-   * callout(text, tone) — 크로스헤어 아래 짧은 글자. tone: 'head'|'half'|'kill'|'info'. ''이면 지운다.
+   * callout(text, tone) — 크로스헤어 아래 짧은 글자. tone: 'head'|'half'|'back'(백샷)|'kill'|'info'. ''이면 지운다.
    * 최대 2줄이고 최근 것이 위에 온다. 같은 글자를 다시 부르면 그 줄의 애니메이션을 처음부터 돌린다.
    */
   function callout(text, tone) {
@@ -1216,13 +1241,14 @@ export function createHud(ctx) {
     const w = weaponInfo(ctx.weapons, k.weaponId, k);
     const suicide = !k.killer || k.killer === k.victim;
     const half = !!(k.half || k.halfShot);
-    const row = h('div', { class: 'sk-kf' + (mine ? ' is-mine' : '') + (k.head ? ' is-head' : '') + (half ? ' is-half' : '') + (ffa ? ' is-ffa' : '') },
+    const row = h('div', { class: 'sk-kf' + (mine ? ' is-mine' : '') + (k.head ? ' is-head' : '') + (half ? ' is-half' : '') + (k.back ? ' is-back' : '') + (ffa ? ' is-ffa' : '') },
       suicide ? null : h('span', { class: `sk-kf-name t-${kt}`, text: k.killer }),
       h('span', { class: 'sk-kf-wpn', title: w.name },
         h('span', { class: 'sk-kf-ico', text: w.icon, 'aria-hidden': 'true' }),
         w.short ? h('span', { class: 'sk-kf-wn', text: w.short }) : null),
       k.head ? headshotIcon() : null,
       half ? h('span', { class: 'sk-kf-half', text: tr('hud.half') }) : null,
+      k.back ? h('span', { class: 'sk-kf-back', text: tr('hud.back'), title: tr('hud.backTitle') }) : null,
       h('span', { class: `sk-kf-name t-${vt}`, text: k.victim == null ? '' : k.victim }));
     feed.append(row);
     while (feed.children.length > KILLFEED_MAX) feed.firstElementChild.remove();
@@ -1256,6 +1282,7 @@ export function createHud(ctx) {
     // 다음 판은 규칙이 다를 수 있다. 슬롯과 탄약을 비우고 다음 hud.set을 기다린다
     st.slotSeen.fill(false);
     st.slotSig = '';
+    hideSlotPeek();
     st.weaponName = null;
     applySlots(null);
     applyInventory(null);

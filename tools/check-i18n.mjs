@@ -40,9 +40,13 @@ export const PAIRED_DATA = Object.freeze([
   'js/maps/alley.js',
   'js/maps/cqb.js',
   'js/maps/dojo.js',
+  'js/maps/fishmarket.js',
   'js/maps/glasshouse.js',
   'js/maps/hanok.js',
   'js/maps/harbortown.js',
+  'js/maps/hopdock.js',
+  'js/maps/hopneon.js',
+  'js/maps/hopsteel.js',
   'js/maps/index.js',
   'js/maps/jetty.js',
   'js/maps/karaoke.js',
@@ -58,6 +62,7 @@ export const PAIRED_DATA = Object.freeze([
   'js/maps/sorthub.js',
   'js/maps/subway.js',
   'js/maps/tankfarm.js',
+  'js/maps/terminal.js',
   'js/maps/vlcc.js'
 ]);
 

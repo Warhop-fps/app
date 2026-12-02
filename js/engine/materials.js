@@ -15,6 +15,9 @@
  * neon_*는 조명과 그림자의 영향을 받지 않는다. paper는 뒤에서 빛이 비치는 듯 살짝 발광한다.
  */
 import * as THREE from 'three';
+import { patchSurface, setSurfaceLevel } from './surface.js';
+
+export { setSurfaceLevel };
 
 /** scale = 텍스처 1장이 덮는 월드 길이(m) */
 export const MAT_INFO = Object.freeze({
@@ -43,7 +46,9 @@ export const MAT_INFO = Object.freeze({
   paper:         { scale: 1.8, size: 256, color: 0xeee8d6, kind: 'paper', emissive: 0x4a4234 },
   metal_dark:    { scale: 2,   size: 256, color: 0x343940, kind: 'phong', shininess: 34, specular: 0x3c4249 },
   neon_cyan:     { scale: 1,   size: 128, color: 0x35e0ff, kind: 'neon' },
-  neon_pink:     { scale: 1,   size: 128, color: 0xff4d8d, kind: 'neon' }
+  neon_pink:     { scale: 1,   size: 128, color: 0xff4d8d, kind: 'neon' },
+  // 꾸밈 전용(맵 데이터의 mat로는 쓰지 않는다. maps/dress의 skin이 벽면에만 입힌다)
+  sandstone:     { scale: 6,   size: 512, color: 0xc9a06a, kind: 'lambert' }
 });
 export const MAT_NAMES = Object.freeze(Object.keys(MAT_INFO));
 
@@ -592,6 +597,33 @@ const PAINT = {
       ctx.beginPath(); ctx.arc(x - 0.3, y - 0.3, 1.5, 0, Math.PI * 2); ctx.fill();
     }
   },
+  sandstone(ctx, S, R) {
+    // 사암 벼랑: 두께가 제각각인 가로 지층이 물결치며 이어지고, 군데군데 세로로 갈라졌다
+    const warp = fbm(S, R, [[2, 0.6], [5, 0.4]]), grain = fbm(S, R, [[6, 0.4], [18, 0.35], [48, 0.25]], 4, 1);
+    const bands = [];
+    for (let y = 0; y < S;) { const h = 6 + Math.floor(R() * 34); bands.push([y, R(), R() < 0.22]); y += h; }
+    const toneAt = (yy) => { let b = bands[0]; for (const it of bands) { if (it[0] <= yy) b = it; else break; } return b; };
+    const img = ctx.createImageData(S, S), d = img.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = y * S + x;
+      const yy = ((y + (warp[i] - 0.5) * 46) % S + S) % S;
+      const b = toneAt(yy);
+      const red = b[2] ? 0.86 : 1;
+      const k = (0.78 + 0.26 * b[1] + (grain[i] - 0.5) * 0.3) * (b[2] ? 0.88 : 1);
+      d[i * 4] = Math.min(255, 208 * k); d[i * 4 + 1] = Math.min(255, 168 * k * red); d[i * 4 + 2] = Math.min(255, 116 * k * red * red); d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    for (const b of bands) { hline(ctx, S, b[0], 1, 'rgba(70,40,20,0.22)'); }
+    for (let i = 0; i < 9; i++) {
+      const x = R() * S, y = R() * S, len = 40 + R() * 140;
+      const g = ctx.createLinearGradient(0, y, 0, y + len);
+      g.addColorStop(0, 'rgba(60,34,18,0)'); g.addColorStop(0.5, 'rgba(60,34,18,0.4)'); g.addColorStop(1, 'rgba(60,34,18,0)');
+      ctx.fillStyle = g;
+      tiled(S, x, y + len / 2, len, (px, py) => ctx.fillRect(px, py - len / 2, 1.5 + R() * 2, len));
+    }
+    blotches(ctx, S, R, 16, 20, 80, [90, 56, 30], 0.05, 0.14);
+    dots(ctx, S, R, 900, 1, [80, 50, 26], 0.2, 0.5);
+  },
   neon_cyan(ctx, S) { paintNeon(ctx, S, [53, 224, 255]); },
   neon_pink(ctx, S) { paintNeon(ctx, S, [255, 77, 141]); }
 };
@@ -638,7 +670,7 @@ function createMaterial(name) {
   }
   m.name = name;
   m.userData.mat = name;
-  return m;
+  return patchSurface(m, name);   // 넓은 얼룩·벽 밑동의 때(engine/surface.js)
 }
 
 /** 공유 재질(같은 인스턴스를 돌려줌). 모르는 이름이면 concrete */
@@ -668,6 +700,7 @@ export function getGroundMaterial(name) {
     m = getMaterial(name).clone();
     m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 1;
     m.name = name + ':ground';
+    patchSurface(m, name);   // clone은 셰이더 보정을 옮기지 않는다
     groundCache.set(name, m);
   }
   return m;

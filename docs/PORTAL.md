@@ -47,7 +47,8 @@
 
 | 시점 | 호출 |
 |---|---|
-| 페이지 부팅 시작 → 메뉴가 뜸 | `loadingStart` → `loadingStop` (`js/main.js`) |
+| 페이지 부팅 시작 → 메뉴가 뜸 | `loadingStart` → `loadingStop` (`js/main.js`). SDK가 3초 안에 준비되지 않으면 준비된 뒤에 보낸다. WebGL이 없으면 안내 화면과 함께 `loadingStop` |
+| 결과 화면이 이긴 판(팀 승리·개인전 1위·배틀로얄 우승·좀비 새 최고 기록) | `happytime` (결과 화면 한 번에 한 번, 5분 간격, `js/ui/results.js` `resultIsWin`) |
 | 연습장·좀비·멀티 경기에서 실제로 조작 중 | `gameplayStart`. 일시정지·결과·맵 불러오기·메뉴는 `gameplayStop` |
 | 결과 화면에서 계속 플레이하는 단추(**다시 하기** · **방으로 돌아가기**)를 누름 | `midgameAd()` 후 이동(판 사이, 3분에 한 번까지. 광고가 없으면 바로 이동) |
 | 결과 화면의 **메뉴로** · **로비로**, 그 밖의 모든 이동 단추 | 광고 없음. 메뉴·이동 단추에 광고를 붙이지 않는다(`midgameOnLeave`, js/ui/results.js) |
@@ -71,7 +72,7 @@
 - `js/core/i18n.js`: `t('영역.이름', { 자리 })`, `loc(obj, 'name')`(데이터의 짝 칸 `name`/`nameEn`), `fmtNum`.
 - 표: `js/core/lang/<영역>.js`, 한 줄에 `'영역.이름': ['한국어', 'English'],`. **새 글자를 더할 때는 해당 영역 표에 한 줄**을 넣고 코드에서 `t()`로 부른다. 새 영역 파일은 `i18n.js`의 `TABLES`에 한 줄 더한다.
 - 데이터 파일(무기·맵·이모트·캐릭터·규칙)은 한국어 칸 옆에 `칸En`을 둔다. `tools/check-i18n.mjs`의 `PAIRED_DATA`가 이 파일들을 훑어 빠진 짝을 잡는다.
-- 언어: 설정 **언어 / Language**(한국어/English). 고르지 않았으면 브라우저 첫 언어가 한국어일 때만 한국어, 나머지는 영어(CrazyGames 안에서도 같다). 바꾸면 페이지를 다시 연다. 경기 중 일시정지의 설정에는 언어 항목이 없다.
+- 언어: 설정 **언어 / Language**(한국어/English). 고르지 않았으면 브라우저 첫 언어가 한국어일 때만 한국어, 나머지는 영어. **CrazyGames 안에서는 SDK `systemInfo.locale`**(없으면 영어, `adoptLocale`)을 따르고, SDK가 준비되기 전에 만드는 글자는 지난번 SDK 언어(처음이면 영어)로 시작한다. 바꾸면 페이지를 다시 연다. 경기 중 일시정지의 설정에는 언어 항목이 없다.
 - 검사(`tests/i18n.test.mjs` → `tools/check-i18n.mjs`): 모든 키가 짝을 이루고 `{자리}`가 같은지, 코드가 부르는 `t('키')`가 표에 있는지, 짝 데이터에 `En`이 있는지, 플레이어가 보는 모듈에 표 밖 한글 문자열이 남지 않았는지. 주석, `console.*` 줄, 줄 끝 `// i18n-ok: 이유`는 세지 않는다. 운영자 패널·디버그·QA 목 화면·욕설 목록은 건너뛴다.
 - 남은 한국어: 연속 킬 안내 음성(파일, 한국어 TTS), 맵 안의 일부 고유명(로마자로 옮김).
 
@@ -100,7 +101,8 @@ CrazyGames에 파일을 올리면 게임의 Origin이 `https://<게임>.game-fil
 - [ ] `npm run check` 통과.
 
 ### 빌드
-- 기본 출시: `npm run build:crazygames` → `dist-crazygames/`와 `dist-crazygames.zip`(약 8MB, 파일 약 270개). zip을 그대로 올린다.
+- 기본 출시: `npm ci`(처음 한 번) → `npm run build:crazygames` → `dist-crazygames/`와 `dist-crazygames.zip`(약 15MB, 파일 약 257개). zip을 그대로 올린다.
+- 제출본은 esbuild 묶음이다(`tools/bundle.mjs`): 게임 모듈 약 170개와 three.js·cannon-es가 `js/b/`의 조각 64개가 되고, jsDelivr importmap이 빠진다. three·cannon-es는 devDependencies의 고정 버전이고 importmap integrity와 같은지 확인한 뒤에만 묶는다. `--no-bundle`이면 예전처럼 묶지 않는다.
 - 정식 출시: `node tools/build-site.mjs --portal crazygames --ads`(광고 켬).
 - 제출본은 `_headers`·`.nojekyll`·문서·시험·도구·서버·dev를 넣지 않는다. `index.html`에 SDK 태그, `js/config.js`에 `portal` 설정이 더해진다. 경로는 모두 상대 경로다.
 - 다른 방법: 우리 도메인을 iframe으로 제출(`https://<도메인>/?portal=crazygames`, 정식 출시는 `&ads=1`). 이 경우 `_headers`의 `frame-ancestors`를 위 4절처럼 넓힌다. 파일을 올리는 쪽이 CDN·처음 받는 크기 측정에 유리하다고 문서가 권한다.
@@ -125,6 +127,7 @@ CrazyGames에 파일을 올리면 게임의 Origin이 `https://<게임>.game-fil
 - [ ] `?disableChat=true`로 채팅이 사라지고, `?muteAudio=true`로 소리가 꺼진다(localhost에서 SDK local 모드).
 - [ ] 외부 링크·외부 로그인·결제 화면이 없다. 다른 포털 이름이 없다.
 - [ ] 첫 `gameplayStart`까지 받는 크기와 시간(QA 도구의 지표).
+- [ ] 자동 확인: `npm run qa:hidden -- --only crazygames`(묶은 제출본 + 가짜 SDK로 신호 순서·광고·음소거·외부 이동 없음·언어·WebGL 없음·느린 4G 부팅 시간).
 
 ## 6. 기본 출시 → 정식 출시
 
@@ -133,7 +136,7 @@ CrazyGames에 파일을 올리면 게임의 Origin이 `https://<게임>.game-fil
 2. 계정 연동: SDK `user.getUserToken()`을 서버(API Worker)에서 검증하고 CrazyGames `userId`로 계정을 만들거나 찾는다. CrazyGames 이름을 게임 이름으로 쓴다. 손님은 지금처럼 기기 계정.
 3. 멀티: `updateRoom({ roomId, isJoinable, inviteParams })`·`leftRoom()`을 방 들어가기·나오기에 잇고, 시작할 때 `inviteRoomId()`·`onJoinRoom`으로 그 방에 바로 들어가게 한다(지금은 링크 복사까지만 있다). `isInstantMultiplayer`면 바로 방을 만든다.
 4. 처음 들어온 사람을 1번 클릭 안에 게임으로(지금은 닉네임 → 메뉴 → 연습장/멀티). 포털에서는 닉네임 대신 CrazyGames 이름을 쓰면 해결된다.
-5. 게임 언어: SDK `systemInfo.locale`이 있으면 그것으로 고른다(지금은 브라우저 언어).
+5. ~~게임 언어: SDK `systemInfo.locale`~~ → 했다(2026-12-02, `adoptLocale`). 휴대폰 조작도 SDK `device.type`을 따른다.
 
 ## 7. 소유자가 아직 해야 할 것
 
