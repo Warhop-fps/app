@@ -963,6 +963,12 @@ export function createHorde(o = {}) {
       if (P.perks.lifesteal > 0) healPlayer(P, real * P.perks.lifesteal * area);
       if (P.perks.hitHeal > 0) healPlayer(P, P.perks.hitHeal * area);
       if (P.perks.slow > 0) { Z.slowUntil = S.clock + frostSlowMs(P.perks.slow, R); Z.slowMul = 1 - clamp(P.perks.slow, 0, 0.6); }
+      // 최종 보스(사신): 누가 주든 피해 R.finalXpDmg마다 팀 경험치 1(남은 몫은 보스에 쌓아 둔다)
+      if (Z.boss && Z.boss.final && R.finalXpDmg > 0) {
+        Z.xpDmg = (Z.xpDmg || 0) + real;
+        const n = Math.floor(Z.xpDmg / R.finalXpDmg);
+        if (n > 0) { Z.xpDmg -= n * R.finalXpDmg; addXp(n, ev); }
+      }
     }
     if (Z.hp <= 0) killZombie(Z, P, info, ev);
     return real;
