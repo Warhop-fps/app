@@ -626,3 +626,24 @@ describe('여덟 번째 요청 증강', () => {
     assert.equal(p.shield, 40, '총은 보호막을 쓰지 않는다');
   });
 });
+
+describe('광란 · FL-12 연사', () => {
+  /** 1초 동안 쏘고 있으면 나가는 발 수(연료는 넉넉하다) */
+  const shots = (weapon, cards, stacks) => {
+    const a = createArsenal({ primary: weapon, rng: () => 0.5 });
+    a.setMods(modsFromPerks(computePerks(cards), stacks));
+    a.resetRound({});
+    let n = 0;
+    for (let i = 0; i < 60; i++) for (const e of a.update(1 / 60, { fireDown: true }, { speed: 0, onGround: true })) if (e.type === 'fire') n++;
+    return n;
+  };
+  test('FL-12는 초당 16번 분사한다(예전 8번의 2배)', () => {
+    assert.equal(shots('fl_horde', [], 0), 16);
+  });
+  test('광란 겹만큼 실제 사격 간격이 줄어든다(광란 IV 100겹 = 연사 2배, 300겹 = 4배)', () => {
+    assert.equal(shots('fl_horde', ['frenzy4'], 100), 32);
+    const max = shots('fl_horde', ['frenzy4'], 300);
+    assert.ok(Math.abs(max - 64) <= 1, `300겹: 1초에 ${max}발(64발, 프레임 경계에서 한 발 차이)`);
+    assert.equal(shots('ar_std', ['frenzy4'], 100), 20);
+  });
+});

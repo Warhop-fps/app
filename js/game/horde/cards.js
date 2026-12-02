@@ -65,7 +65,7 @@ export const PERK_BASE = Object.freeze({
   pierce: 0,       // C  탄이 좀비를 뚫고 뒤의 좀비까지 맞는 수(뚫을 때마다 피해 70%, 최소 30%). 99 = 무제한
   killAmmo: 0,     // C  처치마다 탄창으로 돌아오는 탄
   ammoRegen: 0,    // C  초당 예비 탄 회복(탄창 크기의 비율)
-  frenzy: 0,       // C  총으로 좀비를 맞힐 때마다 7초 동안 연사 +%(겹마다, 최대 300번 겹침. client.js)
+  frenzy: 0,       // C  총으로 좀비를 맞힐 때마다 연사 +%(겹마다, 최대 300겹). 5초 동안 못 맞히면 초당 30겹씩 줄어든다(client.js frenzyStacks)
   thrift: 0,       // C  쏴도 탄이 줄지 않을 확률
   medDrop: 0,      // H  내가 잡은 좀비가 구급 상자를 떨어뜨릴 확률 +(기본 5%)
   medHeal: 0,      // H  내가 주운 구급 상자 회복량 +(기본 10)

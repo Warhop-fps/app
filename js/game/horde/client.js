@@ -16,8 +16,18 @@ import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
 import { t, loc } from '../../core/i18n.js';
 import { pickableWeapons } from '../modes.js';
 
-const FRENZY_MS = 7000;          // 광란: 총으로 좀비를 맞힐 때마다 쌓이는 연사가 이만큼 이어진다(맞힐 때마다 한 겹씩, 겹마다 따로 끝난다)
 const FRENZY_MAX = 300;          // 광란 최대 겹 수
+const FRENZY_IDLE_MS = 5000;     // 광란: 총으로 좀비를 이만큼 못 맞히면 그때부터 겹이 줄어든다(맞히면 다시 이만큼 기다린다)
+const FRENZY_DECAY_PER_S = 30;   // 줄어들기 시작하면 초당 이만큼 겹이 빠진다(300겹이 10초 만에 다 빠진다)
+
+/**
+ * 광란의 지금 겹 수. f = { n: 마지막으로 맞혔을 때의 겹 수, at: 그 시각 }. 맞힌 뒤 FRENZY_IDLE_MS가 지나면 초당 FRENZY_DECAY_PER_S겹씩 준다
+ */
+export function frenzyStacks(f, now) {
+  if (!f || !(f.n > 0)) return 0;
+  const idle = Math.max(0, now - f.at - FRENZY_IDLE_MS);
+  return Math.max(0, Math.min(FRENZY_MAX, f.n) - Math.floor((idle * FRENZY_DECAY_PER_S) / 1000));
+}
 const REVIVE_SEND_MS = 300;      // 살리기를 누르고 있는 동안 방장에게 다시 알리는 간격(방장은 reviveKeepMs 동안 소식이 없으면 끊는다)
 const REVIVE_KEEP_M = 0.5;       // 살리던 동료는 reviveTouchM보다 이만큼 멀어져도 이어 간다(경계에서 켜졌다 꺼졌다 하지 않게)
 /** 보스 이름은 이 화면의 말로(방장이 보낸 이름은 방장의 말이다) */
@@ -60,7 +70,7 @@ export const noAutoRevive = (stage) => (Number(stage) || 0) + 1 >= HORDE.noAutoR
  * @param {boolean} [o.solo]   혼자 하기(쓰러지면 바로 끝이라 '자동 부활 없음'을 보이지 않는다)
  * @param {number} [o.since]   그 스냅샷 뒤 흐른 ms(남은 시간을 줄인다)
  * @param {object} [o.perks]   내 능력치(computePerks): frenzy·lastStand·secondChance
- * @param {number[]} [o.frenzy] 광란 겹마다 끝나는 시각(o.now와 같은 시계)
+ * @param {{ n: number, at: number }} [o.frenzy] 광란(마지막으로 맞혔을 때의 겹 수와 그 시각, o.now와 같은 시계). frenzyStacks로 지금 겹 수를 센다
  * @param {number} [o.now]
  * @param {{ slowMs, slowMul, stunMs, grabbed }} [o.local]  World.hordeLocalStatus(): 내 화면의 느려짐·기절·좀비 몸에 붙잡힘
  * @param {boolean} [o.grabStun]    지금 기절이 사슬꾼 그랩에 끌려온 것인가('grabbed' 이벤트와 같이 온 기절)
@@ -93,14 +103,16 @@ export function hordeStatusList(o) {
     const n = Math.round(me.shield);
     out.push({ id: 'shield', kind: 'buff', icon: '💠', name: t('horde.st.shield'), desc: t('horde.st.shieldDesc', { n }), value: n });
   }
-  const fz = Array.isArray(o.frenzy) ? o.frenzy : [];
-  const fzLast = fz.length ? fz[fz.length - 1] - now : 0;
-  if (fzLast > 0) {
-    const n = Math.min(FRENZY_MAX, fz.filter((t) => t > now).length);
+  const fzN = frenzyStacks(o.frenzy, now);
+  if (fzN > 0) {
+    // 남은 시간: 기다리는 5초 + 남은 겹이 다 빠지는 시간(한 번 더 맞히면 다시 늘어난다)
+    const f = o.frenzy, perStack = 1000 / FRENZY_DECAY_PER_S;
+    const totalMs = FRENZY_IDLE_MS + Math.min(FRENZY_MAX, f.n) * perStack;
+    const leftMs = Math.max(0, f.at + totalMs - now);
     const per = (k.frenzy || 0) * 100;
     out.push({
-      id: 'frenzy', kind: 'buff', icon: '🌀', name: t('horde.st.frenzy'), stacks: n, leftMs: fzLast, totalMs: FRENZY_MS,
-      desc: t('horde.st.frenzyDesc', { secs: FRENZY_MS / 1000, max: FRENZY_MAX, per: +per.toFixed(2), n, total: +(per * n).toFixed(1) })
+      id: 'frenzy', kind: 'buff', icon: '🌀', name: t('horde.st.frenzy'), stacks: fzN, leftMs, totalMs,
+      desc: t('horde.st.frenzyDesc', { idle: FRENZY_IDLE_MS / 1000, rate: FRENZY_DECAY_PER_S, max: FRENZY_MAX, per: +per.toFixed(2), n: fzN, total: +(per * fzN).toFixed(1) })
     });
   }
   if (o.secondReady && (k.secondChance || 0) > 0) out.push({ id: 'second', kind: 'buff', icon: '🪽', name: t('horde.st.second'), desc: t('horde.st.secondDesc') });
@@ -150,7 +162,8 @@ export function createHordeClient(o) {
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
   let cardsSig = '', appliedCards = 0, perks = computePerks([]), maxHp = HORDE.baseHp;
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
-  let frenzy = [];                 // 끝나는 시각들
+  let frenzy = { n: 0, at: 0 };    // 광란: 마지막으로 맞혔을 때의 겹 수와 그 시각(frenzyStacks)
+  let frenzyOn = 0;                // 무기에 걸어 둔 광란 겹 수(줄어들면 다시 건다)
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
   const killSeen = new Set();
   let pickSent = null;             // 보낸 카드(방장 확인을 기다리는 동안 다시 보내지 않는다)
@@ -198,7 +211,7 @@ export function createHordeClient(o) {
 
   function applyPerks() {
     W('setHordePerks', {
-      mods: modsFromPerks(perks, frenzy.length), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
+      mods: modsFromPerks(perks, frenzyOn), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
       pierce: perks.pierce, maxHp, nadeMulti: Math.round(perks.nadeMulti || 0), guard: perks.guard || 0,
       // 수류탄 폭발 반경은 던진 사람의 증강을 따른다(방장 화면이 남의 수류탄 피해도 잰다)
       nadeRadiusOf: (owner) => { const k = perksOf(owner); return 1 + ((k && k.nadeRadius) || 0); },
@@ -729,8 +742,9 @@ export function createHordeClient(o) {
   function frame(dt) {
     if (disposed || !last) return;
     const now = performance.now();
-    // 광란이 끝나면 연사를 되돌린다
-    if (frenzy.length && frenzy[0] <= now) { frenzy = frenzy.filter((x) => x > now); applyPerks(); }
+    // 광란: 5초 동안 못 맞히면 겹이 줄어든다. 줄어든 만큼 연사를 되돌린다
+    const fzNow = frenzyStacks(frenzy, now);
+    if (fzNow !== frenzyOn) { frenzyOn = fzNow; applyPerks(); }
     // 탄약 제조: 1초마다 탄창 크기의 일정 비율을 예비 탄에
     if (perks.ammoRegen > 0 && myAlive && phase === 'wave' && world.internals) {
       ammoAcc += dt;
@@ -789,10 +803,11 @@ export function createHordeClient(o) {
     const me = last && last.players.find((p) => p.id === meId);
     const hit = zombieHitDamage(c, perks, { boss: !!(z && z.boss), hpFrac: z ? z.hpFrac : 1 }, { myHpFrac: me ? me.hp / Math.max(1, me.maxHp) : 1, nth: wave ? 0 : myShot.n, air: airNow() });
     if (!hit) return;
-    // 광란: 총으로 맞힐 때마다 한 겹(칼·검기·수류탄은 쌓지 않는다). 가장 오래된 겹부터 7초 뒤에 끝난다
+    // 광란: 총으로 맞힐 때마다 한 겹(칼·검기·수류탄은 쌓지 않는다). 맞히면 5초 기다림이 처음부터 다시 시작한다
     if (perks.frenzy > 0 && !wave && !hit.melee) {
-      frenzy.push(performance.now() + FRENZY_MS);
-      if (frenzy.length > FRENZY_MAX) frenzy.shift();
+      const now = performance.now();
+      frenzy = { n: Math.min(FRENZY_MAX, frenzyStacks(frenzy, now) + 1), at: now };
+      frenzyOn = frenzy.n;
       applyPerks();
     }
     const at = Array.isArray(c.point) ? c.point : z ? [z.pos[0], z.pos[1] + 1.7, z.pos[2]] : null;

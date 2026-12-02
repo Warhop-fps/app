@@ -403,20 +403,28 @@ describe('증강 값', () => {
     assert.ok(shots[1] < shots[0], `관통한 총알은 줄어든다: ${shots}`);
   });
 
-  test('광란: 총으로 맞힐 때마다 연사가 한 겹씩(칼은 아니다), 7초 뒤 끝나고, 300겹까지', (t) => {
+  test('광란: 총으로 맞힐 때마다 연사가 한 겹씩(칼은 아니다), 5초 동안 못 맞히면 그때부터 초당 30겹씩 줄고, 300겹까지', (t) => {
     const env = rig(t);
     env.apply([player('me', { cards: ['frenzy4'] })]);
     const fire = () => env.world.last('setHordePerks').mods.fire;
+    const near = (v, want, msg) => assert.ok(Math.abs(v - want) < 1e-9, `${msg}: ${v}`);
     const claim = (kind, weaponId, shotId) => env.world.fire('hitClaim', { victimId: 'z1', part: 'body', weaponId, dist: 3, kind, t: 0, point: [0, 1, 0], count: 1, shotId });
     assert.equal(fire(), 1);
     for (let i = 0; i < 3; i++) claim('shot', 'ar_std', 100 + i);
-    assert.ok(Math.abs(fire() - 1.03) < 1e-9, `세 번 맞히면 +3%: ${fire()}`);
+    near(fire(), 1.03, '세 번 맞히면 +3%');
     claim('slash', 'ml_knife', 200);
-    assert.ok(Math.abs(fire() - 1.03) < 1e-9, '칼은 쌓지 않는다');
-    env.frame(7001);
-    assert.equal(fire(), 1, '7초 뒤 끝난다');
+    near(fire(), 1.03, '칼은 쌓지 않는다');
+    env.frame(4900);
+    near(fire(), 1.03, '5초 안에는 그대로');
+    claim('shot', 'ar_std', 103);
+    env.frame(4990);
+    near(fire(), 1.04, '맞히면 5초 기다림이 처음부터');
+    env.frame(110);
+    near(fire(), 1.01, '5초가 지나면 0.1초에 3겹 빠진다');
+    env.frame(1000);
+    assert.equal(fire(), 1, '다 빠지면 연사가 돌아온다');
     for (let i = 0; i < 320; i++) claim('shot', 'ar_std', 300 + i);
-    assert.ok(Math.abs(fire() - 4) < 1e-9, `300겹에서 멈춘다: ${fire()}`);
+    near(fire(), 4, '300겹에서 멈춘다');
   });
 });
 

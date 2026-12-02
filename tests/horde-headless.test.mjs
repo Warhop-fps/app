@@ -18,20 +18,21 @@ import { fileURLToPath } from 'node:url';
 const { default: RESTAREA } = await import('../js/maps/restarea.js');
 
 /**
- * 2026-12-02: main의 새 좀비 규칙(자폭 새·하피·사신·가시 철조망·보호막 강타)을 합친 뒤 값이 바뀌었다.
+ * 2026-12-02: 좀비 수·보스 체력이 인원과 상관없이 혼자와 같아지고(인원 보정 제거), FL-12 연사·광란 규칙이 바뀐 뒤의 값이다.
  * 규칙·좀비·보스·카드·봇을 일부러 바꿨다면 이 값이 바뀐다. 바뀐 이유가 맞으면 시험이 알려 주는 새 값으로 고친다
  * (HORDE_DIGEST_PRINT=1 npm test 로 지금 값을 볼 수 있다)
  */
-const GOLDEN = Object.freeze({ seed: 20261123, digest: '8d621f3c344da8dd' });
+const GOLDEN = Object.freeze({ seed: 20261123, digest: 'dcc6f7e12a82ef11' });
 const PLAYERS = Object.freeze([
   { id: 'p1', name: 'Alpha' }, { id: 'p2', name: 'Bravo' }, { id: 'p3', name: 'Charlie' }, { id: 'p4', name: 'Delta' }
 ]);
 
 /**
  * 봇 4명으로 한 판. maxStage 스테이지가 시작되거나 끝나거나 maxMs가 지나면 멈춘다.
+ * 좀비 수·체력이 인원과 상관없이 혼자와 같아(2026-12-02) 봇 4명은 15스테이지쯤에야 처음 쓰러진다. 그래서 기본 판은 16스테이지까지 돈다.
  * churn이면 4스테이지에 p4가 나갔다가 5스테이지에 다시 들어온다(서버 방에서 사람이 끊겼다 붙는 경우)
  */
-function runMatch(seed, { maxStage = 7, maxMs = 240000, snapEvery = 30, churn = false } = {}) {
+function runMatch(seed, { maxStage = 16, maxMs = 420000, snapEvery = 30, churn = false } = {}) {
   const room = createHordeRoom({ map: RESTAREA, players: PLAYERS, seed });
   const bots = PLAYERS.map((p, i) => createHordeBot({ id: p.id, seed, world: room.world, reroll: i === 0, fireMs: i === 2 ? 440 : 110, weaponId: i === 3 ? 'sg_pump' : 'ar_std' }));
   let left = false, back = false;
@@ -77,7 +78,7 @@ describe('좀비 물량 막기: 화면 없이 돌리기', () => {
 
   test('봇 4명이 보스 스테이지와 증강 고르기를 지나 여러 스테이지를 간다', () => {
     if (process.env.HORDE_DIGEST_PRINT) console.log('[horde-headless]', JSON.stringify({ digest: a.digest, items: a.items, stage: a.stage, phase: a.phase, ms: a.ms, counts: a.counts, maxZombies: a.maxZombies }));
-    assert.ok(a.stage >= 7, `7스테이지까지 가야 한다(도달 ${a.stage}, ${a.phase})`);
+    assert.ok(a.stage >= 15, `15스테이지까지 가야 한다(도달 ${a.stage}, ${a.phase})`);
     assert.ok((a.counts.boss || 0) >= 2, '보스 스테이지(3·6)가 있었다');
     assert.ok((a.counts.bossSpawn || 0) >= 1, '보스가 나왔다');
     assert.ok((a.counts.levelUp || 0) >= 1, '팀 레벨이 올랐다');
