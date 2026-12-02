@@ -2333,16 +2333,16 @@ describe('최종 보스 사신', () => {
     for (let i = 0; i < 300; i++) assert.ok(!pickBosses(3, rng, []).includes('reaper'));
   });
 
-  test('회전 베기: 반경 안의 사람만 정해진 피해 1000을 받는다', () => {
+  test('회전 베기: 반경 안의 사람만 정해진 피해 100을 받는다', () => {
     const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 0], 'reap');
     pos.p1 = [0, 0, 3]; pos.p2 = [0, 0, 9];
     for (let i = 0; i < Math.ceil(3000 / STEP) && P('p1').hp === 1e6; i++) step(d);
-    assert.equal(1e6 - P('p1').hp, 1000);
+    assert.equal(1e6 - P('p1').hp, 100);
     assert.equal(P('p2').hp, 1e6, '반경 밖');
   });
 
   for (const [frac, want] of [[1, 1], [0.6, 3], [0.05, 5]]) {
-    test(`낫 칼날: 체력 ${frac * 100}%면 1초 간격으로 ${want}발, 한 발 피해 500`, () => {
+    test(`낫 칼날: 체력 ${frac * 100}%면 1초 간격으로 ${want}발, 한 발 피해 70`, () => {
       const { d, pos, Z } = reaperArena(['p1'], [0, 0, 15], 'disc', frac);
       pos.p1 = [0, 0, 0];
       const seen = new Map();
@@ -2352,7 +2352,7 @@ describe('최종 보스 사신', () => {
         for (const q of d.internals.projectiles) {
           if (q.kind !== PROJECTILE_KINDS.disc || seen.has(q.id)) continue;
           seen.set(q.id, d.internals.S.clock);
-          assert.equal(q.dmg, 500);
+          assert.equal(q.dmg, 70);
         }
         if (Z.skill) started = true;
         else if (started) break;
@@ -2364,7 +2364,7 @@ describe('최종 보스 사신', () => {
   }
 
   for (const [frac, want] of [[1, 3], [0.01, 10]]) {
-    test(`해골 유도탄: 체력 ${frac * 100}%면 ${want}개, 체력 50(쏘면 부서짐), 닿으면 피해 500`, () => {
+    test(`해골 유도탄: 체력 ${frac * 100}%면 ${want}개, 체력 50(쏘면 부서짐), 닿으면 피해 70`, () => {
       const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 20], 'skulls', frac);
       pos.p1 = [0, 0, 0]; pos.p2 = [4, 0, 0];
       const skulls = () => [...d.internals.zombies.values()].filter((z) => z.t && z.t.id === 'skull');
@@ -2376,11 +2376,21 @@ describe('최종 보스 사신', () => {
       // 쏘면 부서진다
       d.claimHit({ attackerId: 'p1', victimId: 'z' + list[0].id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 1 });
       assert.equal(list[0].state, 'dead');
-      // 남은 해골이 닿으면 500
+      // 남은 해골이 닿으면 70
       for (let i = 0; i < Math.ceil(8000 / STEP) && P('p1').hp === 1e6; i++) step(d);
-      assert.equal(1e6 - P('p1').hp, 500);
+      assert.equal(1e6 - P('p1').hp, 70);
     });
   }
+
+  test('평타·돌진도 100 고정: 50·100스테이지에서 같다', () => {
+    for (const st of [50, 100]) {
+      const { d } = makeFlat({ startStage: st });
+      const Z = bossAt(d, 'reaper', [0, 0, 20], null);
+      assert.equal(Z.dmg, 100, `${st}스테이지 평타`);
+    }
+    const charge = BOSSES.find((b) => b.id === 'reaper').skills.find((s) => s.kind === 'charge');
+    assert.ok(charge.fixed && charge.dmg === 100);
+  });
 });
 
 describe('인원과 상관없는 좀비', () => {

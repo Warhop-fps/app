@@ -193,11 +193,11 @@ export const ZOMBIE_TYPES = Object.freeze({
     kamikaze: Object.freeze({ radius: 2.6, dmg: 10, trigger: 1.3, dive: 7, push: 7.5, up: 7, lifeMs: 25000, seek: 'highest' })
   }),
   // 해골 유도탄: 최종 보스 사신이 내보낸다(director 'skulls'). 체력 50(스테이지와 상관없이)이라 쏘면 부서지고, 노리는 사람의 가슴으로 곧장 날아와
-  // 닿으면 터진다(피해 500, fixed = 스테이지 배율 없음). 밀어내지 않는다. 사신이 불러낸 것이라 보급품을 떨어뜨리지 않고 남은 좀비 수에 들지 않는다
+  // 닿으면 터진다(피해 70, fixed = 스테이지 배율 없음, 2026-12-03 500에서 너프). 밀어내지 않는다. 사신이 불러낸 것이라 보급품을 떨어뜨리지 않고 남은 좀비 수에 들지 않는다
   skull: Object.freeze({
     id: 'skull', code: 11, name: t('horde.zombie.skull'), hp: 50, fixedHp: true, speed: 4.5, damage: 0, attackMs: 1000, windupMs: 0, range: 1,
     radius: 0.3, scale: 0.6, from: 50, weight: 0, color: 0xe8e2d0, cloth: 0xb04cff, flying: true, scheduled: true,
-    kamikaze: Object.freeze({ radius: 1.8, dmg: 500, fixed: true, trigger: 1.2, dive: 1e9, push: 0, up: 0, lifeMs: 12000 })
+    kamikaze: Object.freeze({ radius: 1.8, dmg: 70, fixed: true, trigger: 1.2, dive: 1e9, push: 0, up: 0, lifeMs: 12000 })
   })
 });
 
