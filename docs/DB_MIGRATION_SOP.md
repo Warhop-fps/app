@@ -29,8 +29,8 @@
 | 무엇 | 값 / 자리 |
 |---|---|
 | 실서버 Supabase 주소 | `js/config.js`의 `supabase.url` (`https://zqlsrkxxibfnsfahkogn.supabase.co`) |
-| 실행할 파일 | `supabase/migrations/0001_baseline.sql`, `0002_events.sql`, `0003_match_results.sql`, `0004_characters.sql` (이 순서) |
-| 확인 SQL | `select max(version) from public.fps_schema_migrations;` → `4` |
+| 실행할 파일 | `supabase/migrations/0001_baseline.sql`, `0002_events.sql`, `0003_match_results.sql`, `0004_characters.sql`, `0005_height_characters.sql` (이 순서) |
+| 확인 SQL | `select max(version) from public.fps_schema_migrations;` → `5` |
 | 경기 결과 받는 주소 | `https://warhop-api.minkyulabs.com/v1/match-result` (게임 서버만. 서명 값 `GAME_RESULT_SECRET`이 없으면 404) |
 | API Worker 이름·주소 | `skala-api`, `https://skala-api.skala-fps.workers.dev` (`js/config.js`의 `api.url`) |
 | Worker 코드 자리 | `server/api` (배포 명령은 이 폴더에서) |
@@ -65,14 +65,16 @@ git pull
    - 브라우저 포인트 저장(`p_delta`)은 그대로다. 이 파일은 표와 함수를 더하고, 운영자 조정 기록(`fps_points_log`)의 `actor`에 경기 결과 번호를 적게 할 뿐이다.
 5. 새 query를 열고 `0004_characters.sql` 전체를 같은 방법으로 **Run**.
    - 성공 모습: `Success. No rows returned`. 새 캐릭터 7종·이모트 4종이 가격표에 들어가 상점에서 열린다. 표와 데이터는 건드리지 않고, API Worker는 다시 배포하지 않아도 된다. 확인과 문제 해결은 `docs/CHARACTER_SOP.md`.
-6. 확인:
+6. 새 query를 열고 `0005_height_characters.sql` 전체를 같은 방법으로 **Run**.
+   - 성공 모습: `Success. No rows returned`. 키가 다른 코인 전용 캐릭터 3종(돌풍, 벡터, 타이탄)이 가격표와 코인 전용 목록에 들어간다. 표와 데이터는 건드리지 않고, API Worker는 다시 배포하지 않아도 된다. 확인은 `docs/CHARACTER_SOP.md` 0절.
+7. 확인:
 
 ```sql
 select version, name, applied_at from public.fps_schema_migrations order by version;
 select max(version) from public.fps_schema_migrations;
 ```
 
-성공 모습: 첫 줄은 `1 baseline`, `2 events`, `3 match_results`, `4 characters` 네 줄, 둘째 줄은 `4`.
+성공 모습: 첫 줄은 `1 baseline`, `2 events`, `3 match_results`, `4 characters`, `5 height_characters` 다섯 줄, 둘째 줄은 `5`.
 
 0003 뒤에는 경기 결과 서명 값을 넣어야 주소가 열린다: `docs/GAME_RESULT_SECRET_SOP.md` 3절(Worker 배포 3-3 뒤에).
 
@@ -141,6 +143,7 @@ from public.fps_events where name = 'error' order by id desc limit 30;
 | `max(version)`이 1 | 0002를 아직 안 했다 | 3-2의 3번 |
 | `max(version)`이 2 | 0003을 아직 안 했다 | 3-2의 4번 |
 | `max(version)`이 3 | 0004를 아직 안 했다(새 캐릭터·이모트가 "구매 준비 중") | 3-2의 5번 |
+| `max(version)`이 4 | 0005를 아직 안 했다(돌풍, 벡터, 타이탄 카드에 "서버 업데이트 뒤에 열려요") | 3-2의 6번 |
 | 0003 실행 중 `relation "public.fps_players" does not exist` | 0001을 안 했거나 다른 프로젝트에 실행했다 | 프로젝트 주소 확인, 0001부터 |
 | `/v1/match-result` **404** | Worker가 옛 코드이거나 `GAME_RESULT_SECRET`이 없다 | 3-3, 그 다음 `docs/GAME_RESULT_SECRET_SOP.md` |
 | `/v1/match-result` **503** `DB_MISSING` | 0003을 안 했다 | 3-2의 4번. 그래도면 `notify pgrst, 'reload schema';` |

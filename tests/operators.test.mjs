@@ -3,13 +3,14 @@
  * Author: Minkyu Jung
  * Purpose: 대원 모델을 시험한다. 아트 바이블의 팀 색·장비 색, 모든 캐릭터의 모양 표, GLB 파일(크기·부품·동작·디코더 없는 압축·삼각형 수),
  *          출처 기록, 두 마디 IK가 목표에 닿는지, 체형 보정이 히트박스와 키를 지키는지, 새 대원의 머리 모양·장비 묶음이 있는지 본다.
+ *          보이는 키 배율(height)이 판정 히트박스 머리 구를 벗어나지 않는지, 판정 코드가 키를 모르는지도 본다.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { AVATARS, AVATAR_IDS } from '../js/core/avatar-defs.js';
 import { HITBOX } from '../js/core/consts.js';
-import { OPERATOR_IDS, OPERATOR_LOOK, TEAM_LOOK, GEAR_COLORS, HAIR_COLORS, partsOf, colorOf } from '../js/engine/operator-look.js';
+import { OPERATOR_IDS, OPERATOR_LOOK, TEAM_LOOK, GEAR_COLORS, HAIR_COLORS, partsOf, colorOf, heightOf } from '../js/engine/operator-look.js';
 import { BUILDS, BUILD_IDS, morphPoint, morphPositions, profile } from '../js/engine/operator-build.js';
 import { solveTwoBone } from '../js/engine/limb-ik.js';
 
@@ -29,7 +30,7 @@ test('아트 바이블 색: 팀 전투복·강조색과 대원 장비 색', () =
   assert.deepEqual(TEAM_LOOK.owner, { uniform: '#2B3A55', accent: '#3F8CFF' });
   assert.deepEqual(TEAM_LOOK.charterer, { uniform: '#5A2A2E', accent: '#FF4F5E' });
   const gear = { av_trooper: 'black', av_scout: 'olive', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray',
-    av_medic: 'sage', av_marksman: 'olive', av_pilot: 'coyote', av_specter: 'graphite', av_mech: 'steel', av_nova: 'white', av_baekho: 'white' };
+    av_medic: 'sage', av_marksman: 'olive', av_pilot: 'coyote', av_specter: 'graphite', av_mech: 'steel', av_nova: 'white', av_gust: 'tan', av_vector: 'slate', av_baekho: 'white', av_titan: 'olive' };
   assert.deepEqual(Object.keys(gear), [...OPERATOR_IDS], '모든 대원의 장비 색을 본다');
   for (const [id, g] of Object.entries(gear)) assert.equal(OPERATOR_LOOK[id].gear, g, id);
   for (const id of OPERATOR_IDS) {
@@ -121,7 +122,7 @@ test('정예·특수·코인 전용 대원은 머리 실루엣이 기본 대원�
     if (L.build === 'f') assert.equal(L.head, 'bareF', id);
     if (L.build === 'mech') assert.equal(L.head, 'none', id);
   }
-  assert.equal(OPERATOR_IDS.filter((id) => OPERATOR_LOOK[id].build === 'f').length, 4, '여성 체형 대원 넷');
+  assert.equal(OPERATOR_IDS.filter((id) => OPERATOR_LOOK[id].build === 'f').length, 5, '여성 체형 대원 다섯');
 });
 
 test('체형 보정: 원본 체형은 그대로, 표는 오름차순이고 배율은 0.55~1.06 사이다', () => {
@@ -197,4 +198,40 @@ test('체형 보정: 몸통·팔·다리·머리의 경계에서 찢어지지 �
     }
     assert.ok(Math.abs(morphPoint(name, [0, 0.9, -0.05])[0]) < 1e-9, `${name} 가운데 선은 가운데에 남는다`);
   }
+});
+
+/* ---------------- 보이는 키 ---------------- */
+
+test('보이는 키: 배율은 0.93~1.05이고, 보이는 머리 중심이 모든 대원에서 히트박스 머리 구 안에 남는다', () => {
+  for (const id of OPERATOR_IDS) {
+    const h = heightOf(id);
+    assert.ok(h >= 0.93 && h <= 1.05, `${id} 키 배율 ${h}`);
+    // 체형 보정을 거친 머리 중심을 발바닥 기준으로 h배 한 높이(OperatorBody가 'operator:space'를 h배 한다)
+    const head = morphPoint(OPERATOR_LOOK[id].build || null, [0, 1.632, -0.058]);
+    const y = h * head[1];
+    assert.ok(Math.abs(y - HITBOX.HEAD.y) < HITBOX.HEAD.r, `${id} 보이는 머리 중심 ${y.toFixed(3)} m, 히트박스 머리 구 ${HITBOX.HEAD.y} ± ${HITBOX.HEAD.r}`);
+  }
+  assert.equal(heightOf('av_gust'), 0.93, '돌풍은 작다');
+  assert.equal(heightOf('av_vector'), 1, '벡터는 보통');
+  assert.equal(heightOf('av_titan'), 1.05, '타이탄은 크다');
+  for (const bad of ['av_nope', null, undefined, 7]) assert.equal(heightOf(bad), 1, `${bad}: 모르는 id는 기본 대원의 키`);
+  // 키가 다른 대원은 코인 전용 셋뿐이다
+  assert.deepEqual(OPERATOR_IDS.filter((id) => heightOf(id) !== 1), ['av_gust', 'av_titan']);
+  assert.ok(AVATARS.filter((a) => OPERATOR_LOOK[a.id].height !== undefined).every((a) => a.coinOnly), '키를 적은 대원은 코인 전용');
+});
+
+test('보이는 키는 그림에만 쓴다: 몸 공간을 키우고 이름표가 따라가며, 판정과 1인칭 코드는 키를 모른다', () => {
+  const model = src('js/engine/operator-model.js');
+  assert.match(model, /const h = heightOf\(avatarId\);\s*\n\s*if \(this\.space\.scale\.x !== h\) this\.space\.scale\.setScalar\(h\);/, 'setLook이 operator:space를 키운다');
+  assert.match(src('js/engine/avatars.js'), /this\.tag\.position\.y = \(2\.18 - 0\.5 \* ck\) \* heightOf\(this\.avatarId\)/, '이름표 높이');
+  // 판정(히트박스·레이), 1인칭 카메라·물리, 서버는 키 배율을 읽지 않는다
+  for (const path of ['js/core/consts.js', 'js/engine/physics.js', 'js/engine/player.js', 'js/game/bots.js', 'js/game/world.js']) {
+    assert.ok(!/heightOf|operator-look/.test(src(path)), `${path}는 보이는 키를 모른다`);
+  }
+  // 아바타 관리자의 판정 대상(getTargets)도 키를 넣지 않는다(위치·자세만)
+  const av = src('js/engine/avatars.js');
+  const from = av.indexOf('    getTargets(out = []) {');
+  const targets = av.slice(from, av.indexOf('\n    },', from));
+  assert.ok(targets.length > 20 && !/heightOf|scale/.test(targets), 'getTargets는 키를 모른다');
+  assert.deepEqual(HITBOX.HEAD, { y: 1.62, r: 0.14 }, '머리 히트박스는 모두 같다');
 });

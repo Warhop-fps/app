@@ -99,7 +99,7 @@ describe('schema.sql 로그인 연결·테스트 결제 절', () => {
     const listed = (f.body.match(/p_id in \(([^)]*)\)/) || [])[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
     const coinOnly = AVATARS.filter((a) => a.coinOnly).map((a) => a.id);
     assert.deepEqual(listed, coinOnly);
-    assert.deepEqual(listed, ['av_nova', 'av_baekho']);
+    assert.deepEqual(listed, ['av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan']);
     assert.ok(f.body.includes('coalesce('), 'null id에도 false를 준다(null이면 저장의 or 검사가 흐려진다)');
     // 권한은 fps_coin_price와 같은 꼴: 모두에게서 거두고 아무에게도 주지 않는다(SECURITY DEFINER 함수 안에서만 쓴다)
     assert.ok(code.includes('revoke all on function public.fps_coin_only(text) from public, anon, authenticated;'));
@@ -117,6 +117,9 @@ describe('schema.sql 로그인 연결·테스트 결제 절', () => {
     }
     assert.equal(coinPriceOf('av_nova'), 490);
     assert.equal(coinPriceOf('av_baekho'), 590);
+    assert.equal(coinPriceOf('av_gust'), 520);
+    assert.equal(coinPriceOf('av_vector'), 540);
+    assert.equal(coinPriceOf('av_titan'), 640);
   });
 
   test('주문 번호·상품이 SQL 제약 안이다', () => {
@@ -186,7 +189,8 @@ describe('마이그레이션 0004(캐릭터·이모트)', () => {
   test('다시 정의하는 함수는 가격표·코인 값·프로필 저장 셋뿐이고, 새 함수는 fps_coin_only 하나다', () => {
     // 사본(schema.sql)에서 두 번 넘게 정의된 함수에는 앞 번호가 다시 정의한 것도 섞여 있다. 0004의 몫은 아래 made로 정확히 본다
     for (const name of ['fps_coin_price', 'fps_price_table', 'fps_save_profile']) assert.ok(redefined(raw).includes(name), name);
-    assert.ok(!redefined(raw).includes('fps_coin_only'), '새 함수는 한 번만 정의된다');
+    // fps_coin_only는 0004가 처음 만들고 0005만 목록을 늘려 다시 정의한다
+    assert.equal(raw.split('create or replace function public.fps_coin_only(').length - 1, 2, '0004에서 만들고 0005에서 한 번 다시 정의한다');
     const made = [...m4.matchAll(/^create or replace function public\.(\w+)\(/gm)].map((m) => m[1]).sort();
     assert.deepEqual(made, ['fps_coin_only', 'fps_coin_price', 'fps_price_table', 'fps_save_profile']);
     const body = m4.split(/\r?\n/).filter((l) => !l.trimStart().startsWith('--')).join('\n');
@@ -215,5 +219,45 @@ describe('마이그레이션 0004(캐릭터·이모트)', () => {
   test('fps_coin_only는 브라우저가 부를 수 없다', () => {
     assert.match(m4, /revoke all on function public\.fps_coin_only\(text\) from public, anon, authenticated;/);
     assert.ok(!/grant execute on function public\.fps_coin_only/.test(m4));
+  });
+});
+
+describe('마이그레이션 0005(키가 다른 코인 전용 캐릭터)', () => {
+  const m4 = readFileSync(new URL('../supabase/migrations/0004_characters.sql', import.meta.url), 'utf8');
+  const m5 = readFileSync(new URL('../supabase/migrations/0005_height_characters.sql', import.meta.url), 'utf8');
+  const body = (text) => text.split(/\r?\n/).filter((l) => !l.trimStart().startsWith('--')).join('\n');
+  /** 그 파일 안의 함수 정의 한 개(공백을 한 칸으로 줄인 글) */
+  const fnFlat = (text, name) => {
+    const code = body(text);
+    const from = code.indexOf(`create or replace function public.${name}(`);
+    assert.ok(from >= 0, name);
+    return code.slice(from, code.indexOf('$$;', code.indexOf('$$', from) + 2) + 3).replace(/\s+/g, ' ');
+  };
+  const table = (text) => { const t = fnFlat(text, 'fps_price_table'); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); };
+  const coinOnly = (text) => fnFlat(text, 'fps_coin_only').match(/p_id in \(([^)]*)\)/)[1].split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+
+  test('다시 정의하는 함수는 가격표와 코인 전용 목록 둘뿐이고, 표와 데이터는 건드리지 않는다', () => {
+    const made = [...m5.matchAll(/^create or replace function public\.(\w+)\(/gm)].map((m) => m[1]).sort();
+    assert.deepEqual(made, ['fps_coin_only', 'fps_price_table']);
+    assert.ok(!/\b(drop|truncate|delete from|alter table|create table|update public)\b/i.test(body(m5)), '표와 데이터는 건드리지 않는다');
+    assert.match(m5, /revoke all on function public\.fps_coin_only\(text\) from public, anon, authenticated;/);
+    assert.ok(!/grant execute/.test(body(m5)), '권한을 새로 주지 않는다');
+  });
+
+  test('가격표는 새 캐릭터 3종만 늘었고 옛 값은 하나도 바꾸지 않았다. 값은 avatar-defs와 같다', () => {
+    const before = table(m4), after = table(m5);
+    for (const [id, price] of Object.entries(before)) assert.equal(after[id], price, id);
+    assert.deepEqual(Object.keys(after).filter((id) => !(id in before)), ['av_gust', 'av_vector', 'av_titan']);
+    for (const id of ['av_gust', 'av_vector', 'av_titan']) assert.equal(after[id], priceOf(id), id);
+    assert.deepEqual([after.av_gust, after.av_vector, after.av_titan], [5200, 5400, 6400]);
+  });
+
+  test('코인 전용 목록은 옛 둘에 새 셋을 avatar-defs 순서대로 더한 것이다', () => {
+    assert.deepEqual(coinOnly(m4), ['av_nova', 'av_baekho']);
+    assert.deepEqual(coinOnly(m5), AVATARS.filter((a) => a.coinOnly).map((a) => a.id));
+    assert.deepEqual(coinOnly(m5).filter((id) => !coinOnly(m4).includes(id)), ['av_gust', 'av_vector', 'av_titan']);
+    // 머리 부분(인자, 반환형, 언어)은 0004와 같다
+    const head = (text) => fnFlat(text, 'fps_coin_only').split('$$')[0];
+    assert.equal(head(m5), head(m4));
   });
 });

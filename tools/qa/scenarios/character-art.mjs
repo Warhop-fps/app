@@ -227,15 +227,17 @@ async function shopSection(t) {
     t.check(c.coinOnly === !!a.coinOnly, `${a.name}: 코인 전용 ${a.coinOnly ? '카드' : '아님'}`, c);
     if (a.coinOnly) t.check(/코인/.test(c.state) && !/ P$/.test(c.state), `${a.name}: 포인트 값 대신 코인 값`, c.state);
   }
-  for (const id of ['av_medic', 'av_specter', 'av_nova']) {
+  for (const id of ['av_medic', 'av_specter', 'av_nova', 'av_gust', 'av_titan']) {
     const a = AVATARS.find((x) => x.id === id);
     await page.eval(`document.querySelector('.sk-av-card[aria-label="${a.name}"]').scrollIntoView({ block: 'center', behavior: 'instant' })`);
     await sleep(200);
     await t.shot(`shop-${id}`);
   }
   // 코인 전용은 포인트가 넉넉해도 포인트로 사지지 않는다
-  const r = await page.eval(`__qa.ctx.account.buy('av_nova')`);
-  t.check(r && r.ok === false && r.reason === 'coinOnly', '코인 전용 캐릭터는 포인트로 살 수 없다', r);
+  for (const id of AVATARS.filter((a) => a.coinOnly).map((a) => a.id)) {
+    const r = await page.eval(`__qa.ctx.account.buy(${JSON.stringify(id)})`);
+    t.check(r && r.ok === false && r.reason === 'coinOnly', `코인 전용 캐릭터 ${id}는 포인트로 살 수 없다`, r);
+  }
   t.errorsOk('상점 캐릭터 탭');
 }
 
