@@ -15,7 +15,7 @@ import { CARDS, CARD_COUNT, TIERS, computePerks, perkMaxHp, perkSummary, makeOff
 import { BOSSES, pickBosses, SKILL_KINDS, PROJECTILE_KINDS } from '../js/game/horde/bosses.js';
 import {
   HORDE, bossCount, zombieCount, hpMul, dmgMul, hordeAmmo, makeRng, zombieMix, LOOT_TYPES, rollDrop, lootByCode, xpNeed, timeBonusXp, zombieXp, ZOMBIE_IDS, ZOMBIE_TYPES,
-  birdsPerPlayer, birdTimes
+  birdsPerStage, birdTimes
 } from '../js/game/horde/rules.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf, zombieHitDamage, nadeDamage } from '../js/game/horde/director.js';
 import { createHordeClient, modsFromPerks } from '../js/game/horde/client.js';
@@ -1567,8 +1567,8 @@ describe('러너 뛰어오르기', () => {
 });
 
 describe('공중 자폭 새', () => {
-  test('10스테이지부터 사람 한 명당 10스테이지마다 한 마리씩 늘고, 스테이지 안에 간격을 두고 나온다. 섞어 뽑지 않는다', () => {
-    assert.deepEqual([9, 10, 19, 20, 35, 100].map((s) => birdsPerPlayer(s)), [0, 1, 1, 2, 3, 10]);
+  test('10스테이지부터 인원과 상관없이 10스테이지마다 한 마리씩 늘고, 스테이지 안에 간격을 두고 나온다. 섞어 뽑지 않는다', () => {
+    assert.deepEqual([9, 10, 19, 20, 35, 100].map((s) => birdsPerStage(s)), [0, 1, 1, 2, 3, 10]);
     assert.deepEqual(birdTimes(10), [HORDE.birdFirstMs]);
     assert.deepEqual(birdTimes(20), [HORDE.birdFirstMs, HORDE.birdFirstMs + HORDE.birdGapMs]);
     const many = birdTimes(100);
@@ -1578,14 +1578,26 @@ describe('공중 자폭 새', () => {
     for (const s of [10, 20, 50]) assert.ok(!zombieMix(s).some((m) => m.type.id === 'bird'), `${s}: 섞어 뽑지 않는다`);
   });
 
-  test('나올 시각에 살아 있는 사람마다 한 마리가 그 사람만 노리고(쓰러진 사람 몫은 없다), 닿으면 터져 크게 날려 보낸다(부동자세는 90% 덜)', () => {
-    const { d, P } = makeFlat({ ids: ['p1', 'p2'], startStage: 10 });
+  test('나올 시각에 인원과 상관없이 한 마리가 가장 높은 곳의 사람을 노리고, 닿으면 터져 크게 날려 보낸다(부동자세는 90% 덜)', () => {
+    const { d, pos, P } = makeFlat({ ids: ['p1', 'p2', 'p3'], startStage: 10 });
     const S = d.internals.S;
-    P('p2').alive = false;
+    pos.p2 = [4, 3.1, 0];   // p2만 높은 곳(버스 지붕 높이)
     const birds = () => [...d.internals.zombies.values()].filter((z) => z.t?.id === 'bird');
     runUntil(d, () => birds().length > 0, HORDE.birdFirstMs + 1000);
-    assert.equal(birds().length, 1, '살아 있는 p1 몫 한 마리');
-    const B = birds()[0];
+    assert.equal(birds().length, 1, '세 명이어도 한 마리');
+    const top = birds()[0];
+    assert.equal(top.prey, 'p2', '가장 높은 곳의 사람');
+    // 노리던 사람이 쓰러지면 그때 가장 높은 곳의 사람을 다시 노린다
+    pos.p3 = [8, 1.2, 0];
+    P('p2').alive = false;
+    step(d);
+    assert.equal(top.prey, 'p3');
+    assert.notEqual(top.state, 'dead');
+    top.hp = 0; top.state = 'dead';
+    P('p3').alive = false;   // 이제 p1 혼자: 다음 새는 p1을 노린다
+    S.birdAt = [S.clock];
+    step(d);
+    const B = birds().find((z) => z.state !== 'dead');
     assert.equal(B.prey, 'p1');
     assert.equal(B.state, 'move', '땅에서 솟지 않고 바로 난다');
     // 사람 가까이 위쪽에 옮겨 둔다(시험장의 좀비 문은 400 m 밖)
@@ -1611,7 +1623,7 @@ describe('공중 자폭 새', () => {
     assert.ok(near(Math.hypot(q.knockV[0], q.knockV[2]), k.push * 0.1, 1e-6) && near(q.knockV[1], k.up * 0.1), `${q.knockV}`);
   });
 
-  test('새는 남은 좀비 수·클리어에 들지 않는다: 다른 좀비를 다 잡으면 새가 살아 있어도 클리어하고 새는 사라진다. 노리던 사람이 쓰러지면 사라진다', () => {
+  test('새는 남은 좀비 수·클리어에 들지 않는다: 다른 좀비를 다 잡으면 새가 살아 있어도 클리어하고 새는 사라진다. 노릴 사람이 아무도 없으면 사라진다', () => {
     const { d } = makeFlat({ startStage: 10 });
     const S = d.internals.S;
     runUntil(d, () => [...d.internals.zombies.values()].some((z) => z.t?.id === 'bird'), HORDE.birdFirstMs + 1000);
@@ -1624,7 +1636,7 @@ describe('공중 자폭 새', () => {
     assert.equal(B.state, 'dead', '스테이지가 넘어가면 새는 사라진다');
     assert.equal(S.stage, 11);
 
-    // 노리던 사람이 쓰러지면 터지지 않고 사라진다
+    // 혼자인데 쓰러지면 다시 노릴 사람이 없어 터지지 않고 사라진다
     const { d: d2, P: P2 } = makeFlat({ startStage: 10 });
     runUntil(d2, () => [...d2.internals.zombies.values()].some((z) => z.t?.id === 'bird'), HORDE.birdFirstMs + 1000);
     const B2 = [...d2.internals.zombies.values()].find((z) => z.t?.id === 'bird');

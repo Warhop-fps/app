@@ -612,22 +612,31 @@ export function createHorde(o = {}) {
     return false;
   }
   /**
-   * 새가 나올 시각이 되면 그때 살아 있는 사람마다 한 마리씩, 그 사람만 노리게 내보낸다(쓰러진 사람 몫은 나오지 않는다).
+   * 새가 노릴 사람: 살아 있는 사람 중 가장 높은 곳(발 높이)에 있는 사람. 0.3 m 안으로 비슷하면 그중 무작위. 없으면 null
+   */
+  function birdPrey() {
+    let top = -Infinity;
+    const list = aliveList().filter((P) => P.pos);
+    for (const P of list) top = Math.max(top, P.pos[1]);
+    const tied = list.filter((P) => P.pos[1] >= top - 0.3);
+    return tied.length ? tied[Math.floor(rng() * tied.length) % tied.length].id : null;
+  }
+  /**
+   * 새가 나올 시각이 되면 한 마리가 그때 가장 높은 곳에 있는 사람을 노리고 나온다(인원과 상관없이 시각마다 한 마리).
    * 그 전에 스테이지의 좀비를 다 잡았으면 건너뛴다
    */
   function birdTick() {
     while (S.birdAt.length && S.clock >= S.birdAt[0]) {
       S.birdAt.shift();
       if (!stageBusy()) continue;
-      for (const P of aliveList()) {
-        if (!P.pos) continue;
-        const Z = makeZombie({ type: 'bird' }, pickSpawnPoint(R.spawnSafeM));
-        Z.prey = P.id;
-        Z.state = 'move';   // 공중에서 나온다(땅에서 솟아오르지 않는다)
-      }
+      const prey = birdPrey();
+      if (!prey) continue;
+      const Z = makeZombie({ type: 'bird' }, pickSpawnPoint(R.spawnSafeM));
+      Z.prey = prey;
+      Z.state = 'move';   // 공중에서 나온다(땅에서 솟아오르지 않는다)
     }
   }
-  /** 자폭 새가 터지지 않고 사라진다(노리던 사람이 쓰러짐·나감·스테이지가 넘어감). 처치가 아니라 경험치·보급품이 없다 */
+  /** 자폭 새·해골이 터지지 않고 사라진다(노릴 사람이 없음·스테이지가 넘어감). 처치가 아니라 경험치·보급품이 없다 */
   function vanishBird(Z) {
     Z.hp = 0; Z.state = 'dead'; Z.deadAt = S.clock; Z.killer = null; Z.exploded = true;
   }
@@ -637,8 +646,14 @@ export function createHorde(o = {}) {
    */
   function stepBird(Z, dt, ev) {
     const k = Z.t.kamikaze;
-    const T = players.get(Z.prey);
-    if (!T || !T.connected || !T.alive || !T.pos) { vanishBird(Z); return; }
+    let T = players.get(Z.prey);
+    if (!T || !T.connected || !T.alive || !T.pos) {
+      // 새는 그때 가장 높은 곳의 사람을 다시 노리고, 해골은 사라진다
+      const next = k.seek === 'highest' ? birdPrey() : null;
+      T = next ? players.get(next) : null;
+      if (!T) { vanishBird(Z); return; }
+      Z.prey = T.id;
+    }
     if (S.clock - Z.bornAt > k.lifeMs) { birdBlast(Z, ev); return; }
     const p = Z.body.pos;
     const lift = BIRD_BODY * Z.scale;
@@ -2547,8 +2562,8 @@ export function createHorde(o = {}) {
         Z.hp = Math.max(1, Math.round(Z.maxHp * vz.hpFrac));
         Z.state = 'move'; Z.yaw = vz.yaw;
         if (Z.boss) { const vb = view.bosses.find((x) => x.id === vz.id); if (vb) { Z.maxHp = vb.maxHp; Z.hp = Math.max(1, vb.hp); } }
-        // 자폭 새가 노리던 사람은 스냅샷에 없다: 가장 가까운 살아 있는 사람을 노린다(없으면 다음 틱에 사라진다)
-        if (isBird(Z)) { Z.prey = nearestAlive(Z.body.pos); continue; }
+        // 자폭 새·해골이 노리던 사람은 스냅샷에 없다: 새는 가장 높은 곳의 사람, 해골은 가장 가까운 사람을 노린다(없으면 다음 틱에 사라진다)
+        if (isBird(Z)) { Z.prey = Z.t.kamikaze.seek === 'highest' ? birdPrey() : nearestAlive(Z.body.pos); continue; }
         alive++;
       }
       // 이번 스테이지에 아직 나오지 않은 자폭 새 시각(스테이지가 시작한 시각 기준)
