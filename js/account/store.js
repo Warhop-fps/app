@@ -182,7 +182,8 @@ function migrateV1(profile) {
   return Array.isArray(profile.owned) ? { ...profile, owned: profile.owned.filter((id) => id !== 'ml_katana') } : profile;
 }
 
-function resolveStorage(injected) {
+/** 주입한 저장소(null이면 저장하지 않음), 없으면 localStorage. 도감(codex.js)도 같은 규칙을 쓴다 */
+export function resolveStorage(injected) {
   if (injected !== undefined) return injected;
   try {
     return globalThis.localStorage || null; // 샌드박스나 쿠키 차단 환경에서는 접근만으로 예외가 난다

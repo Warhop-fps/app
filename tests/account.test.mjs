@@ -2248,3 +2248,31 @@ describe('기기 토큰 해시(게임 서버 join)', () => {
     assert.match(h, /^[0-9a-f]{64}$/);
   });
 });
+
+// ─────────────────────────────── 좀비 물량 막기 도감 ───────────────────────────────
+describe('도감(account.codex)', () => {
+  test('만난 것·잡은 수를 쌓아 이 기기에 남기고, 서버 저장을 부르지 않으며, 데이터 초기화로 지워진다', async (t) => {
+    const server = fakeServer();
+    const storage = fakeStorage();
+    const { account, bus } = makeAccount(t, { server, storage });
+    await account.ready;
+    await settle();
+    const saves = server.count('fps_save_profile');
+    account.noteCodex({ z: { walker: 3, runner: 0 }, b: { reaper: 0 }, c: { leech1: 1 } });
+    account.noteCodex({ z: { walker: 2 }, c: { leech1: 0 } });
+    assert.equal(account.codex.z.walker.n, 5);
+    assert.equal(account.codex.z.runner.n, 0, '0이어도 만난 것으로 남는다');
+    assert.ok(account.codex.b.reaper.at > 0);
+    assert.equal(account.codex.c.leech1.n, 1);
+    assert.equal(bus.of('account:codex').length, 2);
+    // 같은 저장소를 쓰는 다른 탭(계정)도 같은 도감을 읽고, 이어서 쓰면 합쳐진다
+    const other = makeAccount(t, { storage }).account;
+    other.noteCodex({ z: { walker: 1 } });
+    account.noteCodex({ z: { brute: 1 } });
+    assert.deepEqual([account.codex.z.walker.n, account.codex.z.brute.n], [6, 1]);
+    await new Promise((r) => setTimeout(r, SAVE_DEBOUNCE_MS + 50));
+    assert.equal(server.count('fps_save_profile'), saves, '도감은 서버 프로필에 싣지 않는다');
+    account.resetLocal();
+    assert.deepEqual(account.codex, { z: {}, b: {}, c: {} });
+  });
+});

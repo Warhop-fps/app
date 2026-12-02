@@ -2322,7 +2322,8 @@ export function createSession(options = {}) {
         const a = actors.get(id);
         if (a && !a.dead) { a.dead = true; W('actorDeath', id, {}); }
       },
-      onFeed: (text) => pushChat({ system: true, text }, false)
+      onFeed: (text) => pushChat({ system: true, text }, false),
+      onCodex: (d) => { const a = account(); if (a && typeof a.noteCodex === 'function') a.noteCodex(d); }
     });
   }
   /** 카드 고르기·다시 뽑기를 방장에게(내가 방장이면 바로) */
