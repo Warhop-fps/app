@@ -101,7 +101,7 @@ const fx = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : 
 const FAMILIES = [
   { key: 'hp', name: t('horde.card.hp'), icon: '❤️', stat: 'maxHp', vals: [15, 25, 40, 60], text: (v) => t('horde.cardDesc.hp', { v: v }), instant: (v) => ({ heal: v }) },
   { key: 'regen', name: t('horde.card.regen'), icon: '💚', stat: 'regen', vals: [0.8, 1.5, 2.5, 4], text: (v) => t('horde.cardDesc.regen', { v: fx(v) }) },
-  { key: 'leech', name: t('horde.card.leech'), icon: '🩸', stat: 'lifesteal', vals: [0.001, 0.002, 0.003, 0.004], text: (v) => t('horde.cardDesc.leech', { v: fx(v * 100) }) },
+  { key: 'leech', name: t('horde.card.leech'), icon: '🩸', stat: 'lifesteal', vals: [0.003, 0.006, 0.009, 0.012], text: (v) => t('horde.cardDesc.leech', { v: fx(v * 100) }) },
   { key: 'armor', name: t('horde.card.armor'), icon: '🦺', stat: 'armor', vals: [0.05, 0.1, 0.15, 0.2], text: (v) => t('horde.cardDesc.armor', { pct: pc(v) }) },
   { key: 'ration', name: t('horde.card.ration'), icon: '🍖', stat: 'killHeal', vals: [3, 6, 9, 12], text: (v) => t('horde.cardDesc.ration', { v: v }) },
   { key: 'power', name: t('horde.card.power'), icon: '💥', stat: 'dmg', vals: [0.1, 0.2, 0.3, 0.4], text: (v) => t('horde.cardDesc.power', { pct: pc(v) }) },
