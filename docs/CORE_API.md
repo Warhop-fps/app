@@ -336,6 +336,7 @@ pixelRatio는 최대 1.5다. 톤매핑은 Neutral이고, 표지판·이름표는
 | `zoomMode` | `'hold'` | `'hold'`·`'toggle'` |
 | `invertY` | false | 마우스 상하 반전 |
 | `fov` | 75 | 60–100 |
+| `shake` | 1 | 0–1. 화면 흔들림 배율(맞을 때·폭발 등). 0이면 흔들리지 않는다(`engine/player.js` 트라우마, `game/world.js` 폭발 흔들림) |
 | `quality` | `'auto'` | `'auto'`·`'high'`·`'low'` |
 | `showFps` | false | FPS 표시 |
 | `volume` | 0.8 | 0–1, FX용 |

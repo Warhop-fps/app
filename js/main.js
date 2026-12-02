@@ -484,7 +484,7 @@ async function boot() {
   const loop = createLoop({ tickRate: consts.TICK_RATE, bus });
   const avatars = createAvatars({ scene: renderer.scene, camera: renderer.camera });
   let mapHost = null;
-  const player = createLocalPlayer({ bus, input, camera: renderer.camera, getWorld: () => (mapHost && mapHost.map ? mapHost.map.world : null) });
+  const player = createLocalPlayer({ bus, input, camera: renderer.camera, settings, getWorld: () => (mapHost && mapHost.map ? mapHost.map.world : null) });
   const session = { id: sessionId(), name: account.profile.nickname || temporaryName() };
   player.state.id = session.id;
   player.state.name = session.name;

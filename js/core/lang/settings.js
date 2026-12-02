@@ -23,6 +23,8 @@ export default {
   'settings.fullscreenOff': ['켜면 앉은 채 앞으로 가도(Ctrl+W) 탭이 닫히지 않고, Tab·Esc도 게임이 받아요. F11로도 켜고 끌 수 있어요.', 'Turn on so crouch-walking (Ctrl+W) won\'t close the tab and Tab/Esc go to the game. F11 also toggles it.'],
   'settings.fov': ['시야각', 'Field of view'],
   'settings.fovHint': ['수직 시야각. 넓을수록 많이 보이고 멀리 있는 적은 작아져요.', 'Vertical FOV. Wider shows more, but distant enemies look smaller.'],
+  'settings.shake': ['화면 흔들림', 'Screen shake'],
+  'settings.shakeHint': ['맞거나 폭발이 날 때 화면이 흔들리는 세기. 0%면 흔들리지 않아요.', 'How much the screen shakes when you get hit or near explosions. 0% turns it off.'],
   'settings.volume': ['볼륨', 'Volume'],
   'settings.cancel': ['취소', 'Cancel'],
   'settings.keys.title': ['키 배치', 'Key bindings'],

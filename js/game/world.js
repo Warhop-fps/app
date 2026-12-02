@@ -2410,10 +2410,11 @@ function buildWorld(ctx, opts) {
       if (ui) ui.scope.set(0);
       if (local.spawned) updateSpectate(dt);
     }
-    const sh = fx.getShake();
-    cam.rotation.x += sh.pitch;
-    cam.rotation.y += sh.yaw;
-    cam.rotation.z += sh.roll;
+    // 폭발 흔들림: 설정의 화면 흔들림 배율(0 끔 ~ 1 기본)만큼 더한다
+    const sh = fx.getShake(), shk = num(settings.get('shake'), 1);
+    cam.rotation.x += sh.pitch * shk;
+    cam.rotation.y += sh.yaw * shk;
+    cam.rotation.z += sh.roll * shk;
     audio.setListener(cam.position, cam.rotation.y, cam.rotation.x);
     // 좀비를 먼저 그린다: 좀비에 붙은 C4를 이번 프레임 좀비 자리에 그린다. 일시정지 중에는 검기가 멈춰 있는다
     if (mode === 'zombie') horde.frame(dt, performance.now(), simPaused);

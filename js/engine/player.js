@@ -6,7 +6,7 @@
 /**
  * Warhop — 로컬 플레이어
  *
- *   const player = createLocalPlayer({ bus, input, camera, getWorld: () => map && map.world });
+ *   const player = createLocalPlayer({ bus, input, camera, settings, getWorld: () => map && map.world });   // settings: 'shake'(화면 흔들림 배율)를 읽는다
  *   player.state            // PlayerState (아래)
  *   player.spawn({ x, y, z, rotY })
  *   player.tick(dt)         // 고정 틱: 입력 → 물리 이동
@@ -104,7 +104,9 @@ export function createPlayerState(init = {}) {
 
 const PITCH_LIMIT = (89 * Math.PI) / 180;
 
-export function createLocalPlayer({ bus, input, camera, getWorld, state: initState } = {}) {
+export function createLocalPlayer({ bus, input, camera, getWorld, settings = null, state: initState } = {}) {
+  /** 설정의 화면 흔들림 배율(0 끔 ~ 1 기본) */
+  const shakeScale = () => { const v = settings ? Number(settings.get('shake')) : 1; return Number.isFinite(v) ? v : 1; };
   const state = createPlayerState(initState);
   const prev = [0, 0, 0];
   let jumpBuffer = 0;
@@ -500,7 +502,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, state: initSta
     kickP *= kd; kickY *= kd;
     trauma = Math.max(0, trauma - dt * 1.4);
     shakeT += dt * 22;
-    const sh = trauma * trauma;
+    const sh = trauma * trauma * shakeScale();
     const shP = sh * 0.035 * noise(shakeT, 1.3), shY = sh * 0.035 * noise(shakeT, 7.1), shR = sh * 0.05 * noise(shakeT, 4.2);
 
     // 앉기 자세 전환(0.12초, 부드럽게)

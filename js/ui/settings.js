@@ -148,6 +148,10 @@ export function createSettingsPanel(ctx, { onClose, inGame = false }) {
     })]),
     rangeRow(ctx, { key: 'fov', label: t('settings.fov'), hint: t('settings.fovHint'), min: 60, max: 100, step: 1, fmt: (v) => `${Math.round(v)}°` }),
     rangeRow(ctx, {
+      key: 'shake', label: t('settings.shake'), hint: t('settings.shakeHint'), min: 0, max: 100, step: 5,
+      toUi: (v) => Math.round(v * 100), fromUi: (v) => v / 100, fmt: (v) => `${Math.round(v * 100)}%`,
+    }),
+    rangeRow(ctx, {
       key: 'volume', label: t('settings.volume'), min: 0, max: 100, step: 1,
       toUi: (v) => Math.round(v * 100), fromUi: (v) => v / 100, fmt: (v) => `${Math.round(v * 100)}%`,
     }),
