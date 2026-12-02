@@ -595,6 +595,12 @@ const DEFS = {
     r: (S) => S.noise({ dur: 0.05, a: 0.0005, d: 0.015, lp: 1800, g: 1 })
       .tone({ f: 60, f1: 24, glide: 0.25, a: 0.004, d: 0.5, dur: 1.4, g: 1.3 })
       .noise({ dur: 1.2, a: 0.01, d: 0.35, lp: 300, brown: 1, g: 0.8 }).sat(2) },
+  // 지하철(좀비 맵 열차): 열차가 들어오고 나가는 낮은 굉음(바퀴·레일이 우는 소리가 커졌다 작아진다), 문 열림·닫힘 알림음 두 번
+  train_rumble: { dur: 4.6, prio: 6, level: 0.8, ref: 14, maxDist: 160, muffle: 1, send: 0.3, max: 2,
+    r: (S) => S.noise({ dur: 4.5, env: 'bell', lp: 240, brown: 1, g: 1.2 }).noise({ dur: 4.5, env: 'bell', bp: 1900, q: 6, g: 0.08 })
+      .tone({ f: 46, f1: 38, glide: 3, env: 'bell', dur: 4.4, g: 0.45 }) },
+  door_chime: { dur: 1.1, prio: 6, level: 0.55, ref: 8, maxDist: 70, send: 0.2, max: 2,
+    r: (S) => S.tone({ f: 784, a: 0.004, d: 0.25, dur: 0.5, tri: 1, g: 0.5 }).tone({ t: 0.32, f: 659.3, a: 0.004, d: 0.3, dur: 0.6, tri: 1, g: 0.5 }) },
   // 연쇄 번개: 지직
   zap: { dur: 0.6, prio: 7, level: 0.6, ref: 6, maxDist: 120, send: 0.15, max: 3, vars: 2, jit: 0.05,
     r: (S) => { S.noise({ dur: 0.5, a: 0.001, d: 0.15, hp: 2200, g: 0.7 }); for (let i = 0; i < 12; i++) S.click(S.rnd() * 0.45, S.r(0.2, 0.6), 3000); } },

@@ -48,6 +48,28 @@ function wireBoxOk(b) {
     && +b.x1 > +b.x0 && +b.z1 > +b.z0 && +b.y1 > +b.y0 && +b.dps > 0;
 }
 
+/** 열차 단계 시간(ms) 이름. horde.train에 모두 양수로 적는다 */
+const TRAIN_MS = Object.freeze(['arriveMs', 'openMs', 'waitMs', 'closeMs', 'departMs']);
+/**
+ * 좀비 물량 막기 맵의 열차(horde.train, 지하철): 스테이지마다 열차가 들어와 문이 열리고 좀비가 그 문(좀비 문)으로 나오며,
+ * 다 나오면 문이 닫히고 떠난다(game/horde/director.js 열차 단계, 그림은 game/horde/view.js).
+ * { tracks: [{ z, dir: ±1 }], edge, doors: [x…], doorW, doorH, x0, x1, y, arriveMs, openMs, waitMs, closeMs, departMs } → 같은 모양(숫자로) 또는 없으면 null
+ */
+export function hordeTrain(data) {
+  const t = data && data.horde && data.horde.train;
+  return trainOk(t) ? {
+    tracks: t.tracks.map((k) => ({ z: +k.z, dir: +k.dir < 0 ? -1 : 1 })),
+    edge: +t.edge, doors: t.doors.map(Number), doorW: +t.doorW, doorH: +t.doorH, x0: +t.x0, x1: +t.x1, y: +t.y,
+    ...Object.fromEntries(TRAIN_MS.map((k) => [k, +t[k]]))
+  } : null;
+}
+function trainOk(t) {
+  return !!t && typeof t === 'object' && Array.isArray(t.tracks) && t.tracks.length > 0 && t.tracks.every((k) => k && isNum(k.z) && isNum(k.dir))
+    && Array.isArray(t.doors) && t.doors.length > 0 && t.doors.every(isNum)
+    && ['edge', 'doorW', 'doorH', 'x0', 'x1', 'y'].every((k) => isNum(t[k])) && +t.x1 > +t.x0 && +t.doorW > 0 && +t.doorH > 0
+    && TRAIN_MS.every((k) => isNum(t[k]) && +t[k] > 0);
+}
+
 /**
  * 배틀로얄 칸(docs/MAP_GUIDE.md 13절) 규칙. 격자는 GRID×GRID 칸(A~H × 1~8)이고, 전리품 자리와 시작 자리는 이보다 적으면 안 된다
  */
@@ -328,6 +350,7 @@ function checkHorde(data, size, warnings) {
   const wire = data.horde.wire;
   if (wire !== undefined && !Array.isArray(wire)) warnings.push('horde.wire must be an array');
   else if (wire) wire.forEach((b, i) => { if (!wireBoxOk(b)) warnings.push(`horde.wire[${i}] needs x0<x1, z0<z1, y0<y1 and dps > 0`); });
+  if (data.horde.train !== undefined && !trainOk(data.horde.train)) warnings.push(`horde.train needs tracks [{ z, dir }], doors [x…], edge, doorW, doorH, x0 < x1, y and positive ${TRAIN_MS.join(', ')}`);
 }
 
 const vec2 = (v) => Array.isArray(v) && v.length === 2 && v.every(isNum);

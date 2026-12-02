@@ -37,7 +37,7 @@ import { computePerks, perkMaxHp, makeOffer, encodeCards, cardById } from './car
 import { BOSSES, bossById, pickBosses, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { BLAST_MUL, targetDamageMul, nadeDamage, zombieHitDamage } from './damage.js';
 import {
-  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES
+  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
 } from './wire.js';
 
 const DECOY_PREFIX = '#d';        // 분신 표적 번호(사람 id와 겹치지 않게)
@@ -116,6 +116,7 @@ const rangedOf = (Z) => (Z.t ? Z.t.ranged : Z.boss ? Z.boss.ranged : null) || nu
  * @param {number} [o.startStage=1]  시험용: 이 스테이지부터
  * @param {Array<{x,y,z}>} [o.gates]  좀비 문(좀비 전용 맵의 spawns.charterer, 바닥 높이 y 포함). 주면 좀비는 여기서만 나온다
  * @param {Array<object>} [o.wire]  가시 철조망 상자(maps/collision.js hordeWire). 안에 선 사람은 0.5초마다 dps × 피해 배율로 닳는다
+ * @param {object} [o.train]  열차(maps/collision.js hordeTrain, 지하철). 있으면 좀비는 열차가 서서 문이 열린 동안에만 좀비 문으로 나온다
  */
 export function createHorde(o = {}) {
   const R = Object.freeze({ ...HORDE, ...(o.rules || {}) });
@@ -126,6 +127,7 @@ export function createHorde(o = {}) {
     .filter((g) => g && Number.isFinite(+g.x) && Number.isFinite(+g.z))
     .map((g) => [+g.x, Number.isFinite(+g.y) ? +g.y : NaN, +g.z]);
   const wire = Array.isArray(o.wire) ? o.wire : [];
+  const train = o.train && typeof o.train === 'object' ? o.train : null;
   const getPositions = typeof o.getPositions === 'function' ? o.getPositions : () => ({});
   const seed = (num(o.seed, 0) >>> 0) || ((Math.random() * 4294967296) >>> 0) || 1;
   const rng = makeRng(hashSeed(seed, 'run'));
@@ -134,7 +136,10 @@ export function createHorde(o = {}) {
   const S = {
     phase: 'warmup', stage: Math.max(0, (num(o.startStage, 1) | 0) - 1), firstStage: Math.max(1, num(o.startStage, 1) | 0), clock: 0, phaseEnd: 0, startedAt: null, endedAt: null,
     queue: [], spawnAt: 0, total: 0, killedStage: 0, nextZ: 1, nextFx: 1, nextProj: 1, nextHaz: 1, nextLoot: 1, nextField: 1, nextDecoy: 1,
-    birdAt: [],                       // 이번 스테이지에 공중 자폭 새가 나올 시각(앞이 빠르다). 그때 살아 있는 사람마다 한 마리
+    birdAt: [],                       // 이번 스테이지에 공중 자폭 새가 나올 시각(앞이 빠르다)
+    // 열차(train이 있는 맵): state = gone(없음) · arrive(들어오는 중) · open(서서 문을 열었다, 좀비가 나온다) · close(문을 닫는 중) · depart(떠나는 중),
+    // at = 그 단계에 들어간 시각, emptyAt = 열린 채로 나올 좀비가 다 나온 시각
+    train: { state: 'gone', at: 0, emptyAt: null },
     flowAt: -Infinity, flowOk: false, recentBosses: [], over: null, disposed: false,
     // 스테이지 시간(stageEnd = 끝나는 시각). 증강을 고르는 동안은 시계(clock)가 멈추므로 남은 시간도 그대로다
     stageEnd: 0, cardsLeft: 0, offerRound: 0,
@@ -307,6 +312,7 @@ export function createHorde(o = {}) {
     S.total = S.queue.length;
     S.killedStage = 0;
     S.spawnAt = S.clock + 900;
+    trainArrive();
     S.stageEnd = S.clock + R.stageMs;
     S.birdAt = birdTimes(S.stage, R).map((ms) => S.clock + ms);
     for (const Z of zombies.values()) if (isBird(Z) && Z.state !== 'dead') vanishBird(Z);
@@ -586,8 +592,35 @@ export function createHorde(o = {}) {
     return Z;
   }
 
+  /** 열차 단계 바꾸기. again = 떠난 뒤 곧바로 다시 들어온다(떠나는 중에 다음 스테이지가 시작됨) */
+  function setTrain(state, again = false) { S.train = { state, at: S.clock, emptyAt: null, again }; }
+  /**
+   * 스테이지가 시작할 때 열차: 없으면 새로 들어오고, 들어오는 중이거나 서 있으면 그대로(새 스테이지 좀비도 그 문으로 나온다),
+   * 문을 닫거나 떠나는 중이면 다 떠난 뒤 다시 들어온다
+   */
+  function trainArrive() {
+    if (!train) return;
+    const st = S.train.state;
+    if (st === 'gone') setTrain('arrive');
+    else if (st === 'open') S.train.emptyAt = null;
+    else if (st === 'close' || st === 'depart') S.train.again = true;
+  }
+  /** 열차 한 간격: 들어와 서면 문을 열고, 그 스테이지의 좀비가 다 나온 뒤 waitMs가 지나면 문을 닫고 떠난다 */
+  function stepTrain() {
+    const tr = S.train, since = S.clock - tr.at;
+    if (tr.state === 'arrive' && since >= train.arriveMs) setTrain('open');
+    else if (tr.state === 'open') {
+      if (S.queue.length) tr.emptyAt = null;
+      else if (tr.emptyAt == null) tr.emptyAt = S.clock;
+      else if (S.clock - tr.emptyAt >= train.waitMs) setTrain('close');
+    } else if (tr.state === 'close' && since >= train.closeMs) setTrain('depart', tr.again);
+    else if (tr.state === 'depart' && since >= train.departMs) setTrain(tr.again ? 'arrive' : 'gone');
+  }
+  /** 좀비가 나올 수 있는가: 열차가 없는 맵은 늘, 열차 맵은 열차가 서서 문이 다 열린 동안만 */
+  const doorsOpen = () => !train || (S.train.state === 'open' && S.clock - S.train.at >= train.openMs);
+
   function spawnTick(ev) {
-    if (S.clock < S.spawnAt || !S.queue.length) return;
+    if (S.clock < S.spawnAt || !S.queue.length || !doorsOpen()) return;
     let alive = 0;
     for (const Z of zombies.values()) if (Z.state !== 'dead' && !Z.boss && !Z.summoned && !isBird(Z)) alive++;
     const cap = S.queue.some((x) => x.boss) || [...zombies.values()].some((Z) => Z.boss && Z.state !== 'dead') ? R.maxAliveBoss : R.maxAlive;
@@ -598,6 +631,7 @@ export function createHorde(o = {}) {
       S.queue.shift();
       const at = pickSpawnPoint(next.boss ? R.spawnSafeM + 6 : R.spawnSafeM);
       const Z = makeZombie(next, at);
+      if (train) Z.state = 'move';   // 열차 문에서 걸어 나온다(땅에서 솟지 않는다)
       if (Z.boss) ev.push({ type: 'bossSpawn', z: Z.id, boss: Z.boss.id, name: Z.boss.name });
       else alive++;
     }
@@ -2338,6 +2372,7 @@ export function createHorde(o = {}) {
     if (S.phase !== 'wave') return;
     if (revives.size) stepRevives(ms, ev);
     updateFlow();
+    if (train) stepTrain();
     spawnTick(ev);
     birdTick();
     if (yasuoTornadoes.length) stepYasuoTornadoes(dt, ev);
@@ -2477,6 +2512,8 @@ export function createHorde(o = {}) {
     const dc = [...decoys.values()].map((D) => [D.n, cm(D.pos[0]), cm(D.pos[1]), cm(D.pos[2]), Math.ceil((D.hp / D.maxHp) * 100), pids.indexOf(D.owner), Math.max(0, Math.round(D.until - now))]);
     // 진행 중인 회오리는 방장 이전 뒤에도 같은 적을 두 번 맞히지 않도록 적중 번호를 싣는다.
     const yt = yasuoTornadoes.map((t) => [pids.indexOf(t.owner), cm(t.pos[0]), cm(t.pos[1]), cm(t.pos[2]), t.dir[0], t.dir[2], cm(t.left), [...t.hit]]);
+    // 열차: [단계 번호(wire.js TRAIN_STATES), 그 단계에 들어간 지 ms](열차 맵만)
+    const tn = train ? [TRAIN_STATES.indexOf(S.train.state), Math.max(0, Math.round(now - S.train.at))] : 0;
     let alive = 0;
     for (const Z of zombies.values()) if (Z.state !== 'dead' && !isBird(Z)) alive++;
     const stageLeft = S.phase === 'wave' || S.phase === 'cards' ? Math.max(0, Math.round(S.stageEnd - now)) : null;
@@ -2488,7 +2525,7 @@ export function createHorde(o = {}) {
       sl: stageLeft, xp: [S.level, S.xp, xpNeed(S.level, R), S.xpTotal],
       el: S.startedAt == null ? 0 : Math.round((S.endedAt != null ? S.endedAt : now) - S.startedAt),
       sd: seed, left: S.queue.length + alive, tot: S.total, kd: S.killedStage, rb: S.recentBosses.slice(0, 10), fs: S.firstStage,
-      p, z, kz: killers, b, pr, hz, fx, lt, af, dc, yt, over: S.over
+      p, z, kz: killers, b, pr, hz, fx, lt, af, dc, yt, tn, over: S.over
     };
   }
 
@@ -2578,6 +2615,8 @@ export function createHorde(o = {}) {
         yasuoTornadoes.push({ owner: t.owner, pos: t.pos.slice(), dir: t.dir.slice(), left: t.left, hit: new Set(t.hit) });
       for (let i = Math.max(0, view.left - alive); i > 0; i--) S.queue.push({ type: pickWeighted(mix, rng).type.id });
       S.spawnAt = S.clock + 1500;
+      // 열차: 나올 좀비가 남았으면 문을 연 채로, 다 나왔으면 떠난 것으로 이어 간다
+      if (train) S.train = S.queue.length ? { state: 'open', at: S.clock - train.openMs, emptyAt: null } : { state: 'gone', at: S.clock, emptyAt: null };
       if (phase === 'cards') { S.phase = 'cards'; S.cardsLeft = Math.max(5000, view.timeLeftMs || R.cardMs); }
       else S.phase = 'wave';
     } else if (phase === 'prep') { S.phase = 'prep'; S.phaseEnd = S.clock + Math.max(1500, view.timeLeftMs || R.prepMs); }
