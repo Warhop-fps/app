@@ -212,6 +212,20 @@ export function createHordeView(o) {
   wisps.setColorAt(0, new THREE.Color(1, 1, 1));
   wisps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   scene.add(wisps);
+  // 어느 검사의 검 칼날 폭풍(공중 연타): 보스 둘레에 가늘고 긴 빛 칼날이 원을 그리며 수없이 번쩍인다(가산 혼합, 인스턴스 색으로 밝기)
+  const MAX_BLADES = 400;
+  const bladeGeo = new THREE.BufferGeometry();
+  bladeGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 0, 0.08, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, 0, -0.08, 0], 3));
+  bladeGeo.computeBoundingSphere();
+  const bladeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const blades = new THREE.InstancedMesh(bladeGeo, bladeMat, MAX_BLADES);
+  blades.frustumCulled = false; blades.count = 0; blades.name = 'horde:blade-storm'; blades.renderOrder = 4;
+  blades.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  blades.setColorAt(0, new THREE.Color(1, 1, 1));
+  blades.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  scene.add(blades);
+  const bladeQ = new THREE.Quaternion(), bladeE = new THREE.Euler(0, 0, 0, 'YXZ'), bladeP = new THREE.Vector3(), bladeS = new THREE.Vector3(), bladeM = new THREE.Matrix4(), bladeC = new THREE.Color();
+  let bladeCount = 0;
   const fxRings = decalPool(ringGeo, 12, 0xffffff, 0.6);
   // 질풍검 충격파: 바닥을 타고 앞으로 가는 넓은 빛 띠(앞머리 하나 + 흐려지는 꼬리 둘)
   const fxStrips = decalPool(planeGeo, 6, 0xbdeeff, 0.7);
@@ -322,6 +336,7 @@ export function createHordeView(o) {
     chainMesh.visible = active;
     for (const m of lootMeshes) m.visible = active;
     wisps.visible = active;
+    blades.visible = active;
     barBg.visible = barFg.visible = active;
     if (trainRoot) trainRoot.visible = active;
   }
@@ -426,7 +441,12 @@ export function createHordeView(o) {
         play('katana_swing', { pos: ev.pos });
       } else {
         fxAnims.push({ kind: 'ring', pos: ev.pos, r: ev.kind === 'ult' ? 2 : 1.2, at: performance.now(), dur: 500, color: 0x9edbff });
-        if (ev.kind === 'ult') play('katana_heavy', { pos: ev.pos });
+        if (ev.kind === 'ult') {
+          play('katana_heavy', { pos: ev.pos });
+          // 칼날 폭풍: 보스 가슴(ev.at)을 가운데로 공중 연타 동안 칼날이 휘몰아치고, 타격마다 고리가 퍼진다
+          const c = Array.isArray(ev.at) ? ev.at : ev.pos;
+          fxAnims.push({ kind: 'blades', pos: c.slice(), g: Number.isFinite(ev.g) ? ev.g : c[1] - 1.1, r: ev.r || 6, at: performance.now(), dur: ev.ms || 2000, seed: Math.random() * 1000, done: 0, color: 0xbfe9ff });
+        }
       }
       return;
     }
@@ -1577,11 +1597,21 @@ export function createHordeView(o) {
   }
   function drawFx(now) {
     fxRings.begin();
+    bladeCount = 0;
     for (let i = fxAnims.length - 1; i >= 0; i--) {
       const a = fxAnims[i];
       const u = (now - a.at) / a.dur;
       if (u >= 1) { fxAnims.splice(i, 1); continue; }
-      if (a.kind === 'tornado') {
+      if (a.kind === 'blades') {
+        drawBladeStorm(a, u);
+        // 공중 연타 다섯 번(방장 타격 간격과 같다): 타격마다 보스 발밑에 고리가 퍼지고 칼 소리가 난다
+        const s = Math.min(5, Math.floor(u * 5 + 0.2));
+        while (a.done < s) {
+          a.done++;
+          fxAnims.push({ kind: 'ring', pos: [a.pos[0], a.g, a.pos[2]], r: a.r, at: now, dur: 380, color: a.color });
+          play(a.done === 5 ? 'katana_heavy' : 'katana_swing', { pos: a.pos });
+        }
+      } else if (a.kind === 'tornado') {
         // 회오리: 위로 갈수록 넓어지는 고리 다섯 겹이 돌며 방장 판정처럼 14 m 앞으로 나아간다
         const travel = u * 14;
         for (let j = 0; j < 5; j++) {
@@ -1603,6 +1633,32 @@ export function createHordeView(o) {
       }
     }
     fxRings.end();
+    blades.count = bladeCount;
+    blades.instanceMatrix.needsUpdate = true;
+    if (blades.instanceColor) blades.instanceColor.needsUpdate = true;
+  }
+  /**
+   * 칼날 폭풍 한 프레임: 칼날 200개가 폭풍 시간 동안 차례로 나타나(하나가 폭풍의 25% 동안 산다, 한때 50개쯤) 보스 둘레 반지름 r 안의 원 위를 돌며
+   * 제 길이 방향으로 긋고 사라진다. 자리·기울기는 폭풍마다 다른 씨앗으로 정해져 프레임 사이에 튀지 않는다
+   */
+  function drawBladeStorm(a, u) {
+    const N = 200, life = 0.25;
+    const h = (k, n) => { const x = Math.sin(a.seed + k * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+    for (let k = 0; k < N && bladeCount < MAX_BLADES; k++) {
+      const t = (u - (k / N) * (1 - life)) / life;
+      if (t < 0 || t > 1) continue;
+      const ang = h(k, 1) * Math.PI * 2 + t * 0.8;
+      const rad = 0.6 + Math.sqrt(h(k, 2)) * (a.r - 0.6);
+      const slide = (t - 0.5) * 2.2;                        // 칼날이 제 방향으로 긋고 지나간다
+      const tx = -Math.sin(ang), tz = Math.cos(ang);
+      bladeP.set(a.pos[0] + Math.cos(ang) * rad + tx * slide, a.g + 0.2 + h(k, 3) * 2.8, a.pos[2] + Math.sin(ang) * rad + tz * slide);
+      bladeE.set((h(k, 4) - 0.5) * 1.2, -ang - Math.PI / 2, (h(k, 5) - 0.5) * 1.8);   // 길이 축(x)이 원의 접선을 따른다
+      const b = Math.sin(Math.PI * t);
+      bladeS.set((0.8 + h(k, 6) * 1.1) * (0.5 + 0.5 * b), 1.4 + h(k, 7), 1);
+      bladeM.compose(bladeP, bladeQ.setFromEuler(bladeE), bladeS);
+      blades.setMatrixAt(bladeCount, bladeM);
+      blades.setColorAt(bladeCount++, bladeC.setRGB(0.7 * b, 0.93 * b, b));
+    }
   }
 
   /* ---------- 쓰러진 동료 표시 ---------- */
@@ -1995,6 +2051,7 @@ export function createHordeView(o) {
     chainMesh.count = 0;
     for (const m of lootMeshes) m.count = 0;
     wisps.count = 0;
+    blades.count = 0;
     for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) { pool.begin(); pool.end(); }
   }
 
@@ -2002,6 +2059,7 @@ export function createHordeView(o) {
     disposeTrain();
     clear();
     scene.remove(wisps); wispGeo.dispose(); wispMat.dispose();
+    scene.remove(blades); bladeGeo.dispose(); bladeMat.dispose(); blades.dispose();
     for (const m of Object.values(parts)) { scene.remove(m); m.geometry.dispose(); m.dispose && m.dispose(); }
     scene.remove(projMesh); projMesh.geometry.dispose(); projMesh.material.dispose();
     for (const m of [discBody, discTeeth]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }

@@ -284,7 +284,7 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     assert.equal(cardById('zeus').instant.primary, 'zs_bolt');
   });
 
-  test('어느 검사의 검: 두 번 맞힌 뒤 세 번째 공격은 빗나가도 회오리, 일반 좀비는 띄워 묶고 칼 피해, 보스는 2초 무적 공중 연타로 칼 피해 10배 뒤 착지', () => {
+  test('어느 검사의 검: 두 번 맞힌 뒤 세 번째 공격은 빗나가도 회오리, 일반 좀비는 띄워 묶고 칼 피해, 보스는 2초 무적 공중 연타로 칼 피해 10배·둘레 칼날 폭풍 뒤 착지', () => {
     const { d, p } = makeFlat({ p1: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, slot: 3 } }, ['yasuoSword']);
     const Z = zombieAt(d, 1.5);
     const swing = (id) => d.claimSwordSwing({ attackerId: 'p1', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId: id });
@@ -322,7 +322,7 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     }
     const base = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, p.perks, { boss: true }).dmg;
     const mobBase = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, p.perks, { boss: false }).dmg;
-    assert.ok(Math.abs(mob.maxHp - mob.hp - mobBase) < 1e-6, `일반 좀비 피해 ${mob.maxHp - mob.hp}`);
+    assert.ok(Math.abs(mob.maxHp - mob.hp - mobBase * 11) < 1e-6, `보스 3 m 옆 일반 좀비: 회오리 1배 + 칼날 폭풍 10배, 피해 ${mob.maxHp - mob.hp}`);
     assert.ok(midUlt && midUlt.mobKnocked, '회오리에 맞은 일반 좀비는 띄워진다');
     assert.ok(midUlt.invuln, '공중 연타 동안 무적');
     assert.ok(midUlt.pos[1] > 2, `보스 뒤 공중에 묶인다(높이 ${midUlt.pos[1]})`);
@@ -339,10 +339,50 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     const boss = alive(d)[0];
     boss.boss = { id: 'test', skills: [], enrage: { at: 0 } };
     boss.skillReady = []; boss.attackReady = Infinity; boss.state = 'move'; boss.hp = boss.maxHp = 1e6;
-    p.yasuoUlt = { z: boss.id, until: d.internals.S.clock + 1200, next: 3, damage: 42, pos: [1, 2.4, 2] };
+    p.yasuoUlt = { z: boss.id, until: d.internals.S.clock + 1200, next: 3, damage: 42, aoe: 7, pos: [1, 2.4, 2] };
+    p.yasuoUltReadyAt = d.internals.S.clock + 30000;
     const v = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot())));
     const me = v.players.find((x) => x.id === 'p1');
-    assert.deepEqual(me.yasuoUlt, { z: boss.id, leftMs: 1200, pos: [1, 2.4, 2], next: 3, damage: 42 });
+    assert.deepEqual(me.yasuoUlt, { z: boss.id, leftMs: 1200, pos: [1, 2.4, 2], next: 3, damage: 42, aoe: 7 });
+    assert.equal(me.yasuoUltCdMs, 30000, '재사용 대기도 실린다');
+  });
+
+  test('어느 검사의 검 공중 연타는 1분에 한 번: 그 안에 회오리가 보스에 닿으면 보통 칼 피해만 주고 남은 시간을 알린다. 칼날 폭풍은 6 m 안만 벤다', () => {
+    const { d, p } = makeFlat({ p1: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, slot: 3 } }, ['yasuoSword']);
+    const S = d.internals.S;
+    const [boss, near, far, ...rest] = alive(d);
+    for (const z of rest) z.body.pos[0] = 200;
+    boss.boss = { id: 'test', skills: [], enrage: { at: 0 } };
+    for (const z of [boss, near, far]) { z.skillReady = []; z.attackReady = Infinity; z.state = 'move'; z.hp = z.maxHp = 1e6; z.speed = 0; }
+    const place = () => {
+      boss.body.pos = [6, 0, 0]; near.body.pos = [6, 0, 4]; far.body.pos = [6, 0, -8.5];
+      p.yasuoHits = 2; p.yasuoExpires = S.clock + 5000;
+    };
+    let shot = 0;
+    const tornado = () => {
+      place();
+      step(d, Math.ceil(800 / STEP));
+      place();
+      d.claimSwordSwing({ attackerId: 'p1', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId: ++shot });
+      const evs = [];
+      for (let i = 0; i < Math.ceil(2600 / STEP); i++) evs.push(...d.tick(STEP));
+      return evs;
+    };
+    const stab = (boss) => zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, p.perks, { boss }).dmg;
+    const lost = () => [boss, near, far].map((z) => z.maxHp - z.hp);
+    const e1 = tornado();
+    assert.ok(e1.some((e) => e.type === 'yasuo' && e.kind === 'ult'), '처음은 공중 연타');
+    const [b1, n1, f1] = lost();
+    assert.ok(Math.abs(b1 - stab(true) * 10) < 1e-6, `보스 10배 ${b1}`);
+    assert.ok(Math.abs(n1 - stab(false) * 10) < 1e-6, `보스 4 m 옆 좀비는 칼날 폭풍 10배 ${n1}`);
+    assert.equal(f1, 0, '8.5 m 밖은 베지 않는다');
+    const e2 = tornado();
+    assert.ok(!e2.some((e) => e.type === 'yasuo' && e.kind === 'ult'), '1분 안에는 공중 연타가 없다');
+    const cd = e2.find((e) => e.type === 'yasuo' && e.kind === 'ultCd');
+    assert.ok(cd && cd.leftMs > 50000 && cd.leftMs < 60000, `남은 대기 ${cd && cd.leftMs}`);
+    assert.ok(Math.abs(lost()[0] - b1 - stab(true)) < 1e-6, '보스는 회오리 보통 피해만');
+    step(d, Math.ceil(60000 / STEP));
+    assert.ok(tornado().some((e) => e.type === 'yasuo' && e.kind === 'ult'), '1분 지나면 다시 공중 연타');
   });
 
   test('제우스의 번개는 좀비 모드의 프리미엄 탄창 제한(finiteMags)을 받지 않고 예비가 무제한이다', () => {

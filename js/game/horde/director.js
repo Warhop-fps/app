@@ -86,6 +86,8 @@ const YASUO_TORNADO_SPEED = 16;    // 회오리가 나아가는 속도(m/s)
 const YASUO_TORNADO_RANGE = 14;    // 회오리가 가는 거리(m)
 const YASUO_TORNADO_RADIUS = 1.1;  // 회오리가 맞히는 반지름(m, 좀비 몸 반지름을 더한다)
 const YASUO_ULT_MS = 2000;         // 공중 연타 시간(그동안 무적, 보스는 묶인다)
+const YASUO_ULT_COOLDOWN_MS = 60000;   // 공중 연타를 다시 쓰기까지(요청 2026-12-03). 그동안 회오리는 보스에게 보통 피해만 준다
+const YASUO_ULT_AOE_R = 6;         // 공중 연타 칼날 폭풍: 보스 둘레 이 반지름(m) 안의 다른 좀비도 타격마다 함께 벤다
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const num = (v, d = 0) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : d);
@@ -177,7 +179,7 @@ export function createHorde(o = {}) {
       vel: [0, 0, 0], movedAt: 0,     // 위치가 바뀐 간격으로 잰 수평 속도(m/s)와 마지막으로 움직인 시각. 보스 도약·침이 앞질러 노린다
       knockSeq: 0, knockAt: -Infinity, knockV: null,   // 좀비에게 맞아 밀려남: 번호, 시각, 속도 [x, y, z](m/s). 스냅샷에 knockKeepMs 동안 싣는다
       downPos: null, downAt: 0,       // 쓰러진 자리 [x, y, z]와 시각(멀티에서 동료가 여기서 살린다)
-      yasuoHits: 0, yasuoExpires: 0, yasuoSwing: null, yasuoLastAt: -Infinity, yasuoLastShot: 0, yasuoUlt: null,
+      yasuoHits: 0, yasuoExpires: 0, yasuoSwing: null, yasuoLastAt: -Infinity, yasuoLastShot: 0, yasuoUlt: null, yasuoUltReadyAt: 0,
       joinedStage: S.stage
     };
     return P;
@@ -1317,20 +1319,45 @@ export function createHorde(o = {}) {
     return [p[0] + Math.sin(Z.yaw) * 1.7, p[1] + 2.4, p[2] + Math.cos(Z.yaw) * 1.7];
   }
 
-  /** 회오리가 보스에 닿았다: 그 보스 뒤 공중으로 옮겨 YASUO_ULT_MS 동안 무적·보스 묶기, 그동안 YASUO_ULT_STRIKES번 나눠 칼 찌르기 피해 합계 10배 */
+  /**
+   * 회오리가 보스에 닿았다: 그 보스 뒤 공중으로 옮겨 YASUO_ULT_MS 동안 무적·보스 묶기, 그동안 YASUO_ULT_STRIKES번 나눠 칼 찌르기 피해 합계 10배.
+   * 타격마다 보스 둘레 YASUO_ULT_AOE_R 안의 다른 좀비도 함께 벤다(합계 칼 찌르기 10배). 다시 쓰려면 YASUO_ULT_COOLDOWN_MS를 기다린다
+   */
   function startYasuoUlt(P, Z, ev) {
-    if (P.yasuoUlt || !P.alive || Z.state === 'dead') return;
-    const base = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
-      { boss: true, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
-    if (!base) return;
+    if (P.yasuoUlt || !P.alive || Z.state === 'dead' || S.clock < P.yasuoUltReadyAt) return false;
+    const stab = (boss, hpFrac) => zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
+      { boss, hpFrac }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
+    const base = stab(true, Z.hp / Z.maxHp);
+    if (!base) return false;
+    const aoe = stab(false, 1);
     const pos = yasuoBehind(Z);
-    P.yasuoUlt = { z: Z.id, until: S.clock + YASUO_ULT_MS, next: 1, damage: base.dmg * 10 / YASUO_ULT_STRIKES, pos };
+    P.yasuoUlt = { z: Z.id, until: S.clock + YASUO_ULT_MS, next: 1, damage: base.dmg * 10 / YASUO_ULT_STRIKES, aoe: aoe ? aoe.dmg * 10 / YASUO_ULT_STRIKES : 0, pos };
+    P.yasuoUltReadyAt = S.clock + YASUO_ULT_COOLDOWN_MS;
     P.invulnUntil = Math.max(P.invulnUntil, P.yasuoUlt.until);
     P.pos = pos.slice();
     Z.frozenUntil = Math.max(Z.frozenUntil || 0, P.yasuoUlt.until);
     if (Z.state === 'wind') Z.state = 'move';
     if (Z.skill && Z.skill.phase === 'wind') Z.skill = null;
-    ev.push({ type: 'yasuo', kind: 'ult', by: P.id, z: Z.id, pos: pos.slice(), ms: YASUO_ULT_MS });
+    // at = 보스 가슴(시선·칼날 폭풍 가운데), g = 보스 발 높이, r = 칼날 폭풍 반지름
+    ev.push({ type: 'yasuo', kind: 'ult', by: P.id, z: Z.id, pos: pos.slice(), ms: YASUO_ULT_MS, at: yasuoAim(Z), g: Z.body.pos[1], r: YASUO_ULT_AOE_R });
+    return true;
+  }
+  /** 공중 연타 중 시선이 향할 보스 가슴 높이 */
+  function yasuoAim(Z) {
+    const p = Z.body.pos;
+    return [p[0], p[1] + 1.1 * (Z.scale || 1), p[2]];
+  }
+  /** 칼날 폭풍 한 번: 보스 둘레의 다른 좀비(벽 너머·다른 층 제외) */
+  function yasuoAoe(P, Z, dmg, ev) {
+    if (!(dmg > 0)) return;
+    const c = yasuoAim(Z);
+    for (const O of zombies.values()) {
+      if (O === Z || O.state === 'dead') continue;
+      const op = O.body.pos;
+      if (hyp2(op[0] - c[0], op[2] - c[2]) > YASUO_ULT_AOE_R + O.radius || Math.abs(op[1] - Z.body.pos[1]) > 3) continue;
+      if (world && !lineOfSight(world, c, [op[0], op[1] + 1, op[2]])) continue;
+      hurtZombie(O, dmg, P, { kind: 'melee' }, ev);
+    }
   }
 
   /** 공중 연타가 끝났다: 보스 뒤(보스가 쓰러졌으면 마지막 자리) 바닥에 내려선다 */
@@ -1355,7 +1382,7 @@ export function createHorde(o = {}) {
       if (Z && Z.state !== 'dead') { ult.pos = yasuoBehind(Z); P.pos = ult.pos.slice(); }
       while (ult.next <= YASUO_ULT_STRIKES && S.clock >= ult.until - YASUO_ULT_MS + (YASUO_ULT_MS / YASUO_ULT_STRIKES) * ult.next) {
         ult.next++;
-        if (Z && Z.state !== 'dead') hurtZombie(Z, ult.damage, P, { kind: 'melee' }, ev);
+        if (Z && Z.state !== 'dead') { yasuoAoe(P, Z, ult.aoe, ev); hurtZombie(Z, ult.damage, P, { kind: 'melee' }, ev); }
       }
       if (S.clock >= ult.until) landYasuo(P, ev);
     }
@@ -1380,13 +1407,13 @@ export function createHorde(o = {}) {
           [zp[0], zp[1] + 1, zp[2]])) continue;
         t.hit.add(Z.id);
         knockZombie(Z, [zp[0] - t.dir[0], zp[1], zp[2] - t.dir[2]], { speed: 10, up: 65 });
-        Z.frozenUntil = Math.max(Z.frozenUntil || 0, S.clock + (Z.boss ? YASUO_ULT_MS : 1500));
-        if (Z.boss) startYasuoUlt(P, Z, ev);
-        else {
-          const hit = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
-            { boss: false, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
-          if (hit) hurtZombie(Z, hit.dmg, P, { kind: 'melee' }, ev);
-        }
+        // 보스: 공중 연타(재사용 대기 중이면 보통 회오리 피해, 대기 시간을 알린다)
+        if (Z.boss && startYasuoUlt(P, Z, ev)) continue;
+        if (Z.boss && !P.yasuoUlt) ev.push({ type: 'yasuo', kind: 'ultCd', by: P.id, leftMs: Math.max(0, Math.round(P.yasuoUltReadyAt - S.clock)) });
+        if (!Z.boss) Z.frozenUntil = Math.max(Z.frozenUntil || 0, S.clock + 1500);
+        const hit = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
+          { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
+        if (hit) hurtZombie(Z, hit.dmg, P, { kind: 'melee' }, ev);
       }
       if (t.left <= 0) yasuoTornadoes.splice(i, 1);
     }
@@ -2474,8 +2501,9 @@ export function createHorde(o = {}) {
         Math.max(0, Math.round((P.burnUntil || 0) - now)), Math.max(0, Math.round((P.burnNext || 0) - now)),
         Math.max(0, Math.round((P.noHealUntil || 0) - now)),
         [P.yasuoHits, Math.max(0, Math.round(P.yasuoExpires - now)), P.yasuoLastShot, P.yasuoLastShot ? Math.max(0, Math.round(now - P.yasuoLastAt)) : 0],
-        // 공중 연타: [보스 번호, 남은 ms, 자리 x·y·z(cm), 다음 타격 번호, 한 번 피해](없으면 0)
-        P.yasuoUlt ? [P.yasuoUlt.z, Math.max(0, Math.round(P.yasuoUlt.until - now)), ...P.yasuoUlt.pos.map(cm), P.yasuoUlt.next, P.yasuoUlt.damage] : 0
+        // 공중 연타: [보스 번호, 남은 ms, 자리 x·y·z(cm), 다음 타격 번호, 한 번 피해, 한 번 칼날 폭풍 피해](없으면 0)
+        P.yasuoUlt ? [P.yasuoUlt.z, Math.max(0, Math.round(P.yasuoUlt.until - now)), ...P.yasuoUlt.pos.map(cm), P.yasuoUlt.next, P.yasuoUlt.damage, P.yasuoUlt.aoe] : 0,
+        Math.max(0, Math.round(P.yasuoUltReadyAt - now))   // 공중 연타 재사용까지 ms
       ]);
     }
     const z = [];
@@ -2566,10 +2594,11 @@ export function createHorde(o = {}) {
       P.yasuoLastAt = P.yasuoLastShot ? S.clock - (vp.yasuoLastAgo || 0) : -Infinity;
       if (P.alive && vp.yasuoUlt && vp.yasuoUlt.leftMs > 0) {
         const u = vp.yasuoUlt;
-        P.yasuoUlt = { z: u.z, until: S.clock + u.leftMs, next: u.next, damage: u.damage, pos: u.pos.slice() };
+        P.yasuoUlt = { z: u.z, until: S.clock + u.leftMs, next: u.next, damage: u.damage, aoe: u.aoe, pos: u.pos.slice() };
         P.pos = u.pos.slice();
         P.invulnUntil = Math.max(P.invulnUntil, P.yasuoUlt.until);
       }
+      P.yasuoUltReadyAt = S.clock + (vp.yasuoUltCdMs || 0);
       // 쓰러진 자리는 잇는다(동료가 그 자리에서 살린다. 하던 살리기는 처음부터). 아직 화면에 실리는 밀려남은 같은 번호로 이어 싣는다
       P.downPos = !P.alive && P.connected && vp.down ? vp.down.pos.slice() : null;
       if (vp.knock && vp.knock.ago < R.knockKeepMs) { P.knockSeq = vp.knock.seq | 0; P.knockV = vp.knock.v.slice(); P.knockAt = S.clock - vp.knock.ago; }
