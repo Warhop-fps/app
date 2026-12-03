@@ -6,8 +6,8 @@
  */
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { START_POINTS, priceTable } from '../../js/account/economy.js';
 import { listenLocal } from './listen.mjs';
+import { START_POINTS, priceTable } from '../../js/account/economy.js';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
