@@ -10,6 +10,7 @@
 import { h, btn, setText, num, fmtPoints, TEAMS, TEAM_KEYS, teamKey, pingText, pingClass, modeKey, modeLabel, MODE_NAME, SIDE_NAME, bombSide } from './dom.js';
 import { makeScreen, mapCard, createChoiceRow, createStepper, createModal, sheet, normWeapon, summaryChips, pointsBadge } from './parts.js';
 import { mapList, mapInfo, uiIcon, weaponGlyph, MODE_GLYPH, RULE_GLYPH } from './icons.js';
+import { mapDataOf } from './mapsketch.js';
 import { RULE_CHOICES, MODE_IDS, ZOMBIE_MAX, mapsForMode, lockedMapsForMode, missionMaps, ruleForMode } from './lobby.js';
 import { RULESETS, normalizeRuleset, FFA_KILLS, FFA_KILL_PRESETS, normalizeKillTarget } from '../game/modes.js';
 import { t, loc } from '../core/i18n.js';
@@ -171,7 +172,7 @@ export function createRoom(ctx) {
   /** 작은 카드는 mapCard가 tag를 빼므로 여기서 붙인다('칼전 전용' 같은 표시가 고를 때 보이게) */
   function pickerCard(m) {
     const card = mapCard(m, {
-      small: true, selected: m.id === p.mapId,
+      small: true, selected: m.id === p.mapId, data: mapDataOf(ctx.mapData, m.id),
       onPick: (id) => { if (id !== p.mapId) ctx.emit('room:map', { mapId: id }); },
     });
     if (m.tag) card.querySelector('.sk-mapcard-text').append(h('span', { class: 'sk-mapcard-tag', text: m.tag }));
@@ -487,7 +488,7 @@ export function createRoom(ctx) {
     const sig = JSON.stringify([isHost, p.mapId, maps, locked]);
     if (sig !== mapSig) {
       mapSig = sig;
-      mapCur.replaceChildren(m ? mapCard(m) : h('p', { class: 'sk-set-hint', text: t('room.mapUnset') }));
+      mapCur.replaceChildren(m ? mapCard(m, { data: mapDataOf(ctx.mapData, m.id) }) : h('p', { class: 'sk-set-hint', text: t('room.mapUnset') }));
       mapPick.hidden = !isHost;
       mapPick.replaceChildren(...(isHost ? [...maps, ...locked].map(pickerCard) : []));
       setText(mapNote, !isHost ? t('room.mapHostOnly') : maps.length ? t('room.mapHostHint') : t('room.noBombMap'));

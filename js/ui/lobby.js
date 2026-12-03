@@ -8,6 +8,7 @@ import { h, btn, setText, clamp, num, modeKey, modeLabel, MODE_NAME } from './do
 import { PASSWORD_MAX } from '../net/secret.js';
 import { makeScreen, createModal, sheet, mapCard, createChoiceRow, createStepper } from './parts.js';
 import { mapIcon, mapList, mapInfo, uiIcon, MODE_GLYPH, RULE_GLYPH } from './icons.js';
+import { mapDataOf } from './mapsketch.js';
 import {
   RULESETS, RULESET_IDS, DEFAULT_RULESET, normalizeRuleset, FFA_KILLS, FFA_KILL_PRESETS, normalizeKillTarget
 } from '../game/modes.js';
@@ -229,10 +230,11 @@ export function createLobby(ctx) {
   function renderMapCards() {
     const maps = mapsForMode(allMaps(), formMode, formRule);
     if (!maps.some((m) => m.id === formMap)) formMap = maps[0] ? maps[0].id : null;
+    // 맵 원본 데이터(ctx.mapData)가 있으면 카드에 미니맵 약도와 크게 보기를 단다
     mapBox.replaceChildren(...maps.map((m) => mapCard(m, {
-      selected: m.id === formMap,
+      selected: m.id === formMap, data: mapDataOf(ctx.mapData, m.id),
       onPick: (id) => { formMap = id; setText(formErr, ''); renderMapCards(); },
-    })), ...lockedMapsForMode(allMaps(), formMode, formRule).map((m) => mapCard(m)));
+    })), ...lockedMapsForMode(allMaps(), formMode, formRule).map((m) => mapCard(m, { data: mapDataOf(ctx.mapData, m.id) })));
   }
   function openCreate() {
     setText(formErr, '');

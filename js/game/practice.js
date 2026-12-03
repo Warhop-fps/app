@@ -49,6 +49,7 @@ import { h, btn } from '../ui/dom.js';
 import { sheet, createModal, mapCard } from '../ui/parts.js';
 import { lockedMapsForMode } from '../ui/lobby.js';
 import { mapIcon } from '../ui/icons.js';
+import { canSketch, mapSketch } from '../ui/mapsketch.js';
 import { t, loc, isEnglish } from '../core/i18n.js';
 import { createRoyaleRun } from './br/solo.js';
 import { BR, BR_MATCH, brMapData, spreadSpawns } from './br/rules.js';
@@ -1353,9 +1354,15 @@ export function createPracticeSetup({ ui, maps, onStart }) {
     const intel = h('aside', { class: 'sk-brief-intel', 'aria-label': t('game.brief.summary') },
       intelMap, h('div', { class: 'sk-brief-mapline' }, intelName, intelEn), intelRows);
     let intelMapId = null;
+    // 맵 원본 데이터: 브리핑 평면도와 맵 카드의 미니맵 약도에 쓴다(없으면 아이콘)
+    const dataOf = (id) => (maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null);
     const drawIntel = () => {
       const m = mapsFor(maps, sel.ruleset, sel.mode).find((x) => x.id === sel.mapId);
-      if (intelMapId !== sel.mapId) { intelMapId = sel.mapId; intelMap.replaceChildren(mapIcon(sel.mapId, 'sk-brief-plan')); }
+      if (intelMapId !== sel.mapId) {
+        intelMapId = sel.mapId;
+        const data = dataOf(sel.mapId);
+        intelMap.replaceChildren(canSketch(data) ? mapSketch(data, { cls: 'sk-brief-plan' }) : mapIcon(sel.mapId, 'sk-brief-plan'));
+      }
       intelName.textContent = m ? loc(m, 'name') : t('game.brief.noMap');
       intelEn.textContent = m && m.nameEn && !isEnglish() ? m.nameEn : '';
       const zombie = sel.mode === 'zombie';
@@ -1370,8 +1377,8 @@ export function createPracticeSetup({ ui, maps, onStart }) {
         .map(([k, v]) => h('div', { class: 'sk-brief-row' + (k === 'threat' ? ` is-${threat}` : '') }, h('dt', { text: t(`game.brief.${k}`) }), h('dd', { text: v }))));
     };
     const drawMaps = () => {
-      mapBox.replaceChildren(...mapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { selected: m.id === sel.mapId, onPick: (id) => { sel.mapId = id; drawMaps(); } })),
-        ...lockedMapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m)));
+      mapBox.replaceChildren(...mapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { selected: m.id === sel.mapId, data: dataOf(m.id), onPick: (id) => { sel.mapId = id; drawMaps(); } })),
+        ...lockedMapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { data: dataOf(m.id) })));
       drawIntel();
     };
     sel.mapId = validMapFor(maps, sel.ruleset, sel.mapId, sel.mode);

@@ -759,25 +759,125 @@
 }
 .sk-mapcard:hover { background: rgba(24, 32, 42, .75); }
 .sk-mapcard.is-on { background: rgba(232, 163, 61, .12); box-shadow: inset 0 0 0 2px var(--sk-accent); }
-.sk-mapcard .sk-mapico { width: 100%; height: 64px; padding: 4px; border-radius: 2px; background: var(--sk-bg0); box-shadow: inset 0 0 0 1px var(--sk-line); }
+.sk-mapcard-art { position: relative; display: block; min-width: 0; }
+.sk-mapcard .sk-mapico, .sk-mapcard .sk-mapsketch { display: block; width: 100%; height: 96px; padding: 4px; border-radius: 2px; background: var(--sk-bg0); box-shadow: inset 0 0 0 1px var(--sk-line); }
 .sk-mapcard-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .sk-mapcard-name { font-size: 14.5px; font-weight: 900; }
 .sk-mapcard-en { font-size: 11px; letter-spacing: .04em; color: var(--sk-muted); }
-.sk-mapcard-desc { margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--sk-muted); }
+/* 설명은 두 줄까지(전체 글은 카드 title과 크게 보기에 있다) */
+.sk-mapcard-desc {
+  margin-top: 3px; font-size: 12px; line-height: 1.4; color: var(--sk-muted);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
 .sk-mapcard-tag { align-self: flex-start; margin-top: 5px; padding: 1px 6px; border-radius: 2px; font-size: 11px; font-weight: 800; color: var(--sk-accent-hi); background: rgba(232, 163, 61, .12); box-shadow: inset 0 0 0 1px rgba(232, 163, 61, .3); }
 .sk-mapcard--sm, .sk-mapcard.is-static { flex-direction: row; align-items: center; gap: 12px; }
+.sk-mapcard--sm .sk-mapcard-art, .sk-mapcard.is-static .sk-mapcard-art { flex: none; }
 .sk-mapcard--sm { padding: 6px 8px; }
-.sk-mapcard--sm .sk-mapico { flex: none; width: 48px; height: 32px; padding: 2px; }
+.sk-mapcard--sm .sk-mapico, .sk-mapcard--sm .sk-mapsketch { width: 48px; height: 32px; padding: 2px; }
 .sk-mapcard.is-static { cursor: default; padding: 10px; }
 .sk-mapcard.is-static:hover { background: var(--sk-well); }
-.sk-mapcard.is-static .sk-mapico { flex: none; width: 88px; height: 58px; }
+.sk-mapcard.is-static .sk-mapico, .sk-mapcard.is-static .sk-mapsketch { width: 132px; height: 88px; }
+/* 크게 보기 버튼: 약도 왼쪽 아래. 고르는 카드(버튼)는 안에 버튼을 둘 수 없어 감싼 칸(.sk-mapcard-wrap)에 겹쳐 놓는다.
+   top = 카드 안쪽 여백 10 + 약도 높이 96 − 버튼 높이 22 − 6 */
+.sk-mapcard-wrap { position: relative; display: flex; min-width: 0; }
+.sk-mapcard-wrap > .sk-mapcard { flex: 1 1 auto; min-width: 0; }
+.sk-mapcard-zoom {
+  position: absolute; left: 6px; bottom: 6px; z-index: 1;
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border: 0; border-radius: 2px;
+  font-size: 11px; font-weight: 800; line-height: 1; color: var(--sk-text); cursor: pointer;
+  background: rgba(11, 15, 20, .86); box-shadow: inset 0 0 0 1px var(--sk-line-hi);
+  transition: background .12s, box-shadow .12s, color .12s;
+}
+.sk-mapcard-wrap > .sk-mapcard-zoom { left: 16px; top: 78px; bottom: auto; }
+.sk-mapcard-zoom:hover, .sk-mapcard-zoom:focus-visible { color: var(--sk-on-accent); background: var(--sk-accent); box-shadow: none; }
+.sk-mapcard-zoom .sk-uico { width: 12px; height: 12px; }
 .sk-mapcards--sm { grid-template-columns: 1fr; gap: 6px; }
 /* 점검 중인 맵(js/ui/parts.js mapCard, maintenance): 누를 수 없고 흐리게, 자물쇠와 '점검 중'만 또렷하게 */
 .sk-mapcard.is-locked { cursor: not-allowed; }
 .sk-mapcard.is-locked:hover { background: var(--sk-well); }
-.sk-mapcard.is-locked .sk-mapico, .sk-mapcard.is-locked .sk-mapcard-name, .sk-mapcard.is-locked .sk-mapcard-en, .sk-mapcard.is-locked .sk-mapcard-tag { opacity: .45; }
+.sk-mapcard.is-locked .sk-mapico, .sk-mapcard.is-locked .sk-mapsketch, .sk-mapcard.is-locked .sk-mapcard-name, .sk-mapcard.is-locked .sk-mapcard-en, .sk-mapcard.is-locked .sk-mapcard-tag { opacity: .45; }
 .sk-mapcard-lock { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 5px; font-size: 11px; font-weight: 800; color: var(--sk-text); }
 .sk-mapcard-lock .sk-uico { width: 13px; height: 13px; }
+
+/* 미니맵 약도(js/ui/mapsketch.js): 위에서 본 맵. 밝은 회색 = 키보다 높은 벽, 중간 = 낮은 엄폐물, 옅은 칸 = 2층·지붕, 호박색 = 움직이는 장치 */
+.sk-mapsketch { display: block; }
+.sk-mapsketch path, .sk-mapsketch rect, .sk-mapsketch circle, .sk-mapsketch polyline { vector-effect: non-scaling-stroke; }
+.sk-ms-ground { fill: #121a23; stroke: var(--sk-line-hi); stroke-width: 1; }
+.sk-ms-water { fill: #1c4a68; }
+.sk-ms-deck { fill: rgba(151, 170, 190, .16); stroke: rgba(151, 170, 190, .32); stroke-width: .6; }
+.sk-ms-ramp { fill: #4a6479; }
+.sk-ms-cover { fill: #66778a; }
+.sk-ms-wall { fill: #b7c3cf; }
+.sk-ms-mover { fill: var(--sk-accent); opacity: .9; }
+.sk-ms-pad { fill: var(--sk-ok); }
+.sk-ms-portal { fill: #c77dff; }
+.sk-ms-site { fill: rgba(232, 163, 61, .16); stroke: var(--sk-accent); stroke-width: 1.4; }
+.sk-ms-site-label { fill: var(--sk-accent-hi); font-family: var(--sk-mono); font-weight: 800; }
+.sk-ms-check { fill: rgba(61, 187, 120, .22); stroke: var(--sk-ok); stroke-width: 1.2; }
+.sk-ms-finish { fill: rgba(232, 163, 61, .3); stroke: var(--sk-accent); stroke-width: 1.4; }
+.sk-ms-route { fill: none; stroke: var(--sk-accent-hi); stroke-width: 1.2; stroke-dasharray: 4 3; opacity: .75; }
+.sk-ms-start { fill: var(--sk-ok); stroke: #0b0f14; stroke-width: 1; }
+.sk-ms-gate { fill: #9bdc5a; stroke: #0b0f14; stroke-width: 1; }
+.sk-ms-owner { fill: var(--sk-owner); stroke: #0b0f14; stroke-width: .8; }
+.sk-ms-charterer { fill: var(--sk-charterer); stroke: #0b0f14; stroke-width: .8; }
+.sk-ms-badge { fill: #0b0f14; stroke: var(--sk-accent); stroke-width: 1.5; }
+.sk-ms-badge-label { fill: var(--sk-accent-hi); font-family: var(--sk-mono); font-weight: 800; }
+.sk-ms-tag { fill: var(--sk-text); font-weight: 800; paint-order: stroke; stroke: #0b0f14; stroke-linejoin: round; }
+
+/* 맵 크게 보기(js/ui/parts.js openMapZoom): 왼쪽 큰 약도, 오른쪽 설명 · 지도 요소 · 주요 위치. 다른 모달(방 만들기 시트) 위에 뜬다 */
+.sk-mapzoom-layer { z-index: 6; }
+.sk-mapzoom-sheet { width: min(1080px, 100%); }
+.sk-mapzoom { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 18px; align-items: start; }
+.sk-mapzoom-art {
+  position: sticky; top: 0; padding: 10px; border: 1px solid var(--sk-line); border-radius: var(--sk-radius);
+  background:
+    linear-gradient(90deg, rgba(58, 71, 86, .3) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(0deg, rgba(58, 71, 86, .3) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--sk-bg0);
+}
+.sk-mapzoom-art .sk-mapsketch { width: 100%; height: auto; max-height: min(64vh, 620px); }
+.sk-mapzoom-info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sk-mapzoom-desc { font-size: 14px; line-height: 1.55; color: var(--sk-text); }
+.sk-mapzoom-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 600 12px/1.4 var(--sk-mono); color: var(--sk-muted); }
+.sk-mapzoom-meta .sk-mapcard-tag { margin-top: 0; font-family: var(--sk-font); }
+.sk-mapzoom-hint { font-size: 12px; color: var(--sk-dim); }
+.sk-mapzoom-sec { display: flex; flex-direction: column; gap: 6px; }
+.sk-mapzoom-h { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .02em; color: var(--sk-muted); }
+.sk-mapzoom-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; border-top: 1px solid var(--sk-line); }
+.sk-mapzoom-item, .sk-mapzoom-point { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; padding: 7px 0; border-bottom: 1px solid var(--sk-line); }
+.sk-mapzoom-item-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sk-mapzoom-item-text b { font-size: 13.5px; font-weight: 800; }
+.sk-mapzoom-item-text span { font-size: 12.5px; line-height: 1.45; color: var(--sk-muted); }
+/* 범례 견본: 약도와 같은 색 */
+.sk-ms-sw { width: 22px; height: 16px; margin-top: 2px; border-radius: 2px; }
+.sk-ms-sw--wall { background: #b7c3cf; }
+.sk-ms-sw--cover { background: #66778a; }
+.sk-ms-sw--deck { background: rgba(151, 170, 190, .16); box-shadow: inset 0 0 0 1px rgba(151, 170, 190, .4); }
+.sk-ms-sw--ramp { background: #4a6479; }
+.sk-ms-sw--water { background: #1c4a68; }
+.sk-ms-sw--mover { background: var(--sk-accent); }
+.sk-ms-sw--pad { background: var(--sk-ok); }
+.sk-ms-sw--portal { background: #c77dff; }
+.sk-ms-sw--site { background: rgba(232, 163, 61, .16); box-shadow: inset 0 0 0 2px var(--sk-accent); }
+.sk-ms-sw--check { background: rgba(61, 187, 120, .22); box-shadow: inset 0 0 0 2px var(--sk-ok); }
+.sk-ms-sw--finish { background: rgba(232, 163, 61, .3); box-shadow: inset 0 0 0 2px var(--sk-accent); }
+.sk-ms-sw--route { height: 0; margin-top: 9px; border-top: 2px dashed var(--sk-accent-hi); border-radius: 0; }
+.sk-ms-sw--owner, .sk-ms-sw--charterer, .sk-ms-sw--start, .sk-ms-sw--gate, .sk-ms-sw--badge { width: 14px; height: 14px; margin: 3px 4px 0; border-radius: 50%; }
+.sk-ms-sw--owner { background: var(--sk-owner); }
+.sk-ms-sw--charterer { background: var(--sk-charterer); }
+.sk-ms-sw--start { background: var(--sk-ok); }
+.sk-ms-sw--gate { background: #9bdc5a; }
+.sk-ms-sw--badge { background: #0b0f14; box-shadow: inset 0 0 0 2px var(--sk-accent); }
+.sk-mapzoom-no {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font: 800 11px/1 var(--sk-mono); color: var(--sk-accent-hi); background: #0b0f14; box-shadow: inset 0 0 0 1.5px var(--sk-accent);
+}
+.sk-mapzoom-no.is-site { border-radius: 2px; background: rgba(232, 163, 61, .16); }
+@media (max-width: 760px), (max-height: 520px) {
+  .sk-mapzoom { grid-template-columns: minmax(0, 1fr); }
+  .sk-mapzoom-art { position: static; }
+  .sk-mapzoom-art .sk-mapsketch { max-height: 52vh; }
+}
 
 /* ===================== 8. 방(대기실) ===================== */
 .sk-room-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
