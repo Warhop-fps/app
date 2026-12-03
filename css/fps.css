@@ -1111,7 +1111,7 @@ html[lang="en"] .sk-ts.is-mine::before { content: "YOUR TEAM"; }
 .sk-hp.is-crit .sk-hp-bar i { background: var(--sk-bad); }
 .sk-hp.is-dead { opacity: .55; }
 
-/* 버프·디버프 줄(좀비 모드, hud.set({ status })): 체력 칸 바로 위. 버프 = 빨간 테두리, 디버프 = 초록 테두리.
+/* 버프·디버프 줄(좀비 모드, hud.set({ status })): 체력 칸 바로 위. 버프 = 초록 테두리, 디버프 = 빨간 테두리(요청 2026-12-03, 예전에는 반대).
    겹 수·값은 오른쪽 위 숫자, 남은 시간은 아래 글자 + 지나간 만큼 시계 방향으로 어두워지는 부채꼴 + 줄어드는 막대(--f = 남은 비율) */
 .sk-status {
   position: absolute; left: 0; bottom: calc(100% + 8px); display: flex; flex-wrap: wrap-reverse; gap: 6px;
@@ -1119,12 +1119,12 @@ html[lang="en"] .sk-ts.is-mine::before { content: "YOUR TEAM"; }
 }
 .sk-hp.is-dead .sk-status { display: none; }
 .sk-st {
-  --st-c: #ff3b3b; position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  --st-c: #2fe06a; position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
   width: 38px; height: 44px; border: 2px solid var(--st-c); border-radius: 2px; background: rgba(11, 15, 20, .84);
   box-shadow: 0 0 7px color-mix(in srgb, var(--st-c) 45%, transparent); animation: sk-fade .15s ease-out;
 }
-.sk-st.is-buff { --st-c: #ff3b3b; }
-.sk-st.is-debuff { --st-c: #2fe06a; }
+.sk-st.is-buff { --st-c: #2fe06a; }
+.sk-st.is-debuff { --st-c: #ff3b3b; }
 .sk-st-ico { position: relative; z-index: 1; font-size: 20px; line-height: 1; }
 .sk-st.is-timed .sk-st-ico { margin-top: -9px; }
 .sk-st.is-timed::after {

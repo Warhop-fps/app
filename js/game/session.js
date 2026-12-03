@@ -1563,7 +1563,9 @@ export function createSession(options = {}) {
    */
   function positions() {
     const out = {};
-    if (current && current.localAlive) {
+    // 좀비 모드: 쓰러져 기어 다니는 사람의 자리도 싣는다(방장이 쓰러진 자리를 옮긴다, director readPositions)
+    const zombie = !!current && isZombieMode(current.mode);
+    if (current && (current.localAlive || (zombie && world.localCrawling))) {
       const lp = vec((call(world, 'getLocalState') || {}).pos);
       // yaw·slot·air: 좀비 모드의 방패(든 무기·바라보는 방향)와 공중 강타(점프 중)가 읽는다. 다른 모드는 x·y·z만 쓴다
       const ls = call(world, 'getLocalState') || {};
@@ -1572,7 +1574,7 @@ export function createSession(options = {}) {
     if (sync) {
       for (const id of sync.remoteIds()) {
         const r = sync.remote(id);
-        const p = r && r.state && r.state.alive !== false ? vec(r.state.pos) : null;
+        const p = r && r.state && (zombie || r.state.alive !== false) ? vec(r.state.pos) : null;
         if (p) out[id] = { x: p[0], y: p[1], z: p[2], yaw: r.state.yaw, slot: r.state.slot, air: r.state.onGround === false };
       }
     }
@@ -3465,6 +3467,8 @@ export function createSession(options = {}) {
       }
       if (!st) continue;
       st.alive = alive;
+      // 좀비 멀티: 쓰러진 자리가 있는 사람은 기어 다닌다(누운 몸이 그 사람 위치를 따라간다)
+      if (!alive && c.hview) { const hp = c.hview.players.find((p) => p.id === a.id); st.crawl = !!(hp && hp.connected && !hp.alive && hp.down); }
       st.name = a.name;
       st.team = a.team;
       st.avatar = avatarOf(a.id);

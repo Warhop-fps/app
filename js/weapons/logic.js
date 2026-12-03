@@ -137,6 +137,8 @@ export function createArsenal(opts = {}) {
    */
   const MOD_BASE = Object.freeze({ mag: 1, magAdd: 0, fire: 1, reload: 1, draw: 1, spread: 1, recoil: 1, reserve: 1, finiteMags: 0, nades: 0, thrift: 0, sideFire: 1, sideMag: 1, throwRecover: 1 });
   const mods = { ...MOD_BASE };
+  /** 탄약 무제한(연습장 설정): 쏘아도 탄창이, 던져도 투척 수량이 줄지 않는다. 배율(setMods)과 따로 둔다(좀비 모드 증강이 배율을 다시 걸어도 그대로) */
+  let infiniteAmmo = false;
   const pos = (v, d) => (Number.isFinite(v) && v > 0 ? v : d);
   /**
    * 배틀로얄 가방(setBag). 있으면 탄창 무기의 예비 탄과 투척 수량을 무기별 기록 대신 가방에서 읽고 쓰며, 부착물 스탯(탄창·반동·조준)을 얹는다.
@@ -550,7 +552,7 @@ export function createArsenal(opts = {}) {
     }
     const recoilAtShot = { yaw: recoil.yaw, pitch: recoil.pitch };
     // 탄 절약(좀비 모드 카드): 이 확률로 탄창이 줄지 않는다
-    if (!(mods.thrift > 0 && rng() < mods.thrift)) w.mag -= 1;
+    if (!infiniteAmmo && !(mods.thrift > 0 && rng() < mods.thrift)) w.mag -= 1;
     w.lastShotAt = time;
     lastShotAt = time;
     const shotIndex = Math.floor(w.shotIndex + EPS);
@@ -676,8 +678,10 @@ export function createArsenal(opts = {}) {
     const d = def(), w = wst();
     const kind = prime.kind;
     const t = kind === 'underhand' ? d.lob : d.throw;
-    if (bagCount(cur) != null) bag.useCount(cur, 1);
-    else w.count = Math.max(0, w.count - 1);
+    if (!infiniteAmmo) {
+      if (bagCount(cur) != null) bag.useCount(cur, 1);
+      else w.count = Math.max(0, w.count - 1);
+    }
     w.lastShotAt = time;
     prime = null;
     setState('throw', d.throwRecover * mods.throwRecover);   // 던진 뒤 딜레이(근력팔 증강이 줄인다)
@@ -1141,6 +1145,9 @@ export function createArsenal(opts = {}) {
     },
     setMods,
     getMods: () => ({ ...mods }),
+    /** 탄약 무제한을 켜고 끈다(연습장 설정). 켜면 든 무기의 탄창·수량을 채운다 */
+    setInfiniteAmmo: (on) => { infiniteAmmo = !!on; if (infiniteAmmo) { refillAmmo(); refillGrenades(); } },
+    getInfiniteAmmo: () => infiniteAmmo,
     refillAmmo,
     refillGrenades,
     addMagAmmo,

@@ -34,7 +34,7 @@ import { avatarIdOf, avatarHasIntel } from '../core/avatar-defs.js';
 import { DEFAULT_RULESET, normalizeRuleset, rulesetOf, pickableWeapons, isWeaponAllowed, shotTargets } from './modes.js';
 import { createDrops, DROP_RADIUS, DROP_MAX, SUPPLY_KINDS } from './drops.js';
 import { normalizeMission, placeMission } from './mission.js';
-import { missionCrowd, hordeTrain } from '../maps/collision.js';
+import { missionCrowd, hordeTrain, trainShift, trainRideM, inTrainCar, trainDropAt } from '../maps/collision.js';
 import { createBombView } from './bombview.js';
 import { createMultiKill, multiKillTier } from './multikill.js';
 import { isBackshot } from './backshot.js';
@@ -47,7 +47,7 @@ import { BR, BR_MOVE } from './br/rules.js';
 import { createRoyaleKit, supplyLabel } from './br/kit.js';
 import { MEDKIT } from './br/medkit.js';
 
-const STEEL_MATS = new Set(['steel', 'rust', 'deck', 'tank', 'pipe', 'container_red', 'yellow', 'white', 'glass', 'metal_dark']);
+const STEEL_MATS = new Set(['steel', 'rust', 'deck', 'tank', 'pipe', 'container_red', 'yellow', 'white', 'glass', 'metal_dark', 'paint_red', 'paint_white', 'paint_silver', 'char']);
 const SPECTATE_DELAY_MS = 1600;
 // 개인전 즉시 부활: 부활까지 이보다 적게 남으면 안내를 숨기고 E를 받지 않는다(방장은 500 ms 미만이면 거절, match.QUICK_RESPAWN_MIN_LEFT_MS)
 const QUICK_HIDE_MS = 700;
@@ -67,6 +67,8 @@ const FFA_KEYS = Object.freeze(['kills', 'rank', 'total', 'leaderName', 'leaderK
 const PART_RANK = Object.freeze({ head: 0, body: 1, legs: 2, hand: 3, foot: 4 });
 /** 움직이는 지형에 맞은 탄: 탄흔을 남기지 않는다(fx.impact) */
 const NO_DECAL = Object.freeze({ decal: false });
+/** 탄흔을 남기지 않을 충돌체: 움직이는 지형·열차(자리가 바뀌거나 사라진다)·부술 수 있는 물건(부서지면 탄흔만 떠 있다) */
+const noDecalOn = (c) => !!c && (!!c.dynamic || !!c.train || !!c.breakable);
 /** 산탄의 예광탄은 이만큼만 그린다. 판정과 탄착은 펠릿 전부 */
 const PELLET_TRACERS = 3;
 /** 동시에 시뮬레이션하는 다른 사람 수류탄 상한. 한 사람에 1개가 규칙이라 정상 경기는 닿지 않는다 */
@@ -418,7 +420,19 @@ function buildWorld(ctx, opts) {
 
   // 좀비 물량 막기(game/horde): 좀비·보스 그리기와 내 사격 판정. 판정 결과는 다른 사격처럼 'hitClaim'(victimId 'z12')으로 나간다
   // setVeil: 하드 고정 보스가 살아 있는 동안 안개 덮개를 씌운다(암흑 군주 = 검은 안개, 핵심 연구원 = 초록 독안개, renderer.js setVeil)
-  const horde = createHordeView({ THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o), setVeil: (kind, k) => { if (typeof R.setVeil === 'function') R.setVeil(kind, k); } });
+  const horde = createHordeView({
+    THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o), setVeil: (kind, k) => { if (typeof R.setVeil === 'function') R.setVeil(kind, k); },
+    // 무적 버프 효과를 붙일 몸의 화면 위치: 나는 내 발, 동료는 보간된 아바타 자리(살아 있을 때만)
+    playerPos: (id, me) => {
+      if (me) return local.spawned && local.alive ? player.state.pos : null;
+      const a = actors.get(String(id));
+      if (!a || !a.alive) return null;
+      const av = avatars.get(a.id);
+      return av ? av.pos : a.state ? a.state.pos : null;
+    },
+    // 부술 수 있는 물건 번호 → 맵의 그 물건(불붙은 자동차 불길·잿더미 연기 자리)
+    breakable: (i) => (map && map.breakables ? map.breakables[i] || null : null)
+  });
   // 좀비 물량 막기 증강의 내 화면 몫. nadeMulti = 한 번에 더 던지는 수류탄 수, nadeRadiusOf(owner) = 그 사람 수류탄의 폭발 반경 배율
   // sticky = C4, waveRange = 우클릭 검기 거리, autoAim = AI 안경의 전방 몸통 자동 조준
   const hordePerk = { speed: 1, pierce: 0, maxHp: 100, nadeMulti: 0, nadeRadiusOf: null, sticky: false, waveRange: 0, waveRangeOf: null, autoAim: false };
@@ -775,7 +789,9 @@ function buildWorld(ctx, opts) {
     built.setMoverClock(() => { const t = moverClock ? moverClock() : NaN; return Number.isFinite(t) ? t : clock; });
     built.setMoverBodies(doorBodies);
     bombView.load(built.data);
-    horde.setTrain(hordeTrain(built.data));      // 지하철처럼 열차가 드나드는 좀비 맵(아니면 null)
+    // 지하철처럼 열차가 드나드는 좀비 맵(아니면 null). 깰 수 있는 스크린 도어 문짝(breakable 중 열차 문간 충돌체)의 번호·자리를 함께 넘긴다
+    trainCfg = hordeTrain(built.data); trainSeen = null; trainOffs = null;
+    horde.setTrain(trainCfg, built.breakables.filter((b) => b.colliders.some((c) => c.train === 'door')).map((b) => ({ index: b.index, x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 })));
     props.load(built.data, built.colliders);     // 기다리지 않는다: 표시 전용이고 cannon-es는 CDN에서 온다
     if (nades) nades.dispose();
     nades = createGrenadeSystem({ world: built.world });
@@ -784,7 +800,7 @@ function buildWorld(ctx, opts) {
     simPaused = false; uiPaused = false; scoreboardOpen = false;
     controls = true; customHint = '';            // 이전 모드(멀티 teardown 등)가 남긴 설정을 지운다
     setHordeInteract(null);
-    local.spawned = false; local.alive = false; local.loadout = null;
+    local.spawned = false; local.alive = false; local.loadout = null; player.setCrawl(false);
     rnd.phase = null; rnd.timeLeftMs = null; rnd.alive = null; rnd.teamSize = null; rnd.score = { owner: 0, charterer: 0 }; rnd.round = 0; rnd.ffa = null; rnd.attack = null;
     respawn = null; quick = null; protectUntil = 0;
     syncQuickTouch(false);
@@ -821,6 +837,8 @@ function buildWorld(ctx, opts) {
     bombView.unload();
     horde.setActive(false);
     horde.setTrain(null);
+    trainCfg = null; trainSeen = null; trainOffs = null;
+    arsenal.setInfiniteAmmo(false);              // 연습장의 탄약 무제한은 그 판에서만
     setHordePerks(null);
     setRoyale(null);
     if (nades) { nades.dispose(); nades = null; }
@@ -834,7 +852,7 @@ function buildWorld(ctx, opts) {
     vm.setVisible(false);
     stopSound(emoteSnd); emoteSnd = null; emoteLocal = 0; emoteBlockUntil = 0;
     closeWheel();
-    local.spawned = false; local.alive = false;
+    local.spawned = false; local.alive = false; player.setCrawl(false);
     customHint = '';
     setHordeInteract(null);                      // 휴대폰 '살리기' 버튼도 숨긴다
     rnd.phase = null; rnd.timeLeftMs = null; rnd.ffa = null;
@@ -1284,6 +1302,8 @@ function buildWorld(ctx, opts) {
     rmbDown = false;   // 누른 채 죽었으면 부활하자마자 조준 사격을 이어 가지 않는다
     if (ctx.renderer.applyPendingQuality) ctx.renderer.applyPendingQuality();   // 미뤄 둔 자동 품질 변경은 죽었을 때 치른다
     player.kill(info || {});
+    // 좀비 멀티: 쓰러진 채 기어 다닌다(무기 없이 천천히, 시점은 내 몸 그대로). 무기 속도 배율은 쓰지 않는다
+    if (info && info.crawl && mode === 'zombie') { player.setCrawl(true); player.setSpeedScale(1); syncFrozen(); }
     vm.setVisible(false);
     if (ui) ui.scope.set(0);
     spec.id = null; spec.idx = 0; spec.name = '';
@@ -1617,7 +1637,7 @@ function buildWorld(ctx, opts) {
       }
       if (!muzzle) muzzle = m ? [m.x, m.y, m.z] : [eye[0] + d[0] * 0.6, eye[1] + d[1] * 0.6 - 0.1, eye[2] + d[2] * 0.6];
       if (fxKind !== 'flame' && i < PELLET_TRACERS) fx.tracer(muzzle, hit.point, fxKind);
-      if (hit.kind === 'world') fx.impact(hit.point, hit.normal, hit.mat, hit.collider && hit.collider.dynamic ? NO_DECAL : null);
+      if (hit.kind === 'world') fx.impact(hit.point, hit.normal, hit.mat, noDecalOn(hit.collider) ? NO_DECAL : null);
       else if (hit.kind === 'player') fx.impact(hit.point, [-d[0], -d[1], -d[2]], 'player');
       props.bulletHit(eye, d, hit.dist);
       if (!shown || (hit.kind === 'player' && shown.hit.kind !== 'player')) shown = { hit, d };
@@ -2087,6 +2107,7 @@ function buildWorld(ctx, opts) {
     // crouch → core 아바타가 앉은 자세로 그리고, 히트 대상(getTargets)에도 실린다. emote → core 아바타 리그가 재생
     const snap = { pos: p, yaw: num(s.yaw), pitch: num(s.pitch), alive, moving: !!s.moving, crouch, emote, slot: a.slot, weaponId: a.weaponId };
     const av = avatars.get(a.id);
+    if (av) av.crawl = !alive && !!s.crawl;   // 좀비 멀티에서 쓰러져 기어 다니는 몸: 가라앉지 않고 위치를 따라간다
     const now = performance.now();
     if (alive && (s.teleport || !a.alive || (av && av.death))) {
       avatars.teleport(a.id, snap, now);
@@ -2193,7 +2214,7 @@ function buildWorld(ctx, opts) {
         let n = o.normal ? arr3(o.normal) : null, mat = o.mat || null, moving = false;
         if (map) {
           const h = raycastWorld(map.world, [end[0] - d[0] * 0.3, end[1] - d[1] * 0.3, end[2] - d[2] * 0.3], d, 0.6);
-          if (h) { n = n || h.normal; mat = mat || h.mat; moving = !!(h.collider && h.collider.dynamic); }
+          if (h) { n = n || h.normal; mat = mat || h.mat; moving = noDecalOn(h.collider); }
         }
         if (n) fx.impact(end, n, mat || 'concrete', moving ? NO_DECAL : null);
       }
@@ -2353,6 +2374,26 @@ function buildWorld(ctx, opts) {
   let swordHold = null, swordLook = null;
   let hookPull = null, hookAt = 0;
   const hookFeet = { x: 0, y: 0, z: 0 };
+  // 지하철 열차(좀비 맵 horde.train): 방장이 보낸 단계 { state, ms, at = 받은 시각 }. 틱마다 객실 충돌체를 그 시각의 자리로 옮기고(map.setTrain),
+  // 떠나는 열차에 타 있으면 같이 실려 가다 맨 앞이 굴 끝에 닿을 때 굴 속에 내려진다(요청 2026-12-03, maps/collision.js trainRideM·trainDropAt). 좀비는 방장이 같은 규칙으로 옮긴다
+  let trainCfg = null, trainSeen = null, trainOffs = null;
+  function rideTrain() {
+    if (!trainCfg || !trainSeen) return;
+    const since = trainSeen.ms + (performance.now() - trainSeen.at);
+    map.setTrain(trainSeen.state, since);
+    const offs = trainCfg.tracks.map((tk) => trainShift(trainCfg, tk, trainSeen.state, since));
+    const prev = trainOffs;
+    trainOffs = trainSeen.state === 'depart' ? offs : null;
+    const st = player.state;
+    if (!prev || !trainOffs || !local.spawned || !(local.alive || st.crawl)) return;
+    trainCfg.tracks.forEach((tk, i) => {
+      const ride = trainRideM(trainCfg, tk);
+      if (Math.abs(prev[i]) >= ride || !inTrainCar(trainCfg, tk, prev[i], st.pos)) return;
+      if (Math.abs(offs[i]) < ride) { st.pos[0] += offs[i] - prev[i]; return; }
+      const at = trainDropAt(trainCfg, tk, st.pos, prev[i]);
+      player.teleport({ x: at[0], y: at[1], z: at[2] });
+    });
+  }
 
   function followHook(now) {
     const { pos, vel, returnMs } = hookPull;
@@ -2372,9 +2413,10 @@ function buildWorld(ctx, opts) {
     player.state.yaw = Math.atan2(-dx, -dz);
     player.state.pitch = clamp(Math.asin(dy / len), -1.45, 1.45);
   }
-  const localCanMove = () => !swordHold && !hookPull && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && local.alive && !(stunUntil > performance.now());
-  /** 무기 입력을 받을 수 있는가: 움직일 수 있고, 입력이 켜져 있고, 커서가 필요한 화면·이모트·휠이 없을 때 */
-  const localCanAct = () => localCanMove() && input.enabled && !(ui && ui.needsCursor()) && !emoteLocal && !wheel.open;
+  /** 내 몸을 움직일 수 있는가. 좀비 멀티에서 쓰러져 기어 다니는 동안(player.state.crawl)도 움직인다 */
+  const localCanMove = () => !swordHold && !hookPull && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && (local.alive || !!player.state.crawl) && !(stunUntil > performance.now());
+  /** 무기 입력을 받을 수 있는가: 살아서 움직일 수 있고, 입력이 켜져 있고, 커서가 필요한 화면·이모트·휠이 없을 때 */
+  const localCanAct = () => local.alive && localCanMove() && input.enabled && !(ui && ui.needsCursor()) && !emoteLocal && !wheel.open;
   /**
    * core 플레이어 틱이 이 틱보다 먼저 돈다(루프 순서 머리말). 스폰·페이즈가 바뀐 그 자리에서도 맞춰 두어야
    * 로드아웃 첫 틱에 Space를 누르고 있었다고 뛰거나 W 값을 받아 미끄러지지 않는다.
@@ -2394,6 +2436,7 @@ function buildWorld(ctx, opts) {
     if (!active || !map || simPaused) return;
     clock += dt;
     runScheduled();
+    if (mode === 'zombie') rideTrain();
     const st = player.state;
     // 회오리 보스(좀비 하드): 빨아들이는 바람에 끌려간다(horde view pullAt → player.setDrift, 다음 틱 이동에만 더한다). 그 밖에는 매 틱 없앤다
     if (typeof player.setDrift === 'function') player.setDrift(mode === 'zombie' && local.spawned && local.alive && !swordHold && !hookPull ? horde.pullAt(st.pos) : null);
@@ -2510,7 +2553,8 @@ function buildWorld(ctx, opts) {
       if (Math.abs(cam.fov - baseFov) > 1e-3) R.setFov(baseFov);
       input.setLookScale(1);
       if (ui) ui.scope.set(0);
-      if (local.spawned || observer) updateSpectate(dt);
+      // 기어 다니는 동안은 관전하지 않는다(카메라는 player.frame이 내 눈에 세운다)
+      if ((local.spawned || observer) && !player.state.crawl) updateSpectate(dt);
     }
     // 폭발 흔들림: 설정의 화면 흔들림 배율(0 끔 ~ 1 기본)만큼 더한다
     const sh = fx.getShake(), shk = num(settings.get('shake'), 1);
@@ -2720,6 +2764,8 @@ function buildWorld(ctx, opts) {
     setRound,
     setMode,
     setRuleset,
+    /** 연습장 설정의 탄약 무제한(쏘아도 탄창·투척 수량이 줄지 않는다). 맵을 내리면 꺼진다 */
+    setInfiniteAmmo: (on) => arsenal.setInfiniteAmmo(on),
     setRespawn,
     setQuickRespawn,
     setProtect,
@@ -2733,7 +2779,11 @@ function buildWorld(ctx, opts) {
      */
     hordePush: (view, t) => {
       horde.push(view, t, local.id);
-      map.setBroken(view && view.broken);   // 부서진 자판기는 감추고 충돌체를 끈다(새 판이면 되살린다)
+      map.setBroken(view && view.broken);   // 부서진 자판기·유리는 감추고 충돌체를 끈다(새 판이면 되살린다)
+      map.setCracks(view && view.cracked);  // 금 간 유리는 금 무늬를 보인다
+      // 지하철: 열차 단계를 받아 두고 객실·스크린 도어 문간 충돌체를 맞춘다(떠나는 열차는 틱마다 rideTrain이 옮기고 탄 나를 싣고 간다)
+      trainSeen = view && view.train ? { state: view.train.state, ms: Number(view.train.ms) || 0, at: performance.now() } : null;
+      map.setTrain(trainSeen ? trainSeen.state : 'gone', trainSeen ? trainSeen.ms : 0);
       const nextHook = local.spawned && local.alive && view?.projectiles?.find((p) => p.target === local.id);
       if (hookPull && !nextHook && local.alive && view?.phase === 'wave' && !simPaused) followHook(t);
       if (hookPull || nextHook) {
@@ -2875,6 +2925,8 @@ function buildWorld(ctx, opts) {
     get localId() { return local.id; },
     get localTeam() { return local.team; },
     get localAlive() { return local.spawned && local.alive; },
+    /** 좀비 멀티에서 쓰러져 기어 다니는 중(위치를 방장에게 계속 알린다) */
+    get localCrawling() { return local.spawned && !local.alive && !!player.state.crawl; },
     /** 마지막 킬까지 이어진 내 연속 킬 수(죽거나 판이 바뀌면 0). 5초가 지나도 다음 킬 전까지는 그대로다 */
     get multiKillCount() { return multiKill.count; },
     get paused() { return uiPaused; },

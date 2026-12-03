@@ -90,6 +90,7 @@ function makeNameTexture(name, team) {
 /* ---------------- 아바타 ---------------- */
 
 let lodSeed = 0;
+const CRAWLING = Object.freeze({ sink: 0, shown: true });
 
 class Avatar {
   constructor(id, opts, mgr) {
@@ -114,6 +115,7 @@ class Avatar {
     this.aiGlasses = false;
     this.death = null;             // { t, dir:[x,z] } 쓰러진 때와 방향(월드). 몸은 engine/corpse.js 시간표대로 누웠다가 가라앉아 숨는다
     this.corpse = { sink: 0, shown: true };
+    this.crawl = false;            // 좀비 멀티에서 쓰러져 기어 다니는 중: 누운 몸이 가라앉지 않고 위치를 따라간다(world setActorState)
     this.lastPos = null;
     this.vel = [0, 0];             // 로컬 속도(m/s, 부드럽게)
     this.isLocal = false;          // 3인칭 때의 내 몸
@@ -235,6 +237,7 @@ class Avatar {
     this.alive = true;
     this.death = null;
     this.crouch = 0;
+    this.crawl = false;
     this.crouchTarget = false;
     this.emoteCode = 0;
     if (this.body) this.body.revive();
@@ -260,8 +263,9 @@ class Avatar {
     const ct = this.crouchTarget ? 1 : 0, cstep = dt / PLAYER.CROUCH_TIME;
     if (!this.death) this.crouch = this.crouch < ct ? Math.min(ct, this.crouch + cstep) : Math.max(ct, this.crouch - cstep);
     const ck = this.crouch * this.crouch * (3 - 2 * this.crouch);
-    // 쓰러진 몸: 누운 채 잠깐 있다가 땅으로 가라앉고, 다 가라앉으면 부활할 때까지 숨긴다(살아 있는 사람처럼 보이지 않게)
-    const corpse = this.death ? corpseState(this.death.t, this.corpse) : null;
+    // 쓰러진 몸: 누운 채 잠깐 있다가 땅으로 가라앉고, 다 가라앉으면 부활할 때까지 숨긴다(살아 있는 사람처럼 보이지 않게).
+    // 기어 다니는 몸은 누운 채 보인다
+    const corpse = this.death ? (this.crawl ? CRAWLING : corpseState(this.death.t, this.corpse)) : null;
     this.root.position.set(this.pos[0], this.pos[1] - (corpse ? corpse.sink : 0), this.pos[2]);
     this.root.rotation.y = this.yaw;
 
