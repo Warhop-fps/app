@@ -124,8 +124,8 @@ const FAMILIES = [
   // 걷는 속도(move)와 버니합 상한(maxSpeed)이 같은 비율로 함께 오른다
   { key: 'limit', name: t('horde.card.limit'), icon: '🚀', stat: 'maxSpeed', also: 'move', vals: [0.08, 0.14, 0.22, 0.35], text: (v) => t('horde.cardDesc.limit', { pct: pc(v) }) },
   { key: 'leap', name: t('horde.card.leap'), icon: '🦘', stat: 'jump', vals: [0.09, 0.14, 0.21, 0.3], text: (v) => t('horde.cardDesc.leap', { pct: pc(v) }) },
-  // 수류탄 수는 이 증강으로만 는다(한 장마다 최대 수류탄 +10, 가득 채움, 여러 번 고를 수 있다). 예전 II~IV는 제안에 나오지 않는다(요청 2026-12-03)
-  { key: 'pouch', name: t('horde.card.pouch'), icon: '💣', stat: 'nades', vals: [10, 10, 10, 10], text: (v) => t('horde.cardDesc.pouch', { v: v }), instant: () => ({ nades: true }), only: 1, retire: [1, 2, 3] },
+  // 수류탄 수는 이 증강으로만 는다(한 장마다 최대 수류탄 +5, 가득 채움, 몇 번이든 다시 나오고 고를 수 있다). 예전 II~IV는 제안에 나오지 않는다(요청 2026-12-03)
+  { key: 'pouch', name: t('horde.card.pouch'), icon: '💣', stat: 'nades', vals: [5, 5, 5, 5], text: (v) => t('horde.cardDesc.pouch', { v: v }), instant: () => ({ nades: true }), only: 1, retire: [1, 2, 3] },
   // 넘치는 치유는 구급 상자의 기본 효과로 옮겼다. 예전 기록·전송 번호만 유지한다.
   { key: 'medic', name: t('horde.card.medic'), icon: '🩹', vals: [0, 0, 0, 0], text: () => t('horde.cardDesc.medic'), minTier: 1, only: 1, retire: [0, 1, 2, 3] },
   { key: 'kit', name: t('horde.card.kit'), icon: '🧪', stat: 'medHeal', vals: [5, 8, 12, 18], text: (v) => t('horde.cardDesc.kit', { v: v }) },

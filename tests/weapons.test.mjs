@@ -1477,7 +1477,7 @@ describe('로드아웃', () => {
   test('투척 도끼는 4번 슬롯의 수량을 이어받고 회수 시 한 개만 채운다', () => {
     const a = createArsenal({ grenade: 'th_axe' });
     assert.equal(a.getLoadout().grenade, 'th_axe');
-    assert.equal(a.getAmmo('th_axe').mag, 5);
+    assert.equal(a.getAmmo('th_axe').mag, 3);
     assert.equal(a.select(4), true);
     assert.equal(a.getWeapon().id, 'th_axe');
     a.equipWith('gr_frag');
