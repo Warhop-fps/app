@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!--
+  Date: 06NOV2026
+  Author: Minkyu Jung
+  Purpose: Warhop 운영 콘솔의 화면 틀. 게임과 따로 배포하는 관리자 전용 사이트(Cloudflare Pages 프로젝트 warhop-admin)다.
+           이 파일을 그대로 올리지 않는다. npm run build:admin(tools/build-admin.mjs)이 스크립트를 묶고 CSP·설정을 채워 dist-admin/에 만든다.
+-->
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <!-- admin:csp (빌드가 이 줄을 Content-Security-Policy meta로 바꾼다. 실제 응답 헤더는 _headers) -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Warhop 운영 콘솔</title>
+  <link rel="icon" href="img/brand-mark.png">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <div id="root" class="root" data-view="loading">
+    <div id="boot" class="boot" role="status"><span class="boot-dot" aria-hidden="true"></span>운영 콘솔을 여는 중…</div>
+
+    <div id="auth" class="auth" hidden></div>
+
+    <div id="app" class="app" hidden>
+      <aside class="sidebar" aria-label="주 메뉴">
+        <div class="sidebar-brand">
+          <img class="brand-mark" src="img/brand-mark.png" alt="" width="32" height="32">
+          <div class="brand-text"><span class="brand-name">Warhop</span><span class="brand-sub">운영 콘솔</span></div>
+        </div>
+        <nav><div id="nav" class="nav"></div></nav>
+        <p class="sidebar-foot">읽기·답하기·공지만 할 수 있어요</p>
+      </aside>
+      <div class="main-col">
+        <header class="topbar">
+          <div class="topbar-left">
+            <span class="crumb">운영 콘솔</span><span class="crumb-sep" aria-hidden="true">/</span><span id="page-title" class="crumb-current"></span>
+          </div>
+          <div class="topbar-right">
+            <button type="button" id="live-pill" class="live-pill" hidden></button>
+            <span class="env-badge" title="실제 서비스 데이터를 보고 있어요">운영</span>
+            <span id="who" class="who"></span>
+            <button type="button" id="logout" class="btn btn-ghost btn-sm">로그아웃</button>
+          </div>
+        </header>
+        <main id="main" class="content" tabindex="-1"></main>
+      </div>
+    </div>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript><p class="noscript">이 화면은 JavaScript가 필요해요.</p></noscript>
+  <!-- admin:config (빌드가 config.js 한 줄로 바꾼다) -->
+  <script src="../js/config.js"></script>
+  <!-- admin:entry (빌드가 묶은 스크립트로 바꾼다) -->
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
