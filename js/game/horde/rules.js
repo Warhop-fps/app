@@ -89,12 +89,13 @@ export const HORDE = Object.freeze({
  * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
  * birdDmg = 공중 자폭 새 피해 배율, birdsEveryStage = 새가 모든 스테이지에 나온다(1스테이지부터, 수는 max(1, 스테이지/10)),
  * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎이고 깨지는 한 방의 넘친 피해는 버린다)을 입고 나올 확률.
+ * noAir = 공중 적이 나오지 않는다(자폭 새·비행 좀비·하늘을 나는 보스), noFinal = 최종 보스 사신이 나오지 않는다(그 스테이지는 보통 스테이지가 된다).
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
  */
 export const HORDE_DIFFICULTY = Object.freeze({
-  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
-  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
-  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1, jump: 1.5, birdDmg: 2, birdsEveryStage: true, armorChance: 0.15, armorFrac: 0.5 })
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false }),
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1, jump: 1.5, birdDmg: 2, birdsEveryStage: true, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false })
 });
 export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
 /** 모르는 값은 normal */
@@ -298,11 +299,13 @@ export function bossHpMul(stage) {
 
 /**
  * 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0.
- * 하드(birdsEveryStage)는 모든 스테이지에 max(1, 스테이지/10)마리
+ * 하드(birdsEveryStage)는 모든 스테이지에 max(1, 스테이지/10)마리, 이지(noAir)는 나오지 않는다
  */
 export function birdsPerStage(stage, rules = HORDE) {
   const s = stageOf(stage);
-  if (difficultyOf(rules.difficulty).birdsEveryStage) return Math.max(1, Math.floor(s / rules.birdEvery));
+  const D = difficultyOf(rules.difficulty);
+  if (D.noAir) return 0;
+  if (D.birdsEveryStage) return Math.max(1, Math.floor(s / rules.birdEvery));
   return s < rules.birdFrom || s % rules.birdEvery !== 0 ? 0 : s / rules.birdEvery;
 }
 
@@ -320,14 +323,14 @@ export function birdTimes(stage, rules = HORDE) {
 
 /**
  * 이 스테이지에 나올 수 있는 좀비 종류와 비율. 새로 열린 종류는 처음 몇 스테이지 동안 비율을 조금 낮게 둔다.
- * 따로 내보내는 종류(scheduled, 공중 자폭 새)와 다른 난이도 전용 종류(difficulty, 하드의 독가스 좀비)는 넣지 않는다. → [{ type, weight }]
+ * 따로 내보내는 종류(scheduled, 공중 자폭 새)와 다른 난이도 전용 종류(difficulty, 하드의 독가스 좀비), 이지(noAir)의 날아다니는 종류는 넣지 않는다. → [{ type, weight }]
  */
 export function zombieMix(stage, difficulty = 'normal') {
   const s = stageOf(stage);
   const out = [];
   for (const id of ZOMBIE_IDS) {
     const t = ZOMBIE_TYPES[id];
-    if (s < t.from || t.scheduled || (t.difficulty && t.difficulty !== difficulty)) continue;
+    if (s < t.from || t.scheduled || (t.difficulty && t.difficulty !== difficulty) || (t.flying && difficultyOf(difficulty).noAir)) continue;
     const ramp = Math.min(1, 0.4 + (s - t.from) * 0.15);
     // 워커는 뒤로 갈수록 덜 나온다(빠르고 단단한 종류가 늘어난다)
     const w = id === 'walker' ? Math.max(3, t.weight - (s - 1) * 0.12) : t.weight * ramp;

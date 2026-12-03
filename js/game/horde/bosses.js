@@ -215,16 +215,18 @@ export const bossById = (id) => BY_ID.get(String(id)) || null;
 /**
  * 이번 보스 스테이지의 일반 보스 n마리(최종 보스·스테이지 고정 보스는 뽑지 않는다). 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(종류를 고루 돌게),
  * 한 스테이지 안에서도 서로 다른 보스로 고른다(종류보다 많이 필요하면 겹친다).
- * rng = 0..1 난수, recent = 최근에 나온 보스 id들(앞쪽이 최근)
+ * rng = 0..1 난수, recent = 최근에 나온 보스 id들(앞쪽이 최근), noFlying = 하늘을 나는 보스는 빼고 고른다(이지)
  */
 const REGULAR = BOSSES.filter((b) => !b.final && !b.stage);
-export function pickBosses(n, rng, recent = []) {
+const GROUNDED = REGULAR.filter((b) => !b.flying);
+export function pickBosses(n, rng, recent = [], { noFlying = false } = {}) {
+  const all = noFlying ? GROUNDED : REGULAR;
   const out = [];
   const avoid = new Set(recent.slice(0, Math.min(recent.length, 10 - n)));
   for (let i = 0; i < n; i++) {
-    let pool = REGULAR.filter((b) => !out.includes(b.id) && !avoid.has(b.id));
-    if (!pool.length) pool = REGULAR.filter((b) => !out.includes(b.id));
-    if (!pool.length) pool = REGULAR;
+    let pool = all.filter((b) => !out.includes(b.id) && !avoid.has(b.id));
+    if (!pool.length) pool = all.filter((b) => !out.includes(b.id));
+    if (!pool.length) pool = all;
     out.push(pool[Math.floor(rng() * pool.length) % pool.length].id);
   }
   return out;

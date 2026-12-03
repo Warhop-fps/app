@@ -307,9 +307,9 @@ export function createHorde(o = {}) {
 
   function buildQueue(stage) {
     const q = [];
-    // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나. 난이도에 고정된 보스는 그 스테이지에 나온다:
+    // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나(이지는 사신이 없어 보통 스테이지). 난이도에 고정된 보스는 그 스테이지에 나온다:
     // 홀로 나오는 보스(하드 36스테이지 암흑 군주)는 일반 보스 대신, extra 보스(하드 15스테이지 핵심 연구원)는 일반 보스와 함께
-    const final = FINAL_BOSS && isFinalStage(stage, R);
+    const final = FINAL_BOSS && !DIF.noFinal && isFinalStage(stage, R);
     const fixed = final ? null : stageBoss(stage, DIFF_ID);
     const nb = final || (fixed && !fixed.extra) ? 0 : bossCount(stage, R);
     const mix = zombieMix(stage, DIFF_ID);
@@ -319,7 +319,7 @@ export function createHorde(o = {}) {
     if (final) q.push({ boss: FINAL_BOSS.id });
     if (fixed) q.push({ boss: fixed.id });
     if (nb) {
-      const ids = pickBosses(nb, rng, S.recentBosses);
+      const ids = pickBosses(nb, rng, S.recentBosses, { noFlying: DIF.noAir });
       S.recentBosses = ids.concat(S.recentBosses).slice(0, 10);
       for (const id of ids) q.push({ boss: id });
     }
