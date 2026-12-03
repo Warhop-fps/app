@@ -16,7 +16,7 @@ alter table public.fps_players add constraint fps_players_honors_check
 
 -- 운영자가 줄 수 있는 특별 훈장 id. 새 특별 훈장을 만들면 js/account/titles.js와 여기를 함께 고친다(tests/titles.test.mjs가 맞춰 본다)
 create or replace function public.fps_honor_ok(p_honor text) returns boolean
-language sql immutable as $$
+language sql immutable set search_path = public as $$
   select p_honor in ('endless120')
 $$;
 

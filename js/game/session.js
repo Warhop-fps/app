@@ -1726,6 +1726,8 @@ export function createSession(options = {}) {
     const evs = [];
     const ffa = h.mode === 'ffa' || isZombieMode(h.mode);   // 좀비: 팀 없이 넣고, 늦게 온 사람은 다음 스테이지에 나온다
     for (const x of list) {
+      // 좀비: 이미 참가한 사람의 칭호가 뒤늦게(presence 갱신) 오거나 바뀌면 director에 알린다(칭호 피해 보너스, 연결된 사람이면 이벤트 없음)
+      if (h.members.has(x.id) && isZombieMode(h.mode)) { h.m.addPlayer({ id: x.id, name: x.name, ttl: titleOf(x.id) }); continue; }
       if (h.members.has(x.id) || banned.has(x.id) || (!ffa && !TEAM_IDS.includes(x.team))) continue;
       // FFA: 늦게 온 사람도 바로 참가(match가 죽은 상태로 넣고 respawnMs 뒤 spawn)
       const ev = h.m.addPlayer(ffa ? { id: x.id, name: x.name, ttl: titleOf(x.id) } : { id: x.id, name: x.name, team: x.team });   // ttl: 좀비 피해 보너스(director)

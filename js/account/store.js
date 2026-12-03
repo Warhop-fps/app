@@ -152,7 +152,7 @@ function mergeSecrets(a, b) {
  *  - 특별 훈장(honors): 서버 값(운영자만 바꾼다)
  *  - 생성일 : 더 이른 값
  */
-export function mergeProfiles(local, server, { dirty = false, keepNickname = false, serverPoints = true, pendingPoints = 0, serverHonors = true } = {}) {
+export function mergeProfiles(local, server, { dirty = false, keepNickname = false, serverPoints = true, pendingPoints = 0, serverHonors = true, serverLoadout = null } = {}) {
   const owned = normalizeOwned([...local.owned, ...server.owned]);
   const stats = {};
   for (const key of STAT_KEYS) stats[key] = Math.max(local.stats[key], server.stats[key]);
@@ -160,7 +160,8 @@ export function mergeProfiles(local, server, { dirty = false, keepNickname = fal
     nickname: keepNickname ? local.nickname : server.nickname || local.nickname,
     points: serverPoints ? clampPoints(server.points + (Number(pendingPoints) || 0)) : local.points,
     owned,
-    loadout: normalizeLoadout(dirty ? local.loadout : server.loadout, owned),
+    // serverLoadout: 서버가 보낸 거르기 전 장비. 칭호·대표 훈장을 서버 전적만이 아니라 합친 전적·honors로 거르려고 받는다(withTitles)
+    loadout: normalizeLoadout(dirty ? local.loadout : (serverLoadout && typeof serverLoadout === 'object' ? serverLoadout : server.loadout), owned),
     stats,
     secrets: mergeSecrets(local.secrets, server.secrets),
     // 특별 훈장은 서버 값이 기준이다(운영자가 주고 거둔다). 옛 서버처럼 honors를 모르면(serverHonors:false) 로컬 값

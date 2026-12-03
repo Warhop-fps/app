@@ -390,7 +390,7 @@ export function perkSummary(stats) {
   const add = (label, v, f) => { if (v) rows.push({ label, value: f(v) }); };
   const plus = (v) => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
   add(t('horde.perk.maxHp'), perkMaxHp(s) - 100, (v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`);
-  add(t('horde.perk.dmg'), s.dmg, plus); add(t('horde.perk.titleDmg'), s.titleDmg, plus); add(t('horde.perk.head'), s.head, plus); add(t('horde.perk.bodyPenalty'), s.bodyPenalty, (v) => `−${Math.round(v * 100)}%`); add(t('horde.perk.boss'), s.boss, plus); add(t('horde.perk.normalPenalty'), s.normalPenalty, (v) => `−${Math.round(v * 100)}%`);
+  add(t('horde.perk.dmg'), Math.round((s.dmg - (s.titleDmg || 0)) * 1000) / 1000, plus); add(t('horde.perk.titleDmg'), s.titleDmg, plus);   // 칭호 몫은 dmg에 들어 있으니 카드 몫과 나눠 보인다 add(t('horde.perk.head'), s.head, plus); add(t('horde.perk.bodyPenalty'), s.bodyPenalty, (v) => `−${Math.round(v * 100)}%`); add(t('horde.perk.boss'), s.boss, plus); add(t('horde.perk.normalPenalty'), s.normalPenalty, (v) => `−${Math.round(v * 100)}%`);
   add(t('horde.perk.fireRate'), s.fireRate, plus); add(t('horde.perk.reload'), s.reload, plus); add(t('horde.perk.mag'), s.mag, plus);
   add(t('horde.perk.reserve'), s.reserve, (v) => t('horde.perkVal.times', { v: fx(v) }));
   add(t('horde.perk.move'), s.move, plus); add(t('horde.perk.maxSpeed'), s.maxSpeed, plus);

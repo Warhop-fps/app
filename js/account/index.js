@@ -371,7 +371,7 @@ export function createAccount({
     const server = normalizeProfile({ ...src, nickname: src.name });
     const serverPoints = Number.isFinite(src.points);
     const merged = mergeProfiles(profile, server, {
-      dirty, keepNickname: !!pendingClaim, serverPoints, pendingPoints: pendingPoints(server.owned), serverHonors: Array.isArray(src.honors)
+      dirty, keepNickname: !!pendingClaim, serverPoints, pendingPoints: pendingPoints(server.owned), serverHonors: Array.isArray(src.honors), serverLoadout: src.loadout
     });
     const changed = !sameProfile(merged, profile);
     const ahead = !sameProgress(merged, server);

@@ -100,3 +100,22 @@ test('운영자 특별 훈장 id는 SQL(0008 fps_honor_ok)과 같다', async () 
   assert.deepEqual(ids, [...GRANT_IDS]);
   assert.match(sql, /'honors', v\.honors/, 'fps_get_profile이 honors를 돌려준다');
 });
+
+test('병합: 서버 전적이 낮아도 합친 전적으로 열린 칭호면 서버 장비의 칭호를 지킨다(검토 2026-12-03)', () => {
+  const local = normalizeProfile({ stats: { kills: 5000 }, loadout: { title: 'hero' } });
+  const rawLoadout = { title: 'hero', medals: ['hero'] };
+  const server = normalizeProfile({ stats: { kills: 10 }, loadout: rawLoadout });
+  assert.equal(server.loadout.title, '', '서버 값만으로는 걸러진다');
+  const merged = mergeProfiles(local, server, { dirty: false, serverLoadout: rawLoadout });
+  assert.equal(merged.stats.kills, 5000);
+  assert.equal(merged.loadout.title, 'hero');
+  assert.deepEqual(merged.loadout.medals, ['hero']);
+});
+
+test('좀비 능력치 요약: 칭호 피해는 카드의 모든 피해와 따로 한 번만 보인다', async () => {
+  const { playerPerks, perkSummary } = await import('../js/game/horde/cards.js');
+  const s = playerPerks([], 'endless120');
+  assert.equal(s.dmg, 0.1);
+  const rows = perkSummary(s);
+  assert.equal(rows.filter((r) => r.value === '+10%').length, 1, JSON.stringify(rows));
+});
