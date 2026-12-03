@@ -2705,7 +2705,6 @@ function buildWorld(ctx, opts) {
     pushLocal(v) { if (local.spawned && local.alive) player.push(v); },
     /** 총들의 탄창·예비 탄과 수류탄 채우기, 탄창에 탄 더하기(증강·보급) */
     refillAmmo: () => arsenal.refillAmmo(),
-    refillReserve: () => arsenal.refillReserve(),
     refillGrenades: () => arsenal.refillGrenades(),
     addMagAmmo: (n) => arsenal.addMagAmmo(n),
     /** 총의 예비 탄에 n발(최대까지, id를 안 주면 든 총) → 더한 수 */

@@ -510,7 +510,7 @@ describe('검토 뒤 고친 것', () => {
       getLocalState: () => ({ pos: [0, 0, 0], alive: true }),
       setHordePerks: (o) => a.setMods(o ? o.mods : null),
       refillGrenades: () => a.refillGrenades(),
-      refillReserve: () => a.refillReserve()
+      refillAmmo: () => a.refillAmmo()
     };
     const client = createHordeClient({ world, ui: fakeUi(), meId: 'me', solo: true, actions: { pick() {}, reroll() {}, loot() {} } });
     client.apply(view([player('me')]), [], 0);
@@ -519,6 +519,30 @@ describe('검토 뒤 고친 것', () => {
     assert.deepEqual([nade().mag, nade().magSize], [6, 6], '주머니 I: 최대 +5, 가득');
     client.apply(view([player('me', { cards: ['pouch1', 'c4'] })]), [], 0);
     assert.deepEqual([nade().mag, nade().magSize], [8, 8], 'C4도 수류탄 증강: 최대 +2, 가득');
+    client.dispose();
+  });
+
+  test('탄약 상자를 고르면 주·보조 총의 지금 탄창과 늘어난 예비 탄이 모두 가득 찬다', async (t) => {
+    const { createArsenal } = await import('../js/weapons/logic.js');
+    mockNow(t);
+    const a = createArsenal({ primary: 'ar_std', secondary: 'pt_std' });
+    const world = {
+      localAlive: true, on: () => () => {},
+      setHordePerks: (o) => a.setMods(o ? o.mods : null),
+      refillAmmo: () => a.refillAmmo(),
+      refillGrenades: () => a.refillGrenades()
+    };
+    const client = createHordeClient({ world, ui: fakeUi(), meId: 'me', solo: true, actions: { pick() {}, reroll() {} } });
+    client.apply(view([player('me')]), [], 0);
+    a.equipWith('ar_std', { mag: 4, reserve: 2 });
+    a.equipWith('pt_std', { mag: 3, reserve: 1 });
+    const before = a.getAmmo('ar_std').reserveMax;
+    client.apply(view([player('me', { cards: ['ammo2'] })]), [], 0);
+    for (const id of ['ar_std', 'pt_std']) {
+      const ammo = a.getAmmo(id);
+      assert.deepEqual([ammo.mag, ammo.reserve], [ammo.magSize, ammo.reserveMax], id);
+    }
+    assert.ok(a.getAmmo('ar_std').reserveMax > before, '최대 예비 탄도 늘었다');
     client.dispose();
   });
 
