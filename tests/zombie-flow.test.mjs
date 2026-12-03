@@ -238,7 +238,7 @@ describe('멀티 살리기', () => {
     const env = rig(t, { touchMode: true });
     env.apply([player('me'), downed('b', [1, 0, 0])]);
     env.frame();
-    assert.deepEqual(env.world.last('setHordeInteract'), { hint: '살리기 버튼을 3초 누르고 있으세요 · 🩹 구름', touch: true });
+    assert.deepEqual(env.world.last('setHordeInteract'), { hint: '살리기 버튼을 3초 누르고 있으세요 | 🩹 구름', touch: true });
     env.input.state.use = true;
     env.frame();
     assert.deepEqual(env.world.last('setHordeInteract'), { hint: '🩹 구름 살리는 중…', touch: true });
@@ -307,7 +307,7 @@ describe('살리기·쓰러짐 소식', () => {
     assert.equal(env.world.last('setLocalHp'), HORDE.reviveHp);
     const c = env.ui.hud.centers.at(-1);
     assert.equal(c.text, '다시 일어났어요!');
-    assert.equal(c.sub, '바다님이 살렸어요 · 2초 무적');
+    assert.equal(c.sub, '바다님이 살렸어요. 2초 무적');
     assert.equal(env.feed.at(-1), '🩹 바다님이 하늘님을 살렸어요');
     env.apply([player('me'), player('b'), player('c')], [{ type: 'revive', id: 'b', by: 'me' }]);
     assert.equal(env.ui.hud.callouts.at(-1), '🩹 구름님을 살렸어요');
@@ -320,7 +320,7 @@ describe('살리기·쓰러짐 소식', () => {
     const multi = rig(t);
     multi.apply([player('me'), player('b')]);
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me' }]);
-    assert.equal(multi.ui.hud.centers.at(-1).sub, '동료가 E 키를 3초 누르면 일어나요 · 아니면 다음 스테이지에');
+    assert.equal(multi.ui.hud.centers.at(-1).sub, '동료가 E 키를 3초 누르면 일어나요. 아니면 다음 스테이지에');
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me', stage: 30 }], { stage: 30 });
     assert.match(multi.ui.hud.centers.at(-1).sub, /라운드 자동 부활 없음/);
     assert.equal(multi.world.calls('killLocal').length, 1);
@@ -361,11 +361,11 @@ describe('탄창 줍기', () => {
     assert.deepEqual([env.world.ammo.ar_std.mag, env.world.ammo.ar_std.reserve], [30, 90], '주무기 가득');
     assert.deepEqual([env.world.ammo.pt_std.mag, env.world.ammo.pt_std.reserve], [12, 72], '보조무기도 가득');
     assert.equal(env.world.nades, 4);
-    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약 · 모든 총 탄 가득 · 💣 투척 장비 가득');
+    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약: 모든 총 탄 가득, 💣 투척 장비 가득');
     env.apply([player('me')], [loot(7)]);
     assert.equal(env.world.calls('refillAmmo').length, 1, '같은 이벤트는 한 번');
     env.apply([player('me')], [loot(8)]);
-    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약 · 모든 총 탄 가득', '수류탄이 이미 가득이면 알리지 않는다');
+    assert.equal(env.ui.hud.callouts.at(-1), '🧷 탄약: 모든 총 탄 가득', '수류탄이 이미 가득이면 알리지 않는다');
     env.apply([player('me')], [{ type: 'loot', id: 10, kind: 'mag', by: 'b' }]);
     assert.equal(env.world.calls('refillAmmo').length, 2, '남이 주운 탄창은 내 탄을 채우지 않는다');
   });

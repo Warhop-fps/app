@@ -56,8 +56,8 @@ const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 
 /* ---------------- 폭파 구역 ---------------- */
 
-const SITE_A = { id: 'A', name: 'A 구역 · 냉동 하역장', nameEn: 'Site A · Cold Dock', x: 15.5, y: 0, z: -19.5, w: 9, h: 3, d: 9 };
-const SITE_B = { id: 'B', name: 'B 구역 · 활어 수조동', nameEn: 'Site B · Live Tank Yard', x: 15.5, y: 0, z: 19.5, w: 9, h: 3, d: 9 };
+const SITE_A = { id: 'A', name: 'A 구역: 냉동 하역장', nameEn: 'Site A: Cold Dock', x: 15.5, y: 0, z: -19.5, w: 9, h: 3, d: 9 };
+const SITE_B = { id: 'B', name: 'B 구역: 활어 수조동', nameEn: 'Site B: Live Tank Yard', x: 15.5, y: 0, z: 19.5, w: 9, h: 3, d: 9 };
 
 /* ---------------- 도형 도우미 ---------------- */
 
@@ -437,26 +437,26 @@ const solids = [
 const SIGN_EN = {
   'A 냉동 하역장': 'A Cold Dock',
   'B 활어 수조동': 'B Live Tank Yard',
-  '← 얼음 부두 · A 구역': '← Ice Quay · Site A',
-  '경매 통로 · A / B': 'Auction Aisle · A / B',
-  '수조 골목 · B 구역 →': 'Tank Row · Site B →',
-  '← 얼음 부두 · 경매 통로 →': '← Ice Quay · Auction Aisle →',
-  '← 경매 통로 · 수조 골목 →': '← Auction Aisle · Tank Row →',
+  '← 얼음 부두 | A 구역': '← Ice Quay | Site A',
+  '경매 통로 | A / B': 'Auction Aisle | A / B',
+  '수조 골목 | B 구역 →': 'Tank Row | Site B →',
+  '← 얼음 부두 | 경매 통로 →': '← Ice Quay | Auction Aisle →',
+  '← 경매 통로 | 수조 골목 →': '← Auction Aisle | Tank Row →',
   'A 구역 쪽문 →': 'Site A Side Door →',
   '← B 구역 쪽문': '← Site B Side Door',
   '← 얼음 부두': '← Ice Quay',
   '← 수조 골목': '← Tank Row',
   'A 구역 →': 'Site A →',
   '← B 구역': '← Site B',
-  '← B 구역 · 경매 통로 · A 구역 →': '← Site B · Auction Aisle · Site A →',
+  '← B 구역 | 경매 통로 | A 구역 →': '← Site B | Auction Aisle | Site A →',
   '냉동 하역장 정문': 'Cold Dock Gate',
   '수조동 정문': 'Tank Yard Gate',
   '건어물 직판': 'Dried Fish Direct',
-  '젓갈 · 액젓': 'Salted Seafood',
-  '그물 · 어구': 'Nets & Tackle',
-  '대게 · 활어': 'Crab & Live Fish',
+  '젓갈, 액젓': 'Salted Seafood',
+  '그물, 어구': 'Nets & Tackle',
+  '대게, 활어': 'Crab & Live Fish',
   '횟감 포장': 'Sashimi To Go',
-  '저빙고 · 얼음 공급': 'Ice Store · Ice Supply',
+  '저빙고 | 얼음 공급': 'Ice Store | Ice Supply',
   '수조 기계실': 'Tank Plant Room',
   '제빙 공장': 'Ice Plant',
   '어구 창고': 'Tackle Store',
@@ -464,13 +464,13 @@ const SIGN_EN = {
   '냉동 차고': 'Reefer Garage',
   '경매 사무실': 'Auction Office',
   '활어차 주차장': 'Live Fish Truck Lot',
-  '오늘의 경매 05:30\n고등어 · 갈치 · 오징어': 'Today\'s Auction 05:30\nMackerel · Hairtail · Squid',
-  '경매 중\n17번 · 32번': 'Bidding\nLot 17 · Lot 32',
+  '오늘의 경매 05:30\n고등어, 갈치, 오징어': 'Today\'s Auction 05:30\nMackerel, Hairtail, Squid',
+  '경매 중\n17번, 32번': 'Bidding\nLot 17, Lot 32',
   '냉동 제어반\n−24.0 ℃': 'Freezer Control\n−24.0 °C',
-  '컨테이너 A-3 · 정상': 'Container A-3 · OK',
+  '컨테이너 A-3 | 정상': 'Container A-3 | OK',
   '수조 제어반\n수온 14.2 ℃': 'Tank Control\nWater 14.2 °C',
-  '산소 공급 · 정상': 'Oxygen Feed · OK',
-  '수산시장 경매 현황\nA 냉동 하역장 · B 활어 수조동': 'Fish Market Auction Board\nA Cold Dock · B Live Tank Yard',
+  '산소 공급 | 정상': 'Oxygen Feed | OK',
+  '수산시장 경매 현황\nA 냉동 하역장 | B 활어 수조동': 'Fish Market Auction Board\nA Cold Dock | B Live Tank Yard',
   '미끄럼 주의': 'Slippery Floor'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#18232d', fg = '#e8f1f7') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
@@ -532,12 +532,12 @@ const siteSigns = [
 
 const wayfinding = [
   // 스폰 앞 막이벽: 왼쪽이 북쪽이다
-  sign(-32.45, 2.5, -3.3, '-x', 3, 0.62, '← 얼음 부두 · A 구역'),
-  sign(-32.45, 2.5, 0, '-x', 3, 0.62, '경매 통로 · A / B'),
-  sign(-32.45, 2.5, 3.3, '-x', 3, 0.62, '수조 골목 · B 구역 →'),
+  sign(-32.45, 2.5, -3.3, '-x', 3, 0.62, '← 얼음 부두 | A 구역'),
+  sign(-32.45, 2.5, 0, '-x', 3, 0.62, '경매 통로 | A / B'),
+  sign(-32.45, 2.5, 3.3, '-x', 3, 0.62, '수조 골목 | B 구역 →'),
   // 마당에서 본 두 상가 벽: 세 길의 어귀
-  sign(-24.05, 3.4, -11, '-x', 4.6, 0.62, '← 얼음 부두 · 경매 통로 →'),
-  sign(-24.05, 3.4, 11, '-x', 4.6, 0.62, '← 경매 통로 · 수조 골목 →'),
+  sign(-24.05, 3.4, -11, '-x', 4.6, 0.62, '← 얼음 부두 | 경매 통로 →'),
+  sign(-24.05, 3.4, 11, '-x', 4.6, 0.62, '← 경매 통로 | 수조 골목 →'),
   // 정문 벽
   signA(-0.05, 2.6, -20.2, '-x', 3.2, 0.6, '냉동 하역장 정문'),
   signB(-0.05, 2.6, 20.2, '-x', 3.2, 0.6, '수조동 정문'),
@@ -549,16 +549,16 @@ const wayfinding = [
   // 수비 뒷길
   signA(22.05, 3.2, -7.5, '+x', 2.4, 0.6, 'A 구역 →'),
   signB(22.05, 3.2, 7.5, '+x', 2.4, 0.6, '← B 구역'),
-  sign(25.45, 2.5, 0, '+x', 4.4, 0.6, '← B 구역 · 경매 통로 · A 구역 →', '#ffd21f', '#111418')
+  sign(25.45, 2.5, 0, '+x', 4.4, 0.6, '← B 구역 | 경매 통로 | A 구역 →', '#ffd21f', '#111418')
 ];
 
 const names = [
   shop(-21, 3.7, -4.95, '+z', 3.8, 0.8, '건어물 직판', '#7a2f28'),
-  shop(-16.4, 3.7, -4.95, '+z', 3, 0.8, '젓갈 · 액젓', '#1b4332'),
-  shop(-19.4, 3.7, -17.05, '-z', 3.4, 0.8, '그물 · 어구'),
-  shop(-20.4, 3.7, 4.95, '-z', 3.6, 0.8, '대게 · 활어', '#7a2f28'),
+  shop(-16.4, 3.7, -4.95, '+z', 3, 0.8, '젓갈, 액젓', '#1b4332'),
+  shop(-19.4, 3.7, -17.05, '-z', 3.4, 0.8, '그물, 어구'),
+  shop(-20.4, 3.7, 4.95, '-z', 3.6, 0.8, '대게, 활어', '#7a2f28'),
   shop(-12.2, 3.7, 4.95, '-z', 3.2, 0.8, '횟감 포장'),
-  shop(1, 5.2, -4.95, '+z', 5.4, 0.9, '저빙고 · 얼음 공급'),
+  shop(1, 5.2, -4.95, '+z', 5.4, 0.9, '저빙고 | 얼음 공급'),
   shop(2, 4.8, 4.95, '-z', 3.6, 0.8, '수조 기계실', '#1b4332'),
   shop(-31.95, 4.8, -18, '+x', 4.2, 0.9, '제빙 공장'),
   shop(-31.95, 4.4, 18, '+x', 3.6, 0.8, '어구 창고', '#3b2a1a'),
@@ -571,16 +571,16 @@ const names = [
 
 const screens = [
   // 경매 통로: 저빙고 벽의 경매 안내판, 전광판 받침 위 전광판(양면)
-  sign(-3.6, 2.4, -4.95, '+z', 3.4, 1.4, '오늘의 경매 05:30\n고등어 · 갈치 · 오징어', '#06141c', '#9fe8ff'),
-  sign(12.25, 3.5, 0, '-x', 1.9, 1.5, '경매 중\n17번 · 32번', '#06141c', '#ffb340'),
+  sign(-3.6, 2.4, -4.95, '+z', 3.4, 1.4, '오늘의 경매 05:30\n고등어, 갈치, 오징어', '#06141c', '#9fe8ff'),
+  sign(12.25, 3.5, 0, '-x', 1.9, 1.5, '경매 중\n17번, 32번', '#06141c', '#ffb340'),
   // A: 냉동 제어반, 단말 탁자
   screen(18.2, 1.7, -22.95, '+z', '냉동 제어반\n−24.0 ℃', 1.7, 0.75),
-  screen(12.3, 1.45, -22.5, '+x', '컨테이너 A-3 · 정상', 1.5, 0.42, GREEN),
+  screen(12.3, 1.45, -22.5, '+x', '컨테이너 A-3 | 정상', 1.5, 0.42, GREEN),
   // B: 수조 제어반, 단말 탁자
   screen(18.2, 1.7, 22.95, '-z', '수조 제어반\n수온 14.2 ℃', 1.7, 0.75, '#ff8fb8'),
-  screen(12.3, 1.45, 22.5, '+x', '산소 공급 · 정상', 1.5, 0.42, '#ff8fb8'),
+  screen(12.3, 1.45, 22.5, '+x', '산소 공급 | 정상', 1.5, 0.42, '#ff8fb8'),
   // 경매 사무실 현황판
-  sign(41.55, 2.8, 0, '-x', 6, 1.9, '수산시장 경매 현황\nA 냉동 하역장 · B 활어 수조동', '#06141c', '#9fe8ff')
+  sign(41.55, 2.8, 0, '-x', 6, 1.9, '수산시장 경매 현황\nA 냉동 하역장 | B 활어 수조동', '#06141c', '#9fe8ff')
 ];
 
 const decorList = [
@@ -695,7 +695,7 @@ export default {
   id: 'fishmarket',
   name: '새벽 수산시장',
   nameEn: 'Dawn Fish Market',
-  desc: '얼음 부두 · 경매 통로 · 수조 골목 세 갈래 길이 나란히 달리는 새벽 수산시장에서, 구역마다 문 셋으로만 들어가는 냉동 하역장(A)과 활어 수조동(B)을 놓고 싸우는 폭파 미션 맵.',
+  desc: '얼음 부두, 경매 통로, 수조 골목 세 갈래 길이 나란히 달리는 새벽 수산시장에서, 구역마다 문 셋으로만 들어가는 냉동 하역장(A)과 활어 수조동(B)을 놓고 싸우는 폭파 미션 맵.',
   descEn: 'Bomb defusal at a harbor fish market at dawn: three parallel lanes — the ice quay, the auction aisle and tank row — lead to the cold dock (A) and the live tank yard (B), each entered through just three doors.',
   tag: '폭파 미션', tagEn: 'Bomb Defusal',
   size: { x: 84, z: 56 },
@@ -712,9 +712,9 @@ export default {
   },
   // 세 갈래 길과 길목(양 진영이 처음 부딪치는 자리). 엔진은 읽지 않고 도구(tools/lane-timing.mjs)와 시험이 쓴다
   lanes: [
-    { id: 'a', name: 'A 길 · 얼음 부두', nameEn: 'A Lane · Ice Quay', choke: { x: 0.2, z: -24.8 } },
-    { id: 'mid', name: '가운데 길 · 경매 통로', nameEn: 'Mid · Auction Aisle', choke: { x: 0, z: 0 } },
-    { id: 'b', name: 'B 길 · 수조 골목', nameEn: 'B Lane · Tank Row', choke: { x: 0.2, z: 24.8 } }
+    { id: 'a', name: 'A 길: 얼음 부두', nameEn: 'A Lane: Ice Quay', choke: { x: 0.2, z: -24.8 } },
+    { id: 'mid', name: '가운데 길: 경매 통로', nameEn: 'Mid: Auction Aisle', choke: { x: 0, z: 0 } },
+    { id: 'b', name: 'B 길: 수조 골목', nameEn: 'B Lane: Tank Row', choke: { x: 0.2, z: 24.8 } }
   ],
   spawns: {
     owner: attack.map((p) => ({ ...p })),

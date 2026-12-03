@@ -267,7 +267,7 @@ describe('무기 표(DESIGN 3.2)', () => {
       const text = d.stats.map((s) => `${s.label} ${s.value}`).join('\n');
       assert.ok(text.includes(`${d.mag} / ${d.premium ? '무제한' : d.reserve}`), `${id} 탄약`);
       assert.ok(text.includes(`머리 ${d.damage.head}`) && text.includes(`몸 ${d.damage.body}`) && text.includes(`다리 ${d.damage.legs}`), `${id} 피해`);
-      assert.ok(text.includes(`손·발 ${d.damage.hand}`), `${id} 손·발`);
+      assert.ok(text.includes(`손과 발 ${d.damage.hand}`), `${id} 손·발`);
       assert.ok(text.includes(`이동 ${Math.round(d.moveMul * 100)}%`), `${id} 이동`);
       if (d.falloff) assert.ok(text.includes(`${d.falloff.start}~${d.falloff.end} m → ${Math.round(d.falloff.min * 100)}%`), `${id} 감쇠`);
       else assert.ok(text.includes('감쇠 없음'), `${id} 감쇠 없음`);
@@ -285,7 +285,7 @@ describe('무기 표(DESIGN 3.2)', () => {
       const text = WEAPONS[id].stats.map((s) => s.value).join(' ');
       for (const k of ['slash', 'stab']) {
         const m = WEAPONS[id].melee[k];
-        assert.ok(text.includes(`${m.damage} · ${m.cooldown}초 · ${m.range} m`), `${id} ${k}`);
+        assert.ok(text.includes(`${m.damage} | ${m.cooldown}초 | ${m.range} m`), `${id} ${k}`);
       }
     }
     assert.ok(WEAPONS.ml_katana.stats.some((s) => s.label === '강타'));
@@ -297,7 +297,7 @@ describe('무기 표(DESIGN 3.2)', () => {
     assert.deepEqual(half.map((r) => r.id).sort(), [...SNIPER_IDS].sort());
     for (const r of half) {
       assert.equal(r.label, '반샷');
-      assert.ok(r.value.includes(`손·발 ${WEAPONS[r.id].damage.hand}`), r.id);
+      assert.ok(r.value.includes(`손과 발 ${WEAPONS[r.id].damage.hand}`), r.id);
       assert.ok(!r.value.includes('줌'), r.id);
     }
     for (const id of SNIPER_IDS) {
@@ -1671,7 +1671,7 @@ describe('MG-100 기관총(mg_m249, 좀비 전용)', () => {
 
   test('카드 문구가 표의 숫자와 같다', () => {
     const text = D.stats.map((s) => `${s.label} ${s.value}`).join('\n');
-    for (const want of ['100 / 200', '이동 70%', '750 rpm', '머리 90', '몸 22', '다리 16', '손·발 11', '25~70 m → 70%', '1.4배 · 이동 60%']) {
+    for (const want of ['100 / 200', '이동 70%', '750 rpm', '머리 90', '몸 22', '다리 16', '손과 발 11', '25~70 m → 70%', '1.4배 | 이동 60%']) {
       assert.ok(text.includes(want), want);
     }
   });

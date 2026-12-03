@@ -162,7 +162,7 @@ export default {
         return { roomOff: room.disabled, roomOn: room.getAttribute('aria-checked') === 'true', roomSub: room.querySelector('.sk-zpick-sub').textContent,
           note: note.hidden ? '' : note.textContent, focusRoom: document.activeElement === room };
       })()`);
-      t.check(!zp.roomOff && zp.roomOn && !zp.note && /로비에 바로 보이는 좀비 방을 만들어요 · 최대 4명/.test(zp.roomSub), '온라인이면 같이 하기가 켜져 있고 고른 채로 열린다', zp);
+      t.check(!zp.roomOff && zp.roomOn && !zp.note && /로비에 바로 보이는 좀비 방을 만들어요 \| 최대 4명/.test(zp.roomSub), '온라인이면 같이 하기가 켜져 있고 고른 채로 열린다', zp);
       t.check(zp.focusRoom, '시트를 열면 같이 하기에 포커스', zp);
       await t.shot('zombie-pick-online');
       await host.clickText('.sk-zpick .sk-btn', '확인');
@@ -256,7 +256,7 @@ export default {
         (err) => t.check(false, '손님의 탄창과 예비 탄이 최대까지 찬다', err.message));
       const gn = await guest.eval(`({ nade: __qa.arsenal.getAmmo('gr_frag'), callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent) })`);
       t.check(gn.nade.mag === gn.nade.magSize && gn.nade.magSize >= 1, '손님의 수류탄도 최대까지 찬다', gn.nade);
-      t.check(gn.callouts.some((x) => /모든 총 탄 가득 · 💣 투척 장비 가득/.test(x)), '손님 알림: 모든 총 탄 가득 · 투척 장비 가득', gn.callouts);
+      t.check(gn.callouts.some((x) => /모든 총 탄 가득, 💣 투척 장비 가득/.test(x)), '손님 알림: 모든 총 탄 가득 · 투척 장비 가득', gn.callouts);
 
       t.setSection('팀 레벨 업 → 둘 다 증강 · 고르는 사람은 무적이고 좀비가 노리지 않는다');
       await host.eval(FREEZE);
@@ -345,7 +345,7 @@ export default {
       t.check(Array.isArray(down.pos) && down.phase === 'wave', '좀비에게 쓰러진 자리(downPos)를 방장이 기억하고 경기는 이어진다', down);
       await guest.waitFor(`!__qa.world.localAlive`, 8000, { label: '손님 쓰러짐' }).then(() => t.check(true, '손님 화면도 쓰러진다'), (err) => t.check(false, '손님 화면도 쓰러진다', err.message));
       const gsub = await guest.waitFor(`/동료가 E 키를/.test(__qa.text('.sk-center-sub') || '') && __qa.text('.sk-center-sub')`, 3000, { label: '쓰러짐 안내' }).catch(() => '');
-      t.check(/동료가 E 키를 3초 누르면 일어나요 · 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 E 키를 3초 누르면 · 아니면 다음 스테이지', gsub);
+      t.check(/동료가 E 키를 3초 누르면 일어나요\. 아니면 다음 스테이지에/.test(gsub), '쓰러진 손님 안내: 동료가 E 키를 3초 누르면 · 아니면 다음 스테이지', gsub);
       await host.waitFor(`__qa.world.horde.downs.length === 1`, 4000, { label: '방장 화면의 쓰러진 동료 표시' });
       const mark = await host.eval(`({ downs: __qa.world.horde.downs, stats: __qa.world.horde.stats, team: [...document.querySelectorAll('.sk-hz-mate')].map((e) => e.textContent) })`);
       const md = mark.downs[0];
@@ -412,7 +412,7 @@ export default {
         () => t.check(true, `손님 화면도 그 자리에서 체력 ${HORDE.reviveHp}으로 일어난다`), (err) => t.check(false, '손님 화면도 일어난다', err.message));
       const gup = await guest.eval(`({ pos: __qa.ctx.player.state.pos.slice(), main: __qa.text('.sk-center-main'), sub: __qa.text('.sk-center-sub') })`);
       t.check(Math.hypot(gup.pos[0] - down.pos[0], gup.pos[2] - down.pos[2]) < 0.6, '쓰러진 자리에서 일어난다(다음 스테이지 스폰 자리가 아니다)', { pos: gup.pos, down: down.pos });
-      t.check(/다시 일어났어요!/.test(gup.main) && /방장님이 살렸어요 · 2초 무적/.test(gup.sub), '손님 안내: 다시 일어났어요! · 방장님이 살렸어요 · 2초 무적', gup);
+      t.check(/다시 일어났어요!/.test(gup.main) && /방장님이 살렸어요\. 2초 무적/.test(gup.sub), '손님 안내: 다시 일어났어요! · 방장님이 살렸어요 · 2초 무적', gup);
       const hcall = await host.eval(`({ callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent), downs: __qa.world.horde.downs.length, hint: __qa.text('.sk-hint') || '' })`);
       t.check(hcall.callouts.some((x) => /🩹 손님님을 살렸어요/.test(x)), '방장 알림: 🩹 손님님을 살렸어요', hcall.callouts);
       t.check(hcall.downs === 0 && !/살리/.test(hcall.hint), '살린 뒤 표식과 안내가 사라진다', hcall);

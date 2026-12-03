@@ -363,8 +363,8 @@ export function createFallbackHud(ctx) {
     if (perf.hidden) return;
     const info = ctx.renderer.info();
     const p = ctx.player.state.pos;
-    perf.textContent = `${Math.round(ctx.loop.fps)} fps · draw ${info.render.calls} · tri ${(info.render.triangles / 1000).toFixed(1)}k · ${ctx.renderer.quality}` +
-      (ctx.flags.debug ? ` · (${p[0].toFixed(1)}, ${p[1].toFixed(2)}, ${p[2].toFixed(1)})` : '');
+    perf.textContent = `${Math.round(ctx.loop.fps)} fps | draw ${info.render.calls} | tri ${(info.render.triangles / 1000).toFixed(1)}k | ${ctx.renderer.quality}` +
+      (ctx.flags.debug ? ` | (${p[0].toFixed(1)}, ${p[1].toFixed(2)}, ${p[2].toFixed(1)})` : '');
   }, 500);
 
   return {

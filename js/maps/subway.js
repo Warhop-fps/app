@@ -334,9 +334,9 @@ const decor = [
   ...[-1, 1].flatMap((s) => [-0.72, 0.72].map((o) => ({ type: 'pipe', from: [-HALF_X, TRACK_Y + 0.07, s * TRACK_C + o], to: [HALF_X, TRACK_Y + 0.07, s * TRACK_C + o], r: 0.05, mat: 'steel' }))),
   // 선로 벽(스크린 도어 너머) 광고판과 역 이름판: 열차가 떠나면 보인다
   ...[-1, 1].flatMap((s) => [
-    ['한빛 정형외과 · 2번 출구 50 m', 'Hanbit Orthopedics · Exit 2', '#e8f1f7', '#1f5f9e'],
+    ['한빛 정형외과 | 2번 출구 50 m', 'Hanbit Orthopedics | Exit 2', '#e8f1f7', '#1f5f9e'],
     ['여름 바다 열차 여행', 'Summer Sea Rail Trip', '#2f8fc4', '#ffffff'],
-    ['24시 방역 · 감염 의심 시 신고', '24h Disinfection · Report Infections', '#a3201b', '#fff3e6'],
+    ['24시 방역 | 감염 의심 시 신고', '24h Disinfection | Report Infections', '#a3201b', '#fff3e6'],
     ['강변 새 아파트 분양 중', 'Riverside Apartments Now Selling', '#f2c12e', '#1d1d1b']
   ].map(([text, textEn, bg, fg], i) => ({ type: 'sign', x: [-22, -13, 13, 22][i] * -s, y: 1.9, z: s * (HALL_Z - T / 2 - 0.03), rotY: s < 0 ? 0 : Math.PI, w: 3.6, h: 1.7, text, textEn, bg, fg }))),
   ...[-1, 1].map((s) => ({ type: 'sign', x: 0, y: 2.6, z: s * (HALL_Z - T / 2 - 0.03), rotY: s < 0 ? 0 : Math.PI, w: 5.2, h: 0.9, text: '한빛 Hanbit', textEn: 'Hanbit', bg: '#f4f4f0', fg: '#1f5f9e' })),
@@ -347,8 +347,8 @@ const decor = [
     return { type: 'sign', x, y: SD_TOP + 0.22, z: s * (EDGE - 0.16), rotY: s < 0 ? 0 : Math.PI, w: 0.7, h: 0.32, text: label, textEn: label, bg: '#2f9b3c', fg: '#ffffff' };
   })),
   // 무너진 서쪽 계단: 막이 판 안내, 매달린 계단 토막과 돌무더기에서 삐져나온 철근
-  { type: 'sign', x: -16.37, y: 0.7, z: 0, rotY: Math.PI / 2, w: 2.4, h: 0.45, text: '계단 붕괴 · 통행 금지', textEn: 'Stairs Collapsed · Keep Out', bg: '#f2c12e', fg: '#1d1d1b' },
-  { type: 'sign', x: -16.84, y: F + 0.6, z: 0, rotY: Math.PI / 2, w: 2.4, h: 0.4, text: '붕괴 위험 · 접근 금지', textEn: 'Collapse Hazard · Keep Back', bg: '#a3201b', fg: '#fff3e6' },
+  { type: 'sign', x: -16.37, y: 0.7, z: 0, rotY: Math.PI / 2, w: 2.4, h: 0.45, text: '계단 붕괴 | 통행 금지', textEn: 'Stairs Collapsed | Keep Out', bg: '#f2c12e', fg: '#1d1d1b' },
+  { type: 'sign', x: -16.84, y: F + 0.6, z: 0, rotY: Math.PI / 2, w: 2.4, h: 0.4, text: '붕괴 위험 | 접근 금지', textEn: 'Collapse Hazard | Keep Back', bg: '#a3201b', fg: '#fff3e6' },
   ...[[-25.2, 4.6, -1.1, -24.5, 3.7, -0.7], [-25.4, 4.6, 0.6, -24.9, 3.9, 1.2], [-25.9, 4.9, 0, -25.1, 4.3, 0.3],
     [-21, 0.5, -0.4, -20.3, 1.2, -0.1], [-23.4, 0.7, -1, -23.9, 1.5, -1.5], [-22.1, 0.4, 1.2, -21.6, 1.1, 1.8]]
     .map(([x0, y0, z0, x1, y1, z1]) => ({ type: 'pipe', from: [x0, y0, z0], to: [x1, y1, z1], r: 0.02, mat: 'rust' })),
@@ -356,25 +356,25 @@ const decor = [
   ...[0.96, 1.08].map((x) => ({ type: 'pipe', from: [x, CAR_TOP + 0.3, 1.02], to: [x, ROOF, 1.02], r: 0.025, mat: 'metal_dark' })),
   { type: 'pipe', from: [-HATCH, CAR_TOP + 0.02, -HATCH], to: [-1.15, CAR_TOP + 0.5, -HATCH], r: 0.03, mat: 'steel' },
   // 나가는 곳: 문간 위 안내, 통로 안 출구 번호판과 형광등
-  { type: 'sign', x: -HALL_X + T / 2 + 0.02, y: F + 3.75, z: EXIT_Z, rotY: Math.PI / 2, w: 3, h: 0.5, text: '나가는 곳 · 1번 출구', textEn: 'Way Out · Exit 1', bg: '#f2c12e', fg: '#1d1d1b' },
-  { type: 'sign', x: -34, y: F + 3.2, z: EZ1 - 0.02, rotY: Math.PI, w: 3.4, h: 0.6, text: '1번 출구 · 한빛시장 방면', textEn: 'Exit 1 · Hanbit Market', bg: '#f2c12e', fg: '#1d1d1b' },
+  { type: 'sign', x: -HALL_X + T / 2 + 0.02, y: F + 3.75, z: EXIT_Z, rotY: Math.PI / 2, w: 3, h: 0.5, text: '나가는 곳 | 1번 출구', textEn: 'Way Out | Exit 1', bg: '#f2c12e', fg: '#1d1d1b' },
+  { type: 'sign', x: -34, y: F + 3.2, z: EZ1 - 0.02, rotY: Math.PI, w: 3.4, h: 0.6, text: '1번 출구 | 한빛시장 방면', textEn: 'Exit 1 | Hanbit Market', bg: '#f2c12e', fg: '#1d1d1b' },
   { type: 'pipe', from: [-HALF_X, EXIT_TOP - 0.08, EXIT_Z], to: [-HALL_X - 0.2, EXIT_TOP - 0.08, EXIT_Z], r: 0.06, mat: 'neon_cyan' },
   { type: 'light', x: -35, y: EXIT_TOP - 0.4, z: EXIT_Z, color: '#fff4e0', intensity: 1.1, dist: 12 },
   // 1층 역 이름판(스크린 도어 머리판 위)과 타는 곳 안내
-  { type: 'sign', x: -10.5, y: 3.4, z: -EDGE + 0.2, rotY: 0, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
-  { type: 'sign', x: 10.5, y: 3.4, z: EDGE - 0.2, rotY: Math.PI, w: 6, h: 0.8, text: '한빛 환승역 · Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
+  { type: 'sign', x: -10.5, y: 3.4, z: -EDGE + 0.2, rotY: 0, w: 6, h: 0.8, text: '한빛 환승역 | Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
+  { type: 'sign', x: 10.5, y: 3.4, z: EDGE - 0.2, rotY: Math.PI, w: 6, h: 0.8, text: '한빛 환승역 | Hanbit', textEn: 'Hanbit Station', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'sign', x: 10.5, y: 3.4, z: -EDGE + 0.2, rotY: 0, w: 3.6, h: 0.6, text: '2호선 ← 시청 방면', textEn: 'Line 2 ← City Hall', bg: '#2f9b3c', fg: '#ffffff' },
   { type: 'sign', x: -10.5, y: 3.4, z: EDGE - 0.2, rotY: Math.PI, w: 3.6, h: 0.6, text: '2호선 → 강변 방면', textEn: 'Line 2 → Riverside', bg: '#2f9b3c', fg: '#ffffff' },
-  { type: 'sign', x: 17, y: 4.3, z: 0, rotY: -Math.PI / 2, w: 2.6, h: 0.5, text: '나가는 곳 · 역무실 ↑', textEn: 'Exit · Station Office ↑', bg: '#f2c12e', fg: '#1d1d1b' },
-  { type: 'sign', x: -16.5, y: 4.3, z: 0, rotY: Math.PI / 2, w: 3, h: 0.5, text: '계단 사용 불가 · 반대편 계단 이용', textEn: 'Stairs Closed · Use Far Stairs', bg: '#a3201b', fg: '#fff3e6' },
+  { type: 'sign', x: 17, y: 4.3, z: 0, rotY: -Math.PI / 2, w: 2.6, h: 0.5, text: '나가는 곳 | 역무실 ↑', textEn: 'Exit | Station Office ↑', bg: '#f2c12e', fg: '#1d1d1b' },
+  { type: 'sign', x: -16.5, y: 4.3, z: 0, rotY: Math.PI / 2, w: 3, h: 0.5, text: '계단 사용 불가 | 반대편 계단 이용', textEn: 'Stairs Closed | Use Far Stairs', bg: '#a3201b', fg: '#fff3e6' },
   { type: 'sign', x: 0, y: 2.75, z: -E - 0.22, rotY: Math.PI, w: 1.6, h: 0.35, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
   // 2층 안내
   { type: 'sign', x: -9.5, y: F + 2.6, z: -6.5, rotY: 0, w: 2, h: 0.45, text: '역무실', textEn: 'Station Office', bg: '#20323f', fg: '#ffffff' },
-  { type: 'sign', x: 10, y: F + 3, z: -Z_IN + 0.06, rotY: 0, w: 3.4, h: 0.6, text: '개찰구 · 타는 곳 ↓', textEn: 'Gates · Platforms ↓', bg: '#1f5f9e', fg: '#ffffff' },
-  { type: 'sign', x: 21, y: F + 2.6, z: -Z_IN + 0.06, rotY: 0, w: 4.2, h: 0.5, text: '승차권 발매 · 교통카드 충전', textEn: 'Tickets · Card Top-up', bg: '#f2f2ee', fg: '#20323f' },
+  { type: 'sign', x: 10, y: F + 3, z: -Z_IN + 0.06, rotY: 0, w: 3.4, h: 0.6, text: '개찰구 | 타는 곳 ↓', textEn: 'Gates | Platforms ↓', bg: '#1f5f9e', fg: '#ffffff' },
+  { type: 'sign', x: 21, y: F + 2.6, z: -Z_IN + 0.06, rotY: 0, w: 4.2, h: 0.5, text: '승차권 발매 | 교통카드 충전', textEn: 'Tickets | Card Top-up', bg: '#f2f2ee', fg: '#20323f' },
   { type: 'sign', x: -22.75, y: F + 2.2, z: -Z_IN + 0.06, rotY: 0, w: 2.4, h: 0.5, text: '안내', textEn: 'Information', bg: '#2f9b3c', fg: '#ffffff' },
   { type: 'sign', x: 0, y: F + 2.75, z: -E - 0.22, rotY: Math.PI, w: 1.6, h: 0.35, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
-  { type: 'sign', x: 0, y: F + 3, z: Z_IN - 0.06, rotY: Math.PI, w: 5, h: 0.6, text: '대합실 · 1번 출구 →', textEn: 'Concourse · Exit 1 →', bg: '#1f5f9e', fg: '#ffffff' },
+  { type: 'sign', x: 0, y: F + 3, z: Z_IN - 0.06, rotY: Math.PI, w: 5, h: 0.6, text: '대합실 | 1번 출구 →', textEn: 'Concourse | Exit 1 →', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'banner', x: -28.5, y: F + 2.2, z: 0, rotY: Math.PI / 2, w: 2.6, h: 1, text: '운행 중단', textEn: 'Out of Service', bg: '#a3201b', fg: '#fff3e6' },
   // 조명: 1층·2층 실제 조명 넷씩, 천장 형광등 띠(2층은 남은 남북 턱 밑)
   ...[-18, -6, 6, 18].map((x) => ({ type: 'light', x, y: SLAB_B - 0.3, z: 0, color: '#e9f3ff', intensity: 1.4, dist: 16 })),

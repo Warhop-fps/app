@@ -1958,7 +1958,7 @@ describe('로비 메타', () => {
     assert.equal(room.ruleset, 'knife');
     assert.equal(room.mapId, 'dojo');
     assert.equal(room.players, 3);
-    assert.equal(ruleBadge(room.ruleset, room.mode), '칼전 · 개인전');
+    assert.equal(ruleBadge(room.ruleset, room.mode), '칼전 | 개인전');
   });
 
   test('규칙이 없는 옛 항목은 클래식으로 읽는다', () => {
@@ -1972,8 +1972,8 @@ describe('로비 메타', () => {
     assert.equal(packRoomKind('team', undefined), 'team');
     const old = readLobbyEntry({ roomId: 'r', name: 'n', mapId: 'jetty', hostId: 'h', hostName: 'x', players: 1, max: 4, status: 'waiting', term: 1, mode: 'team' });
     assert.equal(old.ruleset, 'classic');
-    assert.equal(ruleBadge(undefined, undefined), '클래식 · 팀전');
-    assert.equal(ruleBadge('없는규칙', 'ffa'), '클래식 · 개인전');
+    assert.equal(ruleBadge(undefined, undefined), '클래식 | 팀전');
+    assert.equal(ruleBadge('없는규칙', 'ffa'), '클래식 | 개인전');
   });
 
   test('개인전 목표 킬은 mode 값 넷째 칸으로 오가고, 셋째 칸까지만 읽던 클라이언트도 비밀번호 여부를 그대로 읽는다', () => {
@@ -2001,8 +2001,8 @@ describe('로비 메타', () => {
     const room = readLobbyEntry(copy(entry));
     assert.equal(room.killTarget, 12);
     assert.equal(room.locked, true);
-    assert.equal(ruleBadge(room.ruleset, room.mode, room.killTarget), '클래식 · 개인전 · 12킬');
-    assert.equal(ruleBadge('knife', 'team', 12), '칼전 · 팀전', '팀전 배지에는 붙이지 않는다');
+    assert.equal(ruleBadge(room.ruleset, room.mode, room.killTarget), '클래식 | 개인전 | 12킬');
+    assert.equal(ruleBadge('knife', 'team', 12), '칼전 | 팀전', '팀전 배지에는 붙이지 않는다');
   });
 
   test('채널 이름은 consts.NET에서 온다', () => {
@@ -2365,9 +2365,9 @@ describe('로비·대기실 화면', () => {
       ]
     });
     const badges = lobby.el.all((k) => k.classList.contains('sk-mode-badge')).map((k) => k.textContent);
-    assert.deepEqual(badges, ['칼전 · 개인전 · 20킬', '클래식 · 팀전', '클래식 · 개인전 · 10킬'], '목표 킬을 고른 적이 없는 개인전 방은 20킬');
+    assert.deepEqual(badges, ['칼전 | 개인전 | 20킬', '클래식 | 팀전', '클래식 | 개인전 | 10킬'], '목표 킬을 고른 적이 없는 개인전 방은 20킬');
     const maps = lobby.el.all((k) => k.classList.contains('sk-room-map')).map((k) => k.textContent);
-    assert.equal(maps[0], '빨랫줄 옥상 · 칼전 전용');
+    assert.equal(maps[0], '빨랫줄 옥상 | 칼전 전용');
 
     byText(lobby.el, '방 만들기')[0].fire('click');
     const form = lobby.el.all((k) => k.tagName === 'FORM')[0];
@@ -2401,7 +2401,7 @@ describe('로비·대기실 화면', () => {
     assert.equal(field.hidden, true, '팀전에서는 숨긴다');
     form.all((k) => k.getAttribute('data-mode') === 'ffa')[0].fire('click');
     assert.equal(field.hidden, false);
-    assert.ok(form.textContent.includes('모두가 적 · 20킬'));
+    assert.ok(form.textContent.includes('모두가 적 | 20킬'));
     assert.equal(aria('목표 킬 늘리기').disabled, true, '20킬이 끝');
     aria('목표 킬 줄이기').fire('click');
     assert.ok(killField().textContent.includes('19킬'));
@@ -2473,7 +2473,7 @@ describe('로비·대기실 화면', () => {
     assert.equal(chat.scope(), 'all');
     chat.setScope('team');
     assert.equal(chat.scope(), 'all', '팀 채팅을 고를 수 없는 경기에서는 늘 전체');
-    assert.equal(field.placeholder, 'Enter 보내기 · Esc 닫기');
+    assert.equal(field.placeholder, 'Enter 보내기 | Esc 닫기');
 
     // 새 경기는 전체부터
     chat.update({ teamChat: true });
@@ -2503,11 +2503,11 @@ describe('로비·대기실 화면', () => {
     const kills = () => ctx.emitted.filter((e) => e.name === 'room:killTarget').map((e) => e.payload.killTarget);
     assert.equal(box().hidden, false);
     assert.equal(picker().hidden, false);
-    assert.ok(room.el.textContent.includes('개인전 · 20킬'), '모드 칩');
+    assert.ok(room.el.textContent.includes('개인전 | 20킬'), '모드 칩');
     assert.equal(aria('목표 킬 늘리기').disabled, true, '20킬이 끝');
 
     exact('10킬').fire('click');
-    assert.ok(room.el.textContent.includes('개인전 · 10킬'), '누르면 바로 보인다');
+    assert.ok(room.el.textContent.includes('개인전 | 10킬'), '누르면 바로 보인다');
     aria('목표 킬 줄이기').fire('click');
     exact('5킬').fire('click');
     assert.equal(aria('목표 킬 줄이기').disabled, true, '5킬이 끝');
@@ -2692,7 +2692,7 @@ describe('로비·대기실 화면', () => {
     assert.ok(sheet.textContent.includes('좀비 물량 막기'));
     assert.equal(emitted.length, 0, '시트를 여는 것만으로는 아무 데도 가지 않는다');
     const opt = (text) => byText(sheet, text)[0];
-    assert.ok(opt('같이 하기 · 공개 방 만들기').textContent.includes('로비에 바로 보이는 좀비 방을 만들어요 · 최대 4명'));
+    assert.ok(opt('같이 하기: 공개 방 만들기').textContent.includes('로비에 바로 보이는 좀비 방을 만들어요 | 최대 4명'));
     assert.ok(opt('혼자 하기').textContent.includes('증강을 고르는 동안 게임이 멈춰요'));
     assert.equal(opt('같이 하기').getAttribute('aria-checked'), 'true', '처음에는 같이 하기를 고른 채로 연다');
     assert.equal(opt('같이 하기').getAttribute('data-autofocus'), '', '처음 포커스는 같이 하기');

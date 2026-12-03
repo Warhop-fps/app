@@ -147,7 +147,7 @@ export function createMyPage(ctx) {
       h('div', { class: 'sk-my-secrethead' },
         h('b', { text: map ? loc(map, 'name') : mapId }),
         h('span', { class: 'sk-my-secretcount', text: total != null ? `${n} / ${total}` : t('account.secretCount', { n }) })),
-      names.length ? h('p', { class: 'sk-my-secretnames', text: names.join(' · ') }) : null);
+      names.length ? h('p', { class: 'sk-my-secretnames', text: names.join(', ') }) : null);
   }
 
   function renderSecrets(secrets) {

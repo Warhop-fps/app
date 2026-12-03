@@ -97,8 +97,8 @@ const REWARD = Object.freeze({
 const TEAM_RESULT = Object.freeze({
   ruleset: 'classic', winner: 'owner', score: { owner: 3, charterer: 2 }, myTeam: 'owner', mapId: 'alley', meId: 'me', reward: REWARD,
   rounds: [
-    { winner: 'owner', reason: '섬멸' }, { winner: 'charterer', reason: '시간 종료 · 생존자 수' }, { winner: 'owner', reason: '섬멸' },
-    { winner: 'charterer', reason: '섬멸' }, { winner: 'owner', reason: '시간 종료 · 체력 합' },
+    { winner: 'owner', reason: '섬멸' }, { winner: 'charterer', reason: '시간 종료: 생존자 수' }, { winner: 'owner', reason: '섬멸' },
+    { winner: 'charterer', reason: '섬멸' }, { winner: 'owner', reason: '시간 종료: 남은 체력' },
   ],
   players: TEAM_STATS, mvp: { id: 'me', name: NICK_LONG, team: 'owner', kills: 12, deaths: 4, head: 6 },
   backLabel: '다시 하기', lobbyLabel: '메뉴로',

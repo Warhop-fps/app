@@ -12,7 +12,7 @@ export default {
   'net.unknownTransport': ['모르는 전송 방식입니다: {transport}', 'Unknown transport: {transport}'],
   'net.relayUrlMissing': ['중계 서버 주소(relay.url)가 없습니다', 'Relay server URL (relay.url) is missing'],
   'net.supabaseMissing': ['Supabase 접속 정보(url, key)가 없습니다', 'Supabase connection info (url, key) is missing'],
-  'net.badPlayerId': ['playerId는 영문·숫자·_- 1~40자', 'playerId must be 1-40 chars of letters, digits, _ or -'],
+  'net.badPlayerId': ['playerId는 영문, 숫자, _- 1~40자', 'playerId must be 1-40 chars of letters, digits, _ or -'],
   'net.defaultPlayer': ['플레이어-{id}', 'Player-{id}'],
   'net.supabaseNeeded': ['Supabase url/key가 필요합니다', 'Supabase url/key is required'],
   'net.realtimeConnectFail': ['Realtime 서버에 연결하지 못했습니다', 'Couldn\'t connect to the Realtime server'],

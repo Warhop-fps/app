@@ -47,7 +47,7 @@ for (const [id, map] of Object.entries(BOMB)) {
     assert.deepEqual(m.sites.map((s) => s.id), ['A', 'B']);
     for (const s of m.sites) {
       assert.ok(s.w >= 7 && s.w <= 10 && s.d >= 7 && s.d <= 10, `${s.id} is ${s.w} x ${s.d} m`);
-      assert.match(s.name, new RegExp(`^${s.id} 구역 · `));
+      assert.match(s.name, new RegExp(`^${s.id} 구역: `));
     }
     assert.equal(m.attack.length, 5);
     assert.equal(m.defense.length, 5);

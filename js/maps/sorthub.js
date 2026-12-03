@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 택배 분류 센터(Parcel Hub). 야간 택배 분류장의 좁은 2층 맵으로, 양쪽 하역 도크 사이 랙 통로 셋과 2층 통로를 화물 승강기·셔터·무인 대차가 쉬지 않고 가로지른다.
+ * Purpose: 택배 분류 센터(Parcel Hub). 야간 택배 분류장의 좁은 2층 맵으로, 양쪽 하역 도크 사이 랙 통로 셋과 2층 통로를 화물 승강기, 셔터, 무인 대차가 쉬지 않고 가로지른다.
  */
 import { TEAMS } from '../core/consts.js';
 import { box, stairs, doorwayWall, rotate180 } from './kit.js';
@@ -418,8 +418,8 @@ const labelled = (t) => [
   plate('+x', -4, -13.5, 1.9, 1.8, 0.5, t.storeNorth),
   plate('-z', 12, -6, 1.9, 2, 0.5, t.storeSouth),
   // 승강기와 셔터 주의
-  caution('-x', -11, 10.7, 2, 1.9, 0.5, '화물 승강기 · 탑승 주의'),
-  caution('+x', -16, 0, 3.25, 2.6, 0.55, '셔터 작동 중 · 끼임 주의')
+  caution('-x', -11, 10.7, 2, 1.9, 0.5, '화물 승강기 | 탑승 주의'),
+  caution('+x', -16, 0, 3.25, 2.6, 0.55, '셔터 작동 중 | 끼임 주의')
 ];
 
 /** 도크 벽 안쪽의 팀 색 깃발. 스폰에서 바로 보인다 */
@@ -476,23 +476,23 @@ const SIGN_EN = {
   '분류 처리량\n시간당 12,480건': 'Sort Throughput\n12,480 / hr',
   '오분류율 0.3 %\n야간조 가동 중': 'Missort Rate 0.3 %\nNight Shift Active',
   'A-1 수도권': 'A-1 Capital Area',
-  'A-2 강원·충청': 'A-2 Gangwon·Chungcheong',
-  '← 계단 · 북쪽 통로': '← Stairs · North Walkway',
-  '남쪽 통로 · 승강기 →': 'South Walkway · Lift →',
-  '도크 1 · 2': 'Dock 1 · 2',
-  '도크 3 · 4': 'Dock 3 · 4',
+  'A-2 강원, 충청': 'A-2 Gangwon, Chungcheong',
+  '← 계단 | 북쪽 통로': '← Stairs | North Walkway',
+  '남쪽 통로 | 승강기 →': 'South Walkway | Lift →',
+  '도크 1, 2': 'Dock 1, 2',
+  '도크 3, 4': 'Dock 3, 4',
   '투입 대기 37건': 'Infeed Queue 37',
   '대차 충전 87 %': 'Cart Charge 87 %',
   '분실물 보관실': 'Lost Parcels',
   '반품 구역': 'Returns',
-  '화물 승강기 · 탑승 주의': 'Freight Lift · Watch Your Step',
-  '셔터 작동 중 · 끼임 주의': 'Shutter in Use · Pinch Hazard',
+  '화물 승강기 | 탑승 주의': 'Freight Lift | Watch Your Step',
+  '셔터 작동 중 | 끼임 주의': 'Shutter in Use | Pinch Hazard',
   'B-1 영남': 'B-1 Yeongnam',
-  'B-2 호남·제주': 'B-2 Honam·Jeju',
-  '← 계단 · 남쪽 통로': '← Stairs · South Walkway',
-  '북쪽 통로 · 승강기 →': 'North Walkway · Lift →',
-  '도크 5 · 6': 'Dock 5 · 6',
-  '도크 7 · 8': 'Dock 7 · 8',
+  'B-2 호남, 제주': 'B-2 Honam, Jeju',
+  '← 계단 | 남쪽 통로': '← Stairs | South Walkway',
+  '북쪽 통로 | 승강기 →': 'North Walkway | Lift →',
+  '도크 5, 6': 'Dock 5, 6',
+  '도크 7, 8': 'Dock 7, 8',
   '투입 대기 52건': 'Infeed Queue 52',
   '대차 충전 64 %': 'Cart Charge 64 %',
   '미배송 보관실': 'Undelivered Parcels',
@@ -504,7 +504,7 @@ export default {
   id: 'sorthub',
   name: '택배 분류 센터',
   nameEn: 'Parcel Hub',
-  desc: '랙 통로 셋과 2층 통로 사이로 화물 승강기·셔터·무인 대차가 쉬지 않고 움직이는 야간 택배 분류장.',
+  desc: '랙 통로 셋과 2층 통로 사이로 화물 승강기, 셔터, 무인 대차가 쉬지 않고 움직이는 야간 택배 분류장.',
   descEn: 'A night parcel sorting hub where freight lifts, shutters and robot carts never stop moving across three rack aisles and the upper walkways.',
   tag: '좁은 맵',
   tagEn: 'Small Map',
@@ -525,12 +525,12 @@ export default {
     ...decorHalf,
     ...rotate180(decorHalf).map(pink),
     ...labelled({
-      zoneNorth: 'A-1 수도권', zoneSouth: 'A-2 강원·충청', wayNorth: '← 계단 · 북쪽 통로', waySouth: '남쪽 통로 · 승강기 →',
-      dockA: '도크 1 · 2', dockB: '도크 3 · 4', feed: '투입 대기 37건', charge: '대차 충전 87 %', storeNorth: '분실물 보관실', storeSouth: '반품 구역'
+      zoneNorth: 'A-1 수도권', zoneSouth: 'A-2 강원, 충청', wayNorth: '← 계단 | 북쪽 통로', waySouth: '남쪽 통로 | 승강기 →',
+      dockA: '도크 1, 2', dockB: '도크 3, 4', feed: '투입 대기 37건', charge: '대차 충전 87 %', storeNorth: '분실물 보관실', storeSouth: '반품 구역'
     }),
     ...rotate180(labelled({
-      zoneNorth: 'B-1 영남', zoneSouth: 'B-2 호남·제주', wayNorth: '← 계단 · 남쪽 통로', waySouth: '북쪽 통로 · 승강기 →',
-      dockA: '도크 5 · 6', dockB: '도크 7 · 8', feed: '투입 대기 52건', charge: '대차 충전 64 %', storeNorth: '미배송 보관실', storeSouth: '파손 화물 구역'
+      zoneNorth: 'B-1 영남', zoneSouth: 'B-2 호남, 제주', wayNorth: '← 계단 | 남쪽 통로', waySouth: '북쪽 통로 | 승강기 →',
+      dockA: '도크 5, 6', dockB: '도크 7, 8', feed: '투입 대기 52건', charge: '대차 충전 64 %', storeNorth: '미배송 보관실', storeSouth: '파손 화물 구역'
     })),
     ...teamDecor(TEAMS.owner),
     ...rotate180(teamDecor(TEAMS.charterer))

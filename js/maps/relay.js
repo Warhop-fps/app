@@ -38,8 +38,8 @@ const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 
 /* ---------------- 폭파 구역 ---------------- */
 
-const SITE_A = { id: 'A', name: 'A 구역 · 서버 홀', nameEn: 'Site A · Server Hall', x: 14.5, y: FLOOR_A, z: -15, w: 9, h: 3, d: 9 };
-const SITE_B = { id: 'B', name: 'B 구역 · 안테나 마당', nameEn: 'Site B · Antenna Yard', x: 14.5, y: 0, z: 15, w: 9, h: 3, d: 9 };
+const SITE_A = { id: 'A', name: 'A 구역: 서버 홀', nameEn: 'Site A: Server Hall', x: 14.5, y: FLOOR_A, z: -15, w: 9, h: 3, d: 9 };
+const SITE_B = { id: 'B', name: 'B 구역: 안테나 마당', nameEn: 'Site B: Antenna Yard', x: 14.5, y: 0, z: 15, w: 9, h: 3, d: 9 };
 
 /* ---------------- 도형 도우미 ---------------- */
 
@@ -398,17 +398,17 @@ const solids = [
 const SIGN_EN = {
   'A 서버 홀': 'A Server Hall',
   'B 안테나 마당': 'B Antenna Yard',
-  '← 능선길 · A 구역': '← Ridge · Site A',
-  '진입 도로 · A / B': 'Access Road · A / B',
-  '케이블 통로 · B 구역 →': 'Cable Tunnel · Site B →',
+  '← 능선길 | A 구역': '← Ridge | Site A',
+  '진입 도로: A / B': 'Access Road: A / B',
+  '케이블 통로 | B 구역 →': 'Cable Tunnel | Site B →',
   '케이블 통로': 'Cable Tunnel',
   'A 구역 →': 'Site A →',
   '← B 구역': '← Site B',
   '중앙 통로 →': 'Mid Passage →',
   '← A 구역': '← Site A',
   'B 구역 →': 'Site B →',
-  '하역장 · LOADING YARD': 'LOADING YARD',
-  '중계 기지 7호 · RELAY STATION': 'RELAY STATION 7',
+  '하역장 | LOADING YARD': 'LOADING YARD',
+  '중계 기지 7호 | RELAY STATION': 'RELAY STATION 7',
   '자재 창고': 'Supply Store',
   '비상 발전기동': 'Backup Generators',
   '냉각 설비': 'Cooling Plant',
@@ -419,13 +419,13 @@ const SIGN_EN = {
   'A-01\n정상': 'A-01\nOK',
   'A-02\n정상': 'A-02\nOK',
   'A-03\n점검 중': 'A-03\nMaintenance',
-  '랙 A1 · 부하 72%': 'Rack A1 · Load 72%',
-  '랙 A2 · 백업': 'Rack A2 · Backup',
+  '랙 A1 | 부하 72%': 'Rack A1 | Load 72%',
+  '랙 A2 | 백업': 'Rack A2 | Backup',
   '중계 서버 A\n정상 가동': 'Relay Server A\nOnline',
   'B-01 송신': 'B-01 TX',
   'B-02 수신': 'B-02 RX',
   '중계 단말 B\n송신 대기': 'Relay Terminal B\nTX Standby',
-  '중계 기지 관제실\nA 서버 홀 · B 안테나 마당': 'Relay Control Room\nA Server Hall · B Antenna Yard'
+  '중계 기지 관제실\nA 서버 홀, B 안테나 마당': 'Relay Control Room\nA Server Hall, B Antenna Yard'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#16222e', fg = '#e8f1f7') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
 /** 구역 글자판: 노랑 바탕에 검은 글자. 다가오는 길에서 멀리서도 읽힌다 */
@@ -470,9 +470,9 @@ const siteSigns = [
 ];
 
 const wayfinding = [
-  sign(-27.65, 2.8, -12.4, '-x', 3, 0.7, '← 능선길 · A 구역'),
-  sign(-28.05, 4.05, 0, '-x', 3.6, 0.7, '진입 도로 · A / B'),
-  sign(-27.65, 2.8, 12, '-x', 3.4, 0.7, '케이블 통로 · B 구역 →'),
+  sign(-27.65, 2.8, -12.4, '-x', 3, 0.7, '← 능선길 | A 구역'),
+  sign(-28.05, 4.05, 0, '-x', 3.6, 0.7, '진입 도로: A / B'),
+  sign(-27.65, 2.8, 12, '-x', 3.4, 0.7, '케이블 통로 | B 구역 →'),
   sign(-28.05, 3.95, 17, '-x', 3, 0.55, '케이블 통로'),
   sign(5.4, 2.7, -10.95, '+z', 2, 0.6, 'A 구역 →', '#0f2233', '#35e0ff'),
   sign(3.6, 2.7, 10.95, '-z', 2, 0.6, '← B 구역', '#2a0f1f', '#ff8fb8'),
@@ -483,8 +483,8 @@ const wayfinding = [
 ];
 
 const names = [
-  sign(-37.55, 3.3, 0, '+x', 4.4, 0.9, '하역장 · LOADING YARD'),
-  sign(-20, 4.3, -16.05, '-z', 6, 1, '중계 기지 7호 · RELAY STATION', '#0d2a45', '#ffffff'),
+  sign(-37.55, 3.3, 0, '+x', 4.4, 0.9, '하역장 | LOADING YARD'),
+  sign(-20, 4.3, -16.05, '-z', 6, 1, '중계 기지 7호 | RELAY STATION', '#0d2a45', '#ffffff'),
   sign(-18, 3.9, -4.45, '+z', 3.4, 0.7, '자재 창고'),
   sign(-18, 3.6, 4.45, '-z', 3.6, 0.7, '비상 발전기동'),
   sign(-2, 3.05, -10.95, '+z', 3, 0.6, '냉각 설비'),
@@ -498,13 +498,13 @@ const screens = [
   screen(11.2, 1.75, -22.35, '+z', 'A-01\n정상'),
   screen(14.7, 1.75, -22.35, '+z', 'A-02\n정상'),
   screen(18.2, 1.75, -22.35, '+z', 'A-03\n점검 중', 0.9, 0.5, '#ffd21f'),
-  screen(13, 1.7, -16.85, '+z', '랙 A1 · 부하 72%', 1.6, 0.42),
-  screen(16, 1.7, -13.15, '-z', '랙 A2 · 백업', 1.6, 0.42),
+  screen(13, 1.7, -16.85, '+z', '랙 A1 | 부하 72%', 1.6, 0.42),
+  screen(16, 1.7, -13.15, '-z', '랙 A2 | 백업', 1.6, 0.42),
   screen(17.4, 1.62, -15.8, '-x', '중계 서버 A\n정상 가동', 1.7, 0.7),
   screen(12.8, 1.5, 13.65, '+z', 'B-01 송신', 1.3, 0.42, '#ff8fb8'),
   screen(16.4, 1.5, 16.35, '-z', 'B-02 수신', 1.3, 0.42, '#ff8fb8'),
   screen(12.1, 1.32, 17.6, '+x', '중계 단말 B\n송신 대기', 1.5, 0.65, '#ff8fb8'),
-  sign(37.55, 2.8, 0, '-x', 6, 1.9, '중계 기지 관제실\nA 서버 홀 · B 안테나 마당', '#06141c', '#9fe8ff')
+  sign(37.55, 2.8, 0, '-x', 6, 1.9, '중계 기지 관제실\nA 서버 홀, B 안테나 마당', '#06141c', '#9fe8ff')
 ];
 
 /** 중계 철탑 가새(충돌 없음): 높이 셋의 띠와 서·북 면의 지그재그 */
@@ -622,7 +622,7 @@ export default {
   id: 'relay',
   name: '중계 기지',
   nameEn: 'Relay Station',
-  desc: '산 정상의 통신 중계 기지. 능선길·발전기 마당·케이블 통로 세 길이 서버 홀(A)과 안테나 마당(B)으로 이어지는 폭파 미션 맵.', descEn: 'Bomb defusal at a mountaintop relay station: the ridge path, generator yard and cable tunnel lead to the server hall (A) and the antenna yard (B).',
+  desc: '산 정상의 통신 중계 기지. 능선길, 발전기 마당, 케이블 통로 세 길이 서버 홀(A)과 안테나 마당(B)으로 이어지는 폭파 미션 맵.', descEn: 'Bomb defusal at a mountaintop relay station: the ridge path, generator yard and cable tunnel lead to the server hall (A) and the antenna yard (B).',
   tag: '폭파 미션', tagEn: 'Bomb Defusal',
   size: { x: 76, z: 48 },
   rulesets: ['classic'],

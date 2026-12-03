@@ -1080,7 +1080,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.match(stat('회피 확률'), /8%.*광역 공격 제외/);
     assert.equal(stat('피격 후 무적'), `${(0.1 + reflex.fx.iframe).toFixed(1)}초`);
     assert.equal(stat('현재 보호막'), '25');
-    assert.match(stat('방패'), /정면·칼을 든 동안/);
+    assert.match(stat('방패'), /정면, 칼을 든 동안/);
     client.dispose();
     assert.equal(provider, null, '모드 종료 시 일시정지 자료를 제거');
   });
