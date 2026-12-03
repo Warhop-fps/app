@@ -173,6 +173,8 @@ npm run build:crazygames
 
 4절과 같은 방법으로 `feature/ops-foundation` → `feature/aws-static-hosting`. ⚙는 올리기 전에 terraform의 저장소 기본값을 `Warhop-fps/app`으로 고친다(안 고치면 자동 배포가 AWS에서 거절된다).
 
+12-03: `feature/ops-foundation`은 이미 main에 있다. `feature/aws-static-hosting`은 ⚙가 최신 main에 합쳐 `feature/aws-static-hosting-v2` PR 하나로 올렸다(저장소 `Warhop-fps/app`, 이름 앞부분 `warhop`, Pages와 같은 묶음 빌드). 그 PR만 머지한다. 머지해도 사이트는 그대로다(AWS 변수가 없어 AWS 배포는 건너뛴다).
+
 ### 8.3 ☐ 사이트 만들기 (40분)
 
 2절로 로그인한 터미널에서:
@@ -208,6 +210,12 @@ terraform -chdir=infra/aws/static output github_variables
 ```
 
 4줄을 메모장에 복사(비밀 아님). `infra/aws/static/terraform.tfstate`는 개인 백업 폴더에 복사한다(저장소에 올리지 않는다).
+
+이 apply가 GitHub OIDC 공급자(GitHub가 비밀 키 없이 AWS에 들어오는 입구)도 만든다. 계정에 하나만 만들 수 있으므로, 나중에 게임 서버(`docs/GAME_SERVER_LAUNCH_SOP.md` D-2)의 `github_oidc_provider_arn`에는 이 ARN을 넣는다:
+
+```powershell
+aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[].Arn" --output text
+```
 
 ### 8.4 ☐ GitHub 변수와 첫 배포 (15분)
 
