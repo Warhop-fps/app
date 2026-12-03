@@ -10,7 +10,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const FILES = ['index.html', 'js/config.js', 'server/relay/wrangler.toml', 'server/api/wrangler.toml', 'server/relay/src/rules.js', '_headers', 'privacy.html', 'README.md', 'dev/notice.html'];
+const FILES = ['index.html', 'js/config.js', 'server/relay/wrangler.toml', 'server/api/wrangler.toml', 'server/relay/src/rules.js', '_headers', 'privacy.html', 'README.md'];
+// 운영 콘솔(admin/)은 빌드할 때 js/config.js의 주소로 connect-src를 채우므로 여기서 고치지 않는다(tools/build-admin.mjs).
+// 운영 콘솔 주소(https://warhop-admin...)는 ALLOWED_ORIGINS·ADMIN_ORIGINS에 그대로 남는다. 콘솔 주소를 바꿀 때는 docs/ADMIN_CONSOLE_SOP.md를 따른다
 
 function hostname(value) {
   if (typeof value !== 'string' || value.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value)) throw new Error('경로·포트 없는 도메인을 넣으세요: ' + value);
@@ -65,7 +67,6 @@ export function setDomain(root, options, log = console.log) {
   const managed = `<!-- 배포 접속 호스트: ${[...new Set(options.keepOld ? [...oldHosts, ...hosts] : hosts)].sort().join(',')} -->`;
   next['index.html'] = marker.test(next['index.html']) ? next['index.html'].replace(marker, managed) : next['index.html'].replace(/(<meta http-equiv="Content-Security-Policy"[^>]+>)/, `$1\n  ${managed}`);
   next['_headers'] = updateCsp(sources['_headers'], hosts);
-  next['dev/notice.html'] = sources['dev/notice.html'].replace(/connect-src\s+([^;"\r\n]+)/, `connect-src 'self' https://${relay} wss://${relay}`);
   for (const file of ['server/relay/wrangler.toml', 'server/api/wrangler.toml']) next[file] = sources[file].replace(/(ALLOWED_ORIGINS\s*=\s*")([^"]+)(")/, (_, start, list, end) => start + origins(list) + end);
   next['server/relay/src/rules.js'] = sources['server/relay/src/rules.js'].replace(/(export const DEFAULT_ORIGINS = ')([^']+)(';)/, (_, start, list, end) => start + origins(list) + end);
   next['privacy.html'] = sources['privacy.html'].replace(/<tr><td>(?:GitHub Pages|Cloudflare Pages)<\/td><td>게임 파일 제공[^<]*<\/td><\/tr>/, `<tr><td>Cloudflare Pages</td><td>게임 파일 제공 (https://${game})</td></tr>`);

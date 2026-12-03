@@ -318,6 +318,6 @@ Supabase는 메시지 **개수**로 한도를 세므로 크기보다 개수가 �
   presence는 누구나 올릴 수 있으므로 받는 쪽이 서명·유효 시간(`at + ttl`, 시계 차이 5분 허용)·모양을 확인하고 틀린 줄은 버린다.
 - **받는 쪽** `createNoticeFeed({ url, publicKey, onShow, onHide })`: 게임의 `Net`과 별개로 로비 허브에 WebSocket 하나를 열고 presence를 읽는다(game/index.js가 부팅 때 연다. 메뉴·연습장·경기 어디서나 받는다).
   자리 표시 `{ nf: 1 }` 한 줄을 올려 운영자 패널이 접속한 화면 수를 셀 수 있게 한다. 같은 공지는 다시 연결돼도 한 번만 띄우고, 늦게 받았으면 남은 시간만큼 띄운다(최소 4초).
-- **보내는 쪽** `createNoticeSender({ url, privateKey })`: `send({ text, ttl })`(앞의 공지를 바꾼다), `retract()`, 이벤트 `'state'`·`'viewers'`·`'notice'`. 운영자 패널(`dev/notice.html`, `js/admin/notice-panel.js`)이 쓴다.
+- **보내는 쪽** `createNoticeSender({ url, privateKey })`: `send({ text, ttl })`(앞의 공지를 바꾼다), `retract()`, 이벤트 `'state'`·`'viewers'`·`'notice'`. 운영 콘솔(`admin/src/notice-hub.js`, `signer`로 API Worker가 서명한 줄을 받는다)이 쓴다.
 - **방 목록과 섞이지 않는다**: `Lobby`는 `roomId`가 있는 줄만 방으로 읽으므로 공지 줄과 자리 표시는 목록에 나오지 않는다(`tests/notice.test.mjs`).
 - 한계: 맞는 줄을 그대로 베껴 다시 올리는 것은 막지 못한다(운영자가 정한 시간 안에서만 통하고 내용은 못 바꾼다). Supabase 전송(`transport: 'supabase'`)에서는 공지가 오가지 않는다.

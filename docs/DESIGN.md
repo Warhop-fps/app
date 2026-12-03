@@ -297,6 +297,7 @@ account.remoteEnabled
 ### Supabase (`supabase/schema.sql`, 새 프로젝트 전용)
 테이블 `public.fps_players(id, token_hash unique, name, name_key unique, points, owned jsonb, loadout jsonb, stats jsonb, secrets jsonb, created_at, updated_at)`. RLS 켜고 anon 직접 접근 없음. RPC(SECURITY DEFINER): `fps_check_nickname(p_name)`, `fps_claim_nickname(p_token, p_name)`, `fps_get_profile(p_token)`, `fps_save_profile(p_token, p_points, p_owned, p_loadout, p_stats, p_secrets, p_delta?)`(p_delta: 포인트 변화량, 있으면 서버가 `저장된 값 + 변화량`으로 계산), `fps_top_players(p_limit)`, `fps_features()`(서버가 아는 기능: 캐릭터 구매, 건의함, 서버 가격표 prices, delta). 화면은 서버 포인트를 기준으로 하고 탭 복귀·1분마다 다시 읽는다(`docs/POINTS_SOP.md`). 설정 절차는 `docs/SUPABASE_SETUP.md`. 멀티 채널은 `skalafps:lobby`, `skalafps:room:<id>`이며 테이블이 필요 없다.
 로그인 연결·테스트 결제 절(`fps_tokens`, `fps_identities`, `fps_auth_used`, `fps_orders`, `fps_coin_ledger`, `fps_players.coins`, `fps_api_*`)은 server/api Worker만 Supabase 비밀 키로 부른다. 토큰으로 사람을 찾는 RPC는 `fps_player_id(hash)`로 처음 기기 토큰과 로그인으로 더한 토큰을 함께 본다.
+운영 콘솔(`admin/`, 따로 배포)은 Supabase Auth 로그인 + 필수 2단계 인증(`aal2`) 뒤 관리자 표 `fps_admins`에 있는 계정만 `fps_admin_*` security definer 함수로 건의·회원·관리 기록을 본다. 표에는 정책을 두지 않고 함수가 관리자 확인과 관리 기록(`fps_admin_audit`, 넣기만 됨)을 맡는다. 공지 서명은 API Worker(`POST /admin/notice`)가 한다. 절차는 docs/ADMIN_CONSOLE_SOP.md.
 
 ## 8. UI
 

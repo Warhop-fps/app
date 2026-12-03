@@ -37,7 +37,7 @@
 | 게임 주소 | Pages 맞춤 도메인 | `https://warhop.minkyulabs.com/` |
 | API 주소 | Worker `skala-api` 맞춤 도메인, `js/config.js` | `https://warhop-api.minkyulabs.com` |
 | 중계 주소 | Worker `skala-relay` 맞춤 도메인, `js/config.js` | `https://warhop-relay.minkyulabs.com` |
-| 운영자 공지 패널 | 배포 뒤 | `https://warhop.minkyulabs.com/dev/notice.html` |
+| 운영 콘솔(공지·건의함) | 배포 뒤 | `https://warhop-admin.minkyulabs.com` (docs/ADMIN_CONSOLE_SOP.md) |
 | 토스 웹훅 | 토스 개발자센터 | `https://warhop-api.minkyulabs.com/pay/webhook` |
 
 ## 3. 체크리스트 (순서 중요: 주소를 먼저 붙이고 게임을 나중에 올린다)
@@ -187,7 +187,7 @@ Warhop-fps/app → Settings → Secrets and variables → Actions:
 
 ### 4.9 공지
 
-운영자 패널 `https://warhop.minkyulabs.com/dev/notice.html`에서 "새 주소: warhop.minkyulabs.com" 공지를 보낸다(`docs/NOTICE.md`). **옛 주소의 브라우저 저장소(기기 토큰)는 넘어오지 않는다.** 구글·카카오를 연결한 사람은 다시 로그인하면 그대로이고, 연결 안 한 사람은 진행 상황이 새로 시작된다.
+운영 콘솔(`https://warhop-admin.minkyulabs.com`)의 공지 쪽에서 "새 주소: warhop.minkyulabs.com" 공지를 보낸다(`docs/NOTICE.md`). **옛 주소의 브라우저 저장소(기기 토큰)는 넘어오지 않는다.** 구글·카카오를 연결한 사람은 다시 로그인하면 그대로이고, 연결 안 한 사람은 진행 상황이 새로 시작된다.
 
 ## 5. 2단계: AWS로 바꿀 때
 

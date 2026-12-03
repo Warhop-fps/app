@@ -30,6 +30,7 @@ import notice from './notice.mjs';
 import zombie from './zombie.mjs';
 import zombieCoop from './zombie-coop.mjs';
 import feedback from './feedback.mjs';
+import admin from './admin.mjs';
 import online from './online.mjs';
 import weaponArt from './weapon-art.mjs';
 import serverMatch from './server-match.mjs';
@@ -40,4 +41,4 @@ import jump from './jump.mjs';
 import lanes from './lanes.mjs';
 import gameplay from './gameplay.mjs';
 
-export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames, maplook, mapload, jump, lanes, gameplay];
+export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, admin, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames, maplook, mapload, jump, lanes, gameplay];
