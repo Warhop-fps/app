@@ -2405,6 +2405,12 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
   .sk-range { height: 40px; touch-action: pan-y; }
   .sk-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; }
   .sk-range::-moz-range-thumb { width: 22px; height: 22px; }
+  /* 맵 카드의 크게 보기: 손가락으로 누르는 44px 네모. 약도를 덜 가리게 글자는 숨기고(이름은 aria-label) 약도 왼쪽 아래에 둔다.
+     고르는 카드 옆에 겹친 것의 top = 카드 안쪽 여백 10 + 약도 높이 96 − 44 − 6 */
+  .sk-mapcard-zoom { justify-content: center; width: 44px; height: 44px; padding: 0; }
+  .sk-mapcard-zoom > span { display: none; }
+  .sk-mapcard-zoom .sk-uico { width: 20px; height: 20px; }
+  .sk-mapcard-wrap > .sk-mapcard-zoom { top: 56px; }
   /* iOS는 글자가 16px보다 작은 입력칸을 누르면 화면을 확대한다 */
   .sk-input { font-size: 16px; }
 
