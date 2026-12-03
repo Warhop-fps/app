@@ -77,6 +77,7 @@ export const noAutoRevive = (stage) => (Number(stage) || 0) + 1 >= HORDE.noAutoR
  * @param {boolean} [o.grabStun]    지금 기절이 사슬꾼 그랩에 끌려온 것인가('grabbed' 이벤트와 같이 온 기절)
  * @param {boolean} [o.secondReady] 두 번째 기회를 이번 스테이지에 아직 쓰지 않았는가
  * @param {{ kind, leftMs }} [o.field] 발밑 장판(그 장판의 남은 시간)
+ * @param {{ dmg, everyMs }} [o.poison] 중독(하드 핵심 연구원이 살아 있는 동안, bosses.js poison)
  * @returns {{ id, kind: 'buff'|'debuff', icon, name, desc, stacks?, value?, leftMs?, totalMs? }[]} 버프 먼저, 그다음 디버프.
  *          쓰러져 있으면 '자동 부활 없음'만(일시정지 목록용. HUD는 쓰러지면 줄을 숨긴다)
  */
@@ -125,6 +126,7 @@ export function hordeStatusList(o) {
   if (burn > 0) out.push({ id: 'burn', kind: 'debuff', icon: '🔥', name: t('horde.st.burn'), desc: t('horde.st.burnDesc'), leftMs: burn });
   const curse = left(me.noHealMs);
   if (curse > 0) out.push({ id: 'noHeal', kind: 'debuff', icon: '🧪', name: t('horde.st.curse'), desc: t('horde.st.curseDesc'), leftMs: curse });
+  if (o.poison) out.push({ id: 'poison', kind: 'debuff', icon: '🤢', name: t('horde.st.poison'), desc: t('horde.st.poisonDesc', { dmg: o.poison.dmg, secs: Math.round(o.poison.everyMs / 1000) }) });
   const L = o.local;
   if (L && L.stunMs > 0) {
     out.push(o.grabStun
@@ -164,6 +166,9 @@ export function createHordeClient(o) {
   const W = (name, ...a) => { const f = world && world[name]; if (typeof f === 'function') { try { return f.apply(world, a); } catch (e) { console.error('[horde]', name, e); } } return undefined; };
   const nameOf = (id) => { const p = last && last.players.find((x) => x.id === id); return p ? p.name : ''; };
   let last = null;
+  let tintShown = null;   // 화면 덮개(HUD tint): 중독 보스가 살아 있으면 'poison'
+  /** 이 스냅샷에 살아 있는 중독 보스의 중독 값(bosses.js poison) 또는 null */
+  const poisonOf = (v) => { const b = v && v.phase !== 'over' ? (v.bosses || []).find((x) => x.def && x.def.poison) : null; return b ? b.def.poison : null; };
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
   let cardsSig = '', appliedCards = 0, perks = computePerks([]), maxHp = HORDE.baseHp;
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
@@ -338,13 +343,17 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🪽', title: t('horde.c.second'), sub: t('horde.c.secondSub') });
         break;
       case 'boss':
-        // 최종 보스(사신)와 암흑 군주(하드 36스테이지, 검은 안개) 스테이지는 따로 크게 알린다
+        // 최종 보스(사신)와 안개를 부르는 하드 고정 보스(암흑 군주 = 검은 안개, 핵심 연구원 = 초록 독안개) 스테이지는 따로 크게 알린다
         if (H) {
-          const fin = (ev.bosses || []).find((b) => b.final);
-          const dark = (ev.bosses || []).find((b) => b.dark);
+          const list = ev.bosses || [];
+          const fin = list.find((b) => b.final);
+          const dark = list.find((b) => b.veil === 'dark');
+          const tox = list.find((b) => b.veil === 'poison');
+          const names = list.map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ');
           H.banner(fin ? { icon: fin.icon || '☠️', title: t('horde.c.finalBoss'), sub: t('horde.c.finalBossSub', { name: bossName(fin) }), ms: 4500 }
             : dark ? { icon: dark.icon || '🌘', title: t('horde.c.darkBoss'), sub: t('horde.c.darkBossSub', { name: bossName(dark) }), ms: 4500 }
-              : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
+              : tox ? { icon: tox.icon || '🧪', title: t('horde.c.poisonBoss'), sub: t('horde.c.poisonBossSub', { list: names }), ms: 4500 }
+                : { icon: '👑', title: t('horde.c.boss'), sub: names });
         }
         break;
       case 'bossDown': {
@@ -657,7 +666,8 @@ export function createHordeClient(o) {
       me: alive ? me : { ...me, alive: false }, stage: v.stage, solo: !!o.solo, since, perks, frenzy, now, local: L, rushMs: rushEnd - now,
       grabStun: !!(L && L.stunMs > 0 && Math.abs(stunAt - grabbedAt) < 100),
       secondReady: secondUsedStage !== v.stage,
-      field: alive && fieldHaz ? { kind: HAZARD_LABEL[fieldHaz.kind], leftMs: fieldHaz.leftMs - since } : null
+      field: alive && fieldHaz ? { kind: HAZARD_LABEL[fieldHaz.kind], leftMs: fieldHaz.leftMs - since } : null,
+      poison: poisonOf(v)
     });
   }
 
@@ -670,6 +680,9 @@ export function createHordeClient(o) {
     if (!H || typeof H.set !== 'function') return;
     const list = statusNow(now);
     H.set({ status: list && myAlive && world.localAlive ? list : null });
+    // 중독 보스가 살아 있는 동안 화면 가장자리에 연한 초록 독안개(쓰러지면 걷힌다)
+    const tint = poisonOf(last) ? 'poison' : null;
+    if (tint !== tintShown) { tintShown = tint; H.set({ tint }); }
     if (typeof ui.isVisible === 'function' && ui.isVisible('pause')) ui.update('pause', { status: list || [] });
   }
 
@@ -941,7 +954,7 @@ export function createHordeClient(o) {
     if (canRevive) stopRevive();
     interactSig = '';
     W('setHordeInteract', null);
-    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null }); }
+    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null, tint: null }); }
     W('closeSwap');
     W('setHordePerks', null);
     W('setPauseDetails', null);

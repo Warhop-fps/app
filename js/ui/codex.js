@@ -101,7 +101,9 @@ function bossDetail(e, rec) {
   const melee = fmtNum(Math.round(b.fixedDamage ? b.damage : b.damage * dmgMul(stage)));
   const traits = [];
   if (b.final) traits.push(t('codex.trait.final'));
-  if (b.darkness) traits.push(t('codex.trait.darkness'));
+  if (b.veil === 'dark') traits.push(t('codex.trait.veilDark'));
+  if (b.poison) traits.push(t('codex.trait.veilPoison', { dmg: b.poison.dmg, secs: Math.round(b.poison.everyMs / 1000) }));
+  if (b.passive) traits.push(t('codex.trait.passive'));
   if (b.flying) traits.push(t('codex.trait.flying'));
   if (b.enrage) traits.push(t('codex.trait.enrage', { pct: Math.round(b.enrage.at * 100), speed: fx(b.enrage.speed), dmg: fx(b.enrage.dmg), cd: fx(b.enrage.cd) }));
   return [
