@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { START_POINTS, priceTable } from '../../js/account/economy.js';
+import { listenLocal } from './listen.mjs';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -245,7 +246,7 @@ export async function startFakeSupabase({ takenNames = [], delayMs = 0, features
     socket.on('error', () => dropConn(conn));
   });
 
-  await new Promise((res, rej) => { server.once('error', rej); server.listen(0, '127.0.0.1', res); });
+  await listenLocal(server);   // 일부 Windows의 listen EFAULT는 다시 연다(./listen.mjs)
   const { port } = server.address();
   const url = `http://127.0.0.1:${port}`;
   return {
