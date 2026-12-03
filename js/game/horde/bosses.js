@@ -37,10 +37,10 @@ export const SKILL_NAMES = Object.freeze({
 const KIND_BY_CODE = new Map(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k]));
 export const skillKindOf = (code) => KIND_BY_CODE.get(code | 0) || null;
 
-/** 장판 종류(스냅샷 번호). gas = 하드 독가스 좀비가 지나간 자리에 남기는 독가스(rules.js ZOMBIE_TYPES.stinker) */
-export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5, gas: 6 });
-/** 투사체 종류(스냅샷 번호) */
-export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11, disc: 12, twister: 13 });
+/** 장판 종류(스냅샷 번호). gas = 하드 독가스 좀비가 지나간 자리에 남기는 독가스(rules.js ZOMBIE_TYPES.stinker), meteor = 메테오가 떨어질 자리 예고(피해 없음) */
+export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5, gas: 6, meteor: 7 });
+/** 투사체 종류(스냅샷 번호). meteor = 전설의 화룡 메테오, ember = 메테오가 떨어진 자리에서 십자로 퍼지는 불덩이 */
+export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11, disc: 12, twister: 13, meteor: 14, ember: 15 });
 
 /**
  * hp = 5스테이지 기준 체력(bossHpMul을 곱한다. 첫 보스인 3스테이지는 약 0.85배), damage = 근접 피해(dmgMul을 곱한다), scale = 화면·히트박스 배율, radius = 충돌 반지름.
@@ -216,11 +216,14 @@ const BOSS_TABLE = [
     // 피해는 사신처럼 모두 정해져 있다(fixed): 평타 110, 숨결 0.25초마다 18 + 화상, 화염구 폭발 70, 돌풍 60, 꼬리 90. 불길 장판도 정해진 초당 피해.
     // 요청(2026-12-03 추가): 체력이 절반(flight.at) 아래로 떨어지면 날아올라 끝까지 날아다닌다. 노리는 사람 둘레(orbit m)를 돌며 순항 높이(cruise m 위)에서
     // 화염방사기처럼 onMs 동안 불을 뿜고 offMs 쉬기를 되풀이한다(겨눈 자리가 초당 track m로 사람을 따라온다. 0.25초마다 원뿔 안 12 + 화상, 겨눈 바닥에 불길 장판).
-    // 날아다니는 동안 땅 스킬·평타는 쓰지 않는다. 처음부터 끝까지 3초마다 화염 박쥐(rules.js firebat, 쏘면 부서지는 유도 자폭)를 하나씩 불러낸다(살아 있는 박쥐는 cap마리까지)
+    // 날아다니는 동안 땅 스킬·평타는 쓰지 않는다. 처음부터 끝까지 3초마다 화염 박쥐(rules.js firebat, 쏘면 부서지는 유도 자폭)를 하나씩 불러낸다(살아 있는 박쥐는 cap마리까지).
+    // 요청(2026-12-03 추가) meteor: 체력이 절반 아래면 3~5초마다 무작위 사람 하나의 머리 위(천장이 있으면 그 아래)에서 메테오를 떨어뜨린다. 그 사람이 달리는 쪽으로 fallMs만큼 앞선 자리를 겨누고
+    // 바닥에 빨간 예고 원을 그린다. 닿으면 반경 r 안 100(고정), 떨어진 자리에서 무작위 방향을 기준으로 십자(4갈래)로 불덩이를 쏜다(한 발 50 고정)
     id: 'dragon', code: 17, name: t('horde.boss.dragon'), title: t('horde.bossTitle.dragon'), icon: '🐉', stage: 70, difficulty: 'hard', epic: true,
     color: 0x7a1e14, accent: 0xffa53c, hp: 22000, speed: 2.6, scale: 3.0, radius: 0.6, damage: 110, fixedDamage: true, attackMs: 1500, windupMs: 550, range: 3.0,
     flight: { at: 0.5, cruise: 6, orbit: 10, speed: 6, track: 7, range: 16, cone: 0.32, every: 250, dmg: 12, onMs: 3000, offMs: 1500, poolEvery: 600, pool: { r: 2, ms: 3000, dps: 12, fixed: true } },
     bats: { every: 3000, cap: 6 },
+    meteor: { at: 0.5, every: [3000, 5000], fallMs: 1300, height: 16, r: 3, dmg: 100, shards: { n: 4, speed: 12, dmg: 50, range: 16 } },
     skills: [
       { kind: 'breath', cd: 7000, windup: 900, ms: 1800, range: 15, cone: 0.42, turn: 1.2, every: 250, dmg: 18, poolEvery: 450, pool: { kind: 'fire', r: 2.2, ms: 3500, dps: 15, fixed: true }, fixed: true },
       { kind: 'volley', cd: 9000, windup: 900, count: 5, fan: 0.45, speed: 15, dmg: 0, proj: 'missile', arc: true, blast: { r: 3.2, dmg: 70 }, pool: { kind: 'fire', r: 2.4, ms: 4000, dps: 12, fixed: true }, fixed: true },

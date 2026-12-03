@@ -55,9 +55,9 @@ const FALL_MS = 520;
 const HIT_FLASH_MS = 90;
 const GROAN_MIN = 3500, GROAN_SPREAD = 6000;
 const SKILL_CODE = Object.freeze(Object.fromEntries(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k])));
-const HAZ_COLOR = Object.freeze({ [HAZARD_KINDS.acid]: 0x7dff3a, [HAZARD_KINDS.fire]: 0xff7a1a, [HAZARD_KINDS.web]: 0xe8e2d0, [HAZARD_KINDS.frost]: 0x8fdcff, [HAZARD_KINDS.shock]: 0x6ff0ff, [HAZARD_KINDS.gas]: 0xb4e06a });
-const PROJ_COLOR = Object.freeze({ [PROJECTILE_KINDS.spit]: 0x9dff4a, [PROJECTILE_KINDS.acid]: 0x6dff2a, [PROJECTILE_KINDS.barrel]: 0x8a4b1c, [PROJECTILE_KINDS.web]: 0xf2ecdc, [PROJECTILE_KINDS.shard]: 0xbfeaff, [PROJECTILE_KINDS.hook]: 0xffd34a, [PROJECTILE_KINDS.curse]: 0xb04cff, [PROJECTILE_KINDS.ice]: 0x8fdcff, [PROJECTILE_KINDS.bolt]: 0x9ff8ff, [PROJECTILE_KINDS.orb]: 0x8fa8ff, [PROJECTILE_KINDS.missile]: 0xff7a2a });
-const PROJ_SIZE = Object.freeze({ [PROJECTILE_KINDS.barrel]: 0.34, [PROJECTILE_KINDS.shard]: 0.14, [PROJECTILE_KINDS.hook]: 0.3, [PROJECTILE_KINDS.curse]: 0.24, [PROJECTILE_KINDS.ice]: 0.36, [PROJECTILE_KINDS.bolt]: 0.3, [PROJECTILE_KINDS.orb]: 0.4, [PROJECTILE_KINDS.missile]: 0.3 });
+const HAZ_COLOR = Object.freeze({ [HAZARD_KINDS.acid]: 0x7dff3a, [HAZARD_KINDS.fire]: 0xff7a1a, [HAZARD_KINDS.web]: 0xe8e2d0, [HAZARD_KINDS.frost]: 0x8fdcff, [HAZARD_KINDS.shock]: 0x6ff0ff, [HAZARD_KINDS.gas]: 0xb4e06a, [HAZARD_KINDS.meteor]: 0xff2a1a });
+const PROJ_COLOR = Object.freeze({ [PROJECTILE_KINDS.spit]: 0x9dff4a, [PROJECTILE_KINDS.acid]: 0x6dff2a, [PROJECTILE_KINDS.barrel]: 0x8a4b1c, [PROJECTILE_KINDS.web]: 0xf2ecdc, [PROJECTILE_KINDS.shard]: 0xbfeaff, [PROJECTILE_KINDS.hook]: 0xffd34a, [PROJECTILE_KINDS.curse]: 0xb04cff, [PROJECTILE_KINDS.ice]: 0x8fdcff, [PROJECTILE_KINDS.bolt]: 0x9ff8ff, [PROJECTILE_KINDS.orb]: 0x8fa8ff, [PROJECTILE_KINDS.missile]: 0xff7a2a, [PROJECTILE_KINDS.meteor]: 0xff5a1a, [PROJECTILE_KINDS.ember]: 0xffa53c });
+const PROJ_SIZE = Object.freeze({ [PROJECTILE_KINDS.barrel]: 0.34, [PROJECTILE_KINDS.shard]: 0.14, [PROJECTILE_KINDS.hook]: 0.3, [PROJECTILE_KINDS.curse]: 0.24, [PROJECTILE_KINDS.ice]: 0.36, [PROJECTILE_KINDS.bolt]: 0.3, [PROJECTILE_KINDS.orb]: 0.4, [PROJECTILE_KINDS.missile]: 0.3, [PROJECTILE_KINDS.meteor]: 1.3, [PROJECTILE_KINDS.ember]: 0.4 });
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -1530,7 +1530,7 @@ export function createHordeView(o) {
     hookRects.end();
     hookTele.length = 0;
   }
-  let breathFxAt = 0;
+  let breathFxAt = 0, trailFxAt = 0;
   /** 화염 숨결 바닥 띠: 보스 발에서 (tx, tz) 쪽으로 사거리만큼, 폭 = 사거리 × sin(반각) */
   function breathRect(bp, foot, tx, tz, sk, opacity) {
     const rect = teleRects.take();
@@ -1551,12 +1551,20 @@ export function createHordeView(o) {
     let c = 0;
     let nd = 0, nt = 0;
     twisters.length = 0;
+    // 메테오·십자 불덩이의 불꼬리(초당 약 16번, 그때 모든 메테오·불덩이에)
+    const trail = !!(fx && fx.flameSpray) && now - trailFxAt > 60;
+    if (trail) trailFxAt = now;
     for (const p of projectiles) {
       if (n >= MAX_PROJ) break;
       const t = Math.max(0, Math.min(dt, p.returnMs == null ? 0.6 : p.returnMs / 1000));
       const x = p.pos[0] + p.vel[0] * t, z = p.pos[2] + p.vel[2] * t;
       const y = p.pos[1] + p.vel[1] * t + (p.arc ? 0.5 * -12 * t * t : 0);
       if (p.kind === PROJECTILE_KINDS.twister) { twisters.push([x, y - 1.0, z, p.id]); continue; }   // 회오리: 고리 기둥(drawWinds)
+      if (trail && (p.kind === PROJECTILE_KINDS.meteor || p.kind === PROJECTILE_KINDS.ember)) {
+        // 메테오는 위로 긴 불꼬리, 불덩이는 뒤로 짧은 불꼬리
+        const k = p.kind === PROJECTILE_KINDS.meteor ? 4 : 1.2, l = Math.hypot(p.vel[0], p.vel[1], p.vel[2]) || 1;
+        fx.flameSpray([x, y, z], [x - (p.vel[0] / l) * k, y - (p.vel[1] / l) * k, z - (p.vel[2] / l) * k]);
+      }
       if (p.kind === PROJECTILE_KINDS.disc) {
         // 낫 칼날: 수평으로 빠르게 돈다(몸판 하나 + 톱날 DISC_TEETH개)
         const spin = now * 0.028 + p.id;
@@ -1608,11 +1616,19 @@ export function createHordeView(o) {
       const d = hazDiscs.take();
       if (!d) break;
       d.position.set(h.pos[0], h.pos[1] + 0.03, h.pos[2]);
-      d.scale.setScalar(h.r);
       const color = HAZ_COLOR[h.kind] || 0x7dff3a;
       d.material.color.setHex(color);
-      d.material.opacity = Math.min(1, left / 600) * (0.26 + 0.08 * Math.sin(now / 210 + h.id));
       const ring = hazRings.take();
+      if (h.kind === HAZARD_KINDS.meteor) {
+        // 메테오 낙하 예고: 빨간 원이 작게 시작해 떨어질 때 다 찬다(바깥 고리 = 맞는 반경), 빠르게 깜박인다
+        const grow = clamp(1 - left / h.ms, 0, 1), blink = 0.5 + 0.5 * Math.sin(now / 60);
+        d.scale.setScalar(h.r * (0.15 + 0.85 * grow));
+        d.material.opacity = 0.25 + 0.2 * grow + 0.12 * blink;
+        if (ring) { ring.position.set(h.pos[0], h.pos[1] + 0.05, h.pos[2]); ring.scale.setScalar(h.r); ring.material.color.setHex(color); ring.material.opacity = 0.55 + 0.35 * blink; }
+        continue;
+      }
+      d.scale.setScalar(h.r);
+      d.material.opacity = Math.min(1, left / 600) * (0.26 + 0.08 * Math.sin(now / 210 + h.id));
       if (ring) {
         ring.position.set(h.pos[0], h.pos[1] + 0.05, h.pos[2]);
         ring.scale.setScalar(h.r);
