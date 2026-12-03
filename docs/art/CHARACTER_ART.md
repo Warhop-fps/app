@@ -266,6 +266,8 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 1. **찍기**: `node tools/paint/capture.mjs .paint-work/<날짜> <대원 id ...>`. 헤드리스 브라우저로 `dev/operator-paint.html`을 열어 대원마다 `<id>.ref.png`(2752×1536, 자홍 바탕)와 `layout.json`(칸마다 카메라 범위)을 쓴다. `--voxel`이면 블록 대원(좀비 모드) 모양을 `<id>.vox.ref.png`로 찍는다.
 2. **덧칠**: Gemini 웹 앱에 기준 사진을 올리고, 실루엣과 칸 위치는 그대로 두고 표면만 실사로 다시 칠해 달라고 부탁한다. 결과 PNG를 `.paint-work/`에 받는다. 이 폴더는 저장소에 올리지 않는다(`.gitignore`).
 3. **굽기**: `python tools/paint/bake.py <덧칠 결과.png> <id>.ref.png layout.json assets/models/operators/paint/<id>.webp [--preview 미리보기.png]`. 칸마다 기준 사진과 결과의 윤곽 상자를 맞춰 무늬 칸에 옮기고, 바탕 자리는 가장 가까운 몸 색으로 채운다. 블록 대원은 같은 파일에 `--voxel`로 한 번 더 굽는다(실사 칸은 그대로 둔다). 필요: Pillow, numpy, scipy.
+   - **다듬기(선택)**: 그림 도구가 칸 줄 밖이나 인물 위아래에 유령 인물, 떠 있는 머리, 소품을 덧그렸으면 굽기 전에 `python tools/paint/clean.py <덧칠 결과.png> layout.json`으로 지운다(원본은 `<결과>.raw.png`로 남는다).
+   - **옆 칸 배율이 틀어질 때**: 옆모습에 주머니, 챙, 포니테일이 넓게 그려져 옆 칸 가로가 눌려 보이면 `bake.py` 대신 `python tools/paint/bake_fit.py <같은 인자> [--thin K] [--side-body|--side-head|--side-legs]`로 굽는다. `--thin`은 K픽셀보다 가는 줄(안테나)을 윤곽 상자에서 빼고, `--side-*`는 옆 칸 가로 폭을 몸통, 머리띠, 정강이 높이에서만 잰다. 2026-12-02 대원 16명은 대부분 `--side-body`, 블록 칸은 `--side-legs`로 구웠다.
 4. **목록**: `js/engine/operator-paint.js`의 `PAINTED`에 id를 넣는다. 목록에 없는 대원은 파일이 있어도 정점색으로 그린다.
 5. **검사와 사진**: `npm run check:paint`, `npm run qa:hidden -- --only character-art --filter <id>`(대원 사진), `--filter lineup`(초상). 사진에서 칸 경계의 이음매, 팔 아래·옆구리의 번짐, 팀 표식이 보이는지 본다.
 
@@ -328,6 +330,6 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 - `OperatorBody.setVoxel(VOXEL_KIT | null)`: 지오메트리·재질만 바꾼다. 켜 둔 동안 `setLook`(팀·대원 바꾸기)도 블록 모양을 고른다.
 - `avatars.setVoxel(on)`: 다른 사람·봇·내 3인칭 몸·쓰러진 몸까지 모든 몸에 옮기고, 나중에 생기는 몸도 따른다. AI 안경은 블록 머리용 모양으로 바꾼다. `game/world.js`의 `setMode`가 `mode === 'zombie'`로 부르고, `unloadMap`이 끈다. 상점·마이페이지 초상과 이모트 미리 보기는 보통 대원 그대로다.
 
-**덧칠 무늬.** 무늬 한 장의 아래 오른쪽 칸(`ATLAS.voxel`)이 블록 대원 자리다. `node tools/paint/capture.mjs <폴더> --voxel <id>`가 블록 대원 기준 사진(`<id>.vox.ref.png`, 팀 칸은 중립 색)을 찍고, `tools/paint/bake.py --voxel`이 그 칸에 굽는다. 블록 칸까지 구운 대원은 `operator-voxel.js`의 `VOXEL_PAINTED`에 id를 넣어야 블록 칸 무늬(`operatorMaterial(id, true)`)를 쓴다. 넣지 않으면 정점색으로 그린다. 실사 칸만 구운 무늬는 블록 칸이 빈 회색이라 그대로 쓰면 회색 한 덩어리가 되기 때문이다(지금 의무병 무늬가 그렇다).
+**덧칠 무늬.** 무늬 한 장의 아래 오른쪽 칸(`ATLAS.voxel`)이 블록 대원 자리다. `node tools/paint/capture.mjs <폴더> --voxel <id>`가 블록 대원 기준 사진(`<id>.vox.ref.png`, 팀 칸은 중립 색)을 찍고, `tools/paint/bake.py --voxel`이 그 칸에 굽는다. 블록 칸까지 구운 대원은 `operator-voxel.js`의 `VOXEL_PAINTED`에 id를 넣어야 블록 칸 무늬(`operatorMaterial(id, true)`)를 쓴다. 넣지 않으면 정점색으로 그린다. 실사 칸만 구운 무늬는 블록 칸이 빈 회색이라 그대로 쓰면 회색 한 덩어리가 되기 때문이다(블록 칸을 굽지 않은 대원이 그렇다).
 
 **확인.** `tests/operator-voxel.test.mjs`(속성 크기·뼈 무게·삼각형 예산·면 방향·덧칠 범위·머리 높이·팀 칸·대원별 머리 실루엣, 뼈 위치는 GLB에서 직접 계산), `npm run qa:hidden -- --only character-art --filter voxel`(줄 세운 앞·뒤, 대원마다 앞·뒤·옆·얼굴, 뛰기·앉아 걷기·위 조준·AI 안경·쓰러짐·이모트, 끄면 보통 몸으로 돌아오는지).

@@ -89,7 +89,7 @@ export function voxelGeometry(tpl, id, team) {
  * 블록 칸(무늬의 아래 오른쪽, ATLAS.voxel)까지 덧칠해 구운 대원(tools/paint/bake.py --voxel). PAINTED에 들어 있어도 여기 없으면 정점색으로 그린다.
  * 실사 칸만 구운 무늬는 블록 칸이 빈 회색이라, 그대로 쓰면 블록 대원이 회색 한 덩어리가 된다(2026-12-02 의무병 무늬가 그렇다).
  */
-export const VOXEL_PAINTED = new Set([]);
+export const VOXEL_PAINTED = new Set(['av_medic', 'av_trooper', 'av_scout', 'av_signal', 'av_sapper', 'av_ranger', 'av_night', 'av_heavy', 'av_marksman', 'av_pilot', 'av_specter', 'av_nova', 'av_baekho', 'av_gust']);
 
 /** 블록 대원 재질: 블록 칸까지 덧칠한 대원은 무늬의 블록 칸을 쓰는 재질(operatorMaterial(id, true), 대원마다 하나), 없으면 공용 재질 */
 export function voxelMaterialOf(tpl, id) {
