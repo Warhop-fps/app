@@ -175,6 +175,16 @@ variable "github_repository" {
   }
 }
 
+variable "github_repository_immutable" {
+  type        = string
+  default     = "Warhop-fps@361779315/app@1473870024"
+  description = "저장소가 OIDC 변하지 않는 주체(use_immutable_subject)를 쓰면 sub의 저장소 부분(소유자@번호/이름@번호). 값은 gh api repos/<저장소>/actions/oidc/customization/sub의 sub_claim_prefix에서 앞의 repo:를 뺀 것. 그 설정을 끈 저장소면 빈 칸"
+  validation {
+    condition     = var.github_repository_immutable == "" || can(regex("^[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+$", var.github_repository_immutable))
+    error_message = "github_repository_immutable은 소유자@번호/저장소@번호 형식이거나 빈 칸입니다."
+  }
+}
+
 variable "github_oidc_provider_arn" {
   type        = string
   default     = ""

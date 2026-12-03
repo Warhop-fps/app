@@ -76,7 +76,12 @@ test('OIDC 역할은 이 저장소의 game-server-v* 태그만 믿는다', () =>
   const role = block(read(`${AWS}/github-deploy.tf`), 'resource "aws_iam_role" "game_deploy"');
   assert.match(role, /"token\.actions\.githubusercontent\.com:aud" = "sts\.amazonaws\.com"/);
   const subs = [...role.matchAll(/"token\.actions\.githubusercontent\.com:sub" = "([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(subs, ['repo:${var.github_repository}:ref:refs/tags/game-server-v*']);
+  assert.deepEqual(subs, ['repo:${local.github_sub_repository}:ref:refs/tags/game-server-v*']);
+  // 변하지 않는 주체를 켠 저장소(12-03 Warhop-fps/app)는 번호가 붙은 sub만 보낸다. 기본값이 같은 저장소의 번호 형식이다
+  const imm = JSON.parse(variableDefault('github_repository_immutable'));
+  const [owner, name] = JSON.parse(variableDefault('github_repository')).split('/');
+  assert.match(imm, new RegExp(`^${owner}@\\d+/${name}@\\d+$`));
+  assert.match(read(`${AWS}/github-deploy.tf`), /github_sub_repository = var\.github_repository_immutable != "" \? var\.github_repository_immutable : var\.github_repository/);
   assert.match(role, /StringLike = \{\s*"token\.actions\.githubusercontent\.com:sub"/);
   for (const bad of ['refs/heads', 'pull_request', 'environment:', ':*"']) assert.ok(!role.includes(bad), `신뢰 조건에 ${bad}`);
   // 기본 저장소 이름이 서버가 받아 오는 저장소와 같다
