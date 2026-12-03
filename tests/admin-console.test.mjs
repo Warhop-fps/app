@@ -300,8 +300,11 @@ describe('로그인·2단계 인증(api.js)', () => {
 
 /* ---------------- 빌드·배포 경계 ---------------- */
 
+// CI의 check 작업은 npm ci를 하지 않으므로 esbuild가 없으면 실제 빌드 시험은 건너뛴다(tests/bundle-deploy.test.mjs와 같은 방식)
+const HAS_ESBUILD = existsSync(join(fileURLToPath(new URL('..', import.meta.url)), 'node_modules', 'esbuild'));
+
 describe('빌드(tools/build-admin.mjs)', () => {
-  test('dist-admin: 엄격한 헤더, 검색 막기, HTML은 저장하지 않음, 설정은 공개 값만', async (t) => {
+  test('dist-admin: 엄격한 헤더, 검색 막기, HTML은 저장하지 않음, 설정은 공개 값만', { skip: !HAS_ESBUILD && 'esbuild가 설치되지 않음(npm ci)' }, async (t) => {
     const out = mkdtempSync(join(tmpdir(), 'fps-admin-'));
     t.after(() => rmSync(out, { recursive: true, force: true }));
     const config = { supabase: { url: 'https://x.supabase.co', anonKey: 'sb_publishable_x' }, transport: 'relay', relay: { url: 'https://relay.example.io' }, notice: { key: 'Bkey' }, api: { url: 'https://api.example.io' }, gameServer: { url: 'wss://game' }, secret: 'sb_secret_nope' };
