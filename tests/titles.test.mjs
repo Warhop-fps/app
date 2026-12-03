@@ -1,5 +1,5 @@
 /*
- * Date: 03DEC2026
+ * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 칭호·훈장 목록(js/account/titles.js)과 프로필 저장(store.js)의 칭호 칸 시험.
  */
@@ -89,4 +89,14 @@ test('가장 긴 칭호·대표 훈장을 더해도 서버 장비 한도(512바�
   const p = normalizeProfile({ stats, honors: GRANT_IDS, loadout: { title: longest[0], medals: longest.slice(0, 3) } });
   assert.equal(p.loadout.title, longest[0]);
   assert.ok(Buffer.byteLength(JSON.stringify(p.loadout)) <= 512, JSON.stringify(p.loadout).length);
+});
+
+test('운영자 특별 훈장 id는 SQL(0008 fps_honor_ok)과 같다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync(new URL('../supabase/migrations/0008_titles.sql', import.meta.url), 'utf8');
+  const m = /select p_honor in \(([^)]*)\)/.exec(sql);
+  assert.ok(m, 'fps_honor_ok');
+  const ids = [...m[1].matchAll(/'([a-z0-9]+)'/g)].map((x) => x[1]);
+  assert.deepEqual(ids, [...GRANT_IDS]);
+  assert.match(sql, /'honors', v\.honors/, 'fps_get_profile이 honors를 돌려준다');
 });

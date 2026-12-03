@@ -1,4 +1,4 @@
-# Date: 03DEC2026
+# Date: 06NOV2026
 # Author: Minkyu Jung
 # Purpose: Gemini로 만든 훈장 시트(자홍 바탕, 3x3 격자)를 훈장 하나씩 잘라 assets/medals/<id>.webp(256x256, 투명 바탕)로 굽는다.
 #          쓰는 법: python tools/medals/cut.py <시트.png> <id1,id2,...,id9> [--single]
