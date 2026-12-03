@@ -194,7 +194,7 @@ terraform -chdir=infra/aws/static init
 성공: `Terraform has been successfully initialized!`
 
 ```powershell
-terraform -chdir=infra/aws/static plan -out=static.tfplan
+terraform -chdir=infra/aws/static plan "-out=static.tfplan"
 ```
 
 성공: 끝 줄 `Plan: 15 to add, 0 to change, 0 to destroy.` 숫자가 조금 달라도 **destroy 0**이면 된다.
@@ -239,7 +239,7 @@ site_domain = "warhop.minkyulabs.com"
 ```
 
 ```powershell
-terraform -chdir=infra/aws/static plan -out=static.tfplan
+terraform -chdir=infra/aws/static plan "-out=static.tfplan"
 ```
 
 ```powershell
@@ -266,7 +266,7 @@ attach_site_domain = true
 ```
 
 ```powershell
-terraform -chdir=infra/aws/static plan -out=static.tfplan
+terraform -chdir=infra/aws/static plan "-out=static.tfplan"
 ```
 
 ```powershell

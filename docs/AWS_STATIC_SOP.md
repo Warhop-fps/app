@@ -106,7 +106,7 @@ GitHub Pages(지금 운영 주소)는 이 변수들과 상관없이 그대로 �
 2. 준비·미리 보기·만들기.
    ```powershell
    terraform -chdir=infra/aws/static init
-   terraform -chdir=infra/aws/static plan -out=static.tfplan
+   terraform -chdir=infra/aws/static plan "-out=static.tfplan"
    terraform -chdir=infra/aws/static apply static.tfplan
    terraform -chdir=infra/aws/static output
    ```
@@ -150,7 +150,7 @@ GitHub Pages(지금 운영 주소)는 이 변수들과 상관없이 그대로 �
    ```
 2. 인증서를 만든다.
    ```powershell
-   terraform -chdir=infra/aws/static plan -out=static.tfplan
+   terraform -chdir=infra/aws/static plan "-out=static.tfplan"
    terraform -chdir=infra/aws/static apply static.tfplan
    terraform -chdir=infra/aws/static output certificate_validation_records
    ```
@@ -166,7 +166,7 @@ GitHub Pages(지금 운영 주소)는 이 변수들과 상관없이 그대로 �
    attach_site_domain = true
    ```
    ```powershell
-   terraform -chdir=infra/aws/static plan -out=static.tfplan
+   terraform -chdir=infra/aws/static plan "-out=static.tfplan"
    terraform -chdir=infra/aws/static apply static.tfplan
    terraform -chdir=infra/aws/static output site_dns_record
    ```
@@ -181,7 +181,7 @@ CloudFront의 보안 헤더는 apply할 때 `_headers`에서 읽어 굳는다. `
 
 1. `_headers`를 바꾼 커밋을 main에 머지하기 **전에**, 그 커밋을 받은 상태에서:
    ```powershell
-   terraform -chdir=infra/aws/static plan -out=static.tfplan    # "1 to change"(응답 헤더 정책)만 있어야 한다
+   terraform -chdir=infra/aws/static plan "-out=static.tfplan"    # "1 to change"(응답 헤더 정책)만 있어야 한다
    terraform -chdir=infra/aws/static apply static.tfplan
    ```
 2. 그다음 머지한다. 순서를 잊어도 배포 워크플로의 "Check live headers before upload" 단계가 헤더가 다른 것을 보고 **업로드 전에 멈춘다**(사이트는 옛 파일 그대로 안전). 그때 1을 하고 Actions에서 그 실행을 **Re-run**한다.

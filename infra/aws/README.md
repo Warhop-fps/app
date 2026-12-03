@@ -27,7 +27,7 @@
 ```powershell
 aws sso login
 terraform -chdir=infra/aws init
-terraform -chdir=infra/aws plan -out=launch.tfplan -var='domain=example.io' -var='budget_email=ops@example.io' -var='repo_ref=<검토한-커밋-해시>'
+terraform -chdir=infra/aws plan "-out=launch.tfplan" "-var=domain=example.io" "-var=budget_email=ops@example.io" "-var=repo_ref=<검토한-커밋-해시>"
 terraform -chdir=infra/aws apply launch.tfplan
 terraform -chdir=infra/aws output
 ```
@@ -75,7 +75,7 @@ curl --fail http://127.0.0.1:8801/healthz
 2. `terraform -chdir=infra/aws plan -destroy`를 검토한 뒤 아래 실행(생성 때와 같은 변수 파일/값 필요).
 
 ```powershell
-terraform -chdir=infra/aws destroy -var='domain=example.io' -var='budget_email=ops@example.io'
+terraform -chdir=infra/aws destroy "-var=domain=example.io" "-var=budget_email=ops@example.io"
 ```
 
 3. `game.` DNS 레코드를 삭제한다. EIP/EC2/EBS/SNS/Budgets가 제거됐는지 콘솔로 확인한다. 기본 VPC는 삭제하지 않는다. 지원금 만료 전에 비용을 다시 확인한다.
