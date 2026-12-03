@@ -569,11 +569,12 @@ export default {
     await page.eval(`(() => { __qa.run.director.internals.S.xp = 0; return true; })()`);   // 이 뒤 시험의 처치로 레벨이 올라 멈추지 않게
     const nade0 = await page.eval(`({ ammo: __qa.arsenal.getAmmo('gr_frag'), nades: ${ME}.perks.nades })`);
     const gave = await page.fn(giveCard, 'c4');
-    t.check(gave.ok && gave.perks.stickyNade === 1 && gave.perks.nades === nade0.nades + 2, 'C4 증강: 붙는 수류탄 + 최대 수류탄 +2(방장 능력치)', { gave, before: nade0 });
+    // 수류탄 증강은 수류탄 수를 늘리지 않는다. 수류탄 수는 수류탄 주머니(pouch)로만 는다(js/game/horde/cards.js, 요청 2026-12-03)
+    t.check(gave.ok && gave.perks.stickyNade === 1 && gave.perks.nades === nade0.nades, 'C4 증강: 붙는 수류탄, 최대 수류탄은 그대로(방장 능력치)', { gave, before: nade0 });
     await page.waitFor(`__qa.world.internals.hordePerk.sticky === true`, 3000, { label: '내 화면에 C4 반영' });
     const nade = await page.eval(`__qa.arsenal.getAmmo('gr_frag')`);
-    t.check(nade.magSize === nade0.ammo.magSize + 2, '수류탄 증강은 최대 수류탄을 2개 늘린다', { before: nade0.ammo, after: nade });
-    t.check(nade.mag === nade.magSize, '수류탄 증강을 고르면 수류탄을 새 최대까지 가득 채운다', { before: nade0.ammo, after: nade });
+    t.check(nade.magSize === nade0.ammo.magSize, '수류탄 증강은 최대 수류탄을 늘리지 않는다', { before: nade0.ammo, after: nade });
+    t.check(nade.mag === nade0.ammo.mag, '수류탄 증강을 골라도 가진 수류탄 수는 그대로다(채우기는 수류탄 주머니만)', { before: nade0.ammo, after: nade });
     const lane = await page.fn(findLane, { len: 16 });
     t.check(!!lane, '시험할 곧은 길(16 m)을 찾는다', lane);
     if (!lane) throw new Error('시험할 길을 찾지 못했어요');
@@ -761,7 +762,7 @@ export default {
     const mag = await page.eval(`({ ammo: __qa.arsenal.getAmmo('ar_std'), nade: __qa.arsenal.getAmmo('gr_frag'), far: __qa.run.director.internals.loot.has(__qa.LOOT_FAR), drawn: __qa.world.horde.loot.map((L) => L.kind) })`);
     // 탄창 보급품은 가진 총의 탄창과 예비 탄을 모두 최대까지 채운다(horde/client.js onLoot → arsenal.refillAmmo)
     t.check(mag.ammo.mag === mag.ammo.magSize && mag.ammo.reserve === mag.ammo.reserveMax && mag.ammo.reserveMax > 20, '닿은 탄창을 주우면 든 총의 탄창과 예비 탄이 최대까지 찬다', mag.ammo);
-    t.check(mag.nade.mag === mag.nade.magSize && mag.nade.magSize >= 3, '탄창을 주우면 수류탄도 최대까지 채운다(0 → 최대)', mag.nade);
+    t.check(mag.nade.mag === mag.nade.magSize && mag.nade.magSize >= 1, '탄창을 주우면 수류탄도 최대까지 채운다(0 → 최대)', mag.nade);
     await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /모든 총 탄 가득, 💣 투척 장비 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
       () => t.check(true, '알림: 모든 총 탄 가득 · 투척 장비 가득'), async (err) => t.check(false, '알림: 모든 총 탄 가득 · 투척 장비 가득', { err: err.message, callouts: await callouts(page) }));
     t.check(mag.far && mag.drawn.includes('mag'), '닿지 않은 보급품은 그대로 바닥에 그려진다', mag);
@@ -801,12 +802,14 @@ export default {
     // 처치 경험치로 레벨이 올라 증강 고르기로 멈추지 않게 이 시험 동안만 레벨을 높여 둔다(시험용)
     const cl0 = await page.eval(`(() => { const d = __qa.run.director, S = d.internals.S, P = ${ME}; const level = S.level, xp = S.xp; S.level = 50; S.xp = 0; P.hp = Math.round(P.maxHp / 2); S.stageEnd = S.clock + d.rules.stageMs;
       return { stage: S.stage, hp: P.hp, maxHp: P.maxHp, xpTotal: S.xpTotal, level, xp }; })()`);
-    const killed = await page.eval(KILL_ALL);
+    // 앞에서 무작위로 고른 증강이 처치, 적중 회복(피의 갈증 등)이면 처치하는 동안 체력이 더 찬다. 그래서 처치 직후 체력을 같은 평가 안에서 잰다
+    // (스테이지 정리의 25% 회복은 방장의 다음 틱 clearStage에서만 일어난다)
+    const { killed, hp: hpAfterKills } = await page.eval(`(() => { const killed = ${KILL_ALL}; return { killed, hp: ${ME}.hp }; })()`);
     t.check(killed >= 1, '남은 좀비를 쓰러뜨린다(시험용)', killed);
     await page.waitFor(`__qa.run.director.stage === ${cl0.stage + 1}`, 6000, { label: '다음 스테이지' });
     const cl1 = await page.eval(`({ phase: __qa.run.director.phase, hp: ${ME}.hp, xpTotal: __qa.run.director.internals.S.xpTotal })`);
     t.check(cl1.phase === 'wave', '스테이지를 깨면 쉬는 시간 없이 바로 다음 스테이지(카드 화면 없음)', cl1);
-    t.check(Math.abs(cl1.hp - Math.min(cl0.maxHp, cl0.hp + cl0.maxHp * HORDE.clearHealFrac)) < 1, '시간 안에 깨면 최대 체력의 25% 회복', { before: cl0.hp, after: cl1.hp, max: cl0.maxHp });
+    t.check(Math.abs(cl1.hp - Math.min(cl0.maxHp, hpAfterKills + cl0.maxHp * HORDE.clearHealFrac)) < 1, '시간 안에 깨면 최대 체력의 25% 회복', { before: cl0.hp, afterKills: hpAfterKills, after: cl1.hp, max: cl0.maxHp });
     const bonus = cl1.xpTotal - cl0.xpTotal - killed;
     t.check(bonus >= 15 && bonus <= HORDE.stageMs / HORDE.timeXpMs, '남은 시간 2초당 경험치 1(처치 경험치 따로)', { bonus, killed });
     await page.eval(`(() => { const S = __qa.run.director.internals.S; S.level = ${cl0.level}; S.xp = ${cl0.xp}; return true; })()`);   // 시험용 레벨을 되돌린다
@@ -822,6 +825,9 @@ export default {
     s = await page.eval(HUD);
     t.check(s.bosses.length === 1 && /%/.test(s.bosses[0]), '보스 1마리의 이름과 체력', s);
     await lockPointer(page);
+    // 보스가 스킬을 쓸 때까지(최대 40초) 가만히 서 있으면 보스와 좀비에게 쓰러져 판이 끝날 수 있다(12-03: 21초 만에 전멸해 보스가 사라짐).
+    // 이 구역은 보스 화면을 보는 시험이라 그동안 무적으로 둔다(시험용. 다음 구역은 새 페이지로 연다)
+    await page.eval(`(() => { const P = ${ME}; if (P) P.invulnUntil = __qa.run.director.internals.S.clock + 120000; return true; })()`);
     // 보스 쪽을 본다
     await page.eval(`(() => { const b = __qa.world.horde.rendered.find((z) => z.boss); if (b) __qa.aimAt([b.x, b.y + 2, b.z]); })()`);
     await page.waitFor(`__qa.run.director.internals.zombies.size && [...__qa.run.director.internals.zombies.values()].some((Z) => Z.boss && Z.skill)`, 40000, { label: '보스 스킬' }).catch(() => {});
