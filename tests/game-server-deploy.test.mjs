@@ -280,3 +280,9 @@ test('셸 스크립트 문법(bash -n)', { skip: process.platform === 'win32' ? 
     assert.equal(r.status, 0, `${file}: ${r.stderr}`);
   }
 });
+
+test('user-data는 받은 파일마다 그 공개 체크섬 파일과 같은 방식으로 확인한다(Node는 SHA-256, Caddy는 SHA-512)', () => {
+  const tpl = read(`${AWS}/user-data.sh.tftpl`);
+  assert.match(tpl, /SHASUMS256\.txt[\s\S]*sha256sum --check -/, 'Node 공식 체크섬 파일은 SHA-256');
+  assert.match(tpl, /caddy-checksums\.txt \| sha512sum --check -/, 'Caddy 릴리스 checksums.txt는 SHA-512라 sha256sum으로는 맞출 수 없다(12-03 첫 부팅이 여기서 멈춤)');
+});

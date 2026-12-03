@@ -17,10 +17,10 @@ curl --fail --silent --show-error --location "https://nodejs.org/dist/latest-v24
 printf '%s  %s\n' "$node_hash" "$node_archive" | sha256sum --check -
 tar -xJf "$node_archive" -C /usr/local --strip-components=1
 
-# Caddy 공식 릴리스. 버전 교체 때 체크섬 파일도 같은 릴리스에서 받는다.
+# Caddy 공식 릴리스. 체크섬 파일은 SHA-512다(sha256sum으로는 맞출 수 없다). 버전 교체 때 같은 릴리스에서 받는다.
 curl --fail --silent --show-error --location https://github.com/caddyserver/caddy/releases/download/v2.10.2/caddy_2.10.2_linux_arm64.tar.gz -o caddy_2.10.2_linux_arm64.tar.gz
 curl --fail --silent --show-error --location https://github.com/caddyserver/caddy/releases/download/v2.10.2/caddy_2.10.2_checksums.txt -o caddy-checksums.txt
-grep 'caddy_2.10.2_linux_arm64.tar.gz$' caddy-checksums.txt | sha256sum --check -
+grep 'caddy_2.10.2_linux_arm64.tar.gz$' caddy-checksums.txt | sha512sum --check -
 tar -xzf caddy_2.10.2_linux_arm64.tar.gz caddy
 install -m 0755 caddy /usr/local/bin/caddy
 
