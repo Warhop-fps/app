@@ -2367,13 +2367,13 @@ export function createHorde(o = {}) {
       out.push({ kind: PROJECTILE_KINDS.ember, at: [c[0], c[1] + 1, c[2]], vel: [Math.cos(a) * s.speed, 0, Math.sin(a) * s.speed], opts: { dmg: s.dmg, r: 0.6, life: (s.range / s.speed) * 1000 } });
     }
   }
-  /** 전설의 화룡이 날아오른다: 하던 스킬을 거두고 날기 시작한다(끝까지 내려오지 않는다). 처음 offMs는 불을 뿜지 않고 날아오르기만 한다 */
+  /** 전설의 화룡이 날아오른다: 하던 스킬을 거두고 날기 시작한다(끝까지 내려오지 않는다). 처음 firstMs는 불을 뿜지 않고 돌아다닌다 */
   function takeOff(Z, ev) {
     const f = Z.boss.flight;
     Z.skill = null; Z.state = 'move'; Z.windRanged = false;
     Z.fly = true; Z.cruise = f.cruise; Z.body.onGround = false;
     Z.aloft = {
-      on: false, until: S.clock + f.offMs, next: 0, poolNext: 0, aim: null,
+      mode: 'roam', on: false, until: S.clock + f.firstMs, next: 0, poolNext: 0, aim: null, wp: null, wpAt: 0,
       ang: rng() * Math.PI * 2, dir: rng() < 0.5 ? -1 : 1,
       // 스냅샷의 보스 스킬 칸(화염 숨결 act, 겨눈 자리 tx·tz, r = 겨눈 높이 + 10)으로 화면이 공중 불길을 그린다
       k: { s: { kind: 'breath' }, phase: 'act', tx: Z.body.pos[0], tz: Z.body.pos[2], until: 0, r: 0 }
@@ -2383,22 +2383,45 @@ export function createHorde(o = {}) {
   }
 
   /**
-   * 날아다니는 화룡 한 틱: 노리는 사람 둘레(orbit m)를 돌며 순항 높이로 날고(flyMove), 겨눈 자리를 초당 track m로 사람 가슴 쪽으로 옮긴다.
-   * 불을 뿜는 동안(onMs) every마다 입에서 겨눈 쪽 원뿔(사거리 range, 반각 cone, 입에서 보이는) 안의 사람에게 dmg(정해진 값) + 화상, poolEvery마다 겨눈 바닥에 불길 장판.
-   * 그 뒤 offMs 쉰다
+   * 날아다니는 화룡 한 틱(순항 높이로 flyMove). 단계:
+   * roam(쉬는 동안: 노리는 사람 둘레 roam.near~far m의 자리를 roam.every마다·닿으면 새로 골라 돌아다닌다) →
+   * approach(쉬는 시간이 끝나면 노리는 사람 둘레 orbit m 안쪽까지 다가간다, approachMs까지) →
+   * spray(onMs 동안 둘레를 돌며 불: 겨눈 자리가 초당 track m로 사람 가슴을 따라오고, every마다 입에서 겨눈 쪽 원뿔(사거리 range, 반각 cone, 입에서 보이는)
+   * 안의 사람에게 dmg(정해진 값) + 화상, poolEvery마다 겨눈 바닥에 불길 장판) → roam(offMs)
    */
   function stepAloft(Z, T, dt, ev, speedK) {
     const f = Z.boss.flight, A = Z.aloft, p = Z.body.pos, now = S.clock;
-    if (now >= A.until) {
-      A.on = !A.on;
-      A.until = now + (A.on ? f.onMs : f.offMs);
-      if (A.on) { A.next = now; A.poolNext = now + f.poolEvery; }
+    const hasT = !!(T && T.pos);
+    if (A.mode === 'roam' && now >= A.until) { A.mode = 'approach'; A.until = now + f.approachMs; }
+    if (A.mode === 'approach' && (now >= A.until || (hasT && hyp2(T.pos[0] - p[0], T.pos[2] - p[2]) <= f.orbit + 3))) {
+      A.mode = 'spray'; A.until = now + f.onMs; A.next = now; A.poolNext = now + f.poolEvery;
+      // 불은 화룡 앞 바닥 쪽에서 시작해 사람에게로 쓸고 간다(피할 틈)
+      if (hasT) {
+        const dx = T.pos[0] - p[0], dz = T.pos[2] - p[2], dl = hyp2(dx, dz) || 1, k = Math.max(0, dl - 5) / dl;
+        A.ang = Math.atan2(p[2] - T.pos[2], p[0] - T.pos[0]);
+        A.aim = [p[0] + dx * k, T.pos[1] + 1, p[2] + dz * k];
+      }
+    } else if (A.mode === 'spray' && now >= A.until) { A.mode = 'roam'; A.until = now + f.offMs; A.wp = null; }
+    A.on = A.mode === 'spray' && hasT;
+    if (!hasT) { flyMove(Z, 0, 0, dt); return; }
+    let mx, mz, fast;
+    if (A.mode === 'roam') {
+      // 돌아다닐 자리: 노리는 사람 둘레 near~far m(바닥 칸이 있으면 그 칸 위로)
+      if (!A.wp || now >= A.wpAt || hyp2(A.wp[0] - p[0], A.wp[1] - p[2]) < 2) {
+        const a = rng() * Math.PI * 2, d = f.roam.near + rng() * (f.roam.far - f.roam.near);
+        let wx = T.pos[0] + Math.cos(a) * d, wz = T.pos[2] + Math.sin(a) * d;
+        const n = nav && typeof nav.nearestWalkable === 'function' ? nav.nearestWalkable({ x: wx, y: T.pos[1], z: wz }, 6) : null;
+        if (n) { wx = n.x; wz = n.z; }
+        A.wp = [wx, wz]; A.wpAt = now + f.roam.every;
+      }
+      mx = A.wp[0] - p[0]; mz = A.wp[1] - p[2]; fast = false;
+    } else {
+      A.ang += (f.speed / f.orbit) * dt * A.dir;
+      mx = T.pos[0] + Math.cos(A.ang) * f.orbit - p[0]; mz = T.pos[2] + Math.sin(A.ang) * f.orbit - p[2];
+      fast = hyp2(mx, mz) > 4;
     }
-    if (!T || !T.pos) { A.on = false; flyMove(Z, 0, 0, dt); return; }
-    A.ang += (f.speed / f.orbit) * dt * A.dir;
-    const ox = T.pos[0] + Math.cos(A.ang) * f.orbit - p[0], oz = T.pos[2] + Math.sin(A.ang) * f.orbit - p[2];
-    const ol = hyp2(ox, oz), sp = f.speed * speedK * (ol > 4 ? 1.6 : 1);
-    flyMove(Z, ol > 0.3 ? (ox / ol) * sp : 0, ol > 0.3 ? (oz / ol) * sp : 0, dt, T);
+    const ml = hyp2(mx, mz), sp = f.speed * speedK * (fast ? 1.6 : 1);
+    flyMove(Z, ml > 0.3 ? (mx / ml) * sp : 0, ml > 0.3 ? (mz / ml) * sp : 0, dt, T);
     // 겨눈 자리: 사람 가슴 쪽으로 초당 track m
     const chest = [T.pos[0], T.pos[1] + 1, T.pos[2]];
     if (!A.aim) A.aim = chest;
@@ -2407,7 +2430,8 @@ export function createHorde(o = {}) {
       const st = Math.min(al, f.track * dt);
       if (al > 1e-6) { A.aim[0] += (ax / al) * st; A.aim[1] += (ay / al) * st; A.aim[2] += (az / al) * st; }
     }
-    faceTo(Z, A.aim[0], A.aim[2], dt, 10);
+    if (A.mode === 'roam' && ml > 0.3) faceTo(Z, A.wp[0], A.wp[1], dt, 6);
+    else faceTo(Z, A.aim[0], A.aim[2], dt, 10);
     A.k.tx = A.aim[0]; A.k.tz = A.aim[2]; A.k.r = A.aim[1] + 10; A.k.until = A.until;
     if (!A.on) return;
     const hx = A.aim[0] - p[0], hz = A.aim[2] - p[2], hl = hyp2(hx, hz) || 1;

@@ -2753,6 +2753,22 @@ describe('최종 보스 사신', () => {
     assert.ok(1e5 - p.hp >= Z.boss.flight.dmg * 4, `하늘 불길 피해 ${1e5 - p.hp}`);
     assert.ok(d.internals.hazards.length > before && d.internals.hazards.some((h) => h.kindName === 'fire' && h.dps === Z.boss.flight.pool.dps), '겨눈 바닥에 불길 장판');
     assert.ok(Z.aloft, '끝까지 내려오지 않는다');
+    // 불을 다 뿜으면 30초(offMs) 동안은 뿜지 않고 둘레를 돌아다니다가, 다시 다가가 뿜는다
+    for (let i = 0; i < Math.ceil(6000 / STEP) && Z.aloft.mode === 'spray'; i++) step(d);
+    assert.equal(Z.aloft.mode, 'roam', '다 뿜고 쉰다');
+    const restAt = Z.aloft.until - Z.boss.flight.offMs;   // 쉬기 시작한 때
+    let path = 0, againAt = null;
+    const wps = new Set();
+    for (let i = 0; i < Math.ceil((Z.boss.flight.offMs + Z.boss.flight.approachMs + 1000) / STEP) && againAt == null; i++) {
+      const x0 = Z.body.pos[0], z0 = Z.body.pos[2];
+      step(d);
+      path += Math.hypot(Z.body.pos[0] - x0, Z.body.pos[2] - z0);
+      if (Z.aloft.wp) wps.add(Z.aloft.wp.join());
+      const row = d.snapshot().b.find((r) => r[0] === Z.id);
+      if (row && row[4] === SKILL_KINDS.breath && row[5] === 2 && row[9] > 0) againAt = d.internals.S.clock;
+    }
+    assert.ok(againAt != null && againAt - restAt >= Z.boss.flight.offMs, `쉬는 시간 ${againAt && againAt - restAt} ms`);
+    assert.ok(wps.size >= 4 && path > 40, `돌아다님: 자리 ${wps.size}곳, ${path.toFixed(0)} m`);
   });
 
   test('전설의 화룡 메테오: 체력이 절반 아래면 3~5초마다 무작위 사람이 달려갈 자리 위에서 떨어져 100, 떨어진 자리에서 십자로 50짜리 불덩이 넷', () => {
@@ -2764,7 +2780,7 @@ describe('최종 보스 사신', () => {
     S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
     // 메테오만 본다: 날아오르되 불은 뿜지 않고, 박쥐도 부르지 않는다
     Z.batAt = Infinity;
-    Z.aloft = { on: false, until: Infinity, next: 0, poolNext: 0, aim: null, ang: 0, dir: 1, k: { s: { kind: 'breath' }, phase: 'act', tx: 0, tz: 0, until: 0, r: 0 } };
+    Z.aloft = { mode: 'roam', on: false, until: Infinity, next: 0, poolNext: 0, aim: null, wp: null, wpAt: 0, ang: 0, dir: 1, k: { s: { kind: 'breath' }, phase: 'act', tx: 0, tz: 0, until: 0, r: 0 } };
     Z.fly = true; Z.cruise = 6;
     const p = P('p1');
     p.hp = p.maxHp = 1e5; p.shield = 0; p.invulnUntil = 0;
