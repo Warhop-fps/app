@@ -143,6 +143,31 @@ async function shopSection(t) {
   }
   const want = SHOP_IDS.map((id) => WEAPONS[id].name);
   t.check(want.every((n) => seen.has(n)), '상점의 모든 무기 카드를 봤다', want.filter((n) => !seen.has(n)));
+  // 거치대 칸과 진열대(12-03 개편): 무기 묶음 칸마다 장착 무기 그림·칸 번호·보유 수, 진열대에는 장착한 무기 이름
+  await page.clickText('.sk-shop .sk-tab', '주무기');
+  await sleep(300);
+  const bays = await page.eval(`[...document.querySelectorAll('.sk-shop .sk-bay--weapon')].map((b) => ({ name: b.textContent, art: !!(b.querySelector('.sk-bay-art') || {}).naturalWidth, kicker: b.dataset.kicker, count: b.dataset.count }))`);
+  t.check(bays.length === 4 && bays.every((b) => b.art && b.kicker && /\d+\/\d+/.test(b.count || '')), '무기 거치대 칸 4개에 장착 무기 그림·칸 번호·보유 수가 있다', bays);
+  const hero = await page.eval(`(() => { const e = document.querySelector('.sk-shop-hero'); return e && { shown: !e.hidden && e.getBoundingClientRect().height > 80, name: (e.querySelector('.sk-shop-hero-name') || {}).textContent, art: !!(e.querySelector('.sk-shop-hero-img') || {}).naturalWidth }; })()`);
+  t.check(hero && hero.shown && hero.art && hero.name === WEAPONS.ar_std.name, '진열대에 장착한 주무기가 크게 보인다', hero);
+  await t.shot('shop-hero');
+  await page.eval(`document.querySelector('.sk-shop .sk-shop-card').scrollIntoView({ block: 'start' })`);
+  await sleep(250);
+  await t.shot('shop-cards');
+  await page.clickText('.sk-shop .sk-tab', '이모트');
+  await sleep(200);
+  t.check(await page.eval(`document.querySelector('.sk-shop-hero').hidden`), '이모트 탭에서는 진열대를 숨긴다');
+  // 휴대폰 크기(세로 390×540, 가로 844×390): 거치대는 한 줄로 밀어 보고 낮은 가로 화면에서는 진열대를 숨긴다. 탭이 화면 밖으로 넘치지 않는다
+  for (const [w, hgt] of [[390, 540], [844, 390]]) {
+    const ph = await openGame(t, '', { profile: richProfile({ points: 99999 }), settings: LOW_QUALITY, screen: 'menu', width: w, height: hgt });
+    await ph.clickText('.sk-menu-btn--sub', '무기고');
+    await ph.waitFor('__qa.ui.isVisible("shop")', 3000, { label: '상점(휴대폰)' });
+    await sleep(300);
+    const lay = await ph.eval(`(() => { const b = document.querySelector('.sk-shop .sk-bays').getBoundingClientRect(); const hero = document.querySelector('.sk-shop-hero'); return { right: Math.round(b.right), vw: innerWidth, rows: new Set([...document.querySelectorAll('.sk-shop .sk-bay')].filter((e) => !e.hidden).map((e) => Math.round(e.getBoundingClientRect().top))).size, hero: !!hero && getComputedStyle(hero).display !== 'none' }; })()`);
+    t.check(lay.right <= lay.vw && lay.rows === 1, `${w}x${hgt}: 거치대 칸은 한 줄이고 화면 밖으로 넘치지 않는다`, lay);
+    if (hgt <= 480) t.check(!lay.hero, `${w}x${hgt}: 낮은 화면에서는 진열대를 숨긴다`, lay);
+    await t.shot(`shop-phone-${w}x${hgt}`);
+  }
   const srcOf = new Map(SHOP_IDS.map((id) => [WEAPONS[id].name, WEAPON_ART[id] && WEAPON_ART[id].thumb]));
   t.check([...seen.values()].every((c) => c.src === srcOf.get(c.name)), '카드 그림 = 그 무기의 목록 그림', [...seen.values()].filter((c) => c.src !== srcOf.get(c.name)).map((c) => c.name));
   t.errorsOk('상점 무기 그림');
