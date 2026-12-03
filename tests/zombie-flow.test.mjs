@@ -516,9 +516,9 @@ describe('검토 뒤 고친 것', () => {
     client.apply(view([player('me')]), [], 0);
     assert.equal(nade().magSize, 1);
     client.apply(view([player('me', { cards: ['pouch1'] })]), [], 0);
-    assert.deepEqual([nade().mag, nade().magSize], [11, 11], '주머니: 최대 +10, 가득');
+    assert.deepEqual([nade().mag, nade().magSize], [6, 6], '주머니: 최대 +5, 가득');
     client.apply(view([player('me', { cards: ['pouch1', 'c4'] })]), [], 0);
-    assert.deepEqual([nade().mag, nade().magSize], [11, 11], 'C4는 수류탄 수를 늘리지 않는다');
+    assert.deepEqual([nade().mag, nade().magSize], [6, 6], 'C4는 수류탄 수를 늘리지 않는다');
     client.dispose();
   });
 

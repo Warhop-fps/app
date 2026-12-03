@@ -1087,12 +1087,12 @@ const WEAPON_TABLE = {
     desc: '좀비 물량 막기의 투척 장비다. 비행 중 닿는 좀비마다 피해 700을 주고 관통한다. 지형에 박히면 10초 동안 그 자리에서 다시 주울 수 있다.', descEn: 'Horde throwing gear. Deals 700 damage to every zombie it hits in flight and passes through. If it sticks in terrain, you can pick it up there for 10s.',
     stats: [
       { label: '투척', labelEn: 'Throw', value: '누르고 떼기 | 24 m/s', valueEn: 'Hold & release | 24 m/s' }, { label: '낮게 던지기', labelEn: 'Low Throw', value: '우클릭', valueEn: 'Right-click' },
-      { label: '관통', labelEn: 'Pierce', value: '비행 중 좀비마다 피해 700', valueEn: '700 to each zombie in flight' }, { label: '회수', labelEn: 'Retrieve', value: '지형 충돌 뒤 10초', valueEn: '10s after it sticks' }, { label: '수량', labelEn: 'Count', value: '5개', valueEn: '5' },
+      { label: '관통', labelEn: 'Pierce', value: '비행 중 좀비마다 피해 700', valueEn: '700 to each zombie in flight' }, { label: '회수', labelEn: 'Retrieve', value: '지형 충돌 뒤 10초', valueEn: '10s after it sticks' }, { label: '수량', labelEn: 'Count', value: '3개', valueEn: '3' },
     ],
     bars: { power: 70, rate: 40, accuracy: 50, mobility: 95 },
     damage: null, falloff: null,
     explosion: { radius: 0.6, inner: 0.6, max: 100 }, // 비행 중 관통 피해의 기본값. 착지 폭발은 없다.
-    count: 5,
+    count: 3,
     fuse: 3.0,
     throw: { speed: 24, pitchUp: 0.06 / DEG },
     lob: { speed: 12, pitchUp: 0.06 / DEG },
