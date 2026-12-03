@@ -2717,6 +2717,18 @@ describe('난이도(이지·노말·하드)', () => {
     assert.ok(Math.abs(e.boss.maxHp - n.boss.maxHp * 0.5) <= 1, `${e.boss.maxHp} vs ${n.boss.maxHp}`);
     assert.equal(e.boss.speed, n.boss.speed, '보스 이동 속도는 그대로');
   });
+  test('이지: 자폭 새·비행 좀비·하늘을 나는 보스가 나오지 않고, 50스테이지에 사신 없이 보통 스테이지가 된다', () => {
+    const easy = { ...HORDE, difficulty: 'easy' };
+    assert.deepEqual([10, 20, 50, 100].map((s) => birdsPerStage(s, easy)), [0, 0, 0, 0]);
+    for (const s of [20, 40, 80]) assert.ok(!zombieMix(s, 'easy').some((m) => m.type.flying), `${s}스테이지 섞기에 날아다니는 좀비 없음`);
+    assert.ok(zombieMix(20).some((m) => m.type.id === 'flyer'), '노말은 그대로');
+    const rng = makeRng(3);
+    for (let i = 0; i < 300; i++) assert.ok(pickBosses(3, rng, [], { noFlying: true }).every((id) => !BOSSES.find((b) => b.id === id).flying));
+    const { d } = makeFlat({ startStage: 50, rules: { difficulty: 'easy' } });
+    const ids = [...d.internals.S.queue.filter((x) => x.boss).map((x) => x.boss), ...[...d.internals.zombies.values()].filter((z) => z.boss).map((z) => z.boss.id)];
+    assert.deepEqual(ids, [], '이지 50스테이지는 사신 없는 보통 스테이지');
+    assert.equal(d.internals.S.birdAt.length, 0);
+  });
   test('하드: 일반 좀비 이동 속도 +20%, 자폭 새가 모든 스테이지에 나온다(노말은 10의 배수만)', () => {
     const speed = (difficulty) => spawnOne(makeFlat({ startStage: 4, rules: { difficulty } }).d, { type: 'walker' }).speed;
     assert.ok(near(speed('hard'), speed('normal') * 1.2, 1e-9));
