@@ -107,7 +107,7 @@ describe('화면 계산(model.js)', () => {
     assert.deepEqual(M.parseRoute('#/inbox?id=12'), { page: 'inbox', params: { id: '12' } });
     assert.deepEqual(M.parseRoute('#/nope'), { page: 'overview', params: {} });
     assert.deepEqual(M.parseRoute('#/players?id=1&__proto__=x&Bad=1'), { page: 'players', params: { id: '1' } });
-    assert.deepEqual(M.NAV.map((n) => n.id), ['overview', 'inbox', 'notices', 'players', 'rooms', 'audit']);
+    assert.deepEqual(M.NAV.map((n) => n.id), ['overview', 'inbox', 'notices', 'players', 'ranking', 'rooms', 'audit']);
   });
 
   test('회원 전적은 숫자 칸만, 아는 칸 먼저', () => {
@@ -381,5 +381,25 @@ describe('빌드(tools/build-admin.mjs)', () => {
     }
     const css = readFileSync(join(ROOT, 'admin/css/admin.css'), 'utf8');
     assert.ok(!/@import|url\(\s*['"]?https?:/.test(css), 'CSS가 외부를 부르지 않는다');
+  });
+});
+
+describe('순위(랭킹, 0010) 쪽', () => {
+  test('줄 상태 표시: 보이는 줄은 보임, 안 보이는 줄은 까닭을 모두', () => {
+    assert.deepEqual(M.rankRowTags({ shown: true, linked: true, matches: 5, score: 9, mark: 'trusted' }, 3), [['순위표에 보임', 'ok'], ['확인함', 'accent']]);
+    assert.deepEqual(M.rankRowTags({ shown: false, held: true, linked: false, matches: 1, score: 0, mark: 'excluded' }, 3),
+      [['순위에서 뺌', 'danger'], ['빠른 킬 보류', 'warn'], ['로그인 안 함', 'neutral'], ['판 수 부족 1/3', 'neutral'], ['점수 0', 'neutral']]);
+    assert.deepEqual(M.rankRowTags(null), []);
+  });
+
+  test('빠른 킬 글자와 종목, 기간 이름', () => {
+    assert.equal(M.rankFlagText({ resultId: 'r:1', kills: 20, seconds: 100, at: 1 }), '20킬 / 1분 40초');
+    assert.equal(M.rankFlagText({ kills: 16, seconds: 45 }), '16킬 / 45초');
+    assert.equal(M.rankFlagText(null), '');
+    assert.deepEqual(M.RANK_BOARDS.map((b) => M.RANK_BOARD_LABEL[b]), ['개인전 킬', '팀전 승리', '좀비 최고 스테이지']);
+    assert.match(M.RANK_MISSING, /0010/);
+    const sql = readFileSync(new URL('../supabase/migrations/0010_ranking.sql', import.meta.url), 'utf8');
+    assert.match(sql, /p_state not in \('excluded', 'trusted', 'none'\)/, '콘솔 단추 셋이 서버 상태와 같다');
+    assert.ok(sql.includes(`char_length(v_reason) > ${M.RANK_REASON_MAX})`), '까닭 길이 한도가 서버와 같다');
   });
 });

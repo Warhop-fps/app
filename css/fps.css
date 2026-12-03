@@ -567,6 +567,16 @@
 .sk-cmd-rail :is(.sk-menu-btn--setup, .sk-menu-btn--keys, .sk-menu-btn--record) .sk-menu-ico { font-size: max(18px, calc(40 * var(--u))); }
 .sk-cmd-rail .sk-menu-btn--keys .sk-menu-ico { font-size: max(22px, calc(52 * var(--u))); margin: calc(-6 * var(--u)) 0; }
 .sk-cmd-rail :is(.sk-menu-btn--setup, .sk-menu-btn--keys, .sk-menu-btn--record) .sk-menu-label { font-size: max(11px, calc(14.5 * var(--u))); }
+/* 랭킹 단추(서버가 있을 때만)가 보이면 12칸 격자로 바꿔 설정 | 조작법 | 도감 | 랭킹 넷이 한 줄에 든다(줄 수가 늘지 않는다). 단추 모양은 도감(기록) 단추와 같다 */
+.sk-cmd-rail:has(> .sk-menu-btn--rank:not([hidden])) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.sk-cmd-rail:has(> .sk-menu-btn--rank:not([hidden])) > .sk-menu-btn { grid-column: span 12; }
+.sk-cmd-rail:has(> .sk-menu-btn--rank:not([hidden])) > :is(.sk-menu-btn--range, .sk-menu-btn--shop) { grid-column: span 6; }
+.sk-cmd-rail:has(> .sk-menu-btn--rank:not([hidden])) > :is(.sk-menu-btn--setup, .sk-menu-btn--keys, .sk-menu-btn--record, .sk-menu-btn--rank) { grid-column: span 3; }
+.sk-cmd-rail .sk-menu-btn--rank { flex-direction: column; justify-content: center; gap: max(3px, calc(8 * var(--u))); padding: calc(12 * var(--u)) 4px; text-align: center; }
+.sk-cmd-rail .sk-menu-btn--rank :is(.sk-menu-sub, .sk-menu-en) { display: none; }
+.sk-cmd-rail .sk-menu-btn--rank .sk-menu-txt { flex: none; align-items: center; max-width: 100%; }
+.sk-cmd-rail .sk-menu-btn--rank .sk-menu-ico { font-size: max(18px, calc(40 * var(--u))); }
+.sk-cmd-rail .sk-menu-btn--rank .sk-menu-label { font-size: max(11px, calc(14.5 * var(--u))); }
 /* 좀비 물량 막기: 출격 버튼처럼 초록으로 칠한다 */
 .sk-cmd-rail .sk-menu-btn--zombie { color: #06200f; background: var(--sk-ok); box-shadow: none; }
 .sk-cmd-rail .sk-menu-btn--zombie:hover:not(:disabled) { background: #5fd394; box-shadow: none; }

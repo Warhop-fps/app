@@ -42,6 +42,7 @@
  *   await account.sendFeedback({ kind, body, info? })  → { ok, id?, reason?, message }. reason: offline | kind | short | long | closed |
  *                                 nickname | duplicate | rate | blocked | invalid | network. message는 화면에 그대로 보여 줘도 된다
  *   await account.myFeedback()    → { ok, items, offline, reason? }  내가 보낸 건의와 운영자 답(최근 10개, feedback.js normalizeFeedbackItems 모양)
+ *   account.ranking               랭킹 읽기 .load(종목, 기간, { fresh }) → { state, top, me } (./ranking.js, docs/RANKING_PLAN.md)
  *   account.online                로그인 연결·코인(테스트 결제). SKALA_CONFIG.api.url이 없으면 state.status가 'off'다(./online.js, server/api/README.md)
  *     .state                      { status, providers, linked, name, coins, orders, pay, coinsEnabled, busy, message, pending } 읽기 전용
  *     .startLogin(provider)       인가 화면으로 떠난다. 돌아오면 이 기기의 닉네임에 잇거나 그 계정으로 로그인한다
@@ -61,6 +62,7 @@ import { createRemote } from './remote.js';
 import { FEEDBACK_MESSAGES, feedbackInfo, feedbackResult, normalizeFeedbackItems, validateFeedback } from './feedback.js';
 import { t } from '../core/i18n.js';
 import { createOnline } from './online.js';
+import { createRanking } from './ranking.js';
 import { createCodexStore } from './codex.js';
 import {
   LOADOUT_SLOTS, PROFILE_KEY, TOKEN_KEY, createStore, defaultProfile, generateToken, isSecretId, mergeProfiles, normalizeOwned,
@@ -925,6 +927,7 @@ export function createAccount({
     topPlayers,
     sendFeedback,
     myFeedback,
+    ranking: createRanking({ remote, token: () => store.token() }),
     online: online.api,
     dispose
   });

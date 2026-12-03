@@ -37,6 +37,7 @@ export function createFakeAdmin({ key = 'sb_publishable_test', now = Date.now, t
   const pointsLog = [];
   const audit = [];
   const log = [];
+  const rankMarks = new Map();          // 순위 운영자 표시(0010 fps_rank_marks): 회원 번호 → { state, reason, byEmail, at }
   let lifetime = tokenSeconds;
   let nextFeedback = 1;
   let nextAudit = 1;
@@ -160,7 +161,47 @@ export function createFakeAdmin({ key = 'sb_publishable_test', now = Date.now, t
   const page = (rows, offset, limit, max) => rows.slice(Math.max(0, offset | 0), Math.max(0, offset | 0) + Math.max(1, Math.min(limit || 50, max)));
   const actorLog = (user, action, target, detail) => addAudit({ actorEmail: user.email, action, target, detail });
 
+  /** 순위 줄(0010 fps_admin_rank_list 모양). 앞 회원 8명: 3번째는 로그인 안 함, 4번째는 빠른 킬 보류, 7, 8번째는 판 수 부족 */
+  function rankRows(board, period) {
+    const min = period === 'season' ? 10 : 3;
+    let pub = 0;
+    return players.slice(0, 8).map((p, i) => {
+      const kept = rankMarks.get(p.id);
+      const m = kept && kept.state !== 'none' ? kept : null;   // 되돌린 표시(none)는 표시 없음과 같다(0010의 보기와 같은 뜻)
+      const row = {
+        playerId: p.id, name: p.name, score: 40 - i * 4, score2: i % 3, matches: i < 6 ? min + 2 : 1, wins: i % 3, kills: 40 - i * 4, deaths: 5, bestStage: board === 'zombie' ? 9 - i : 0,
+        linked: i !== 2, held: i === 3 && !(m && m.state === 'trusted'), mark: m ? m.state : null,
+        flag: i === 3 ? { resultId: 'room-A1:7', kills: 22, seconds: 110, at: now() - DAY } : null
+      };
+      row.shown = row.score > 0 && !row.held && row.matches >= min && row.linked && row.mark !== 'excluded';
+      row.rank = row.shown ? ++pub : null;
+      return row;
+    });
+  }
+
   const RPC = {
+    fps_admin_rank_list: (u, a) => {
+      if (!['ffa', 'team', 'zombie'].includes(a.p_board) || !['week', 'season'].includes(a.p_period)) return { ok: false, error: 'INVALID' };
+      const t = now();
+      return {
+        ok: true, board: a.p_board, period: a.p_period, key: a.p_period === 'season' ? 'S1' : '2026-W49', starts: t - 3 * DAY, ends: t + 4 * DAY,
+        minMatches: a.p_period === 'season' ? 10 : 3, rows: rankRows(a.p_board, a.p_period),
+        marks: [...rankMarks.entries()].filter(([, m]) => m.state !== 'none').sort((x, y) => y[1].at - x[1].at).map(([id, m]) => ({
+          playerId: id, name: (players.find((p) => p.id === id) || {}).name || '', state: m.state, reason: m.reason, byEmail: m.byEmail, at: iso(m.at)
+        }))
+      };
+    },
+    fps_admin_rank_mark: (u, a) => {
+      const reason = typeof a.p_reason === 'string' && a.p_reason.trim() ? a.p_reason.trim() : null;
+      if (!Number.isSafeInteger(a.p_player_id) || !['excluded', 'trusted', 'none'].includes(a.p_state) || (reason && reason.length > 200)) return { ok: false, error: 'INVALID' };
+      if (!players.some((p) => p.id === a.p_player_id)) return { ok: false, error: 'NOT_FOUND' };
+      // 0010처럼 되돌리기는 지우지 않고 none으로 남긴다(누가 언제 되돌렸는지). 표시가 없던 회원이면 그대로 둔다
+      if (a.p_state === 'none') {
+        const kept = rankMarks.get(a.p_player_id);
+        if (kept && kept.state !== 'none') rankMarks.set(a.p_player_id, { state: 'none', reason: null, byEmail: u.email, at: now() });
+      } else rankMarks.set(a.p_player_id, { state: a.p_state, reason, byEmail: u.email, at: now() });
+      return { ok: true, playerId: a.p_player_id, state: a.p_state };
+    },
     fps_admin_whoami: (u) => ({ ok: true, userId: u.id, email: u.email, note: '운영자', since: iso(now() - 30 * DAY) }),
     fps_admin_audit_add: (u, a) => {
       if (!SELF_ACTIONS.includes(a.p_action)) return { ok: false, error: 'INVALID' };
@@ -287,7 +328,7 @@ export function createFakeAdmin({ key = 'sb_publishable_test', now = Date.now, t
   }
 
   return {
-    key, handle, fetch: fakeFetch, users, players, feedback, orders, coinLedger, pointsLog, audit, log, sessions,
+    key, handle, fetch: fakeFetch, users, players, feedback, orders, coinLedger, pointsLog, audit, log, sessions, rankMarks,
     addUser, addPlayer, addFeedback, addAudit,
     setTokenSeconds(s) { lifetime = s; },
     expireAll() { for (const s of sessions.values()) s.exp = 0; }

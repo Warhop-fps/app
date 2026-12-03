@@ -375,3 +375,9 @@ a.feed-title:hover { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+
+/* 순위(랭킹): 남에게 안 보이는 줄은 흐리게, 줄 끝 단추 묶음, 상태 표시는 여러 줄로 */
+.table tr.is-muted td { opacity: .62; }
+.table tr.is-muted td:last-child { opacity: 1; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#rk-list .head-badges { flex-wrap: wrap; }

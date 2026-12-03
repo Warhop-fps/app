@@ -37,13 +37,26 @@ function decodeFrame(buf) {
   return { opcode, fin: (buf[0] & 0x80) !== 0, body, size: at + len };
 }
 
+/** 랭킹 함수(0010)의 빈 순위표 답. 기간은 지금부터 3일 남은 것으로 친다 */
+export function emptyRankTop(a = {}, rows = [], { live = false } = {}) {
+  if (!['ffa', 'team', 'zombie'].includes(a.p_board) || !['week', 'season'].includes(a.p_period)) return { ok: false, error: 'INVALID' };
+  const now = Date.now();
+  const season = a.p_period === 'season';
+  return {
+    ok: true, board: a.p_board, period: a.p_period, key: season ? 'S1' : '2026-W49',
+    starts: now - 4 * 86400000, ends: now + (season ? 38 : 3) * 86400000 + 3600000, now,
+    minMatches: season ? 10 : 3, dailyMatches: 30, live: live || rows.length > 0, rows
+  };
+}
+
 /**
  * @param {{ takenNames?: string[], delayMs?: number, features?: boolean, feedback?: boolean }} [options] takenNames: 이미 등록된 것으로 칠 닉네임, delayMs: 메시지 지연,
  *   features: false면 schema.sql을 다시 실행하기 전의 서버처럼 fps_features를 모른다(캐릭터 구매가 닫힌다)
  *   feedback: false면 건의함 함수가 없는 서버(fps_send_feedback·fps_my_feedback이 404)
+ *   ranking: false면 랭킹 함수가 없는 서버(0010 전, fps_rank_top, fps_rank_me가 404). { top(args), me(args, player) }면 그 답을 쓴다. 없으면 빈 순위표
  * @returns {Promise<{ url, config, stats, feedback, reply(id, text), close() }>} config는 js/config.js에 넣을 글자
  */
-export async function startFakeSupabase({ takenNames = [], delayMs = 0, features = true, feedback: feedbackOn = true } = {}) {
+export async function startFakeSupabase({ takenNames = [], delayMs = 0, features = true, feedback: feedbackOn = true, ranking: rankingOn = null } = {}) {
   const players = new Map();          // 토큰 → 프로필
   const topics = new Map();           // 전체 topic → Set(연결)
   const conns = new Set();
@@ -51,6 +64,7 @@ export async function startFakeSupabase({ takenNames = [], delayMs = 0, features
   const taken = new Set(takenNames.map((n) => String(n).toLowerCase()));
   const feedback = [];                // 건의함(supabase/schema.sql fps_feedback의 흉내). 한도·정리는 단위 테스트가 본다
   const FEEDBACK_FNS = new Set(['fps_send_feedback', 'fps_my_feedback']);
+  const RANK_FNS = new Set(['fps_rank_top', 'fps_rank_me']);
   let refSeq = 1;
 
   const nameOwner = (name) => {
@@ -100,6 +114,12 @@ export async function startFakeSupabase({ takenNames = [], delayMs = 0, features
           .map(({ id, kind, body, status, reply, at, repliedAt }) => ({ id, kind, body, status, reply, at, repliedAt }));
         return { ok: true, items };
       }
+      case 'fps_rank_top':
+        if (rankingOn && typeof rankingOn.top === 'function') return rankingOn.top(a);
+        return emptyRankTop(a);
+      case 'fps_rank_me':
+        if (rankingOn && typeof rankingOn.me === 'function') return rankingOn.me(a, players.get(a.p_token) || null);
+        return { ok: true, status: players.has(a.p_token) ? 'none' : 'guest', linked: false, board: a.p_board, period: a.p_period };
       default:
         return { ok: false, error: 'UNKNOWN' };
     }
@@ -115,7 +135,7 @@ export async function startFakeSupabase({ takenNames = [], delayMs = 0, features
     req.on('end', () => {
       stats.rpc[m[1]] = (stats.rpc[m[1]] || 0) + 1;
       // 함수가 없는 서버는 PostgREST처럼 404(PGRST202)를 준다
-      if (!feedbackOn && FEEDBACK_FNS.has(m[1])) { res.writeHead(404, { ...CORS, 'Content-Type': 'application/json' }); res.end('{"code":"PGRST202"}'); return; }
+      if ((!feedbackOn && FEEDBACK_FNS.has(m[1])) || (rankingOn === false && RANK_FNS.has(m[1]))) { res.writeHead(404, { ...CORS, 'Content-Type': 'application/json' }); res.end('{"code":"PGRST202"}'); return; }
       let args = {};
       try { args = JSON.parse(body || '{}'); } catch (err) { args = {}; }
       res.writeHead(200, { ...CORS, 'Content-Type': 'application/json' });
