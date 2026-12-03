@@ -890,13 +890,21 @@ export function createHordeClient(o) {
     }
   }
 
-  /** 증강 화면에서 고름(UI 이벤트) */
+  /**
+   * 증강 화면에서 고름(UI 이벤트). 고를 몫이 더 남았으면(레벨업이 겹쳤거나 보물 상자) 화면을 닫지 않고 다음 제안을 기다린다:
+   * 닫았다가 곧바로 다시 열면 그 사이에 건 포인터 잠금이 다음 카드 화면 위에서 잡혀 커서 없이 카드를 고를 수 없었다.
+   * → 화면을 닫았으면 true(포인터를 다시 잠가도 된다)
+   */
   function pick(id) {
-    if (!last || last.phase === 'over') return;
+    if (!last || last.phase === 'over') return false;
     pickSent = String(id);
     pickSentAt = performance.now();
-    if (ui && ui.isVisible('cards')) ui.hide('cards');
+    cardsUiSig = '';   // 다음 제안(방장이 거절했으면 같은 제안)은 언제나 새로 그린다
+    const me = last.players.find((p) => p.id === meId);
+    const more = !!me && (me.picks | 0) > 1;
+    if (!more && ui && ui.isVisible('cards')) ui.hide('cards');
     if (o.actions && o.actions.pick) o.actions.pick(String(id));
+    return !more;
   }
   function reroll() {
     if (!last || last.phase === 'over') return;
@@ -904,8 +912,8 @@ export function createHordeClient(o) {
   }
   const offs = ui ? [
     ui.on('cards:pick', (e) => {
-      pick(e && e.id);
-      // 고른 클릭 안에서 다시 포인터를 잠근다(다시 누르지 않아도 바로 움직인다)
+      // 고른 클릭 안에서 다시 포인터를 잠근다(다시 누르지 않아도 바로 움직인다). 다음 제안이 남아 화면이 그대로면 잠그지 않는다
+      if (!pick(e && e.id)) return;
       const input = o.input;
       if (input && !input.locked && !input.touchMode) input.requestLock();
     }),

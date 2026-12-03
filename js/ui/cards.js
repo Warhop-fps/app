@@ -118,10 +118,13 @@ export function createCardPicker(ctx) {
     holdStop();
     state.picked = true;
     state.mine = id;
-    ctx.emit('cards:pick', { id });
     for (const b of grid.children) b.disabled = true;
     const i = state.ids.indexOf(id);
     if (grid.children[i]) grid.children[i].classList.add('is-picked');
+    renderSub();
+    renderConfirm();
+    // 알림은 마지막에: 혼자 하기는 이 안에서 바로 다음 제안이 그려진다(먼저 알리면 위 줄들이 새 카드를 잠가 고를 수 없었다)
+    ctx.emit('cards:pick', { id });
   }
 
   /** ms 동안 잠근다: 카드를 흐리게 하고 위에 채워지는 막대를 띄운다. 풀리면 안내 글을 바꾼다 */
@@ -153,7 +156,7 @@ export function createCardPicker(ctx) {
 
   function renderSub() {
     const p = state.p;
-    setText(sub, p.picked ? t('horde.pick.applied')
+    setText(sub, p.picked || state.picked ? t('horde.pick.applied')
       : gate.armed() ? (p.sub ? t('horde.pick.howSub', { sub: p.sub }) : t('horde.pick.how'))
         : t('horde.pick.locked'));
   }
@@ -163,8 +166,9 @@ export function createCardPicker(ctx) {
     const cards = Array.isArray(p.cards) ? p.cards : [];
     const ids = cards.map((c) => c.id);
     const sig = JSON.stringify([ids, p.picked, p.mine]);
-    if (sig !== state.sig) {
-      const before = state.ids.join();
+    // 내가 고른 뒤 화면을 닫지 않고 기다리다(고를 몫이 더 남음) 새로 받은 제안은 카드가 같아 보여도 새 제안이다
+    if (sig !== state.sig || (info.fresh && state.picked && !p.picked)) {
+      const before = state.ids.join(), wasPicked = state.picked;
       state.sig = sig;
       state.ids = ids;
       state.picked = !!p.picked;
@@ -172,10 +176,10 @@ export function createCardPicker(ctx) {
       state.sel = null;
       grid.replaceChildren(...cards.map(cardEl));
       grid.classList.toggle('is-four', cards.length >= 4);
-      // 처음 뜬 카드는 1초, 다시 뽑아 바뀐 카드는 0.4초 잠근다
+      // 처음 뜬 카드는 1초, 다시 뽑아 바뀐 카드와 고른 뒤 이어 받은 제안은 0.4초 잠근다(확인을 누르던 클릭으로 다음 카드를 고르지 않게)
       if (!p.picked && ids.length) {
         if (info.first || !before) arm(CARD_ARM_MS);
-        else if (before !== ids.join()) arm(CARD_REARM_MS);
+        else if (wasPicked || before !== ids.join()) arm(CARD_REARM_MS);
       }
     }
     setText(title, p.title || t('horde.pick.title'));
