@@ -219,6 +219,16 @@ export function createHordeView(o) {
   wisps.setColorAt(0, new THREE.Color(1, 1, 1));
   wisps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   scene.add(wisps);
+  // 회오리 기둥 몸통: 위가 넓고 아래가 좁은 반투명 원뿔(열린 옆면만)이 돈다. 고리 6겹(twistRings)이 그 둘레를 감는다
+  const MAX_TWISTS = 16;
+  const twistGeo = new THREE.CylinderGeometry(0.85, 0.15, 2.6, 10, 1, true);
+  const twistMat = new THREE.MeshBasicMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
+  const twistCones = new THREE.InstancedMesh(twistGeo, twistMat, MAX_TWISTS);
+  twistCones.frustumCulled = false; twistCones.count = 0; twistCones.name = 'horde:twisters'; twistCones.renderOrder = 3;
+  twistCones.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(twistCones);
+  let twistCount = 0;
+  const TW_M = new THREE.Matrix4(), TW_R = new THREE.Matrix4(), TW_S = new THREE.Matrix4();
   // 어느 검사의 검 칼날 폭풍(공중 연타): 보스 둘레에 가늘고 긴 빛 칼날이 원을 그리며 수없이 번쩍인다(가산 혼합, 인스턴스 색으로 밝기)
   const MAX_BLADES = 400;
   const bladeGeo = new THREE.BufferGeometry();
@@ -234,6 +244,11 @@ export function createHordeView(o) {
   const bladeQ = new THREE.Quaternion(), bladeE = new THREE.Euler(0, 0, 0, 'YXZ'), bladeP = new THREE.Vector3(), bladeS = new THREE.Vector3(), bladeM = new THREE.Matrix4(), bladeC = new THREE.Color();
   let bladeCount = 0;
   const fxRings = decalPool(ringGeo, 12, 0xffffff, 0.6);
+  // 회오리 보스: 날아가는 회오리·몸 둘레를 도는 회오리(고리 6겹 기둥)와 빨려 드는 바람 고리
+  const twistRings = decalPool(ringGeo, 84, 0xd8f0ff, 0.7);
+  const twisters = [];               // 이번 프레임에 그릴 날아가는 회오리 [x, 바닥 y, z, 씨앗]
+  const winds = [];                  // 이번 프레임에 그린 바람 보스 { x, y, z, def } (pullAt·둘레 회오리)
+  const PULL = [0, 0];
   // 질풍검 충격파: 바닥을 타고 앞으로 가는 넓은 빛 띠(앞머리 하나 + 흐려지는 꼬리 둘)
   const fxStrips = decalPool(planeGeo, 6, 0xbdeeff, 0.7);
   // 탄약(탄창·탄두), 구급 상자(빛나는 십자·반짝임), 보물 상자(뚜껑·띠·자물쇠)는 공통 부품 풀을 쓴다.
@@ -344,6 +359,7 @@ export function createHordeView(o) {
     chainMesh.visible = active;
     for (const m of lootMeshes) m.visible = active;
     wisps.visible = active;
+    twistCones.visible = active;
     blades.visible = active;
     barBg.visible = barFg.visible = active;
     if (trainRoot) trainRoot.visible = active;
@@ -602,6 +618,14 @@ export function createHordeView(o) {
       gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
     }
     switch (id) {
+      case 'cyclone': {  // 회오리 보스: 몸통을 감아 도는 바람 띠 셋, 머리 위에서 도는 소용돌이 뿔
+        for (let i = 0; i < 3; i++) {
+          const a = now * 0.006 + i * 2.094;
+          gear('arm', TM, Math.cos(a) * 0.42, -0.2 + i * 0.25, Math.sin(a) * 0.42, 0, -a, 0, 0.08, 0.06, 0.5, 0xcfefff);
+        }
+        gear('pad', HM, 0, 0.3, 0, 0, now * 0.01, 0, 0.18, 0.3, 0.18, 0x9fb8d4);
+        break;
+      }
       case 'jiangshi': { // 강시: 청나라 관모(둥근 챙·꼭지 구슬), 이마에 붙은 노란 부적(붉은 글씨), 남색 관복의 가슴 흉배
         gear('rod', HM, 0, 0.19, 0.01, 0, 0, 0, 0.42, 0.06, 0.42, 0x15151c);
         gear('rod', HM, 0, 0.26, 0.01, 0, 0, 0, 0.28, 0.12, 0.28, 0x15151c);
@@ -1048,6 +1072,7 @@ export function createHordeView(o) {
     launchedHooks.clear();
     for (const p of projectiles) if (p.owner) launchedHooks.add(p.owner);
     rendered.length = 0;
+    winds.length = 0;
     bars.length = 0;
     const rt = now - delay;
     const cam = camera ? camera.position : null;
@@ -1058,6 +1083,7 @@ export function createHordeView(o) {
       const smp = sample(e, rt);
       if (!smp) continue;
       drawZombie(e, smp, now, dt);
+      if (!e.deadAt && e.boss && (e.boss.pull || e.boss.aura)) winds.push({ x: smp.pos[0], y: smp.pos[1], z: smp.pos[2], def: e.boss });
       if (!e.deadAt) {
         const riseK = clamp((now - e.riseAt) / RISE_MS, 0, 1);
         rendered.push({ id: e.id, x: smp.pos[0], y: smp.pos[1] - (1 - riseK) * 1.7 * e.s, z: smp.pos[2], yaw: smp.yaw, s: e.s, low: e.low, boss: !!e.boss, rising: riseK < 1 });
@@ -1100,6 +1126,7 @@ export function createHordeView(o) {
     drawLoot(now);
     drawRevives(now);
     drawFx(now);
+    drawWinds(now);
     drawTrain(now);
     drawBars();
     drawNumbers(now);
@@ -1428,11 +1455,13 @@ export function createHordeView(o) {
     let n = 0;
     let c = 0;
     let nd = 0, nt = 0;
+    twisters.length = 0;
     for (const p of projectiles) {
       if (n >= MAX_PROJ) break;
       const t = Math.max(0, Math.min(dt, p.returnMs == null ? 0.6 : p.returnMs / 1000));
       const x = p.pos[0] + p.vel[0] * t, z = p.pos[2] + p.vel[2] * t;
       const y = p.pos[1] + p.vel[1] * t + (p.arc ? 0.5 * -12 * t * t : 0);
+      if (p.kind === PROJECTILE_KINDS.twister) { twisters.push([x, y - 1.0, z, p.id]); continue; }   // 회오리: 고리 기둥(drawWinds)
       if (p.kind === PROJECTILE_KINDS.disc) {
         // 낫 칼날: 수평으로 빠르게 돈다(몸판 하나 + 톱날 DISC_TEETH개)
         const spin = now * 0.028 + p.id;
@@ -1738,6 +1767,73 @@ export function createHordeView(o) {
     });
     screen.lamps.instanceMatrix.needsUpdate = true;
     if (screen.lamps.instanceColor) screen.lamps.instanceColor.needsUpdate = true;
+  }
+  /** 회오리 기둥 하나: 바닥 y에서 위로 넓어지는 반투명 원뿔이 돌고, 그 둘레를 고리 6겹이 흔들리며 감는다. k = 크기 배율 */
+  function twisterColumn(x, y, z, seed, now, k) {
+    if (twistCount < MAX_TWISTS) {
+      TW_M.makeTranslation(x, y + 1.3 * k, z).multiply(TW_R.makeRotationY(now * 0.012 + seed)).multiply(TW_S.makeScale(k, k, k));
+      twistCones.setMatrixAt(twistCount++, TW_M);
+    }
+    for (let j = 0; j < 6; j++) {
+      const r = twistRings.take();
+      if (!r) return;
+      const a = now * 0.012 + seed + j * 1.1;
+      r.position.set(x + Math.sin(a) * 0.15 * k, y + 0.05 + j * 0.42 * k, z + Math.cos(a) * 0.15 * k);
+      r.scale.setScalar((0.3 + j * 0.2) * k);
+      r.material.opacity = 0.5 + 0.2 * Math.sin(now * 0.03 + j + seed);
+    }
+  }
+  /**
+   * 회오리 보스: 날아가는 회오리, 몸 둘레(aura 반경의 70%)를 도는 회오리 n개, 끌어당기는 바람(pull 반경에서 보스 쪽으로 오므라드는 고리 둘).
+   * winds·twisters는 이번 프레임의 좀비·투사체 그리기가 채운다
+   */
+  function drawWinds(now) {
+    twistRings.begin();
+    twistCount = 0;
+    for (const t of twisters) twisterColumn(t[0], t[1], t[2], t[3], now, 1);
+    for (const w of winds) {
+      const a = w.def.aura;
+      if (a) {
+        const n = a.n || 3;
+        for (let i = 0; i < n; i++) {
+          const ang = now * 0.0016 + (i / n) * Math.PI * 2;
+          twisterColumn(w.x + Math.cos(ang) * a.r * 0.7, w.y, w.z + Math.sin(ang) * a.r * 0.7, i * 3.1, now, 0.9);
+        }
+      }
+      const pl = w.def.pull;
+      if (pl) {
+        for (let i = 0; i < 2; i++) {
+          const r = twistRings.take();
+          if (!r) break;
+          const u = (now * 0.0005 + i / 2) % 1;
+          r.position.set(w.x, w.y + 0.06, w.z);
+          r.scale.setScalar(Math.max(1.5, pl.r * (1 - u)));
+          r.material.opacity = 0.35 * Math.sin(u * Math.PI);
+        }
+      }
+    }
+    twistRings.end();
+    twistCones.count = twistCount;
+    twistCones.instanceMatrix.needsUpdate = true;
+  }
+  /**
+   * 내 발 pos에서 받는 끌어당김(engine/player.js setDrift에 넘긴다) → [vx, vz] 또는 null. pull 반경 안이면 보스 쪽으로,
+   * 안쪽 절반에서는 speed 그대로, 바깥 절반은 가장자리로 갈수록 약해진다. 보스 몸 바로 옆(1.2 m)과 높이 차이가 큰 곳(6 m)은 끌지 않는다
+   */
+  function pullAt(pos) {
+    if (!active || !pos) return null;
+    let vx = 0, vz = 0;
+    for (const w of winds) {
+      const pl = w.def.pull;
+      if (!pl) continue;
+      const dx = w.x - pos[0], dz = w.z - pos[2], d = Math.hypot(dx, dz);
+      if (d > pl.r || d < 1.2 || Math.abs(w.y - pos[1]) > 6) continue;
+      const k = pl.speed * Math.min(1, (pl.r - d) / (pl.r * 0.5));
+      vx += (dx / d) * k; vz += (dz / d) * k;
+    }
+    if (!vx && !vz) return null;
+    PULL[0] = vx; PULL[1] = vz;
+    return PULL;
   }
   function drawFx(now) {
     fxRings.begin();
@@ -2202,14 +2298,17 @@ export function createHordeView(o) {
     chainMesh.count = 0;
     for (const m of lootMeshes) m.count = 0;
     wisps.count = 0;
+    twistCones.count = 0;
     blades.count = 0;
-    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) { pool.begin(); pool.end(); }
+    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, twistRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) { pool.begin(); pool.end(); }
+    winds.length = 0; twisters.length = 0;
   }
 
   function dispose() {
     disposeTrain();
     clear();
     scene.remove(wisps); wispGeo.dispose(); wispMat.dispose();
+    scene.remove(twistCones); twistGeo.dispose(); twistMat.dispose();
     scene.remove(blades); bladeGeo.dispose(); bladeMat.dispose(); blades.dispose();
     for (const m of Object.values(parts)) { scene.remove(m); m.geometry.dispose(); m.dispose && m.dispose(); }
     scene.remove(projMesh); projMesh.geometry.dispose(); projMesh.material.dispose();
@@ -2218,7 +2317,7 @@ export function createHordeView(o) {
     for (const m of lootMeshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); if (m.dispose) m.dispose(); }
     mat.dispose(); eyeMat.dispose();
     ringGeo.dispose(); discGeo.dispose(); planeGeo.dispose();
-    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, fxStrips, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) pool.dispose();
+    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, fxStrips, twistRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) pool.dispose();
     for (const g of decoyMeshes) scene.remove(g);
     decoyBodyGeo.dispose(); decoyHeadGeo.dispose(); decoyMat.dispose();
     for (const m of [barBg, barFg]) scene.remove(m);
@@ -2233,7 +2332,7 @@ export function createHordeView(o) {
   }
 
   return {
-    setActive, setTrain, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    setActive, setTrain, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, pullAt, clear, dispose,
     /** 시험용: 지금 그린 열차 단계 */
     get trainState() { return trainShown; },
     get active() { return active; },
