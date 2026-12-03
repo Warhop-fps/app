@@ -34,7 +34,7 @@ import {
   zombieMix, makeRng, hashSeed, pickWeighted, LOOT_TYPES, rollDrop, zombieXp, xpNeed, timeBonusXp, frostSlowMs
 } from './rules.js';
 import { computePerks, perkMaxHp, makeOffer, encodeCards, cardById } from './cards.js';
-import { BOSSES, bossById, pickBosses, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
+import { BOSSES, bossById, pickBosses, stageBoss, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { BLAST_MUL, targetDamageMul, nadeDamage, zombieHitDamage } from './damage.js';
 import {
   HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
@@ -302,14 +302,16 @@ export function createHorde(o = {}) {
 
   function buildQueue(stage) {
     const q = [];
-    // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나
+    // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나. 난이도에 고정된 보스(하드 36스테이지 암흑 군주)도 일반 보스 대신 홀로 나온다
     const final = FINAL_BOSS && isFinalStage(stage, R);
-    const nb = final ? 0 : bossCount(stage, R);
+    const fixed = final ? null : stageBoss(stage, DIFF_ID);
+    const nb = final || fixed ? 0 : bossCount(stage, R);
     const mix = zombieMix(stage);
     // 좀비 수·체력은 인원과 상관없이 혼자 할 때와 같다(요청 2026-12-02)
     let n = zombieCount(stage);
-    if (final || nb) n = Math.round(n * 0.5);
+    if (final || fixed || nb) n = Math.round(n * 0.5);
     if (final) q.push({ boss: FINAL_BOSS.id });
+    if (fixed) q.push({ boss: fixed.id });
     if (nb) {
       const ids = pickBosses(nb, rng, S.recentBosses);
       S.recentBosses = ids.concat(S.recentBosses).slice(0, 10);
@@ -337,7 +339,7 @@ export function createHorde(o = {}) {
       if (P.yasuoUlt) landYasuo(P, ev);
       P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
     }
-    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final }; });
+    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final, ...(b.darkness ? { dark: true } : {}) }; });
     setPhase('wave', 0, ev, { count: S.total, bosses, stageMs: R.stageMs });
     if (bosses.length) ev.push({ type: 'boss', stage: S.stage, bosses });
   }

@@ -10,6 +10,7 @@
  *   R.scene / R.camera(원근, FOV 75, rotation.order 'YXZ')
  *   R.viewScene / R.viewCamera   — 무기 뷰모델 전용 씬(깊이 지운 뒤 위에 그림, 벽에 안 파묻힘)
  *   R.setTheme(theme)            — 하늘 그라데이션·안개·태양·반구광
+ *   R.setDarkness(0..1)          — 검은 안개로 시야를 좁힌다(좀비 하드 암흑 군주). 테마 위에 섞는다
  *   R.setFov(deg) / R.zoomTo(deg, ms) / R.getFov() / R.getZoomProgress() / R.setBaseFov(deg) / R.baseFov
  *   R.setShadowFocus(x, y, z)    — 그림자 영역을 플레이어 주변으로
  *   R.update(dt) → R.render()
@@ -130,31 +131,56 @@ export function createRenderer({ container, settings, bus, preferLow = false } =
 
   // --- 테마 ---
   let theme = null;
+  // 암흑(좀비 하드 36스테이지 암흑 군주): 0이면 테마 그대로, 1이면 검은 안개가 DARK_FOG 거리 안으로 좁혀지고 하늘·빛이 어두워진다
+  const DARK_FOG = [2.5, 16];
+  const DARK_COLOR = new THREE.Color(0x040306);
+  let dark = 0;
+  const base = { horizon: new THREE.Color(), top: new THREE.Color(), bottom: new THREE.Color(), fog: [60, 240], sun: 1, hemi: 1 };
   function setTheme(t) {
     theme = t || theme;
     if (!theme) return;
     const horizon = new THREE.Color(theme.sky);
     const top = new THREE.Color(theme.skyTop);
-    skyU.uHorizon.value.copy(horizon);
-    skyU.uTop.value.copy(top);
-    skyU.uBottom.value.copy(horizon).lerp(new THREE.Color(theme.water || '#55606a'), 0.55);
+    base.horizon.copy(horizon);
+    base.top.copy(top);
+    base.bottom.copy(horizon).lerp(new THREE.Color(theme.water || '#55606a'), 0.55);
     sunDir.set(theme.sunDir[0], theme.sunDir[1], theme.sunDir[2]).normalize();
     updateLightSpace();
     skyU.uSunDir.value.copy(sunDir);
     skyU.uSunColor.value.set(theme.sunColor);
-    scene.fog.color.copy(horizon);
-    scene.fog.near = theme.fog[0];
-    scene.fog.far = theme.fog[1];
+    base.fog = [theme.fog[0], theme.fog[1]];
     const amb = theme.ambient;
     const sunUp = Math.max(0.15, sunDir.y);
     sun.color.set(theme.sunColor);
-    sun.intensity = 2.7 * Math.min(1.2, sunUp + 0.25) * (theme.sunIntensity ?? 1);
+    base.sun = 2.7 * Math.min(1.2, sunUp + 0.25) * (theme.sunIntensity ?? 1);
     hemi.color.copy(top).lerp(new THREE.Color(0xffffff), 0.45);
     hemi.groundColor.set(0x6b5f4e).lerp(horizon, 0.25);
-    hemi.intensity = 0.55 + amb * 1.6;
-    viewSun.color.copy(sun.color); viewSun.intensity = sun.intensity * 0.85;
-    viewHemi.color.copy(hemi.color); viewHemi.groundColor.copy(hemi.groundColor); viewHemi.intensity = hemi.intensity;
-    renderer.setClearColor(horizon, 1);
+    base.hemi = 0.55 + amb * 1.6;
+    viewSun.color.copy(sun.color);
+    viewHemi.color.copy(hemi.color); viewHemi.groundColor.copy(hemi.groundColor);
+    applyDark();
+  }
+  /** 테마 값에 암흑 정도(dark)를 섞어 하늘·안개·빛·배경색에 쓴다 */
+  function applyDark() {
+    const k = dark;
+    skyU.uHorizon.value.copy(base.horizon).lerp(DARK_COLOR, k);
+    skyU.uTop.value.copy(base.top).lerp(DARK_COLOR, k);
+    skyU.uBottom.value.copy(base.bottom).lerp(DARK_COLOR, k);
+    scene.fog.color.copy(skyU.uHorizon.value);
+    scene.fog.near = base.fog[0] + (DARK_FOG[0] - base.fog[0]) * k;
+    scene.fog.far = base.fog[1] + (DARK_FOG[1] - base.fog[1]) * k;
+    sun.intensity = base.sun * (1 - 0.75 * k);
+    hemi.intensity = base.hemi * (1 - 0.55 * k);
+    viewSun.intensity = sun.intensity * 0.85;
+    viewHemi.intensity = hemi.intensity;
+    renderer.setClearColor(skyU.uHorizon.value, 1);
+  }
+  /** 암흑 정도 0..1(검은 안개로 시야를 좁힌다). 맵 테마가 바뀌어도 이 값은 유지된다 */
+  function setDarkness(k) {
+    const v = Math.max(0, Math.min(1, +k || 0));
+    if (v === dark) return;
+    dark = v;
+    applyDark();
   }
 
   // --- FOV / 줌 ---
@@ -322,6 +348,8 @@ export function createRenderer({ container, settings, bus, preferLow = false } =
     get size() { return { width, height }; },
     get theme() { return theme; },
     setTheme,
+    setDarkness,
+    get darkness() { return dark; },
     setFov,
     zoomTo,
     getFov: () => camera.fov,
