@@ -87,16 +87,17 @@ export const HORDE = Object.freeze({
 /**
  * 좀비 물량 막기 난이도(요청 2026-12-03). normal이 예전 그대로다.
  * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
- * birdDmg = 공중 자폭 새 피해 배율, birdsEveryStage = 새가 모든 스테이지에 나온다(1스테이지부터, 수는 max(1, 스테이지/10)),
+ * birdDmg = 공중 자폭 새 피해 배율, birdEvery = 새가 이 간격의 배수 스테이지마다 나온다(수는 max(1, 스테이지/10)). 0이면 기본 규칙(HORDE.birdFrom·birdEvery),
  * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎이고 깨지는 한 방의 넘친 피해는 버린다)을 입고 나올 확률.
  * noAir = 공중 적이 나오지 않는다(자폭 새·비행 좀비·하늘을 나는 보스), noFinal = 최종 보스 사신이 나오지 않는다(그 스테이지는 보통 스테이지가 된다).
  * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
  */
 export const HORDE_DIFFICULTY = Object.freeze({
-  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1 }),
-  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1 }),
-  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdsEveryStage: true, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5 })
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1 }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1 }),
+  // 하드 자폭 새: 5스테이지마다(요청 2026-12-03, 예전에는 모든 스테이지)
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5 })
 });
 export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
 /** 모르는 값은 normal */
@@ -300,13 +301,13 @@ export function bossHpMul(stage) {
 
 /**
  * 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0.
- * 하드(birdsEveryStage)는 모든 스테이지에 max(1, 스테이지/10)마리, 이지(noAir)는 나오지 않는다
+ * 하드(birdEvery 5)는 5의 배수 스테이지마다 max(1, 스테이지/10)마리(5·10·15 1마리, 20·25 2마리 …), 이지(noAir)는 나오지 않는다
  */
 export function birdsPerStage(stage, rules = HORDE) {
   const s = stageOf(stage);
   const D = difficultyOf(rules.difficulty);
   if (D.noAir) return 0;
-  if (D.birdsEveryStage) return Math.max(1, Math.floor(s / rules.birdEvery));
+  if (D.birdEvery) return s % D.birdEvery !== 0 ? 0 : Math.max(1, Math.floor(s / rules.birdEvery));
   return s < rules.birdFrom || s % rules.birdEvery !== 0 ? 0 : s / rules.birdEvery;
 }
 

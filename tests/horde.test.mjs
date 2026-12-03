@@ -2767,11 +2767,11 @@ describe('난이도(이지·노말·하드)', () => {
     assert.deepEqual(ids, [], '이지 50스테이지는 사신 없는 보통 스테이지');
     assert.equal(d.internals.S.birdAt.length, 0);
   });
-  test('하드: 일반 좀비 이동 속도 +20%, 자폭 새가 모든 스테이지에 나온다(노말은 10의 배수만)', () => {
+  test('하드: 일반 좀비 이동 속도 +20%, 자폭 새가 5의 배수 스테이지마다 나온다(노말은 10의 배수만)', () => {
     const speed = (difficulty) => spawnOne(makeFlat({ startStage: 4, rules: { difficulty } }).d, { type: 'walker' }).speed;
     assert.ok(near(speed('hard'), speed('normal') * 1.2, 1e-9));
     const hard = { ...HORDE, difficulty: 'hard' };
-    assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s, hard)), [1, 1, 1, 1, 2]);
+    assert.deepEqual([1, 4, 5, 9, 10, 11, 15, 20, 25, 30].map((s) => birdsPerStage(s, hard)), [0, 0, 1, 0, 1, 0, 1, 2, 2, 3]);
     assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s)), [0, 0, 1, 0, 0]);
   });
   test('하드 보스: 체력 1.5배, 스킬을 1.5배 자주 쓴다(처음 쓰기까지·쿨타임 모두 1/1.5)', () => {
