@@ -45,6 +45,7 @@ import {
   RULESETS, DEFAULT_RULESET, normalizeRuleset, rulesetOf, isWeaponAllowed, pickableWeapons, defaultPick, FFA_KILLS, normalizeKillTarget, parseKillTarget
 } from './modes.js';
 import { avatarIdOf } from '../core/avatar-defs.js';
+import { normalizeTitleId, equippedTitle } from '../account/titles.js';
 import { BOMB_REASON_LABELS } from './mission.js';
 import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf } from './horde/director.js';
@@ -625,6 +626,8 @@ export function createSession(options = {}) {
   const actors = new Map(); // 원격 아바타 id → { id, name, team, dead, spawn }
   const remoteGear = new Map();   // 원격 id → { pick, primary, secondary, melee } (g2l, 방장 확정값, 사격 메시지)
   let avatarsById = new Map();    // 방 명단 id → 캐릭터 id(presence av). 늦게 들어와도 presence로 바로 안다
+  let titlesById = new Map();     // 방 명단 id → 칭호 id(presence ttl, 모르는 값은 뺀다). 이름 앞 [칭호]와 좀비 피해 보너스
+  const serverTitles = new Map(); // 서버 판정 경기의 화면 id → 칭호 id(게임 서버 'match'의 ttl 칸)
   const fireQ = [];
   let frameOff = null, rafId = null, frameTimer = null;
   let playerName = initialName();
@@ -657,11 +660,33 @@ export function createSession(options = {}) {
     const a = account();
     return avatarIdOf(a && a.avatar);
   }
-  /** 방 명단의 캐릭터. 모르는 값이나 옛 클라이언트(av 없음)는 기본 캐릭터 */
+  /** 방 명단의 캐릭터·칭호. 모르는 값이나 옛 클라이언트(av·ttl 없음)는 기본 캐릭터·칭호 없음 */
   function noteAvatars(list) {
-    avatarsById = new Map((Array.isArray(list) ? list : []).map((x) => [x.id, avatarIdOf(x.av)]));
+    const arr = Array.isArray(list) ? list : [];
+    avatarsById = new Map(arr.map((x) => [x.id, avatarIdOf(x.av)]));
+    titlesById = new Map(arr.map((x) => [x.id, normalizeTitleId(x.ttl)]).filter((e) => e[1]));
   }
   function avatarOf(id) { return avatarsById.get(id) || avatarIdOf(null); }
+  /** 내가 장착한 칭호 id(계정 profile.loadout.title, 없으면 '') */
+  function myTitle() { return equippedTitle(account()); }
+  /** 이 사람의 칭호 id(''면 없음). 서버 판정 경기의 화면 id는 중계 id로 바꿔 방 명단에서 찾고, 없으면 서버가 알린 값 */
+  function titleOf(id) {
+    if (id == null) return '';
+    const k = String(id);
+    if (k === me) return myTitle();
+    const link = current && current.server && current.server.link;
+    const rid = (link && link.relayOf(k)) || k;
+    return titlesById.get(rid) || serverTitles.get(k) || '';
+  }
+  /** 화면 props의 사람 목록(players·ranking·mvp)에 칭호 id(ttl)를 붙인다. 이름은 그대로 두고 화면이 [칭호]를 따로 그린다 */
+  function withTitles(props) {
+    if (!props || typeof props !== 'object') return props;
+    const tag = (x) => (x && typeof x === 'object' && x.id != null && x.ttl === undefined ? { ...x, ttl: titleOf(x.id) } : x);
+    const out = { ...props };
+    for (const k of ['players', 'ranking']) if (Array.isArray(out[k])) out[k] = out[k].map(tag);
+    if (out.mvp && typeof out.mvp === 'object') out.mvp = tag(out.mvp);
+    return out;
+  }
   /** 이 규칙에서 미리 골라 둘 무기 */
   function pickFor(ruleset) {
     return preferredPick(ruleset, ownedIds(), equippedGear(), lastPicks.get(ruleset));
@@ -691,6 +716,8 @@ export function createSession(options = {}) {
     }
     const av = myAvatar();
     if (room && room.me && avatarIdOf(room.me.av) !== av) { try { room.updateMe({ av }); } catch (e) { report(e, 'updateMe'); } }
+    const ttl = myTitle();   // 칭호(id만 보낸다. 받는 쪽이 글자로 바꾼다)
+    if (room && room.me && !spectating && normalizeTitleId(room.me.ttl) !== ttl) { try { room.updateMe({ ttl }); } catch (e) { report(e, 'updateMe'); } }
     if (current) announceGear(current);
   }
   // core 화면 상태 머신: main.js는 화면이 'match'(또는 'sandbox')일 때만 캔버스 클릭 잠금·입력을 켠다
@@ -1039,6 +1066,7 @@ export function createSession(options = {}) {
     }
     if (playerName && r.me && r.me.name !== playerName) fix.name = playerName;   // 연결 뒤 바뀐 닉네임
     if (!r.me || r.me.av !== myAvatar()) fix.av = myAvatar();                     // 내 캐릭터(팀 배정과 같은 presence 갱신에 싣는다)
+    if (myTitle() ? !r.me || r.me.ttl !== myTitle() : r.me && r.me.ttl) fix.ttl = myTitle();   // 내 칭호(없으면 칸을 만들지 않는다)
     if (Object.keys(fix).length && !spectating) r.updateMe(fix);
     pushChat({
       system: true,
@@ -1086,7 +1114,7 @@ export function createSession(options = {}) {
   let rosterSig = '';
   let metaSig = '';
   function rosterSigOf(list) {
-    return JSON.stringify((Array.isArray(list) ? list : []).map((x) => [x.id, x.name || '', x.team || '', !!x.ready, x.av || '']).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+    return JSON.stringify((Array.isArray(list) ? list : []).map((x) => [x.id, x.name || '', x.team || '', !!x.ready, x.av || '', x.ttl || '']).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
   }
   function metaSigOf() {
     const m = (room && room.meta) || {};
@@ -1190,7 +1218,7 @@ export function createSession(options = {}) {
       hostId,
       meId: me,
       players: room.players().map((x) => ({
-        id: x.id, name: x.name, team: TEAM_IDS.includes(x.team) ? x.team : null, ready: !!x.ready, ping: x.ping,
+        id: x.id, name: x.name, ttl: titleOf(x.id), team: TEAM_IDS.includes(x.team) ? x.team : null, ready: !!x.ready, ping: x.ping,
         host: x.id === hostId, me: x.id === me
       })),
       chat: chat.slice(-30),
@@ -1440,12 +1468,12 @@ export function createSession(options = {}) {
     if (teamOnly) {
       const mates = room.players().map((p) => String(p.id)).filter((id) => id !== me && matchTeamOf(id) === myTeam);
       sync.sendChat(msg, { scope: 'team', to: mates });
-      pushChat({ name: myName(), text: msg, team: myTeam, me: true, scope: 'team' });
+      pushChat({ name: myName(), ttl: myTitle(), text: msg, team: myTeam, me: true, scope: 'team' });
       return;
     }
     sync.sendChat(msg);
     // broadcast는 보낸 사람에게 되돌아오지 않는다 → 내 메시지는 직접 넣는다
-    pushChat({ name: myName(), text: msg, team: roomMode() === 'ffa' || isZombieMode(roomMode()) ? null : myRoomTeam(), me: true });
+    pushChat({ name: myName(), ttl: myTitle(), text: msg, team: roomMode() === 'ffa' || isZombieMode(roomMode()) ? null : myRoomTeam(), me: true });
   }
   /** 경기 중 Enter·채팅 버튼(input:chat) → HUD 채팅 입력칸 */
   function onChatKey() {
@@ -1644,7 +1672,7 @@ export function createSession(options = {}) {
   }
   function hostCreateHorde(h) {
     const list = room.players().slice(0, ZOMBIE_MAX);
-    h.m = createHorde({ ...hordeOpts(), players: list.map((x) => ({ id: x.id, name: x.name })), rules: { ...(o.hordeRules || {}), difficulty: roomZombieDiff() } });
+    h.m = createHorde({ ...hordeOpts(), players: list.map((x) => ({ id: x.id, name: x.name, ttl: titleOf(x.id) })), rules: { ...(o.hordeRules || {}), difficulty: roomZombieDiff() } });
     h.members = new Set(list.map((x) => x.id));
     h.prepDeadline = now() + o.prepTimeoutMs;
     h.lastTick = now();
@@ -1700,7 +1728,7 @@ export function createSession(options = {}) {
     for (const x of list) {
       if (h.members.has(x.id) || banned.has(x.id) || (!ffa && !TEAM_IDS.includes(x.team))) continue;
       // FFA: 늦게 온 사람도 바로 참가(match가 죽은 상태로 넣고 respawnMs 뒤 spawn)
-      const ev = h.m.addPlayer(ffa ? { id: x.id, name: x.name } : { id: x.id, name: x.name, team: x.team });
+      const ev = h.m.addPlayer(ffa ? { id: x.id, name: x.name, ttl: titleOf(x.id) } : { id: x.id, name: x.name, team: x.team });   // ttl: 좀비 피해 보너스(director)
       if (ev.length && ev[0].type === 'join') h.members.add(x.id);
       evs.push(...ev);
     }
@@ -2087,7 +2115,7 @@ export function createSession(options = {}) {
       let gs;
       try {
         gs = await connect({
-          url: gameServerWs(gameServerBase(gsConfig())), room: p.gr, name: myName(), tokenHash,
+          url: gameServerWs(gameServerBase(gsConfig())), room: p.gr, name: myName(), ttl: myTitle(), tokenHash,
           opts: p.create ? { mode: 'ffa', map: p.mapId, ruleset: p.ruleset, killTarget: roomKillTarget() } : undefined,
           ...(o.WebSocket ? { WebSocket: o.WebSocket } : {})
         });
@@ -2130,6 +2158,11 @@ export function createSession(options = {}) {
     const held = [];
     s.offs.push(s.gs.on('match', mine((m) => {
       if (m && m.leader != null) s.leaderId = String(m.leader);
+      // 칭호 { 서버 id: 칭호 id }(옛 서버는 칸이 없다 → 방 명단의 presence ttl만 쓴다)
+      if (m && m.ttl && typeof m.ttl === 'object') {
+        serverTitles.clear();
+        for (const [sid, tid] of Object.entries(m.ttl)) { const v = normalizeTitleId(tid); if (v) serverTitles.set(String(s.link.mapId(sid)), v); }
+      }
       const d = s.link.matchData(m);
       d.events = held.splice(0);
       onMatchData(d);
@@ -2205,6 +2238,7 @@ export function createSession(options = {}) {
       out.name = a.name;
       out.team = null;
       out.avatar = avatarOf(link.relayOf(a.id) || a.id);
+      out.title = titleOf(a.id);
       if (vp) out.hp = vp.hp;
       out.slot = allowedSlot(c.ruleset, def && def.slot ? def.slot : 1);
       out.weaponId = wid;
@@ -2453,7 +2487,7 @@ export function createSession(options = {}) {
     return {
       mode: 'zombie', phase: hv.phase === 'over' ? 'matchEnd' : 'live', round: Math.max(1, hv.stage),
       players: hv.players.map((p) => ({
-        id: p.id, name: p.name, team: 'owner', connected: p.connected, playing: p.spawned, alive: p.alive, hp: p.hp,
+        id: p.id, name: p.name, ttl: p.ttl || '', team: 'owner', connected: p.connected, playing: p.spawned, alive: p.alive, hp: p.hp,
         kills: p.kills, deaths: p.downs, headshots: p.heads
       })),
       score: { owner: 0, charterer: 0 }, rules: { hp: HORDE.baseHp }
@@ -2505,7 +2539,7 @@ export function createSession(options = {}) {
       best: reward ? reward.best : 0, newBest: !!(reward && reward.newBest),
       reward: reward ? { gained: reward.gained, breakdown: reward.breakdown, points: reward.points, ...(reward.bonusToken != null ? { bonusToken: reward.bonusToken } : {}) } : undefined,
       cards: cardRows(mine ? mine.cards : []),
-      players: hv.players.map((p) => ({ id: p.id, name: p.name, kills: p.kills, head: p.heads, boss: p.bossKills, damage: p.damage, downs: p.downs, cards: p.cards.length, me: p.id === me }))
+      players: hv.players.map((p) => ({ id: p.id, name: p.name, ttl: titleOf(p.id) || p.ttl || '', kills: p.kills, head: p.heads, boss: p.bossKills, damage: p.damage, downs: p.downs, cards: p.cards.length, me: p.id === me }))
     };
     finishedMid = c.mid;
     const wasHost = !!hm;
@@ -2666,7 +2700,7 @@ export function createSession(options = {}) {
       if (!a) {
         a = { id, name: p.name, team: p.team, dead: false, spawn: null };
         actors.set(id, a);
-        W('addActor', { id, name: p.name, team: p.team, kind: 'remote', avatar: avatarOf(id) });
+        W('addActor', { id, name: p.name, team: p.team, kind: 'remote', avatar: avatarOf(id), title: titleOf(id) });
       }
       if (spawns) {
         a.dead = false;
@@ -2793,6 +2827,7 @@ export function createSession(options = {}) {
     }
     call(ui.killfeed, 'push', {
       killer: self ? null : (e.killerName || nameOf(killer)), victim: e.victimName || nameOf(victim),
+      killerTtl: self ? '' : titleOf(killer), victimTtl: titleOf(victim),   // 칭호 id(HUD가 이름 앞 [칭호]로 그린다)
       weaponId: e.weaponId, head: !!e.head, half: !!e.halfShot, back: !!e.back,
       killerTeam: ffa ? null : e.killerTeam, victimTeam: ffa ? null : e.victimTeam, ...(ffa ? { mode: 'ffa' } : {})
     });
@@ -2927,7 +2962,7 @@ export function createSession(options = {}) {
       const vp = (view || c.view) ? (view || c.view).players.find((p) => p.id === id) : null;
       a = { id, name: (vp && vp.name) || nameOf(id), team: null, dead: false, spawn: null };
       actors.set(id, a);
-      W('addActor', { id, name: a.name, team: null, kind: 'remote', avatar: avatarOf(id) });
+      W('addActor', { id, name: a.name, team: null, kind: 'remote', avatar: avatarOf(id), title: titleOf(id) });
     }
     a.dead = false;
     a.spawn = { pos: [+sp.x || 0, spawnY(c, sp), +sp.z || 0], yaw: +sp.rotY || 0, at: now(), first: true };
@@ -3060,7 +3095,7 @@ export function createSession(options = {}) {
         if (!p.alive) continue;
         a = { id, name: p.name, team: null, dead: false, spawn: null };
         actors.set(id, a);
-        W('addActor', { id, name: p.name, team: null, kind: 'remote', avatar: avatarOf(id) });
+        W('addActor', { id, name: p.name, team: null, kind: 'remote', avatar: avatarOf(id), title: titleOf(id) });
         continue;
       }
       if (view.phase !== 'live') continue;
@@ -3163,7 +3198,7 @@ export function createSession(options = {}) {
     if (!v) return;
     c.resultsShown = true;
     const last = ev || c.matchEnd;
-    const props = { ...resultsProps(v, c, last), ruleset: c.ruleset };
+    const props = withTitles({ ...resultsProps(v, c, last), ruleset: c.ruleset });
     const reward = recordResult(c, v, last);
     if (reward) props.reward = reward;
     const res = v.result || (ev && { winner: ev.winner, reason: ev.reason }) || {};
@@ -3187,24 +3222,24 @@ export function createSession(options = {}) {
 
   function scoreboardData() {
     const c = current;
-    if (c && isZombieMode(c.mode)) return hordeScoreboard(c.hview, me, { ping: pingOf, meta: { mapId: c.mapId, mapName: c.mapName || undefined } });
+    if (c && isZombieMode(c.mode)) return withTitles(hordeScoreboard(c.hview, me, { ping: pingOf, meta: { mapId: c.mapId, mapName: c.mapName || undefined } }));
     const v = c && c.view;
     if (!v) return null;
     if (c.mode === 'ffa') {
       const alive = new Map(v.players.map((p) => [p.id, p.connected && p.alive]));
-      return {
+      return withTitles({
         mode: 'ffa',
         players: ffaRanking(v).map((r) => ({
           id: r.id, name: r.name, rank: r.rank, kills: r.kills, deaths: r.deaths, headshots: r.headshots, team: null,
           ping: pingOf(r.id), alive: !!alive.get(r.id), me: r.id === me, bot: r.bot
         })),
         target: ffaTarget(v), mapId: c.mapId, mapName: c.mapName || undefined, meId: me
-      };
+      });
     }
     // 폭파 미션: 폭탄을 든 사람은 내가 공격 팀일 때만 보인다
     const bomb = c.mode === 'bomb';
     const carrier = bomb && c.team && c.team === v.attack && v.bomb && v.bomb.state === 'carried' ? v.bomb.carrier : null;
-    return {
+    return withTitles({
       ...(bomb ? { mode: 'bomb', attack: v.attack || null } : {}),
       players: v.players.filter((p) => p.connected || p.kills || p.deaths).map((p) => ({
         id: p.id, name: p.name, team: p.team, kills: p.kills, deaths: p.deaths, headshots: p.headshots,
@@ -3216,7 +3251,7 @@ export function createSession(options = {}) {
       mapId: c.mapId,
       mapName: c.mapName || undefined,
       meId: me
-    };
+    });
   }
 
   /* ---------------------------------------------------------------- 로드아웃 */
@@ -3292,7 +3327,7 @@ export function createSession(options = {}) {
         // 팀 채팅은 같은 팀이 보낸 것만 보여 준다. 다른 팀이나 개인전에서 온 것은 고친 클라이언트가 보낸 것이니 버린다
         if (teamOnly && (!teamChatOk() || !myMatchTeam() || matchTeamOf(from) !== myMatchTeam())) break;
         pushChat({
-          name: nameOf(e.from), text: maskProfanity(cleanText(e.text, 120)), team: roomMode() === 'ffa' ? null : roomTeamOf(e.from),
+          name: nameOf(e.from), ttl: titleOf(e.from), text: maskProfanity(cleanText(e.text, 120)), team: roomMode() === 'ffa' ? null : roomTeamOf(e.from),
           ...(teamOnly ? { scope: 'team' } : null)
         });
         break;
@@ -3468,6 +3503,7 @@ export function createSession(options = {}) {
       st.name = a.name;
       st.team = a.team;
       st.avatar = avatarOf(a.id);
+      st.title = titleOf(a.id);
       if (vp) { st.hp = vp.hp; st.maxHp = (c.view && c.view.rules && c.view.rules.hp) || DEFAULT_RULES.hp; }
       st.slot = allowedSlot(c.ruleset, st.slot | 0);
       st.weaponId = weaponFor(a.id, st.slot);

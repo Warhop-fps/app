@@ -9,7 +9,8 @@
  * 전송: 텍스트 프레임 하나에 JSON 객체 하나. 필드 t가 형식이다. 자세한 표는 docs/SERVER.md 3절.
  *
  * 클라이언트 → 서버
- *   join  { t:'join', v, name, team?, opts?:{ map, mode, ruleset, killTarget }, tokenHash? }   접속 후 한 번. opts는 방을 처음 만들 때만 쓴다
+ *   join  { t:'join', v, name, team?, opts?:{ map, mode, ruleset, killTarget }, tokenHash?, ttl? }   접속 후 한 번. opts는 방을 처음 만들 때만 쓴다
+ *           ttl 장착한 칭호 id(js/account/titles.js). 모르는 id·옛 클라이언트(없음)는 '' = 칭호 없음. 글자가 아니라 id라서 이름 길이 제한과 따로 간다
  *           tokenHash 기기 토큰의 SHA-256(소문자 hex 64자). 경기 결과를 계정에 잇는 값이다. 서버는 이 값을 다른 사람에게 보내지 않는다(MATCH_RESULT_CONTRACT 1절)
  *           v가 서버의 PROTOCOL과 다르면 error { code:'bad_version', reload:true, server }를 보내고 4002로 끊는다(화면은 "새로고침 필요")
  *   input { t:'input', seq, keys, press?, yaw, pitch, slot?, viewTick? }   입력 하나 = 서버 틱 하나(1/30초)
@@ -25,7 +26,7 @@
  *   welcome { t:'welcome', v, playerId, team, room, hz, tick, map, mode, ruleset, killTarget, leader, maxRewindMs, row, paid }   paid = 이 사람의 경기 포인트를 서버가 넣는다
  *   snap    { t:'snap', tick, players:[줄...], me:{...} }   틱마다. 줄 = ROW 순서의 배열, me = 받는 사람만의 상태
  *   events  { t:'events', tick, events:[...] }            경기 이벤트(match.js) + 사격·수류탄 연출 이벤트
- *   match   { t:'match', tick, match, leader, ping }       점수판(match.snapshot()). 이벤트가 있을 때와 0.5초마다
+ *   match   { t:'match', tick, match, leader, ping, ttl? } 점수판(match.snapshot()). 이벤트가 있을 때와 0.5초마다. ttl = { playerId: 칭호 id }(칭호를 단 사람만, 없으면 칸 없음)
  *   error   { t:'error', code, message, reload?, server? } 끊기 직전의 이유. reload:true면 클라이언트를 새로고침해야 한다(버전이 다르다)
  *   경기 끝 보상은 events 안의 { type:'reward', id, summary, reward, quick } 로 그 사람에게만 간다(account.recordMatch의 모양)
  *
@@ -38,6 +39,7 @@ import { parseKillTarget } from '../../js/game/modes.js';
 import { CLOSE, KEY, KEY_MASK, PRESS, PRESS_MASK, PROTOCOL, RELOAD_MESSAGE, ROW } from '../../js/net/gameproto.js';
 import { HORDE_MODE } from '../../js/net/hordeproto.js';
 import { HORDE_DECODERS } from './horde-protocol.js';
+import { normalizeTitleId } from '../../js/account/titles.js';
 
 export { FLAG };
 // 판·키 비트·줄 칸·닫기 코드는 브라우저와 함께 쓰는 js/net/gameproto.js가 정본이다
@@ -119,7 +121,7 @@ const DECODERS = Object.freeze(Object.assign(Object.create(null), {
   join(v) {
     if (!Number.isInteger(v.v)) return null;
     const tokenHash = typeof v.tokenHash === 'string' && TOKEN_HASH_RE.test(v.tokenHash) ? v.tokenHash : null;
-    return { t: 'join', v: v.v, name: cleanName(v.name), team: TEAMS.includes(v.team) ? v.team : null, opts: cleanOpts(v.opts), tokenHash };
+    return { t: 'join', v: v.v, name: cleanName(v.name), team: TEAMS.includes(v.team) ? v.team : null, opts: cleanOpts(v.opts), tokenHash, ttl: normalizeTitleId(v.ttl) };
   },
   input(v) {
     const seq = v.seq;

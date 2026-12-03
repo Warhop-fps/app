@@ -17,6 +17,7 @@ import { h, teamKey } from './dom.js';
 import { t } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
 import { maskProfanity } from '../core/profanity.js';
+import { titleTag } from './title-tag.js';
 
 export const CHAT_UI = Object.freeze({
   keep: 40,          // 들고 있는 줄
@@ -144,7 +145,7 @@ export function createChat(ctx) {
       ? h('li', { class: 'sk-cb-line sk-cb-sys', text })
       : h('li', { class: 'sk-cb-line' + (line.me ? ' is-me' : '') + (team ? ' is-team' : '') },
         team ? h('span', { class: 'sk-cb-tag', text: CHAT_SCOPE_LABEL.team }) : null,
-        h('b', { class: 'sk-cb-name t-' + (teamKey(line.team) || 'none'), text: tidy(line.name, 24) || '?' }),
+        h('b', { class: 'sk-cb-name t-' + (teamKey(line.team) || 'none') }, titleTag(line.ttl), tidy(line.name, 24) || '?'),
         h('span', { class: 'sk-cb-text', text }));
     log.append(li);
     while (log.children.length > CHAT_UI.keep) log.firstElementChild.remove();

@@ -152,3 +152,9 @@ export function titleZombieDmg(id) {
   const v = titleEffect(id).zombieDmg;
   return Number.isFinite(v) && v > 0 ? v : 0;
 }
+
+/** 계정(createAccount 결과)에 장착한 칭호 id. 계정이 없거나 칭호가 없으면 '' (세션·연습장·혼자 하는 좀비가 같이 쓴다) */
+export function equippedTitle(account) {
+  const lo = account && account.profile && account.profile.loadout;
+  return normalizeTitleId(lo && lo.title);
+}

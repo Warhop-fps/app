@@ -2069,6 +2069,13 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
 .sk-ui.sk-has-notice .sk-hud-banner { margin-top: var(--sk-notice-h, 0px); }
 @media (prefers-reduced-motion: reduce) { .sk-notice { transition: none; } }
 
+/* ===================== 14-8. 칭호 꼬리표 '[칭호] 닉네임' (ui/title-tag.js) =====================
+   점수판 · 킬 피드 · 채팅 · 대기실 명단 · 결과. 이름보다 조금 작고 금빛이다. 특별 칭호(운영자가 준 훈장)는 붉은 금빛 */
+.sk-title-tag { margin-right: .35em; font-size: .82em; font-weight: 800; letter-spacing: 0; color: #f3c64a; white-space: nowrap; }
+.sk-title-tag.is-special { color: #ff9d3c; text-shadow: 0 0 6px rgba(255, 157, 60, .45); }
+.sk-kf-name .sk-title-tag { font-size: .78em; }
+.sk-kf-name:has(.sk-title-tag) { max-width: 19em; }   /* 칭호가 붙으면 이름이 잘리지 않게 조금 넓힌다 */
+
 /* ===================== 15. 애니메이션 ===================== */
 @keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sk-spin { to { transform: rotate(360deg); } }

@@ -936,7 +936,7 @@ function buildWorld(ctx, opts) {
   const avatarBadge = (a) => [a.protectUntil > performance.now() ? '🛡' : '', mode === 'bomb' && bombView.carrier === a.id ? '💣' : '',
     a.blindUntil > performance.now() ? '💫' : ''].filter(Boolean).join(' ');
   function refreshAvatar(a) {
-    const av = avatars.add(a.id, { name: a.name, badge: avatarBadge(a), team: avatarTeam(a), avatar: a.avatar });
+    const av = avatars.add(a.id, { name: a.name, badge: avatarBadge(a), team: avatarTeam(a), avatar: a.avatar, title: a.title || '' });
     av.setAiGlasses(mode === 'zombie' && hordeGlasses.has(a.id));
   }
 
@@ -2035,13 +2035,14 @@ function buildWorld(ctx, opts) {
     const team = o.team === 'owner' || o.team === 'charterer' ? o.team : mode === 'ffa' ? null : 'charterer';
     let a = actors.get(id);
     if (!a) {
-      a = { id, name: String(o.name || id), team, kind: o.kind === 'bot' ? 'bot' : 'remote', alive: true, state: null, step: 0, last: null, protectUntil: 0, slot: null, weaponId: null, avatar: avatarIdOf(o.avatar), hp: null, maxHp: PLAYER.HP };
+      a = { id, name: String(o.name || id), team, kind: o.kind === 'bot' ? 'bot' : 'remote', alive: true, state: null, step: 0, last: null, protectUntil: 0, slot: null, weaponId: null, avatar: avatarIdOf(o.avatar), title: typeof o.title === 'string' ? o.title : '', hp: null, maxHp: PLAYER.HP };
       actors.set(id, a);
     } else {
       if (o.name) a.name = String(o.name);
       a.team = team;
       if (o.kind) a.kind = o.kind === 'bot' ? 'bot' : 'remote';
       if (o.avatar !== undefined) a.avatar = avatarIdOf(o.avatar);
+      if (typeof o.title === 'string') a.title = o.title;   // 칭호 id(이름표 앞 [칭호], 모르는 id는 avatars가 버린다)
     }
     refreshAvatar(a);
     return a;
@@ -2073,9 +2074,10 @@ function buildWorld(ctx, opts) {
 
   function setActorState(id, s) {
     if (!s || !s.pos) return;
-    const a = actors.get(String(id)) || addActor({ id, name: s.name, team: s.team, avatar: s.avatar });
+    const a = actors.get(String(id)) || addActor({ id, name: s.name, team: s.team, avatar: s.avatar, title: s.title });
     if (!a) return;
     if (s.avatar !== undefined && avatarIdOf(s.avatar) !== a.avatar) { a.avatar = avatarIdOf(s.avatar); refreshAvatar(a); }   // 캐릭터(모르는 id는 기본)
+    if (typeof s.title === 'string' && s.title !== (a.title || '')) { a.title = s.title; refreshAvatar(a); }   // 칭호 id
     noteActorWeapon(a, s.weaponId, s.slot);
     // 남은 체력·최대 체력(경기 규칙의 hp): 전투 분석 장비의 조준 표시가 읽는다. 숫자가 아니면 앞의 값을 둔다
     if (s.hp != null && Number.isFinite(+s.hp)) a.hp = Math.max(0, +s.hp);

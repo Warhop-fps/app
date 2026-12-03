@@ -384,7 +384,7 @@ export async function startServer(options = {}) {
     byPlayer.set(playerId, conn);         // join 안에서 보내는 welcome이 닿게 먼저 잇는다
     conn.room = room;
     conn.playerId = playerId;
-    const r = room.join(playerId, { name: msg.name, team: msg.team, tokenHash: msg.tokenHash });
+    const r = room.join(playerId, { name: msg.name, team: msg.team, tokenHash: msg.tokenHash, ttl: msg.ttl });
     if (!r.ok) {
       byPlayer.delete(playerId);
       conn.room = null;
