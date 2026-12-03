@@ -151,7 +151,7 @@ export const PAINT_FRAG_COLOR = [
 /* ---------------- 무늬 불러오기 ---------------- */
 
 /** 덧칠 무늬가 있는 대원 id(tools/paint/bake.py가 굽고 이 목록에 넣는다). 없는 대원은 정점색 그대로 그린다 */
-export const PAINTED = new Set(['av_medic', 'av_trooper', 'av_sapper', 'av_scout', 'av_signal', 'av_ranger', 'av_night', 'av_heavy', 'av_marksman', 'av_pilot', 'av_specter', 'av_nova', 'av_baekho', 'av_gust', 'av_vector', 'av_titan']);
+export const PAINTED = new Set(['av_medic', 'av_trooper', 'av_sapper', 'av_scout', 'av_signal', 'av_ranger', 'av_night', 'av_heavy', 'av_marksman', 'av_pilot', 'av_specter', 'av_nova', 'av_baekho', 'av_gust', 'av_vector', 'av_titan', 'av_mech']);
 
 /**
  * 무늬 판(版). 이미 배포한 대원의 무늬를 다시 구워 같은 이름으로 덮을 때 1 올린다.
