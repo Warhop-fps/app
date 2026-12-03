@@ -73,6 +73,7 @@ function zombieDetail(e, rec) {
   if (z.grab) traits.push(t('codex.trait.grab', { range: fx(z.grab.range), sec: sec(z.grab.every) }));
   if (z.stun) traits.push(t('codex.trait.stun', { sec: sec(z.stun.ms) }));
   if (z.kamikaze) traits.push(t('codex.trait.kamikaze', { r: fx(z.kamikaze.radius), dmg: dmg(z.kamikaze.dmg, z.kamikaze.fixed) }));
+  if (z.gas) traits.push(t('codex.trait.gas', { r: fx(z.gas.r), sec: sec(z.gas.ms), dps: dmg(z.gas.dps) }));
   if (z.flying) traits.push(t('codex.trait.flying'));
   if (z.low) traits.push(t('codex.trait.low'));
   const hp = fmtNum(Math.round(z.fixedHp ? z.hp : z.hp * hpMul(stage)));
@@ -84,7 +85,7 @@ function zombieDetail(e, rec) {
       row(t('codex.damageAt', { stage }), z.damage > 0 ? dmg(z.damage) : t('codex.noMelee')),
       row(t('codex.every'), t('codex.seconds', { v: sec(z.attackMs) })),
       row(t('codex.reach'), t('codex.meters', { v: fx(z.range) })),
-      row(t('codex.from'), t('codex.fromVal', { stage })),
+      row(t('codex.from'), z.difficulty ? t('codex.fromValDiff', { diff: t(`horde.diff.${z.difficulty}`), stage }) : t('codex.fromVal', { stage })),
       row(t('codex.xp'), fmtNum(ZOMBIE_XP[e.id] || 1)),
       row(t('codex.kills'), fmtNum(rec.n)),
       row(t('codex.firstMet'), day(rec.at))),

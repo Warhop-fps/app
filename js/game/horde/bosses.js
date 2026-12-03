@@ -36,8 +36,8 @@ export const SKILL_NAMES = Object.freeze({
 const KIND_BY_CODE = new Map(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k]));
 export const skillKindOf = (code) => KIND_BY_CODE.get(code | 0) || null;
 
-/** 장판 종류(스냅샷 번호) */
-export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5 });
+/** 장판 종류(스냅샷 번호). gas = 하드 독가스 좀비가 지나간 자리에 남기는 독가스(rules.js ZOMBIE_TYPES.stinker) */
+export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5, gas: 6 });
 /** 투사체 종류(스냅샷 번호) */
 export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11, disc: 12 });
 

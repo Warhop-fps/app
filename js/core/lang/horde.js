@@ -289,6 +289,7 @@ export default {
   'horde.field.web': ['거미줄 장판', 'Web patch'],
   'horde.field.frost': ['빙결 장판', 'Frost patch'],
   'horde.field.shock': ['감전 장판', 'Shock field'],
+  'horde.field.gas': ['독가스', 'Toxic gas'],
   'horde.hud.prep': ['작전 준비 · {secs}초 뒤 1스테이지 · 무기는 지금만 고를 수 있어요', 'Get ready · Stage 1 in {secs}s · Pick your weapon now'],
   'horde.hud.bosses': ['보스 {n}마리', '{n} bosses'],
   'horde.hud.left': ['남은 좀비 {n}', '{n} zombies left'],
@@ -459,5 +460,6 @@ export default {
   'horde.zombie.grabber': ['사슬꾼', 'Chainer'],
   'horde.zombie.witch': ['마녀', 'Witch'],
   'horde.zombie.bird': ['자폭 새', 'Kamikaze Bird'],
-  'horde.zombie.skull': ['해골 유도탄', 'Homing Skull']
+  'horde.zombie.skull': ['해골 유도탄', 'Homing Skull'],
+  'horde.zombie.stinker': ['썩은내 독가스 좀비', 'Stench Gasser']
 };

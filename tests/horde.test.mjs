@@ -12,7 +12,7 @@ import { buildCollision, isZombieMap, hordeWire } from '../js/maps/collision.js'
 import { buildNavGrid } from '../js/game/navgrid.js';
 import { getGroundY, createWorld, makeBox, moveCharacter } from '../js/engine/physics.js';
 import { CARDS, CARD_COUNT, TIERS, computePerks, perkMaxHp, perkSummary, makeOffer, encodeCards, decodeCards, cardById, cardAvailable } from '../js/game/horde/cards.js';
-import { BOSSES, pickBosses, SKILL_KINDS, PROJECTILE_KINDS } from '../js/game/horde/bosses.js';
+import { BOSSES, pickBosses, SKILL_KINDS, PROJECTILE_KINDS, HAZARD_KINDS } from '../js/game/horde/bosses.js';
 import {
   HORDE, bossCount, zombieCount, hpMul, dmgMul, hordeAmmo, makeRng, zombieMix, LOOT_TYPES, rollDrop, lootByCode, xpNeed, timeBonusXp, zombieXp, ZOMBIE_IDS, ZOMBIE_TYPES,
   birdsPerStage, birdTimes
@@ -2750,6 +2750,33 @@ describe('난이도(이지·노말·하드)', () => {
     d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 5, kind: 'shot', count: 1, shotId: 7003 });
     assert.ok(Z.hp < Z.maxHp, '갑옷이 깨진 뒤에는 체력이 준다');
   });
+  test('하드 독가스 좀비: 하드 6스테이지부터만 섞이고, 움직이며 지나간 자리에 독가스를 남기며, 가스가 겹쳐도 0.5초에 한 번만 닳는다', () => {
+    const has = (mix) => mix.some((m) => m.type.id === 'stinker');
+    assert.ok(has(zombieMix(6, 'hard')));
+    assert.ok(!has(zombieMix(5, 'hard')), '6스테이지 전에는 없다');
+    assert.ok(!has(zombieMix(30)) && !has(zombieMix(30, 'easy')), '노말·이지에는 없다');
+    const { d, pos, P } = makeFlat({ startStage: 6, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies, hz = d.internals.hazards;
+    const Z = spawnOne(d, { type: 'stinker' });
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    Z.state = 'move'; Z.body.pos = [20, 0, 0];
+    step(d, Math.ceil(3000 / STEP));
+    const gas = hz.filter((h) => h.kind === HAZARD_KINDS.gas);
+    assert.ok(gas.length >= 4, `움직인 길을 따라 가스 ${gas.length}개`);
+    assert.ok(Math.max(...gas.map((h) => h.x)) - Math.min(...gas.map((h) => h.x)) > 2, '한 자리에 쌓이지 않고 줄을 이룬다');
+    // 사람 발밑에 가스 세 겹(초당 10): 2초 동안 한 겹만큼(20)만 닳는다
+    zs.delete(Z.id); hz.length = 0;
+    const p = P('p1');
+    p.hp = p.maxHp = 10000; p.shield = 0; p.invulnUntil = 0;
+    for (let i = 0; i < 3; i++) {
+      hz.push({ id: 9000 + i, kind: HAZARD_KINDS.gas, kindName: 'gas', x: pos.p1[0], y: 0, z: pos.p1[2], r: 1.6, until: S.clock + 5000, ms: 5000, dps: 10, slow: 0, boss: false, afflicted: null, tick: 0 });
+    }
+    step(d, Math.ceil(2000 / STEP));
+    const loss = 10000 - p.hp;
+    assert.ok(loss >= 15 && loss <= 25, `겹친 가스 피해 ${loss}`);
+  });
+
   test('노말 스냅샷에는 난이도·갑옷 칸이 없다(예전 모양 그대로)', () => {
     const { d } = makeFlat({ startStage: 4 });
     spawnOne(d, { type: 'walker' });
