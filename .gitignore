@@ -30,6 +30,8 @@ dist-crazygames/
 dist-crazygames.zip
 dist-itch/
 dist-itch.zip
+# 운영 콘솔 빌드 산출물(tools/build-admin.mjs)
+dist-admin/
 
 # Blender 모형 스크립트가 남기는 파이썬 캐시
 __pycache__/

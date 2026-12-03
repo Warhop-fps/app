@@ -18,6 +18,7 @@
     "check": "npm run check:headers && npm run check:imports && npm run check:maps && npm run check:migrations && npm test",
     "build:crazygames": "node tools/build-site.mjs --portal crazygames",
     "build:itch": "node tools/build-site.mjs --portal itch",
+    "build:admin": "node tools/build-admin.mjs",
     "server": "node server/node.js",
     "server:install": "npm --prefix server ci",
     "server:bots": "node server/tools/bots.js",

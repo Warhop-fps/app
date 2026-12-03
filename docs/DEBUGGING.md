@@ -145,7 +145,8 @@ npm run qa:hidden -- --only damage   # (Windows) 보이지 않는 별도 데스�
 | `swap` | 라운드 시작 전 대기: "N 을 눌러 무기 교체!" 안내, N으로 목록 여닫기, 누르면 바로 교체·창 닫힘, 몇 번이든 다시 교체, 시작하면 꺼짐, 개인전은 처음 무기 선택 화면 |
 | `keys` | 전체 화면 키 잠금: Ctrl 안내 배너, F11로 앱의 전체 화면, 키 잠금 중 Esc는 일시정지만 열기, F11로 나가면 설정도 끔. 전체 화면을 못 쓰는 브라우저면 거절 경로만 본다 |
 | `movers` | 움직이는 지형: 주기대로 움직이고 그림이 따라가는지, 길에 선 사람을 밀고 가는지, 리프트가 싣고 오르내리는지, 셔터에 끼이지 않는지, 총알이 지금 자리에 맞는지. 문: 다가가면 열려 지나가고 떠나면 닫히는지, 닫힌 문이 총알을 막는지, 봇이 문을 열고 다니는지 |
-| `notice` | 전체 공지: Node 중계 서버에 게임 화면과 운영자 패널(`dev/notice.html`)을 붙여 열쇠 확인(틀린 열쇠 거절·기억하기), 보내기, 메뉴와 경기 화면 맨 위에 뜨는지(HUD 윗줄이 내려가는지), 바꾸기, 내리기, 시간이 지나면 내려가는지 |
+| `notice` | 전체 공지: Node 중계 서버에 게임 화면과 Node 보내는 쪽(`createNoticeSender`)을 붙여 보내기, 메뉴와 경기 화면 맨 위에 뜸, 바꾸기, 내리기, 시간이 지나 내려감, 다른 열쇠 거절 |
+| `admin` | 운영 콘솔: 빌드한 그대로(CSP 포함) 가짜 Supabase·진짜 Worker 서명 코드·Node 중계로 로그인, 2단계 인증(확인·등록), 개요, 건의 답·상태, 공지 보내기·내리기(게임 쪽 수신), 회원, 관리 기록, 관리자 아님 거절, 30분 자동 로그아웃 |
 | `weapons` | 무기 전부를 로드아웃 화면으로 쥐고 진짜 입력으로 사격·재장전·줌·교체·칼·수류탄·F. 칼전·스나전의 슬롯 제한 |
 | `damage` | 표적을 세워 머리·몸·다리·손·발을 쏜다: 라이플 헤드 1발, 반샷 표시, 샷건, 칼, 폭발, 피격과 부활 |
 | `drops` | 칼 상점과 프리미엄 표시, 들고 있는 총 G로 버리기(주무기·보조), 죽으면 든 총이 떨어짐, 빈 칸이면 줍기(남은 탄 그대로), 3인칭 칼 휘두르기 |
@@ -191,7 +192,7 @@ npm run qa:hidden -- --only damage   # (Windows) 보이지 않는 별도 데스�
 | 연습장, 봇 | `js/game/practice.js`, `bots.js`, `navgrid.js` |
 | 멀티 세션, 동기화, 전송 형식 | `js/game/session.js`, `sync.js`, `protocol.js` |
 | 실시간 연결, 로비, 방 | `js/net/` |
-| 전체 공지(운영자 패널) | `js/net/notice.js`, `js/ui/notice.js`, `dev/notice.html`, `js/admin/notice-panel.js`, 사용법은 `docs/NOTICE.md` |
+| 전체 공지(운영 콘솔) | `js/net/notice.js`, `js/net/notice-sign.js`, `js/ui/notice.js`, `admin/src/notice-hub.js`, `server/api/src/admin.js`, 사용법은 `docs/NOTICE.md` |
 | 맵 데이터, 빌더, 맵 검증 | `js/maps/`, `tools/check-maps.mjs` |
 | 메뉴·HUD·상점 화면과 스타일 | `js/ui/`, `css/fps.css` |
 | 이펙트, 합성음 | `js/fx/` |

@@ -2,7 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: supabase/migrations/의 번호 파일을 검사하고 supabase/schema.sql(전체 사본)을 만든다(npm run check:migrations).
- *          검사: 이름이 NNNN_이름.sql, 0001부터 빈 번호 없이 이어짐, 머리말 있음, 맨 끝 문장이 자기 번호를 fps_schema_migrations에 넣음,
+ *          검사: 이름이 NNNN_이름.sql, 0001부터 빈 번호 없이 이어짐(다른 브랜치가 쓰는 번호 RESERVED만 비어도 된다), 머리말 있음, 맨 끝 문장이 자기 번호를 fps_schema_migrations에 넣음,
  *          schema.sql이 마이그레이션을 이어 붙인 것과 같음. --write는 schema.sql을 다시 만든다. 절차는 docs/DB_MIGRATION_SOP.md.
  */
 /**
@@ -17,6 +17,12 @@ import { fileURLToPath } from 'node:url';
 import { parseHeader } from './check-headers.mjs';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+/**
+ * 다른 브랜치가 이미 쓰고 있어 비워 둔 번호 → 그 번호를 쓰는 곳. 이 번호는 없어도 '빈 번호'로 보지 않는다(있으면 그대로 검사한다).
+ * 그 브랜치가 합쳐져 파일이 들어오면 여기서 지운다.
+ */
+export const RESERVED = Object.freeze({ 4: 'feature/character-art의 0004_characters.sql' });
 
 export const FILE_RE = /^(\d{4})_([a-z0-9]+(?:_[a-z0-9]+)*)\.sql$/;
 /** 번호를 적는 문장. 파일의 맨 끝 문장이 정확히 이 모양이어야 한다 */
@@ -35,7 +41,7 @@ function codeLines(text) {
  * @param {{file:string, text:string}[]} files
  * @returns {{errors:string[], migrations:{version:number, name:string, file:string, text:string}[]}}
  */
-export function checkMigrationFiles(files) {
+export function checkMigrationFiles(files, reserved = RESERVED) {
   const errors = [];
   const migrations = [];
   for (const { file, text } of files) {
@@ -52,6 +58,7 @@ export function checkMigrationFiles(files) {
     if (i > 0 && mig.version === migrations[i - 1].version) {
       errors.push(`${mig.file}: 번호 ${mig.version}이(가) 두 파일에 있습니다`);
     } else {
+      while (mig.version > expected && Object.prototype.hasOwnProperty.call(reserved, expected)) expected += 1;
       if (mig.version !== expected) errors.push(`${mig.file}: ${String(expected).padStart(4, '0')}번이 와야 합니다(0001부터 빈 번호 없이)`);
       expected = mig.version + 1;
     }

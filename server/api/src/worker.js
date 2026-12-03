@@ -24,7 +24,10 @@
  *   POST /v1/events                 { anonId, sessionId, events:[…] } → { ok, n } | { ok:false, error }  게임 사용 기록(events.js)
  *   POST /v1/match-result           { kid, sig, result } → { ok, duplicate, applied, skipped, points } | { ok:false, error }
  *                                   게임 서버가 서명한 경기 결과(match-result.js). 서버끼리만(Origin 있으면 403), GAME_RESULT_SECRET 없으면 404
+ *   POST /admin/notice              { accessToken, kind, text?, ttl?, id? } → { ok, line } | { ok:false, error }
+ *                                   운영 콘솔 전용(admin.js): ADMIN_ORIGINS만, 관리자(aal2) 토큰을 Supabase로 확인·기록한 뒤 공지 줄을 서명한다
  */
+import * as admin from './admin.js';
 import * as auth from './auth.js';
 import { createDb } from './db.js';
 import * as events from './events.js';
@@ -133,6 +136,10 @@ export async function route(request, env, deps) {
         if (!resultSecrets(env).length) return json({ ok: false, error: 'not_found' }, 404);
         if (origin) return json({ ok: false, error: 'origin_not_allowed' }, 403);
         return await receiveMatchResult(request, ctx);
+      }
+      if (url.pathname === '/admin/notice') {
+        // 운영 콘솔 전용. Origin 검사(ADMIN_ORIGINS)는 admin.notice가 한다. CORS 헤더는 ALLOWED_ORIGINS에 콘솔 주소가 있어야 붙는다
+        return withCors(await admin.notice(await readJson(request, admin.ADMIN_BODY_LIMIT), ctx, origin));
       }
       const handler = Object.prototype.hasOwnProperty.call(POST_ROUTES, url.pathname) ? POST_ROUTES[url.pathname] : null;
       if (!handler) return withCors(json({ ok: false, error: 'not_found' }, 404));

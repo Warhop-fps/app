@@ -14,7 +14,7 @@ import { setBrand } from '../tools/set-brand.mjs';
 import { buildSite, SHIPPED } from '../tools/build-site.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const files = ['index.html', 'privacy.html', '_headers', 'README.md', 'js/config.js', 'js/core/brand.js', 'server/relay/wrangler.toml', 'server/api/wrangler.toml', 'server/relay/src/rules.js', 'server/api/src/pages.js', 'dev/notice.html'];
+const files = ['index.html', 'privacy.html', '_headers', 'README.md', 'js/config.js', 'js/core/brand.js', 'server/relay/wrangler.toml', 'server/api/wrangler.toml', 'server/relay/src/rules.js', 'server/api/src/pages.js'];
 const quiet = () => {};
 const content = (dir, file) => readFileSync(join(dir, file), 'utf8');
 const metaCsp = (html) => html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
@@ -68,7 +68,7 @@ test('dry-run은 파일을 보존하고 예상 변경과 외부 콘솔 점검표
   const dir = fixture(t), logs = [];
   const before = files.map((file) => content(dir, file));
   const result = setDomain(dir, parseArgs(['--domain', 'example.io', '--dry-run']), (line) => logs.push(line));
-  assert.equal(result.changed.length, 9);
+  assert.equal(result.changed.length, 8);
   assert.deepEqual(files.map((file) => content(dir, file)), before);
   const log = logs.join('\n');
   assert.match(log, /--- index.html\n\+\+\+ index.html/);
@@ -95,7 +95,7 @@ test('주소·Origin·CSP·문서를 함께 바꾸며 반복 실행해도 차이
     assert.ok(!content(dir, file).includes('https://jungmk0720.github.io'));
     assert.ok(content(dir, file).includes('http://localhost:*'));
   }
-  assert.equal(connect(metaCsp(content(dir, 'dev/notice.html'))), "connect-src 'self' https://relay.example.io wss://relay.example.io");
+  for (const file of ['server/relay/wrangler.toml', 'server/api/wrangler.toml', 'server/relay/src/rules.js']) assert.ok(content(dir, file).includes('https://warhop-admin.minkyulabs.com'), `운영 콘솔 주소는 남는다: ${file}`);
   assert.match(content(dir, 'privacy.html'), /Cloudflare Pages<\/td><td>게임 파일 제공 \(https:\/\/example.io\)/);
   assert.match(content(dir, 'README.md'), /플레이: <https:\/\/example.io\/>/);
   assert.deepEqual(setDomain(dir, options, quiet).changed, []);

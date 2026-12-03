@@ -1,7 +1,7 @@
 # Date: 06NOV2026
 # Author: Minkyu Jung
-# Purpose: 로그인 연결·테스트 결제 API Worker(skala-api) 설정. 무료 플랜으로 돈다(Durable Object 없음).
-#          비밀 값(Supabase 비밀 키, 토스 키, 구글·카카오 client id·secret, 로그인 표 서명 값, 경기 결과 서명 값 GAME_RESULT_SECRET)은 wrangler secret put으로 넣는다(README.md 3절).
+# Purpose: 로그인 연결·테스트 결제·운영 콘솔 공지 서명 API Worker(skala-api) 설정. 무료 플랜으로 돈다(Durable Object 없음).
+#          비밀 값(Supabase 비밀 키, 토스 키, 구글·카카오 client id·secret, 로그인 표 서명 값, 경기 결과 서명 값 GAME_RESULT_SECRET, 공지 비밀 열쇠 NOTICE_PRIVATE_KEY)은 wrangler secret put으로 넣는다(README.md 3절).
 #          배포(wrangler deploy)는 소유자가 정한다.
 name = "skala-api"
 main = "src/worker.js"
@@ -22,8 +22,12 @@ crons = ["*/10 * * * *"]
 # 브라우저 Origin 허용 목록(중계 서버와 같은 규칙, ':*'는 모든 포트). 게임 주소를 도메인으로 옮기면 여기에 더한다
 # https://*.game-files.crazygames.com = CrazyGames에 올린 게임 파일이 열리는 주소(docs/PORTAL.md)
 # https://html.itch.zone · https://html-classic.itch.zone = itch.io에 올린 HTML5 게임이 열리는 주소(docs/ITCH_SOP.md)
-ALLOWED_ORIGINS = "https://jungmk0720.github.io,https://*.game-files.crazygames.com,https://html.itch.zone,https://html-classic.itch.zone,http://localhost:*,http://127.0.0.1:*,https://warhop.minkyulabs.com"
+ALLOWED_ORIGINS = "https://jungmk0720.github.io,https://*.game-files.crazygames.com,https://html.itch.zone,https://html-classic.itch.zone,http://localhost:*,http://127.0.0.1:*,https://warhop.minkyulabs.com,https://warhop-admin.minkyulabs.com"
 SUPABASE_URL = "https://zqlsrkxxibfnsfahkogn.supabase.co"
+# 운영 콘솔(admin/)의 주소. POST /admin/notice는 이 Origin에서 온 요청만 받는다(ALLOWED_ORIGINS에도 같은 주소가 있어야 CORS가 열린다). docs/ADMIN_CONSOLE_SOP.md
+ADMIN_ORIGINS = "https://warhop-admin.minkyulabs.com"
+# Supabase 공개 키(js/config.js의 supabase.anonKey와 같은 값, 공개해도 된다). /admin/notice가 관리자의 토큰으로 RPC를 부를 때 apikey로 쓴다
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_-kUKebJoy_YT3QU-uVBpbw_nnajzrC_"
 # 한 사람이 24시간에 마칠 수 있는 테스트 결제 수, 환불할 수 있는 날 수
 PAY_DAILY_LIMIT = "3"
 REFUND_DAYS = "7"

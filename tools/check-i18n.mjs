@@ -21,8 +21,7 @@ export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 /** 통째로 건너뛰는 폴더(저장소 기준, '/' 구분) */
 export const SKIP_DIRS = Object.freeze([
-  'js/core/lang',   // 번역 표 자체
-  'js/admin'        // 운영자 공지 패널(dev/notice.html, 운영자 전용)
+  'js/core/lang'    // 번역 표 자체(운영 콘솔 admin/은 js/ 밖이라 검사 대상이 아니다)
 ]);
 /** 통째로 건너뛰는 파일과 이유 */
 export const SKIP_FILES = Object.freeze({
