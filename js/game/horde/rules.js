@@ -127,7 +127,7 @@ export function rollDrop(rng, medP = HORDE.medChance, magP = HORDE.magChance) {
 }
 
 /** 좀비 종류별 경험치(강한 특수 좀비일수록 많다). 보스는 HORDE.bossXp, 보스가 불러낸 좀비는 1 */
-export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3, skull: 1, stinker: 2 });
+export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3, skull: 1, stinker: 2, jiangshi: 3 });
 export const zombieXp = (typeId) => ZOMBIE_XP[typeId] || 1;
 
 /** 이 레벨에서 다음 레벨까지 필요한 경험치: 1레벨 10, 2레벨 20, 3레벨 30, … */
@@ -151,7 +151,8 @@ export function frostSlowMs(slow, rules = HORDE) {
  * from = 처음 나오는 스테이지, weight = 그 뒤 섞이는 비율. scale은 화면 크기와 히트박스 크기의 배율이다.
  * ranged = 원거리 공격(every = 쿨타임). 쏘고 나면 쿨타임이 끝날 때까지 무작위 방향으로 돌아다니다가 다시 다가가 쏜다.
  * scheduled = 섞어 뽑지 않고 방장이 따로 내보낸다(공중 자폭 새·사신의 해골 유도탄). fixedHp = 체력에 hpMul을 곱하지 않는다.
- * difficulty = 그 난이도에서만 섞인다(zombieMix). gas = 돌아다니며 지나간 자리에 독가스 장판을 남긴다(every ms마다, 지난 장판에서 step m 넘게 움직였을 때, 반경 r · ms 동안 · 초당 dps)
+ * difficulty = 그 난이도에서만 섞인다(zombieMix). gas = 돌아다니며 지나간 자리에 독가스 장판을 남긴다(every ms마다, 지난 장판에서 step m 넘게 움직였을 때, 반경 r · ms 동안 · 초당 dps).
+ * pogo = 걷지 않고 늘 뛰어다니며 휘두르지 않고 내려앉을 때 밟아 공격한다(강시, director pogoLand)
  */
 export const ZOMBIE_TYPES = Object.freeze({
   walker: Object.freeze({
@@ -224,6 +225,14 @@ export const ZOMBIE_TYPES = Object.freeze({
     id: 'stinker', code: 12, name: t('horde.zombie.stinker'), hp: 110, speed: 2.3, damage: 8, attackMs: 1100, windupMs: 380, range: 1.25,
     radius: 0.36, scale: 1.05, from: 6, weight: 1.6, color: 0x6f7a3a, cloth: 0x4a4f2a, difficulty: 'hard',
     gas: Object.freeze({ every: 450, step: 0.7, r: 1.6, ms: 3000, dps: 5 })
+  }),
+  // 강시(하드 전용, 요청 2026-12-03): 8스테이지부터 섞인다. 걷지 않고 늘 높이 뛰어다니며(초속 jumpV로 뛰어 약 2.5 m, 땅에 닿고 restMs 뒤 다시 뛴다,
+  // 뛸 때 정한 방향으로 날아간다. 머리 위가 막혔거나 지붕·차 쪽으로 뛰면 lowV로 낮게), 휘둘러 때리지 않고 내려앉을 때 발로 밟아 공격한다:
+  // 반경 r(× 크기) 안의 사람에게 피해 + 강한 넉백(push·up m/s)
+  jiangshi: Object.freeze({
+    id: 'jiangshi', code: 13, name: t('horde.zombie.jiangshi'), hp: 150, speed: 3.6, damage: 14, attackMs: 1000, windupMs: 0, range: 1.2,
+    radius: 0.36, scale: 1.05, from: 8, weight: 1.3, color: 0x9fb5a8, cloth: 0x1f2c5a, difficulty: 'hard',
+    pogo: Object.freeze({ jumpV: 9, lowV: 5, restMs: 120, r: 1.5, push: 13, up: 7 })
   })
 });
 

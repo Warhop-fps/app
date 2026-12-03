@@ -48,6 +48,7 @@ export default {
   'codex.trait.stun': ['평타에 맞으면 {sec}초 기절하며 높이 떠요', 'Melee hits stun for {sec}s and launch you up'],
   'codex.trait.kamikaze': ['내리꽂혀 터짐: 반경 {r} m · 피해 {dmg}', 'Dives and explodes: {r} m radius · {dmg} damage'],
   'codex.trait.gas': ['지나간 자리에 독가스: 반경 {r} m · {sec}초 동안 남음 · 초당 피해 {dps}(겹쳐도 한 번만)', 'Leaves toxic gas behind: {r} m radius · lasts {sec}s · {dps} damage per second (does not stack)'],
+  'codex.trait.pogo': ['늘 높이 뛰어다니다 내려앉으며 밟아요: 반경 {r} m · 강하게 날려 보냄', 'Always hops high and stomps on landing: {r} m radius · strong knockback'],
   'codex.trait.flying': ['날아다녀요', 'Flies'],
   'codex.trait.low': ['낮게 기어 와요', 'Crawls low'],
   'codex.trait.final': ['최종 보스', 'Final boss'],
@@ -69,5 +70,6 @@ export default {
   'codex.zdesc.witch': ['포물선으로 저주 물약을 던져요. 맞으면 한동안 회복할 수 없어요.', 'Lobs curse potions in an arc. A hit blocks healing for a while.'],
   'codex.zdesc.bird': ['10의 배수 스테이지에 나타나 가장 높은 곳에 있는 사람에게 내리꽂혀 터져요. 피해는 작지만 크게 날려 보내요.', 'Appears every 10th stage and dives at whoever stands highest. Low damage, but it sends you flying.'],
   'codex.zdesc.skull': ['사신이 내보내는 유도탄이에요. 노리는 사람에게 곧장 날아와 터져요. 쏘면 부서져요.', 'A homing missile sent by the Reaper. It flies straight at its target and explodes. Shoot it down.'],
-  'codex.zdesc.stinker': ['하드에만 나와요. 썩은 냄새를 풍기며 돌아다니고, 지나간 자리에 연두색 독가스를 남겨요. 가스 안에 있으면 계속 피해를 받아요.', 'Hard only. Reeks of rot and leaves a trail of green toxic gas. Standing in the gas keeps hurting you.']
+  'codex.zdesc.stinker': ['하드에만 나와요. 썩은 냄새를 풍기며 돌아다니고, 지나간 자리에 연두색 독가스를 남겨요. 가스 안에 있으면 계속 피해를 받아요.', 'Hard only. Reeks of rot and leaves a trail of green toxic gas. Standing in the gas keeps hurting you.'],
+  'codex.zdesc.jiangshi': ['하드에만 나와요. 두 팔을 뻗은 채 늘 높이 뛰어다니고, 휘두르지 않고 머리 위로 내려앉아 발로 밟아요. 밟히면 멀리 날아가요.', 'Hard only. Hops high with arms outstretched and, instead of swinging, lands on you feet first. A stomp sends you flying.']
 };

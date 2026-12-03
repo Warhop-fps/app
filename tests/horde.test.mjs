@@ -2777,6 +2777,33 @@ describe('난이도(이지·노말·하드)', () => {
     assert.ok(loss >= 15 && loss <= 25, `겹친 가스 피해 ${loss}`);
   });
 
+  test('하드 강시: 하드 8스테이지부터만 섞이고, 늘 높이(2 m 넘게) 뛰어다니며, 휘두르지 않고 내려앉을 때 밟아 피해와 강한 넉백을 준다', () => {
+    const has = (mix) => mix.some((m) => m.type.id === 'jiangshi');
+    assert.ok(has(zombieMix(8, 'hard')));
+    assert.ok(!has(zombieMix(7, 'hard')) && !has(zombieMix(30)) && !has(zombieMix(30, 'easy')));
+    const { d, pos, P } = makeFlat({ startStage: 8, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies;
+    const Z = spawnOne(d, { type: 'jiangshi' });
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    Z.state = 'move'; Z.body.pos = [pos.p1[0] + 6, 0, pos.p1[2]];
+    const p = P('p1');
+    p.hp = p.maxHp = 1000; p.shield = 0; p.invulnUntil = 0;
+    let top = 0, wind = false, knock = null;
+    for (let i = 0; i < Math.ceil(5000 / STEP) && !knock; i++) {
+      const seq = p.knockSeq;
+      step(d);
+      top = Math.max(top, Z.body.pos[1]);
+      if (Z.state === 'wind') wind = true;
+      if (p.knockSeq !== seq) knock = p.knockV.slice();
+    }
+    assert.ok(top > 2, `뛴 높이 ${top.toFixed(2)} m`);
+    assert.ok(!wind, '휘두르는 예고를 하지 않는다');
+    assert.ok(knock, '내려앉으며 밟았다');
+    assert.ok(p.hp < 1000, '밟히면 피해');
+    assert.ok(knock[1] >= 6 && Math.hypot(knock[0], knock[2]) >= 10, `강한 넉백 ${knock.map((v) => v.toFixed(1))}`);
+  });
+
   test('노말 스냅샷에는 난이도·갑옷 칸이 없다(예전 모양 그대로)', () => {
     const { d } = makeFlat({ startStage: 4 });
     spawnOne(d, { type: 'walker' });

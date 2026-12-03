@@ -602,6 +602,15 @@ export function createHordeView(o) {
       gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
     }
     switch (id) {
+      case 'jiangshi': { // 강시: 청나라 관모(둥근 챙·꼭지 구슬), 이마에 붙은 노란 부적(붉은 글씨), 남색 관복의 가슴 흉배
+        gear('rod', HM, 0, 0.19, 0.01, 0, 0, 0, 0.42, 0.06, 0.42, 0x15151c);
+        gear('rod', HM, 0, 0.26, 0.01, 0, 0, 0, 0.28, 0.12, 0.28, 0x15151c);
+        gear('arm', HM, 0, 0.36, 0.01, 0, 0, 0, 0.06, 0.06, 0.06, 0xc8281e);
+        gear('arm', HM, 0, 0.0, -0.172, -0.08, 0, 0, 0.11, 0.3, 0.012, 0xf2d33a);
+        gear('arm', HM, 0, 0.02, -0.18, -0.08, 0, 0, 0.03, 0.2, 0.01, 0xc8281e);
+        gear('arm', TM, 0, 0.04, -0.17, 0, 0, 0, 0.26, 0.26, 0.02, 0xc9a23a);
+        break;
+      }
       case 'stinker': {  // 썩은내 독가스 좀비: 부풀어 오른 연두빛 배, 등에 멘 녹슨 가스통과 새는 관, 머리 둘레로 피어오르는 연두 독기 셋
         gear('arm', TM, 0, -0.12, -0.2, 0.15, 0, 0, 0.46, 0.4, 0.14, 0x8fa64a);
         gear('rod', TM, 0, 0.05, 0.27, 0, 0, 0, 0.26, 0.5, 0.26, 0x6b5a3a);
@@ -878,7 +887,8 @@ export function createHordeView(o) {
     e.prev = smp.pos;
     e.prevYaw = smp.yaw;
     if (!dead) e.walk += dt * clamp(speed, 0, 9) * 2.4 / Math.max(0.6, s);
-    const swing = Math.sin(e.walk) * clamp(speed / 2.5, 0, 1) * 0.6;
+    // 강시(pogo)는 두 다리를 붙이고 뛰므로 걷는 흔들림이 없다
+    const swing = type && type.pogo ? 0 : Math.sin(e.walk) * clamp(speed / 2.5, 0, 1) * 0.6;
     const riseK = clamp((now - e.riseAt) / RISE_MS, 0, 1);
     const fallK = dead ? clamp((now - e.deadAt) / FALL_MS, 0, 1) : 0;
     const sink = dead ? clamp((now - e.deadAt - 700) / 700, 0, 1) * 0.9 : 0;
@@ -994,7 +1004,8 @@ export function createHordeView(o) {
     put('torso', TM.copy(partM(M, 0, 1.2, 0, -lean, 0, Math.sin(e.walk * 0.5) * 0.05)), clothC);
     put('head', HM.copy(partM(M, 0, 1.67, -0.08, -lean * 0.4 + Math.sin(e.walk * 0.7 + 1) * 0.08, Math.sin(e.walk * 0.33) * 0.2, 0.12 * Math.sin(e.walk * 0.21))), skinC);
     // 팔: 앞으로 뻗고(0 = 수평) 걸을 때 흔들, 공격 예고면 위로 들었다가 내리친다
-    const armUp = wind ? 1.15 : -0.08 + Math.sin(e.walk + 0.5) * 0.12;
+    // 강시는 두 팔을 앞으로 곧게 뻗은 채다
+    const armUp = wind ? 1.15 : type && type.pogo ? 0 : -0.08 + Math.sin(e.walk + 0.5) * 0.12;
     // 사슬꾼: 큰 쇠주먹 둘. 그랩 예고면 오른팔을 앞으로 뻗어 당기고 주먹이 노랗게 빛난다(바닥에 겨눈 선). 갈고리가 날아가는 동안 오른 주먹은 없다
     const hook = !!(type && type.grab) && !!(f & ZF.hook) && !dead;
     const rArm = hook ? 0.05 : armUp - swing * 0.2, rOff = hook ? -0.12 : -0.29;
