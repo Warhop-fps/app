@@ -88,7 +88,7 @@ export const HORDE = Object.freeze({
  * 좀비 물량 막기 난이도(요청 2026-12-03). normal이 예전 그대로다.
  * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
  * birdDmg = 공중 자폭 새 피해 배율, birdsEveryStage = 새가 모든 스테이지에 나온다(1스테이지부터, 수는 max(1, 스테이지/10)),
- * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎인다)을 입고 나올 확률.
+ * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎이고 깨지는 한 방의 넘친 피해는 버린다)을 입고 나올 확률.
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
  */
 export const HORDE_DIFFICULTY = Object.freeze({

@@ -971,9 +971,10 @@ export function createHorde(o = {}) {
     let dmg = amount;
     if (Z.armorUntil > S.clock) dmg *= Z.armorMul;
     dmg = Math.max(1, Math.round(dmg));
-    // 갑옷(하드): 체력보다 먼저 깎인다. 깎인 갑옷도 준 피해로 친다(흡혈·피해 통계)
+    // 갑옷(하드): 갑옷이 조금이라도 남아 있으면 그 한 방은 갑옷만 깎고 넘친 피해는 버린다(갑옷이 깨지는 한 방은 체력이 줄지 않는다).
+    // 깎인 갑옷만 준 피해로 친다(흡혈·피해 통계)
     let absorbed = 0;
-    if (Z.plate > 0) { absorbed = Math.min(Z.plate, dmg); Z.plate -= absorbed; dmg -= absorbed; }
+    if (Z.plate > 0) { absorbed = Math.min(Z.plate, dmg); Z.plate -= absorbed; dmg = 0; }
     const real = absorbed + Math.min(Z.hp, dmg);
     Z.hp -= dmg;
     if (P) {
