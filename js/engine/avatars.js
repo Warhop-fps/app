@@ -38,7 +38,7 @@ import * as THREE from 'three';
 import { TEAMS, TEAM_IDS, NET, HITBOX, PLAYER, emoteById } from '../core/consts.js';
 import { avatarIdOf } from '../core/avatar-defs.js';
 import { SnapshotBuffer, lerpAngle } from './interp.js';
-import { tagText, tagShown } from './nametag.js';
+import { tagText, tagShown, tagBarColor } from './nametag.js';
 import { OPERATOR_IDS, heightOf } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
 import { OperatorBody, loadOperators, operatorsReady, paintIdOf } from './operator-model.js';
@@ -63,7 +63,7 @@ export function droppedGunMesh() {
 
 /* ---------------- 이름표 ---------------- */
 
-function makeNameTexture(name, team) {
+function makeNameTexture(name, team, party = false) {
   const T = TEAMS[team] || TEAMS.owner;
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
@@ -76,8 +76,8 @@ function makeNameTexture(name, team) {
   g.beginPath();
   if (g.roundRect) g.roundRect(x0, 10, tw, 44, 12); else g.rect(x0, 10, tw, 44);
   g.fill();
-  g.fillStyle = T.light;
-  g.fillRect(x0 + 10, 47, tw - 20, 3);
+  g.fillStyle = tagBarColor(T.light, party, true);   // party = 파티원 아군(buildTag가 정한다)
+  g.fillRect(x0 + 10, 47, tw - 20, party ? 4 : 3);
   g.fillStyle = '#ffffff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -98,6 +98,7 @@ class Avatar {
     this.name = opts.name || String(id);
     this.badge = opts.badge ? String(opts.badge) : '';
     this.team = TEAMS[opts.team] ? opts.team : 'charterer';
+    this.party = !!opts.party;     // 파티원(이름표 밑줄 색, docs/PARTY_PLAN.md)
     this.avatarId = avatarIdOf(opts.avatar);
     this.buffer = new SnapshotBuffer({ maxExtrapolate: 150 });
     this.sample = { pos: [0, 0, 0], yaw: 0, pitch: 0, alive: true, moving: false };
@@ -148,7 +149,7 @@ class Avatar {
     const text = tagText(this.name, this.badge, ally);
     const y = this.tag ? this.tag.position.y : 2.18;
     if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); this.root.remove(this.tag); }
-    const tex = makeNameTexture(text, this.team);
+    const tex = makeNameTexture(text, this.team, this.party && ally);
     const smat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: !ally, fog: false });
     this.tag = new THREE.Sprite(smat);
     this.tag.scale.set(1.1, 0.275, 1);
@@ -156,6 +157,7 @@ class Avatar {
     this.tag.renderOrder = 10;
     this.tag.userData.ally = ally;
     this.tag.userData.text = text;
+    this.tag.userData.party = this.party && ally;
     this.tag.visible = !!text && this.alive && !this.isLocal;
     this.root.add(this.tag);
   }
@@ -167,6 +169,7 @@ class Avatar {
 
   setName(name) { if (name && name !== this.name) { this.name = String(name); this.buildTag(); } }
   setBadge(badge) { const b = badge ? String(badge) : ''; if (b !== this.badge) { this.badge = b; this.buildTag(); } }
+  setParty(on) { const v = !!on; if (v !== this.party) { this.party = v; this.buildTag(); } }
   setTeam(team) {
     if (!TEAMS[team] || team === this.team) return;
     this.team = team;
@@ -376,6 +379,7 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
     if (a) {
       if (opts.name) a.setName(opts.name);
       if (opts.badge !== undefined) a.setBadge(opts.badge);
+      if (opts.party !== undefined) a.setParty(opts.party);
       if (opts.team) a.setTeam(opts.team);
       if (opts.avatar !== undefined) a.setAvatar(opts.avatar);
       return a;

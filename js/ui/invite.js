@@ -6,6 +6,8 @@
  *          자동으로 바로 넣지 않는다(링크를 누른 줄 모르는 사람 보호). 방이 없거나 꽉 찼거나 경기 중이면 로비에 짧게 알리고 로비에 남는다.
  *          비밀번호 방은 링크에 비밀번호가 없으니 확인 창에 비밀번호 칸을 띄운다. 방 이름·방장 이름은 textContent로만 그린다.
  *          대기실 [초대 링크 복사]가 쓰는 복사(copyText)도 여기에 둔다.
+ *          파티(S1.5, docs/PARTY_PLAN.md): 따라가기 확인 창에서 이미 고른 공개 방은 다시 묻지 않고(ctx.hooks.inviteOffer의 confirmed),
+ *          참가 직전에 ctx.hooks.inviteJoin으로 어느 방에 초대로 들어가는지 알린다. 방장과 게임 버전이 다르면 확인 창에 알린다(막지 않는다).
  */
 /**
  * js/ui/index.js가 화면을 만든 뒤 한 번 부른다: cleanups.push(createInvite(ctx, screens)).
@@ -24,6 +26,7 @@ import { ruleBadge } from './lobby.js';
 import { PASSWORD_MAX } from '../net/secret.js';
 import { platform, cleanRoomId } from '../platform/index.js';
 import { t, loc } from '../core/i18n.js';
+import { VERSION } from '../core/consts.js';
 
 /** 기다리는 동안 상태를 보는 간격 */
 const TICK_MS = 250;
@@ -98,8 +101,8 @@ export function createInvite(ctx, screens, opt = {}) {
   const tickMs = opt.tickMs || TICK_MS;
   const now = opt.now || (() => Date.now());
   const pf = opt.platform || platform;
-  let pending = null;   // { roomId, source, stage, openedAt, findAt, syncedAt }
-  let dialog = null;    // 열린 확인 창 { roomId, locked, input, err }
+  let pending = null;   // { roomId, source, confirmed, stage, openedAt, findAt, syncedAt }
+  let dialog = null;    // 열린 확인 창 { roomId, source, locked, input, err }
   let timer = 0;
   let noticeTimer = 0;
   let noticeText = '';
@@ -138,9 +141,10 @@ export function createInvite(ctx, screens, opt = {}) {
   /**
    * 초대 하나를 받는다. 모양이 틀린 방 번호는 버린다(false). 새 초대가 오면 앞의 것을 대신한다
    * @param {string} roomId
-   * @param {string} source 'web' | 'crazygames' | 'portal-live' (기록용)
+   * @param {string} source 'web' | 'crazygames' | 'portal-live' | 'party' (기록용)
+   * @param {{ confirmed?: boolean }} [opts] confirmed: 사용자가 이미 확인했다(파티 따라가기). 공개 방이면 확인 창 없이 들어간다
    */
-  function offer(roomId, source) {
+  function offer(roomId, source, opts = {}) {
     const id = cleanRoomId(roomId);
     if (!id || disposed) return false;
     const inRoom = screens.room.visible && screens.room.props && typeof screens.room.props.roomId === 'string'
@@ -148,7 +152,7 @@ export function createInvite(ctx, screens, opt = {}) {
     if (inRoom) return false;   // 이미 그 방 대기실에 있다
     closeDialog();
     clearNotice();
-    pending = { roomId: id, source: String(source || ''), stage: 'menu', openedAt: 0, findAt: 0, syncedAt: 0 };
+    pending = { roomId: id, source: String(source || ''), confirmed: !!(opts && opts.confirmed), stage: 'menu', openedAt: 0, findAt: 0, syncedAt: 0 };
     console.info('[invite] 초대받은 방', id, pending.source);
     start();
     tick();
@@ -201,7 +205,13 @@ export function createInvite(ctx, screens, opt = {}) {
     const room = fresh ? findInvitedRoom(lp.rooms, p.roomId) : null;
     if (room) {
       const verdict = inviteVerdict(room);
-      if (verdict === 'ask') { clearNotice(); ask(p, room); return; }
+      if (verdict === 'ask') {
+        clearNotice();
+        // 파티 따라가기 확인 창에서 이미 [따라가기]를 눌렀다: 공개 방은 다시 묻지 않는다(비밀번호 방은 비밀번호 칸이 있는 확인 창)
+        if (p.confirmed && !room.locked) { drop(); join(room.roomId, p.source); return; }
+        ask(p, room);
+        return;
+      }
       finish(verdict === 'full' ? t('room.invite.full') : t('room.invite.playing'));
       return;
     }
@@ -239,13 +249,14 @@ export function createInvite(ctx, screens, opt = {}) {
       m ? h('span', { class: 'sk-chip' }, uiIcon('map'), h('span', { text: loc(m, 'name') || String(room.mapId) })) : null,
       h('span', { class: 'sk-chip' }, uiIcon('squad'), h('span', { text: `${countOf(room.players)}/${max}` }))),
     room.status === 'playing' ? h('p', { class: 'sk-set-hint', text: t('room.invite.midMatch') }) : null,
+    typeof room.ver === 'string' && room.ver !== VERSION ? h('p', { class: 'sk-set-hint sk-invite-ver', text: t('room.invite.version', { mine: VERSION, theirs: room.ver }) }) : null,
     locked ? h('label', { class: 'sk-field' }, h('span', { class: 'sk-field-label', text: t('room.invite.password') }), input) : null,
     locked ? h('p', { class: 'sk-set-hint sk-invite-pwnote', text: t('room.invite.passwordNote') }) : null,
     err,
     h('div', { class: 'sk-form-actions' },
       btn(t('room.invite.cancel'), () => modal.close(), 'sk-btn--ghost sk-invite-cancel'),
       joinBtn));
-    dialog = { roomId: room.roomId, locked, input, err };
+    dialog = { roomId: room.roomId, source: p.source, locked, input, err };
     modal.open(sheet({ title: t('room.invite.title'), onClose: () => modal.close(), body: form, cls: 'sk-pw-sheet sk-invite-sheet' }), onDialogClosed);
   }
 
@@ -266,7 +277,14 @@ export function createInvite(ctx, screens, opt = {}) {
     drop();
     if (verdict === 'full') { showNotice(t('room.invite.full'), NOTICE_MS); return; }
     if (verdict === 'playing') { showNotice(t('room.invite.playing'), NOTICE_MS); return; }
-    ctx.emit('lobby:join', password ? { roomId: d.roomId, password } : { roomId: d.roomId });
+    join(d.roomId, d.source, password);
+  }
+
+  /** 참가(lobby:join). 파티(js/ui/party.js)가 초대로 들어가는 방을 알 수 있게 먼저 알린다 */
+  function join(roomId, source, password) {
+    const hook = ctx.hooks && ctx.hooks.inviteJoin;
+    if (typeof hook === 'function') { try { hook(roomId, source); } catch (e) { console.warn('[invite] inviteJoin', e); } }
+    ctx.emit('lobby:join', password ? { roomId, password } : { roomId });
   }
 
   /** [취소]·Esc·바깥 누름: 초대를 버리고 로비에 남는다 */
@@ -292,6 +310,9 @@ export function createInvite(ctx, screens, opt = {}) {
   }
 
   const offJoin = pf.onJoinRoom((params) => offer(params && params.roomId, 'portal-live'));
+  // 파티 따라가기(js/ui/party.js)가 같은 흐름으로 방을 찾아 들어간다
+  const offerHook = (roomId, source, opts) => offer(roomId, source, opts);
+  if (ctx.hooks) ctx.hooks.inviteOffer = offerHook;
   const offChange = pf.onChange(() => readPlatform());
   readPlatform();
 
@@ -304,5 +325,6 @@ export function createInvite(ctx, screens, opt = {}) {
     closeDialog();
     modal.el.remove();
     pending = null;
+    if (ctx.hooks && ctx.hooks.inviteOffer === offerHook) delete ctx.hooks.inviteOffer;
   };
 }

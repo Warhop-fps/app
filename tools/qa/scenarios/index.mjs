@@ -43,5 +43,6 @@ import gameplay from './gameplay.mjs';
 import characterArt from './character-art.mjs';
 import spectate from './spectate.mjs';
 import invite from './invite.mjs';
+import party from './party.mjs';
 
-export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, admin, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames, maplook, mapload, jump, lanes, gameplay, characterArt, spectate, invite];
+export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, admin, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames, maplook, mapload, jump, lanes, gameplay, characterArt, spectate, invite, party];

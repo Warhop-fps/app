@@ -14,7 +14,7 @@ import {
 import { createMatch } from '../js/game/match.js';
 import { pickableWeapons } from '../js/game/modes.js';
 import { EV, byteSize, decodeMessage, encodeChat, encodeLoadout } from '../js/game/protocol.js';
-import { NET } from '../js/core/consts.js';
+import { NET, VERSION } from '../js/core/consts.js';
 import { LOBBY_TOPIC, Lobby, lobbyEntry, packRoomKind, readLobbyEntry, unpackRoomKind } from '../js/net/lobby.js';
 import { ROOM_TOPIC_PREFIX, Room } from '../js/net/room.js';
 import { PresenceState, plainFields } from '../js/net/realtime.js';
@@ -2054,7 +2054,7 @@ describe('로비 메타', () => {
       assert.ok(Object.keys(tracked()).length <= FREE_PLAN.presenceKeysPerObject);
       assert.equal(room.meta.ruleset, 'knife');
       assert.equal(room.meta.mode, 'ffa');
-      assert.equal(tracked().mode, 'ffa:knife');
+      assert.equal(tracked().mode, `ffa:knife:::${VERSION}`, '방장 게임 버전은 mode 다섯째 칸(docs/PARTY_PLAN.md 10.1)');
       assert.equal(net.lobby.rooms()[0].ruleset, 'knife');
       assert.equal(net.lobby.rooms()[0].mode, 'ffa');
       assert.equal(net.lobby.rooms()[0].mapId, 'dojo');
@@ -2066,7 +2066,7 @@ describe('로비 메타', () => {
 
       assert.equal(room.updateMeta({ killTarget: 10 }), true);
       assert.equal(room.meta.killTarget, 10);
-      assert.equal(tracked().mode, 'ffa:sniper::10', '목표 킬은 mode 값에 실려 키가 늘지 않는다');
+      assert.equal(tracked().mode, `ffa:sniper::10:${VERSION}`, '목표 킬은 mode 값에 실려 키가 늘지 않는다');
       assert.ok(Object.keys(tracked()).length <= FREE_PLAN.presenceKeysPerObject);
       assert.equal(net.lobby.rooms()[0].killTarget, 10);
 

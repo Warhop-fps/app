@@ -92,7 +92,7 @@ await net.close();
 방 항목: `{ roomId, name, mapId, hostId, hostName, players, max, status, mode, ruleset, locked, killTarget? }`. 방장이 로비 presence에 track한다.
 방장이 바뀌면 새 방장이 `term+1`로 다시 track하고, 같은 `roomId`가 겹치면 term이 큰 쪽을 쓴다. 인원이 0이 되면 목록에서 빠진다.
 
-presence 객체는 키가 10개까지인데 로비 항목은 `roomId, name, mapId, hostId, hostName, players, max, status, term, mode`로 이미 10개다. 그래서 규칙은 키를 늘리지 않고 `mode` 값에 함께 싣는다: `'team'`, `'ffa'`, `'bomb'`(폭파 미션, 규칙은 언제나 클래식), `'team:knife'`, `'ffa:sniper'`(`packRoomKind`, `unpackRoomKind`). 클래식은 규칙을 적지 않으므로 규칙이 없는 옛 항목은 클래식으로 읽힌다. 비밀번호 방은 셋째 칸에 `p`, 개인전 목표 킬(1~99 정수, 게임은 5~20만 쓴다)은 넷째 칸에 싣는다: `'ffa:classic::10'`, `'ffa:knife:p:5'`. 셋째 칸까지만 읽던 클라이언트도 비밀번호 여부를 그대로 읽고, 목표 킬이 없는 개인전 항목은 게임이 20킬로 읽는다. 팀전·폭파 미션 항목에는 목표 킬을 싣지 않는다. 항목을 만들고 읽는 곳은 `lobbyEntry`, `readLobbyEntry` 하나씩이다. 키를 더하고 싶으면 `tests/session-wiring.test.mjs`의 키 수 검사가 막는다.
+presence 객체는 키가 10개까지인데 로비 항목은 `roomId, name, mapId, hostId, hostName, players, max, status, term, mode`로 이미 10개다. 그래서 규칙은 키를 늘리지 않고 `mode` 값에 함께 싣는다: `'team'`, `'ffa'`, `'bomb'`(폭파 미션, 규칙은 언제나 클래식), `'team:knife'`, `'ffa:sniper'`(`packRoomKind`, `unpackRoomKind`). 클래식은 규칙을 적지 않으므로 규칙이 없는 옛 항목은 클래식으로 읽힌다. 비밀번호 방은 셋째 칸에 `p`, 개인전 목표 킬(1~99 정수, 게임은 5~20만 쓴다)은 넷째 칸에 싣는다: `'ffa:classic::10'`, `'ffa:knife:p:5'`. 셋째 칸까지만 읽던 클라이언트도 비밀번호 여부를 그대로 읽고, 목표 킬이 없는 개인전 항목은 게임이 20킬로 읽는다. 팀전·폭파 미션 항목에는 목표 킬을 싣지 않는다. 방장 게임 버전은 다섯째 칸에 싣는다: `'team:classic:::2.19.1'`(`docs/PARTY_PLAN.md` 10.1절). 넷째 칸까지만 읽던 클라이언트는 그대로 읽고, 초대 확인 창이 내 버전과 다르면 알린다(막지는 않는다). 항목을 만들고 읽는 곳은 `lobbyEntry`, `readLobbyEntry` 하나씩이다. 키를 더하고 싶으면 `tests/session-wiring.test.mjs`의 키 수 검사가 막는다.
 
 ### `Room`
 | 멤버 | 설명 |

@@ -12,7 +12,7 @@
  *  - 방장이 바뀌면 새 방장이 term+1로 이어서 track한다. 같은 roomId가 겹치면 term이 큰 쪽을 쓴다.
  *  - 메타 갱신은 Channel의 presence 리미터(31초 4회)가 병합하므로 마구 불러도 안전하다.
  */
-import { NET } from '../core/consts.js';
+import { NET, VERSION } from '../core/consts.js';
 import { Emitter, sanitizeName } from './realtime.js';
 
 export const LOBBY_TOPIC = NET.LOBBY_CHANNEL;
@@ -21,6 +21,8 @@ const STATUS_ORDER = { waiting: 0, playing: 1 };
 const HOLD_MS = 1500; // 채널을 새로 연 직후 presence가 덜 찬 동안 이전 목록 유지
 const DEFAULT_RULESET = 'classic';
 const RULESET_RE = /^[a-z][a-z0-9_-]{0,15}$/;
+/** 방장 게임 버전 칸(mode 다섯째 칸, docs/PARTY_PLAN.md 10.1절) */
+const VER_RE = /^\d{1,3}(?:\.\d{1,3}){1,3}$/;
 const ROOM_MAX_PLAYERS = 16;   // room.js의 방 인원 상한과 같다
 const nowMs = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
 const textOf = (v, max) => (typeof v === 'string' ? sanitizeName(v, max) : '');
@@ -38,22 +40,25 @@ function killsOf(v) {
  * 클래식은 규칙을 적지 않으므로 규칙이 없는 옛 항목은 그대로 클래식으로 읽힌다. 비밀번호 방은 끝에 ':p'를 붙인다('team:classic:p').
  * 개인전 목표 킬은 넷째 칸에 싣는다('ffa:classic::10', 'ffa:knife:p:5'). 셋째 칸까지만 읽던 클라이언트도 비밀번호 여부를 그대로 읽는다.
  * 목표 킬이 없는 개인전 항목은 게임 기본값(20킬)으로 읽힌다.
+ * 방장 게임 버전은 다섯째 칸에 싣는다('team:classic:::2.19.1'). 넷째 칸까지만 읽던 클라이언트는 그대로 읽는다(초대 확인 창이 버전 다름을 알린다).
  */
-export function packRoomKind(mode, ruleset, locked = false, killTarget) {
+export function packRoomKind(mode, ruleset, locked = false, killTarget, ver) {
   const m = mode === 'ffa' || mode === 'bomb' || mode === 'zombie' ? mode : 'team';
   const rs = typeof ruleset === 'string' && RULESET_RE.test(ruleset) ? ruleset : DEFAULT_RULESET;
   const kills = m === 'ffa' ? killsOf(killTarget) : 0;
+  if (typeof ver === 'string' && VER_RE.test(ver)) return `${m}:${rs}:${locked ? 'p' : ''}:${kills || ''}:${ver}`;
   if (kills) return `${m}:${rs}:${locked ? 'p' : ''}:${kills}`;
   if (locked) return `${m}:${rs}:p`;
   return rs === DEFAULT_RULESET ? m : `${m}:${rs}`;
 }
 
-/** → { mode:'team'|'ffa'|'bomb'|'zombie', ruleset, locked, killTarget? }. 어떤 규칙 이름이 있는지는 게임이 안다(모르는 이름은 화면에서 클래식으로 읽는다) */
+/** → { mode:'team'|'ffa'|'bomb'|'zombie', ruleset, locked, killTarget?, ver? }. 어떤 규칙 이름이 있는지는 게임이 안다(모르는 이름은 화면에서 클래식으로 읽는다) */
 export function unpackRoomKind(v) {
-  const [m, rs, flag, k] = (typeof v === 'string' ? v : '').split(':');
+  const [m, rs, flag, k, ver] = (typeof v === 'string' ? v : '').split(':');
   const out = { mode: m === 'ffa' || m === 'bomb' || m === 'zombie' ? m : 'team', ruleset: rs && RULESET_RE.test(rs) ? rs : DEFAULT_RULESET, locked: flag === 'p' };
   const kills = out.mode === 'ffa' ? killsOf(k) : 0;
   if (kills) out.killTarget = kills;
+  if (typeof ver === 'string' && VER_RE.test(ver)) out.ver = ver;
   return out;
 }
 
@@ -61,7 +66,7 @@ export function unpackRoomKind(v) {
 export function lobbyEntry(meta, { roomId, hostId, hostName, players, term }) {
   return {
     roomId, name: meta.name, mapId: meta.mapId, hostId, hostName, players, max: meta.max, status: meta.status, term,
-    mode: packRoomKind(meta.mode, meta.ruleset, meta.locked, meta.killTarget)
+    mode: packRoomKind(meta.mode, meta.ruleset, meta.locked, meta.killTarget, VERSION)
   };
 }
 
