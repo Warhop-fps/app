@@ -214,14 +214,18 @@ const BOSS_TABLE = [
   {
     // 요청(2026-12-03): 하드 70스테이지(사신 이후)에 홀로 나오는 전설의 용. 땅을 걸으며 화염 숨결(새 스킬)·화염구 비·날개 돌풍(뛰어 피하는 고리)·꼬리 내려치기를 쓴다.
     // 피해는 사신처럼 모두 정해져 있다(fixed): 평타 110, 숨결 0.25초마다 18 + 화상, 화염구 폭발 70, 돌풍 60, 꼬리 90. 불길 장판도 정해진 초당 피해.
-    // 요청(2026-12-03 추가): 체력이 절반(flight.at) 아래로 떨어지면 날아올라 끝까지 날아다닌다. 노리는 사람 둘레(orbit m)를 돌며 순항 높이(cruise m 위)에서
-    // 화염방사기처럼 onMs 동안 불을 뿜고 offMs 쉬기를 되풀이한다(겨눈 자리가 초당 track m로 사람을 따라온다. 0.25초마다 원뿔 안 12 + 화상, 겨눈 바닥에 불길 장판).
+    // 요청(2026-12-03 추가): 체력이 절반(flight.at) 아래로 떨어지면 날아올라 끝까지 날아다닌다(순항 높이 cruise m 위). 처음 firstMs 뒤, 그 뒤로는 offMs(30초)마다
+    // 노리는 사람 둘레(orbit m)로 다가가(approachMs까지) 화염방사기처럼 onMs 동안 불을 뿜는다(겨눈 자리가 초당 track m로 사람을 따라온다. 0.25초마다 원뿔 안 6 + 화상, 겨눈 바닥에 불길 장판).
+    // 불을 뿜지 않는 동안에는 노리는 사람 둘레 roam.near~far m의 자리를 roam.every마다 새로 골라 돌아다닌다(요청 2026-12-03: 피해 절반·쿨타임 30초·쉬는 동안 돌아다님)
     // 날아다니는 동안 땅 스킬·평타는 쓰지 않는다. 처음부터 끝까지 3초마다 화염 박쥐(rules.js firebat, 쏘면 부서지는 유도 자폭)를 하나씩 불러낸다(살아 있는 박쥐는 cap마리까지).
     // 요청(2026-12-03 추가) meteor: 체력이 절반 아래면 3~5초마다 무작위 사람 하나의 머리 위(천장이 있으면 그 아래)에서 메테오를 떨어뜨린다. 그 사람이 달리는 쪽으로 fallMs만큼 앞선 자리를 겨누고
     // 바닥에 빨간 예고 원을 그린다. 닿으면 반경 r 안 100(고정), 떨어진 자리에서 무작위 방향을 기준으로 십자(4갈래)로 불덩이를 쏜다(한 발 50 고정)
     id: 'dragon', code: 17, name: t('horde.boss.dragon'), title: t('horde.bossTitle.dragon'), icon: '🐉', stage: 70, difficulty: 'hard', epic: true,
     color: 0x7a1e14, accent: 0xffa53c, hp: 22000, speed: 2.6, scale: 3.0, radius: 0.6, damage: 110, fixedDamage: true, attackMs: 1500, windupMs: 550, range: 3.0,
-    flight: { at: 0.5, cruise: 6, orbit: 10, speed: 6, track: 7, range: 16, cone: 0.32, every: 250, dmg: 12, onMs: 3000, offMs: 1500, poolEvery: 600, pool: { r: 2, ms: 3000, dps: 12, fixed: true } },
+    flight: {
+      at: 0.5, cruise: 6, orbit: 10, speed: 6, track: 7, range: 16, cone: 0.32, every: 250, dmg: 6, onMs: 3000, firstMs: 1500, offMs: 30000, approachMs: 4000,
+      roam: { near: 8, far: 20, every: 4000 }, poolEvery: 600, pool: { r: 2, ms: 3000, dps: 6, fixed: true }
+    },
     bats: { every: 3000, cap: 6 },
     meteor: { at: 0.5, every: [3000, 5000], fallMs: 1300, height: 16, r: 3, dmg: 100, shards: { n: 4, speed: 12, dmg: 50, range: 16 } },
     skills: [
