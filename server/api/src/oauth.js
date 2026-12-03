@@ -29,9 +29,11 @@ export const PROVIDERS = Object.freeze({
     jwksUrl: 'https://kauth.kakao.com/.well-known/jwks.json',
     issuers: Object.freeze(['https://kauth.kakao.com']),
     scope: 'openid',
-    params: Object.freeze({}),
+    params: Object.freeze({}),   // prompt는 정하지 않는다(카카오의 select_account는 간편로그인이라 세션이 있으면 바로 로그인할 수 있다). 공용 PC 판단은 docs/KAKAO_LOGIN_STRATEGY.md
     env: 'KAKAO',
-    needsSecret: false   // 카카오는 콘솔에서 Client Secret을 켰을 때만 보낸다
+    // 2025-12 콘솔 개편 뒤 REST API 키는 클라이언트 시크릿이 켜진 채 만들어지고, 켜져 있으면 토큰 요청에 꼭 넣어야 한다.
+    // 그래서 secret까지 있어야 카카오를 켠다(빠지면 버튼이 나타나지 않는다. 동의 화면을 지난 뒤 로그인이 실패하는 것보다 낫다)
+    needsSecret: true
   })
 });
 
