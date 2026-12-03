@@ -206,7 +206,7 @@ await world.loadMap(mapId, { mode, ruleset });
 | `hordeSwordPosition(pos, hold, look?)` | 어느 검사의 검 공중 연타(방장 'yasuo' ult·land 이벤트, 스냅샷 사람 행 `yasuoUlt`): hold면 `pos`(보스 뒤 공중)에 묶어 움직이지 못하게 하고, `look`(보스 가슴 [x, y, z])을 주면 그동안 시선을 그쪽에 고정한다(틱마다 되돌린다). 아니면 풀며 `pos`(착지 자리)로 옮긴다. 풀 때 `pos`가 없으면 그 자리에서 풀기만 한다 |
 | `hordeLocalStatus()` → `{ slowMs, slowMul, stunMs, grabbed }` | 내 몸의 남은 느려짐 ms·배율, 남은 기절 ms, 좀비 몸에 붙잡혔는가(`HORDE.grabSlow`). 좀비 모드에서 살아 있을 때만 값이 있다. 같은 객체를 다시 쓰므로 붙잡아 두지 말 것. `horde/client.js`가 매 프레임 HUD 버프·디버프 줄(`hud.set({ status })`)에 쓴다 |
 | `pushLocal([vx, vy, vz])` | 보스 돌진·내려찍기에 밀려남, 좀비에게 맞아 밀려남(스냅샷 사람 행의 `knock`, 번호가 바뀔 때 한 번) |
-| `refillReserve()` · `refillGrenades()` · `addMagAmmo(n)` · `addReserve(n, id?)` · `addGrenades(n = 1)` | 카드·처치 보상과 바닥 보급품의 탄약. `addReserve`의 `id`를 주면 그 총에, 없으면 든 총에 넣는다 |
+| `refillAmmo()` · `refillGrenades()` · `addMagAmmo(n)` · `addReserve(n, id?)` · `addGrenades(n = 1)` | 카드·처치 보상과 바닥 보급품의 탄약. `refillAmmo`는 주무기·보조무기의 지금 탄창과 예비 탄을 모두 가득(탄창 보급품·탄약 상자·보급 투하). `addReserve`의 `id`를 주면 그 총에, 없으면 든 총에 넣는다 |
 | `setHordePerks({ …, nadeMulti, nadeRadiusOf(owner) })` | 다연발 투척(한 번에 더 던지는 수류탄 수, 부채꼴)과 수류탄 폭발 반경 배율(던진 사람마다. 방장 화면은 남의 수류탄도 이 배율로 잰다) |
 | `setHordePerks({ …, sticky, waveRange, waveRangeOf(owner) })` | `sticky` = 내 손 수류탄이 C4(아래 'C4'), `waveRange` = 내 칼의 검기 거리(m, 0이면 없음), `waveRangeOf(owner)` = 그 사람의 검기 거리(남의 칼질에 검기를 그린다). null이면 끈다 |
 | `setHordeInteract({ hint, touch } \| null)` | 좀비 멀티 동료 살리기 안내. `hint`는 HUD 안내 줄(잠금 안내 다음 순서), `touch`가 바뀌면 bus `touch:use { on, label: '살리기' }`(휴대폰 설치/해체 버튼). 안내가 있는 동안 F는 무기 살펴보기를 하지 않는다. `loadMap`·`unloadMap`이 지운다 |

@@ -517,7 +517,7 @@ export function createHordeClient(o) {
       const c = cardById(cards[i]);
       const inst = c && c.instant;
       if (!inst) continue;
-      if (inst.refill) W('refillReserve');
+      if (inst.refill) W('refillAmmo');   // 탄약 상자: 주무기·보조무기의 지금 탄창과 예비 탄을 모두 가득(요청 2026-12-03)
       if (inst.nades) W('refillGrenades');
       if (inst.swap) swapNow = true;
       if (inst.side && W('equipSidearm', inst.side) && ui && ui.hud) ui.hud.callout(t('horde.c.gotSide', { icon: c.icon, name: loc(WEAPONS[inst.side], 'name') || inst.side }));

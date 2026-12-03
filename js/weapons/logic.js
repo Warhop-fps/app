@@ -1026,14 +1026,6 @@ export function createArsenal(opts = {}) {
     return { ...mods };
   }
 
-  /** 들고 있는 총들(주무기·보조)의 예비 탄을 최대까지 채운다 */
-  function refillReserve() {
-    for (const slot of [1, 2]) {
-      const id = loadout[slot];
-      const rmax = reserveOf(id);
-      if (rmax != null) inv[id].reserve = rmax;
-    }
-  }
   /** 지금 가지고 있는 주무기·보조무기의 탄창과 예비 탄을 최대까지 채운다(보급 투하). */
   function refillAmmo() {
     for (const slot of [1, 2]) {
@@ -1148,7 +1140,6 @@ export function createArsenal(opts = {}) {
     },
     setMods,
     getMods: () => ({ ...mods }),
-    refillReserve,
     refillAmmo,
     refillGrenades,
     addMagAmmo,
