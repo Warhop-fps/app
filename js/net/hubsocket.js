@@ -15,12 +15,17 @@
  *  - 하트비트는 정해진 글자(ref 'hb')만 보낸다. 서버는 잠든 채로 런타임이 답하므로 객체를 깨우지 않는다.
  *  - presence track은 Supabase보다 빠르게 허용한다(10.5초 10회). 서버 한도는 10초 12회(server/relay/src/rules.js).
  *  - room.js의 relay 토폴로지(uplink 채널)는 쓰지 않는다. 서버가 프레임을 직접 나눠 주므로 mesh로 충분하다(index.js가 mesh로 고정).
+ *  - 운영자 몰래 관전: watch(허브, 관전 표)를 먼저 부르면 그 허브의 WebSocket은 표를 하위 프로토콜로 실어 숨은 관전자로 붙는다
+ *    (주소에는 넣지 않는다. server/relay/src/admin.js가 확인한다).
  */
 import { NET } from '../core/consts.js';
 import { Emitter, RealtimeSocket, netError } from './realtime.js';
 import { t } from '../core/i18n.js';
 
 export const HUB_HEARTBEAT_REF = 'hb';
+/** 운영자 관전 하위 프로토콜 표시. js/net/spectate-ticket.js SPECTATE.PROTOCOL과 같다(tests/spectate.test.mjs가 대조한다. 게임 묶음에 서명 코드를 싣지 않으려고 따로 둔다) */
+export const HUB_SPECTATE_PROTOCOL = 'warhop.spectate.v1';
+const TICKET_RE = /^[A-Za-z0-9_-]{20,500}\.[A-Za-z0-9_-]{86}$/;
 export const HUB_PRESENCE_LIMIT = Object.freeze({ max: 10, windowMs: 10500, minGapMs: 100 });
 const STAT_KEYS = ['framesOut', 'framesIn', 'bytesOut', 'bytesIn', 'broadcastsOut', 'broadcastsIn', 'presenceCalls'];
 
@@ -63,6 +68,7 @@ export class HubSocket extends Emitter {
     this.linkIdleMs = opts.linkIdleMs != null ? opts.linkIdleMs : 3000;
     this.warmIdleMs = opts.warmIdleMs != null ? opts.warmIdleMs : 20000;
     this.links = new Map();   // 허브 이름 -> { hub, sock, live: Set<Channel>, timer, rtt, offs }
+    this.watching = new Map(); // 허브 이름 -> 하위 프로토콜 목록(운영자 관전 표)
     this.state = 'idle';
     this._closedByUser = false;
     this._done = { reconnects: 0 };   // 닫은 링크의 누적 수치
@@ -115,6 +121,27 @@ export class HubSocket extends Emitter {
     });
   }
 
+  /**
+   * 이 허브에는 숨은 관전자로 붙는다(운영자 관전). 그 허브의 연결을 열기 전에 부른다. ticket = 관전 표(API POST /admin/spectate)
+   */
+  watch(hub, ticket) {
+    if (!TICKET_RE.test(String(ticket || ''))) throw netError('BAD_TICKET', t('net.spectateTicketBad'));
+    const open = this.links.get(hub);
+    if (open && open.live.size) throw new Error('watch: 이미 쓰는 허브'); // i18n-ok: 개발용 순서 오류
+    this.watching.set(hub, [HUB_SPECTATE_PROTOCOL, String(ticket)]);
+    if (open) this._drop(open);   // 남아 있던(곧 닫힐) 연결은 표 없이 열린 것이다 → 새로 연다
+  }
+
+  /**
+   * 관전을 마쳤다: 표를 잊는다. 그 허브의 다음 연결은 일반 참가자로 열린다(표를 실은 연결은 _link가 다시 쓰지 않는다).
+   * 만료된 표로 다시 붙으려다 거절되는 일이 없게 남은 관전 연결도 바로 닫는다.
+   */
+  unwatch(hub) {
+    if (!this.watching.delete(hub)) return;
+    const L = this.links.get(hub);
+    if (L && L.protocols && !L.live.size) this._drop(L);
+  }
+
   /** 채널을 만든다(아직 참가 전). topic은 'realtime:' 접두사 없이 */
   channel(topic, opts) {
     if (this._closedByUser) {
@@ -155,10 +182,13 @@ export class HubSocket extends Emitter {
   /* ---------------- 링크(허브마다 WebSocket 하나) ---------------- */
 
   _link(hub, start = true) {
+    const protocols = this.watching.get(hub) || null;
     const known = this.links.get(hub);
-    if (known) { this._keep(known); return known; }
-    const sock = new RealtimeSocket({ endpoint: hubEndpoint(this.url, hub), ...this.linkOpts });
-    const L = { hub, sock, live: new Set(), timer: null, rtt: null, offs: [] };
+    // 관전 표를 실은 연결과 일반 연결은 서로 바꿔 쓰지 않는다(관전을 마친 탭이 같은 방에 일반 참가하면 새 연결)
+    if (known && known.protocols === protocols) { this._keep(known); return known; }
+    if (known) this._drop(known);
+    const sock = new RealtimeSocket({ endpoint: hubEndpoint(this.url, hub), ...this.linkOpts, ...(protocols ? { protocols } : {}) });
+    const L = { hub, sock, protocols, live: new Set(), timer: null, rtt: null, offs: [] };
     L.offs.push(sock.on('state', () => this._recompute()));
     L.offs.push(sock.on('rtt', (ms) => { L.rtt = ms; this.emit('rtt', ms); }));
     this.links.set(hub, L);

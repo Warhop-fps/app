@@ -107,7 +107,7 @@ describe('화면 계산(model.js)', () => {
     assert.deepEqual(M.parseRoute('#/inbox?id=12'), { page: 'inbox', params: { id: '12' } });
     assert.deepEqual(M.parseRoute('#/nope'), { page: 'overview', params: {} });
     assert.deepEqual(M.parseRoute('#/players?id=1&__proto__=x&Bad=1'), { page: 'players', params: { id: '1' } });
-    assert.deepEqual(M.NAV.map((n) => n.id), ['overview', 'inbox', 'notices', 'players', 'audit']);
+    assert.deepEqual(M.NAV.map((n) => n.id), ['overview', 'inbox', 'notices', 'players', 'rooms', 'audit']);
   });
 
   test('회원 전적은 숫자 칸만, 아는 칸 먼저', () => {
@@ -165,7 +165,9 @@ const restCalls = (fake) => fake.log.filter((x) => x.path.startsWith('/rest/'));
 describe('로그인·2단계 인증(api.js)', () => {
   test('설정: Publishable key·주소만 쓰고, 중계 주소는 relay 방식일 때만', () => {
     const c = consoleConfig({ supabase: { url: 'https://x.supabase.co/', anonKey: ' k ' }, transport: 'supabase', relay: { url: 'https://r' }, api: { url: 'https://a/' } });
-    assert.deepEqual(c, { url: 'https://x.supabase.co', key: 'k', apiUrl: 'https://a', relayUrl: '', noticeKey: '', enabled: true });
+    assert.deepEqual(c, { url: 'https://x.supabase.co', key: 'k', apiUrl: 'https://a', relayUrl: '', noticeKey: '', gameUrl: '', enabled: true });
+    assert.equal(consoleConfig({ site: { url: 'https://game.example.io/' } }).gameUrl, 'https://game.example.io/');
+    assert.equal(consoleConfig({ site: { url: 'javascript:alert(1)' } }).gameUrl, '', 'http(s)만');
     assert.equal(consoleConfig({}).enabled, false);
   });
 
@@ -339,7 +341,7 @@ describe('빌드(tools/build-admin.mjs)', () => {
 
     const cfgText = readFileSync(join(out, 'config.js'), 'utf8');
     assert.ok(!cfgText.includes('sb_secret') && !cfgText.includes('gameServer'), '고른 값만 넣는다');
-    assert.deepEqual(adminConfig(config), { supabase: config.supabase, transport: 'relay', relay: { url: 'https://relay.example.io' }, notice: { key: 'Bkey' }, api: { url: 'https://api.example.io' } });
+    assert.deepEqual(adminConfig(config), { supabase: config.supabase, transport: 'relay', relay: { url: 'https://relay.example.io' }, notice: { key: 'Bkey' }, api: { url: 'https://api.example.io' }, site: { url: 'https://warhop.minkyulabs.com/' } });
     assert.ok(!r.files.some((f) => f.startsWith('src/') || f.endsWith('.mjs')), '원본 소스는 올리지 않는다');
     const js = readFileSync(join(out, r.script), 'utf8');
     assert.ok(!/https?:\/\/(cdn|unpkg|esm\.sh|cdnjs)/.test(js), 'CDN 없음');

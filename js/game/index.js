@@ -15,6 +15,7 @@
  *   - 전체 공지: 부팅 때 ../net/notice.js를 불러 운영자 공지를 받고 ui.notice로 화면 맨 위에 띄운다(중계 서버를 쓸 때만).
  */
 import { createUI } from '../ui/index.js';
+import { takeSpectateLink } from './spectate-link.js';
 import { WEAPONS } from '../weapons/defs.js';
 import { createAvatarPortraits } from '../engine/avatars.js';
 import { prefetchPaint } from '../engine/operator-model.js';
@@ -107,7 +108,19 @@ function createMultiFlow({ ctx, ui, world, bus }) {
     }
   }
 
-  return { open, close };
+  /** 운영자 몰래 관전 탭(#spectate=…, ./spectate-link.js): 닉네임 확인 없이 그 방에 숨은 관전자로 붙는다 */
+  async function spectate(req) {
+    try {
+      const s = await load();
+      if (s && typeof s.spectate === 'function') await s.spectate(req);
+    } catch (err) {
+      console.warn('[game] 관전을 열 수 없어요', err);
+      close();
+      ui.update('menu', { multiDisabled: t('common.multiUnavailable') });
+    }
+  }
+
+  return { open, close, spectate };
 }
 
 /**
@@ -167,6 +180,8 @@ function createGateControl({ ctx, ui }) {
 
 export async function install(ctx) {
   const { bus, account } = ctx;
+  // 운영 콘솔이 연 몰래 관전 탭이면 주소 조각을 먼저 읽고 지운다(아래에서 메뉴를 띄운 뒤 그 방으로 간다)
+  const watchReq = takeSpectateLink();
   setWorldContext(ctx);
   const ui = createUI(ctx.ui.root, { settings: ctx.settings, account, maps: ctx.maps });
   // 무기 표 전부를 등록한다: HUD(슬롯·탄약 칸)와 무기 고르기 카드가 id로 이름·아이콘을 찾는다.
@@ -351,6 +366,7 @@ export async function install(ctx) {
     ui.on('ui:sound', (e) => { if (e && e.name && world.sound) world.sound(e.name); }),
   );
   if (ctx.screen === 'menu') showMenu();
+  if (watchReq) multi.spectate(watchReq);
 
   return {
     provides: ['weapons', 'menu', 'hud'],

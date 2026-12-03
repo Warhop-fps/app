@@ -19,11 +19,23 @@ enabled = true
 # https://*.game-files.crazygames.com = CrazyGames에 올린 게임 파일이 열리는 주소(docs/PORTAL.md)
 # https://html.itch.zone · https://html-classic.itch.zone = itch.io에 올린 HTML5 게임이 열리는 주소(docs/ITCH_SOP.md)
 ALLOWED_ORIGINS = "https://jungmk0720.github.io,https://*.game-files.crazygames.com,https://html.itch.zone,https://html-classic.itch.zone,http://localhost:*,http://127.0.0.1:*,https://warhop.minkyulabs.com,https://warhop-admin.minkyulabs.com"
+# 운영자 몰래 관전 표를 확인하는 공개 열쇠. js/config.js의 notice.key와 같은 값이다(공개해도 되는 값, 짝인 비밀 열쇠는 API Worker secret NOTICE_PRIVATE_KEY).
+# 비우면 관전과 운영자 방 목록이 꺼진다(일반 플레이는 그대로). 공지 열쇠를 바꾸면 여기도 같이 바꾼다(docs/ADMIN_CONSOLE_SOP.md)
+SPECTATE_PUBLIC_KEY = "BNK5OrvWuP8gFyH0iyGnJUpzQceucA1qDLnpzzJMRoN1x4xwJyR2OSWMGiBZZ1yg4K12I9Pg6xeoQyAqvS1tsko"
 
 [[durable_objects.bindings]]
 name = "HUB"
 class_name = "RelayHub"
 
+# 운영자 방 목록(지금 열린 방). 객체 하나('rooms')
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "RelayRegistry"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RelayHub"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["RelayRegistry"]

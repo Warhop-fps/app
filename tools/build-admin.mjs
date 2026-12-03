@@ -40,6 +40,9 @@ export function readGameConfig(root = ROOT) {
   return sandbox.window.SKALA_CONFIG || {};
 }
 
+/** 관전 탭이 여는 게임 주소. js/config.js에 site.url이 있으면 그 값을 쓴다 */
+export const GAME_SITE_URL = 'https://warhop.minkyulabs.com/';
+
 /** 콘솔이 쓰는 값만. 다른 값(결제·게임 서버 등)은 넣지 않는다 */
 export function adminConfig(cfg) {
   const c = cfg || {};
@@ -49,7 +52,8 @@ export function adminConfig(cfg) {
     transport: c.transport === 'relay' ? 'relay' : 'supabase',
     relay: { url: String((c.relay && c.relay.url) || '') },
     notice: { key: String((c.notice && c.notice.key) || '') },
-    api: { url: String((c.api && c.api.url) || '') }
+    api: { url: String((c.api && c.api.url) || '') },
+    site: { url: String((c.site && c.site.url) || GAME_SITE_URL) }
   };
 }
 

@@ -168,6 +168,7 @@ export class PresenceState {
  * 같은 채널 규약을 쓰는 다른 서버(server/relay)에 붙을 때는 url·key 대신 endpoint(ws 주소 전체)를 준다(js/net/hubsocket.js).
  *   heartbeatRef: 하트비트 ref를 이 글자로 고정한다(서버가 잠든 채로 정해진 글자에 답하게 할 때)
  *   presenceLimit: { max, windowMs, minGapMs } 채널 presence track 한도 기본값(Supabase 기본 31초 4회)
+ *   protocols: WebSocket 하위 프로토콜 목록(중계 서버 운영자 관전 표, js/net/spectate-ticket.js). 없으면 주지 않는다
  * 이벤트: 'state'(state, info) — 'connecting' | 'open' | 'reconnecting' | 'closed'
  *         'open', 'closed', 'rtt'(ms)
  */
@@ -187,6 +188,7 @@ export class RealtimeSocket extends Emitter {
         encodeURIComponent(this.key) + '&vsn=' + VSN;
     }
     this.heartbeatRef = opts.heartbeatRef ? String(opts.heartbeatRef) : null;
+    this.protocols = Array.isArray(opts.protocols) && opts.protocols.length ? opts.protocols.map(String) : null;
     this.presenceLimit = { max: 4, windowMs: 31000, minGapMs: 250, ...(opts.presenceLimit || {}) };
     this.WS = opts.WebSocket || globalThis.WebSocket;
     if (!this.WS) throw netError('NO_WEBSOCKET', t('net.noWebSocket'));
@@ -251,7 +253,7 @@ export class RealtimeSocket extends Emitter {
     if (this._closedByUser || this.ws) return;
     this._setState(this.openedOnce ? 'reconnecting' : 'connecting');
     let ws;
-    try { ws = new this.WS(this.endpoint); } catch (e) {
+    try { ws = this.protocols ? new this.WS(this.endpoint, this.protocols) : new this.WS(this.endpoint); } catch (e) {
       this.log('ws create failed', e && e.message);
       this._scheduleReconnect();
       return;

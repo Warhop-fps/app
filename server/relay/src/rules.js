@@ -47,6 +47,7 @@ export const LIMITS = Object.freeze({
   maxFrameTuples: 400,        // 프레임 하나의 메시지 수(room.js queueMax 300)
   maxEventChars: 64,          // room.js EVENT_RE
   idleMs: 75000,              // 하트비트(25초)가 세 번 오지 않으면 죽은 연결로 보고 닫는다
+  maxHidden: 4,               // 방 하나에 붙을 수 있는 숨은 관전자(운영자) 연결 수. 방 인원과 따로 센다
   warnGapMs: 2000,            // 같은 연결에 경고(system)를 다시 보내기까지
   lobby: Object.freeze({ maxConns: 2000, maxMembers: 2000 }),
   room: Object.freeze({ maxConns: 40, maxMembers: 32 })   // 방 인원 상한은 16. 재접속 중 겹치는 연결을 위한 여유
@@ -182,6 +183,24 @@ export function checkFrame(p, senderKey, limits = LIMITS) {
 export function frameFor(frame, targets, key) {
   if (!targets) return frame;
   return { f: frame.f, t: frame.t, m: frame.m.filter((x) => x.length < 3 || x[2] === key) };
+}
+
+/**
+ * 방장 _meta의 방 메타 → 운영자 방 목록에 남길 값 { name, mode, mapId, ruleset, status, max } 또는 null.
+ * 받은 값은 믿을 수 없다: 글자는 짧게 자르고 아는 칸만 남긴다(js/net/room.js metaValue와 같은 범위)
+ */
+export function cleanRoomMeta(raw) {
+  if (!isPlainObject(raw)) return null;
+  const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, n) : '');
+  const out = {
+    name: str(raw.name, 32),
+    mode: ['team', 'ffa', 'bomb', 'zombie'].includes(raw.mode) ? raw.mode : 'team',
+    mapId: str(raw.mapId, 32),
+    ruleset: str(raw.ruleset, 16),
+    status: raw.status === 'playing' ? 'playing' : 'waiting',
+    max: Math.max(2, Math.min(16, Number(raw.max) | 0 || 8))
+  };
+  return out;
 }
 
 /* ---------------- 보낼 글자 ---------------- */

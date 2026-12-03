@@ -108,7 +108,7 @@ describe('저장소의 supabase/migrations', () => {
       assert.ok(!/create\s+function/i.test(c), `${f}: 함수는 create or replace만 쓴다`);
       assert.ok(!/create\s+(unique\s+)?index\s+(?!if not exists)/i.test(c), f);
       assert.ok(!/\b(truncate|delete from)\b/i.test(c), f);
-      assert.ok(!/\bdrop\s+(?!function if exists )/i.test(c), f);
+      assert.ok(!/\bdrop\s+(?!function if exists |constraint if exists )/i.test(c), f);   // check 제약은 지우고 바로 다시 건다(데이터는 그대로)
     }
   });
 

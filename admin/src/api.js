@@ -17,7 +17,7 @@ export const API = Object.freeze({
 const fail = (reason, extra = {}) => ({ ok: false, reason, message: messageOf(reason), ...extra });
 const isText = (v, max = 4096) => typeof v === 'string' && v.length > 0 && v.length <= max;
 
-/** 설정(js/config.js의 window.SKALA_CONFIG) → { url, key, apiUrl, relayUrl, noticeKey, enabled } */
+/** 설정(js/config.js의 window.SKALA_CONFIG) → { url, key, apiUrl, relayUrl, noticeKey, gameUrl, enabled }. gameUrl = 관전 탭이 열 게임 주소(빌드가 site.url에 넣는다) */
 export function consoleConfig(cfg) {
   const c = cfg || globalThis.SKALA_CONFIG || {};
   const s = c.supabase || {};
@@ -29,6 +29,7 @@ export function consoleConfig(cfg) {
     apiUrl: clean(c.api && c.api.url),
     relayUrl: c.transport === 'relay' ? clean(c.relay && c.relay.url) : '',
     noticeKey: String((c.notice && c.notice.key) || '').trim(),
+    gameUrl: /^https?:\/\//.test(String((c.site && c.site.url) || '')) ? String(c.site.url).trim() : '',
     enabled: !!(url && key)
   };
 }
@@ -133,6 +134,13 @@ export function rpcError(code) {
   return 'invalid';
 }
 
+/** Worker /admin/spectate 오류 → 이유(공지와 같고, 서명 열쇠·기록 실패는 관전 문구로) */
+export function spectateFailure(status, error) {
+  if (error === 'NOT_CONFIGURED') return 'spectateOff';
+  if (error === 'DB_UNAVAILABLE') return 'spectateDb';
+  return workerFailure(status, error);
+}
+
 /** Worker /admin/notice 오류 → 이유 */
 export function workerFailure(status, error) {
   if (error === 'EXPIRED' || error === 'NO_TOKEN' || status === 401) return 'expired';
@@ -149,6 +157,7 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
   const cfg = consoleConfig(config);
   const send = fetchImpl || ((...a) => globalThis.fetch(...a));
   let session = null;
+  let roomsTicket = null;   // 방 목록 표 { ticket, exp }(listRooms)
   let refreshing = null;
   const listeners = new Set();
 
@@ -328,6 +337,7 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
     /** 이 탭의 로그인만 끝낸다. 서버가 실패해도 이 탭의 토큰은 지운다 */
     async signOut() {
       const had = session;
+      roomsTicket = null;
       setSession(null);
       if (had && cfg.enabled) await raw('POST', `${cfg.url}/auth/v1/logout?scope=local`, { apikey: cfg.key, Authorization: `Bearer ${had.accessToken}` }, undefined);
       return { ok: true };
@@ -357,6 +367,40 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
       const j = res.json || {};
       if (!res.ok || j.ok !== true || !j.line || typeof j.line !== 'object') return fail(workerFailure(res.status, j.error));
       return { ok: true, line: j.line };
+    },
+
+    /**
+     * API Worker에 몰래 관전 표를 받는다(관리 기록에 남는다). hub가 없으면 방 목록 표, 있으면 그 방의 관전 표.
+     * → { ok:true, ticket, exp } | 실패
+     */
+    async spectateTicket(hub = null) {
+      if (!cfg.apiUrl || !cfg.relayUrl) return fail('spectateOff');
+      if (!session || session.aal !== 'aal2') return fail('denied');
+      const f = await fresh();
+      if (!f.ok) return f;
+      const res = await raw('POST', `${cfg.apiUrl}/admin/spectate`, {}, hub ? { accessToken: session.accessToken, hub } : { accessToken: session.accessToken });
+      if (res.network) return fail('network');
+      const j = res.json || {};
+      if (!res.ok || j.ok !== true || typeof j.ticket !== 'string') return fail(spectateFailure(res.status, j.error));
+      return { ok: true, ticket: j.ticket, exp: Number(j.exp) || now() + 5 * 60 * 1000 };
+    },
+
+    /** 중계 서버의 지금 열린 방. 방 목록 표는 끝나기 1분 전까지 다시 쓴다(새로고침마다 기록이 쌓이지 않게). → { ok:true, rooms, now } | 실패 */
+    async listRooms() {
+      if (!cfg.relayUrl) return fail('spectateOff');
+      if (!roomsTicket || roomsTicket.exp - 60000 <= now()) {
+        const t = await this.spectateTicket(null);
+        if (!t.ok) return t;
+        roomsTicket = t;
+      }
+      const res = await raw('GET', `${cfg.relayUrl}/admin/rooms`, { Authorization: `Bearer ${roomsTicket.ticket}` }, undefined);
+      if (res.network) return fail('network');
+      const j = res.json || {};
+      // 중계 서버의 403은 로그인 문제가 아니다(공개 열쇠가 짝이 아님·콘솔 주소가 허용 목록에 없음·시계 차이). 로그아웃시키지 않는다
+      if (res.status === 403) { roomsTicket = null; return fail('spectateRelay'); }
+      if (res.status === 503) return fail('spectateOff');
+      if (!res.ok || j.ok !== true || !Array.isArray(j.rooms)) return fail(res.status >= 500 ? 'server' : 'unknown');
+      return { ok: true, rooms: j.rooms, now: Number(j.now) || now() };
     }
   };
 }
