@@ -67,9 +67,9 @@ export const PERK_BASE = Object.freeze({
   ammoRegen: 0,    // C  초당 예비 탄 회복(탄창 크기의 비율)
   frenzy: 0,       // C  총으로 좀비를 맞힐 때마다 연사 +%(겹마다, 최대 300겹). 5초 동안 못 맞히면 초당 30겹씩 줄어든다(client.js frenzyStacks)
   thrift: 0,       // C  쏴도 탄이 줄지 않을 확률
-  medDrop: 0,      // H  내가 잡은 좀비가 구급 상자를 떨어뜨릴 확률 +(기본 5%)
+  overShield: 0,   // H  넘치는 회복량 중 이 비율을 보호막으로 바꾼다(넘치는 치유, 장마다 0.4씩 더해지고 보호막에 상한이 없다)
   medHeal: 0,      // H  내가 주운 구급 상자 회복량 +(기본 10)
-  ammoDrop: 0,     // H  내가 잡은 좀비가 탄창을 떨어뜨릴 확률 +(기본 10%)
+  ammoRush: 0,     // H  탄창 보급품을 주우면 이 초만큼 탄이 줄지 않고 연사 2배(탄약 폭주, 주울 때마다 남은 시간에 더해진다)
   ammoMags: 0,     // C  주운 탄창 하나가 장전 몇 회분 더(기본 1회분)
   nadeFire: 0,     // H  화염 수류탄: 터진 자리에 불길(겹칠수록 세다)
   nadeFreeze: 0,   // H  빙결 수류탄: 맞은 좀비가 얼어붙는다(겹칠수록 오래)
@@ -126,9 +126,11 @@ const FAMILIES = [
   { key: 'limit', name: t('horde.card.limit'), icon: '🚀', stat: 'maxSpeed', also: 'move', vals: [0.08, 0.14, 0.22, 0.35], text: (v) => t('horde.cardDesc.limit', { pct: pc(v) }) },
   { key: 'leap', name: t('horde.card.leap'), icon: '🦘', stat: 'jump', vals: [0.09, 0.14, 0.21, 0.3], text: (v) => t('horde.cardDesc.leap', { pct: pc(v) }) },
   { key: 'pouch', name: t('horde.card.pouch'), icon: '💣', stat: 'nades', vals: [5, 6, 8, 10], text: (v) => t('horde.cardDesc.pouch', { v: v }), instant: () => ({ nades: true }) },
-  { key: 'medic', name: t('horde.card.medic'), icon: '🩹', stat: 'medDrop', vals: [0.04, 0.06, 0.09, 0.15], text: (v) => t('horde.cardDesc.medic', { pct: pc(v) }) },
+  // 넘치는 치유(요청 2026-12-03, 예전 구급 보급 = 구급 상자 확률): 한 장(희귀)을 몇 번이든 고를 수 있다. 예전 II~IV 자리는 제안에서만 뺀다
+  { key: 'medic', name: t('horde.card.medic'), icon: '🩹', stat: 'overShield', vals: [0.4, 0.4, 0.4, 0.4], text: (v) => t('horde.cardDesc.medic', { pct: pc(v) }), minTier: 1, only: 1, retire: [1, 2, 3] },
   { key: 'kit', name: t('horde.card.kit'), icon: '🧪', stat: 'medHeal', vals: [5, 8, 12, 18], text: (v) => t('horde.cardDesc.kit', { v: v }) },
-  { key: 'supply', name: t('horde.card.supply'), icon: '🎒', stat: 'ammoDrop', vals: [0.04, 0.06, 0.09, 0.15], text: (v) => t('horde.cardDesc.supply', { pct: pc(v) }) },
+  // 탄약 폭주(요청 2026-12-03, 예전 탄약 보급 = 탄창 확률): 한 장(영웅). 예전 II~IV 자리는 제안에서만 뺀다
+  { key: 'supply', name: t('horde.card.supply'), icon: '🎒', stat: 'ammoRush', vals: [10, 10, 10, 10], text: (v) => t('horde.cardDesc.supply', { v }), minTier: 2, only: 1, max: 1, retire: [1, 2, 3] },
   // 탄창을 주우면 모든 총이 가득 차므로 더 받을 것이 없어 네 단계 모두 제안에서 뺀다(전송 번호는 그대로)
   { key: 'belt', name: t('horde.card.belt'), icon: '🎗️', stat: 'ammoMags', vals: [1, 1.5, 2, 3], text: (v) => t('horde.cardDesc.belt', { v: fx(v) }), retire: [1, 2, 3, 4] },
   { key: 'blast', name: t('horde.card.blast'), icon: '🌋', stat: 'nadeRadius', vals: [0.3, 0.45, 0.63, 0.88], text: (v) => t('horde.cardDesc.blast', { pct: pc(v), nadeUp: NADE_UP }), nade: true },
@@ -394,8 +396,8 @@ export function perkSummary(stats) {
   add(t('horde.perk.nades'), s.nades, (v) => `+${v}`); add(t('horde.perk.nadeRadius'), s.nadeRadius, plus); add(t('horde.perk.nadeMulti'), s.nadeMulti, (v) => `+${v}`);
   add(t('horde.perk.throwCut'), s.throwCut, (v) => `-${Math.round(Math.min(0.9, v) * 100)}%`);
   add(t('horde.perk.nadeFire'), s.nadeFire, (v) => t('horde.perkVal.level', { v })); add(t('horde.perk.nadeFreeze'), s.nadeFreeze, (v) => t('horde.perkVal.level', { v })); add(t('horde.perk.nadeDecoy'), s.nadeDecoy, (v) => t('horde.perkVal.level', { v }));
-  add(t('horde.perk.medDrop'), s.medDrop, plus); add(t('horde.perk.medHeal'), s.medHeal, (v) => `+${v}`);
-  add(t('horde.perk.ammoDrop'), s.ammoDrop, plus); add(t('horde.perk.ammoMags'), s.ammoMags, (v) => t('horde.perkVal.loads', { v: fx(v) }));
+  add(t('horde.perk.overShield'), s.overShield, (v) => `${Math.round(v * 100)}%`); add(t('horde.perk.medHeal'), s.medHeal, (v) => `+${v}`);
+  add(t('horde.perk.ammoRush'), s.ammoRush, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.ammoMags'), s.ammoMags, (v) => t('horde.perkVal.loads', { v: fx(v) }));
   add(t('horde.perk.iframe'), s.iframe, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.knockResist'), s.knockResist, (v) => `−${Math.round(v * 100)}%`);
   add(t('horde.perk.shieldBash'), s.shieldBash, (v) => t('horde.perkVal.shieldBash', { v }));
   add('C4', s.stickyNade, () => t('horde.perkVal.sticky')); add(t('horde.perk.wave'), s.wave, (v) => `${fx(v)} m`); add(t('horde.perk.autoAim'), s.autoAim, () => t('horde.perkVal.autoAim'));

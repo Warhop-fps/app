@@ -234,6 +234,48 @@ describe('카드', () => {
     assert.equal(p.shield, 230, '스테이지 시작의 보호막 채우기(카드 보호막 0)가 줄이지 않는다');
   });
 
+  test('넘치는 치유: 넘친 회복의 40%가 장마다 더해져 보호막이 되고, 상한이 없다', () => {
+    const { d, P } = makeFlat();
+    const p = P('p1');
+    p.cards = ['medic1', 'medic1'];
+    p.perks = { ...computePerks(p.cards), regen: 10 };
+    p.invulnUntil = Infinity;
+    p.hp = p.maxHp - 4; p.shield = 0;
+    step(d, Math.ceil(1000 / STEP));
+    assert.equal(p.hp, p.maxHp);
+    assert.ok(Math.abs(p.shield - (10 - 4) * 0.8) < 1e-6, `1초 재생 10 중 넘친 6 × 80% = ${p.shield}`);
+    step(d, Math.ceil(60000 / STEP));
+    assert.ok(p.shield > 400, `상한 없이 쌓인다 ${p.shield}`);
+    assert.equal(cardById('medic1').max, null, '몇 번이든 고를 수 있다');
+    assert.ok(['medic2', 'medic3', 'medic4'].every((id) => cardById(id).retired));
+  });
+
+  test('탄약 폭주: 탄창 보급품을 주울 때마다 10초씩 더해지고 스냅샷에 남은 시간이 실리며, 화면 배율은 연사 2배·탄 소모 없음', () => {
+    const { d, P } = makeFlat();
+    const p = P('p1');
+    p.cards = ['supply1'];
+    p.perks = computePerks(p.cards);
+    const S = d.internals.S;
+    const drop = (id) => d.internals.loot.set(id, { id, kind: 'mag', x: 0, y: 0, z: 0, until: Infinity });
+    drop(9001);
+    assert.equal(d.claimLoot('p1', 9001)[0].rushMs, 10000);
+    step(d, Math.ceil(4000 / STEP));
+    drop(9002);
+    const left = d.claimLoot('p1', 9002)[0].rushMs;
+    assert.ok(Math.abs(left - 16000) <= STEP + 1, `남은 6초 + 10초 = ${left}`);
+    const me = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot()))).players.find((x) => x.id === 'p1');
+    assert.ok(Math.abs(me.rushMs - (p.rushUntil - S.clock)) <= 1);
+    const k = computePerks([]);
+    const m = modsFromPerks(k, 0, true), m0 = modsFromPerks(k);
+    assert.equal(m.fire, m0.fire * 2);
+    assert.equal(m.thrift, 1);
+    assert.ok(['supply2', 'supply3', 'supply4'].every((id) => cardById(id).retired));
+    // 연사 배율에는 위 한도가 없다(예전에는 20배에서 잘렸다)
+    const a = createArsenal({ primary: 'ar_std' });
+    assert.equal(a.setMods({ fire: 50, sideFire: 30 }).fire, 50);
+    assert.equal(a.getMods().sideFire, 30);
+  });
+
   test('짧은 글자로 싣고 다시 푼다', () => {
     const ids = ['mag1', 'second', 'ammo2', 'mag1'];
     assert.deepEqual(decodeCards(encodeCards(ids)), ids);

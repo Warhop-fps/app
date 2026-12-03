@@ -65,7 +65,9 @@ export function applyHordeSnapshot(s) {
       yasuoUlt: Array.isArray(r[28]) ? { z: num(r[28][0]) | 0, leftMs: Math.max(0, num(r[28][1]) | 0),
         pos: [fromCm(r[28][2]), fromCm(r[28][3]), fromCm(r[28][4])], next: clamp(num(r[28][5]) | 0, 1, YASUO_ULT_STRIKES + 1), damage: num(r[28][6]), aoe: Math.max(0, num(r[28][7])) } : null,
       // 공중 연타를 다시 쓰기까지 남은 ms(0 = 준비됨)
-      yasuoUltCdMs: Math.max(0, num(r[29]) | 0)
+      yasuoUltCdMs: Math.max(0, num(r[29]) | 0),
+      // 탄약 폭주(증강) 남은 ms(0 = 없음). 화면이 이 동안 탄을 줄이지 않고 연사를 2배로 건다
+      rushMs: Math.max(0, num(r[30]) | 0)
     });
   }
   const zombies = [];
