@@ -4,6 +4,7 @@
  * Purpose: 운영 콘솔의 순수 함수 모음(DOM에 닿지 않는다). 숫자·시각 표시, 서버 응답 정리, KPI 카드·가입 막대그래프·활동 목록·관리 기록의 보여 줄 모양,
  *          건의 상태·종류 이름, 공지 미리 보기, 자리 비움 자동 로그아웃 판단, 오류 → 화면 문구를 만든다. tests/admin-console.test.mjs가 시험한다.
  */
+import { NOTICE, cleanNoticeText } from '../../js/net/notice-sign.js';
 
 export const IDLE = Object.freeze({ TIMEOUT_MS: 30 * 60 * 1000, WARN_MS: 2 * 60 * 1000 });
 
@@ -32,7 +33,7 @@ export const AUDIT_GROUPS = Object.freeze([
 ]);
 
 export const TTL_OPTIONS = Object.freeze([10, 30, 60, 180, 600, 1800, 3600]);
-export const NOTICE_MAX = 200;
+export const NOTICE_MAX = NOTICE.MAX_TEXT;   // 게임과 같은 한도(js/net/notice-sign.js)
 
 /** 서버·네트워크 실패 이유 → 화면 문구. 로그인 실패는 이유를 나누지 않는다(계정이 있는지 알려 주지 않는다) */
 export const MESSAGES = Object.freeze({
@@ -296,9 +297,9 @@ export function replyState(text, saved) {
 
 /** 공지 미리 보기: 게임과 같은 정리(한 줄, 공백 줄임) → { text, length, over, empty } */
 export function noticePreview(raw) {
-  const text = String(raw ?? '').normalize('NFC').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const length = text.length;
-  return { text: text || '게임 화면 맨 위에 이렇게 보여요', length, over: length > NOTICE_MAX, empty: !text };
+  const loose = String(raw ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  const text = cleanNoticeText(raw);
+  return { text: text || '게임 화면 맨 위에 이렇게 보여요', length: loose.length, over: loose.length > NOTICE_MAX, empty: !text };
 }
 
 /* ------------------------------------------------------------------ 회원 */
