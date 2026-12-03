@@ -286,10 +286,12 @@ export default {
     await sleep(150);
     const sheet = await page.eval(`({ hint: [...document.querySelectorAll('.sk-sheet .sk-field-hint')].map((e) => e.textContent).join(' | '),
       rules: [...document.querySelectorAll('.sk-sheet [aria-label="규칙"] .sk-seg-btn')].map((b) => b.textContent),
-      botsHidden: [...document.querySelectorAll('.sk-sheet .sk-field')].filter((f) => /인원|난이도/.test(f.textContent)).every((f) => f.hidden) })`);
+      botsHidden: [...document.querySelectorAll('.sk-sheet .sk-field')].filter((f) => /인원|봇 난이도/.test(f.textContent)).every((f) => f.hidden),
+      zdiffShown: [...document.querySelectorAll('.sk-sheet .sk-field')].some((f) => /좀비 난이도/.test(f.textContent) && !f.hidden) })`);
     t.check(/예비 탄 3배/.test(sheet.hint) && /최대 4명/.test(sheet.hint), '좀비 모드 안내(탄 3배·멀티 4명)', sheet.hint);
     t.check(sheet.rules.length === 1 && /클래식/.test(sheet.rules[0]), '규칙은 클래식 하나', sheet.rules);
-    t.check(sheet.botsHidden, '봇 인원·난이도 칸은 숨는다', sheet);
+    t.check(sheet.botsHidden, '봇 인원, 봇 난이도 칸은 숨는다', sheet);
+    t.check(sheet.zdiffShown, '좀비 난이도 칸(쉬움, 노말, 하드)은 보인다', sheet);
     await t.shot('setup');
     await page.clickText('.sk-sheet-foot .sk-btn', '출격');
     await waitRun(page);
