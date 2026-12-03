@@ -300,7 +300,8 @@ export function weaponArt(id, slot, cls) {
 // ---------- 하나만 고르는 버튼 묶음 ----------
 /**
  * 장비 칸처럼 몇 개 중 하나를 고르는 작은 버튼 묶음. set(items, selectedId)는 같은 id의 버튼을 그대로 두어 키보드 포커스를 잃지 않는다.
- * items: [{ id, label, icon?, glyph?, art?, title? }]. glyph(icons.js uiIcon 이름)가 있으면 icon 글자 대신 선 아이콘을 그린다.
+ * items: [{ id, label, icon?, glyph?, art?, title?, locked? }]. glyph(icons.js uiIcon 이름)가 있으면 icon 글자 대신 선 아이콘을 그린다.
+ * locked면 흐리게(is-locked, aria-disabled) 그린다. 누르면 onPick은 그대로 불리므로 받는 쪽이 막는다(올리면 title이 보이도록 disabled는 쓰지 않는다).
  * art(무기 id)가 있으면 그 무기의 그림을 넣고, 그림이 없는 무기는 glyph로 그린다. 화살표 키로 옆 버튼으로 옮겨 간다.
  */
 export function createChoiceRow({ label, onPick, cls = '' }) {
@@ -339,6 +340,8 @@ export function createChoiceRow({ label, onPick, cls = '' }) {
       }
       setText(b.text, it.label);
       b.el.title = it.title || it.label;
+      b.el.classList.toggle('is-locked', !!it.locked);
+      if (it.locked) b.el.setAttribute('aria-disabled', 'true'); else b.el.removeAttribute('aria-disabled');
       b.el.classList.toggle('is-on', it.id === selected);
       b.el.setAttribute('aria-checked', it.id === selected ? 'true' : 'false');
       return b.el;

@@ -216,7 +216,7 @@ export async function install(ctx) {
     exit: () => practice.exit(),
   }));
   const setup = createPracticeSetup({
-    ui, maps: ctx.maps,
+    ui, maps: ctx.maps, account: () => ctx.account,
     onStart: (o) => { ctx.setScreen('sandbox', o); },
   });
 

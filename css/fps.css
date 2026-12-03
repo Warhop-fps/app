@@ -319,6 +319,8 @@
 .sk-seg-btn + .sk-seg-btn { box-shadow: inset 1px 0 0 var(--sk-line); }
 .sk-seg-btn.is-on { color: var(--sk-on-accent); font-weight: 700; background: var(--sk-accent); box-shadow: none; }
 .sk-seg-btn.is-on:hover:not(:disabled) { background: var(--sk-accent-hi); box-shadow: none; }
+/* 잠긴 칸(좀비 하드 난이도 등): 누를 수 없지만 올리면 여는 방법(title)이 보이도록 disabled 대신 흐리게만 한다 */
+.sk-seg-btn.is-locked { opacity: .45; cursor: not-allowed; }
 
 /* 하나만 고르는 작은 버튼 묶음(장비 칸) */
 .sk-choices { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -332,6 +334,7 @@
 .sk-choice-ico { font-size: 15px; line-height: 1; }
 .sk-choice-ico:empty { display: none; }
 .sk-choice:disabled { cursor: not-allowed; opacity: .55; pointer-events: none; }
+.sk-choice.is-locked { cursor: not-allowed; opacity: .45; }
 
 .sk-field { display: flex; flex-direction: column; gap: 6px; }
 .sk-field-label, .sk-card-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--sk-muted); }

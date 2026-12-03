@@ -367,7 +367,7 @@ export function createHordeView(o) {
         const boss = z.boss || null, type = z.type || null;
         e = {
           id: z.id, boss, type, s: boss ? boss.scale : type ? type.scale : 1, low: !!(type && type.low), hist: [], firstAt: t, riseAt: (z.flags & ZF.rise) ? t : -1e9,
-          deadAt: z.dead ? t - FALL_MS : 0, walk: Math.random() * 6, prev: null, groanAt: t + GROAN_MIN * Math.random(), lastF: z.flags, hp: z.hpFrac, flashAt: -1e9,
+          deadAt: z.dead ? t - FALL_MS : 0, walk: Math.random() * 6, prev: null, groanAt: t + GROAN_MIN * Math.random(), lastF: z.flags, hp: z.hpFrac, plate: z.plate || 0, flashAt: -1e9,
           fallDir: Math.random() < 0.5 ? 1 : -1
         };
         ents.set(z.id, e);
@@ -378,8 +378,9 @@ export function createHordeView(o) {
       if ((f & ZF.dead) && !e.deadAt) { e.deadAt = t; play(e.boss ? 'boss_down' : 'zombie_die', { pos: z.pos }); }
       if ((f & ZF.rise) && !(e.lastF & ZF.rise)) e.riseAt = t;
       if ((f & ZF.wind) && !(e.lastF & ZF.wind) && !e.boss) play('zombie_attack', { pos: z.pos });
-      if (z.hpFrac < e.hp - 1e-3) e.flashAt = t;
+      if (z.hpFrac < e.hp - 1e-3 || (z.plate || 0) < e.plate - 1e-3) e.flashAt = t;
       e.hp = z.hpFrac;
+      e.plate = z.plate || 0;
       e.lastF = f;
       e.hist.push({ t, pos: z.pos, yaw: z.yaw, f });
       if (e.hist.length > 6) e.hist.shift();
@@ -517,7 +518,7 @@ export function createHordeView(o) {
   const HM = new THREE.Matrix4(), TM = new THREE.Matrix4(), LA = new THREE.Matrix4(), RA = new THREE.Matrix4(), LL = new THREE.Matrix4(), RL = new THREE.Matrix4();
   const GM = new THREE.Matrix4(), GM2 = new THREE.Matrix4();
   const HALF_PI = Math.PI / 2;
-  let gFrozen = false, gFlash = false;
+  let gFrozen = false, gFlash = false, gPlate = false;
   /** frame 기준 (x, y, z)에 회전(rx, ry, rz)·크기(w, h, d m)로 소품 하나. 빛나는 조각(eye 풀)은 얼음·번쩍임 색을 받지 않는다 */
   function gear(part, frame, x, y, z, rx, ry, rz, w, h, d, hex) {
     const u = GEAR_UNIT[part];
@@ -532,6 +533,12 @@ export function createHordeView(o) {
   function drawGear(e, now, dead, wind) {
     const id = e.boss ? e.boss.id : e.type ? e.type.id : null;
     const lit = !dead;
+    if (gPlate) {   // 갑옷(하드, ZF.plate): 강철 가슴판·등판과 투구(챙). 갑옷이 다 깎이면 벗겨진다
+      gear('arm', TM, 0, 0.02, -0.18, 0, 0, 0, 0.6, 0.56, 0.06, 0x8a96a3);
+      gear('arm', TM, 0, 0.02, 0.18, 0, 0, 0, 0.6, 0.56, 0.06, 0x8a96a3);
+      gear('arm', HM, 0, 0.14, 0, 0, 0, 0, 0.37, 0.1, 0.37, 0xa7b2bd);
+      gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
+    }
     switch (id) {
       case 'runner': {   // 빨간 땀띠(뒤로 날리는 끈)·트랙 재킷 옆줄·흰 운동화
         gear('arm', HM, 0, 0.09, 0, 0, 0, 0, 0.35, 0.06, 0.35, 0xd8342c);
@@ -799,7 +806,7 @@ export function createHordeView(o) {
     if (frozen) C.lerp(C2.setHex(0xa8e6ff), 0.6);
     if (flash) C.lerp(C2.setHex(0xffffff), 0.6);
     const clothC = CLC.copy(C);
-    gFrozen = frozen; gFlash = flash;
+    gFrozen = frozen; gFlash = flash; gPlate = !!(f & ZF.plate);
     if (e.low) {
       // 크롤러: 몸을 눕혀 앞으로 기어간다
       put('torso', TM.copy(partM(M, 0, 0.42, -0.1, -1.35, 0, 0)), clothC);
@@ -930,10 +937,12 @@ export function createHordeView(o) {
       if (!e.deadAt) {
         const riseK = clamp((now - e.riseAt) / RISE_MS, 0, 1);
         rendered.push({ id: e.id, x: smp.pos[0], y: smp.pos[1] - (1 - riseK) * 1.7 * e.s, z: smp.pos[2], yaw: smp.yaw, s: e.s, low: e.low, boss: !!e.boss, rising: riseK < 1 });
-        // 다친 좀비는 머리 위 체력바(보스는 화면 위 막대가 따로 있어도 같이 띄운다)
-        if (e.hp < 0.999 && riseK >= 1 && (!cam || Math.hypot(cam.x - smp.pos[0], cam.z - smp.pos[2]) < BAR_RANGE)) {
+        // 다친 좀비는 머리 위 체력바(보스는 화면 위 막대가 따로 있어도 같이 띄운다). 갑옷(하드)을 입은 좀비는 그 위에 갑옷 막대를 늘 띄운다
+        if ((e.hp < 0.999 || e.plate > 0) && riseK >= 1 && (!cam || Math.hypot(cam.x - smp.pos[0], cam.z - smp.pos[2]) < BAR_RANGE)) {
           const top = (e.low ? 0.95 : 2.08) * e.s + (e.boss ? 0.2 : 0);
-          bars.push({ x: smp.pos[0], y: smp.pos[1] + top, z: smp.pos[2], w: (e.boss ? 1.5 : 0.78) * Math.min(1.5, e.s), frac: e.hp, color: e.boss ? 0xff3c6e : e.hp > 0.6 ? 0x6be36b : e.hp > 0.3 ? 0xffd23a : 0xff4a3a });
+          const w = (e.boss ? 1.5 : 0.78) * Math.min(1.5, e.s);
+          bars.push({ x: smp.pos[0], y: smp.pos[1] + top, z: smp.pos[2], w, frac: e.hp, color: e.boss ? 0xff3c6e : e.hp > 0.6 ? 0x6be36b : e.hp > 0.3 ? 0xffd23a : 0xff4a3a });
+          if (e.plate > 0) bars.push({ x: smp.pos[0], y: smp.pos[1] + top + 0.14, z: smp.pos[2], w, frac: e.plate, color: 0x9cc8ff });
         }
         if (now >= e.groanAt && !(e.type && e.type.kamikaze)) { e.groanAt = now + GROAN_MIN + Math.random() * GROAN_SPREAD; play('zombie_groan', { pos: [smp.pos[0], smp.pos[1] + 1.5 * e.s, smp.pos[2]], gain: e.boss ? 1 : 0.7 }); }
         if (e.boss && !e.boss.flying) {   // 날아다니는 보스는 발밑이 공중이라 고리를 그리지 않는다

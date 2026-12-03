@@ -47,7 +47,7 @@ import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf } from './horde/director.js';
 import { createHordeClient, hordeScoreboard } from './horde/client.js';
 import { cardRows } from './horde/solo.js';
-import { HORDE } from './horde/rules.js';
+import { HORDE, hordeDifficulty } from './horde/rules.js';
 import { buildNavGrid } from './navgrid.js';
 import { isZombieMap, hordeWire, hordeTrain } from '../maps/collision.js';
 import { t, loc } from '../core/i18n.js';
@@ -1103,6 +1103,7 @@ export function createSession(options = {}) {
       mode: roomMode(),
       ruleset: roomRuleset(),
       killTarget: roomKillTarget(),
+      hordeDifficulty: roomZombieDiff(),
       max: meta.max,
       teamMax: teamCap(),
       hostId,
@@ -1203,6 +1204,8 @@ export function createSession(options = {}) {
   function roomRuleset() { return room ? normalizeRuleset(room.meta.ruleset) : DEFAULT_RULESET; }
   /** 개인전 목표 킬. 고른 적이 없거나 틀린 값이면 기본 20킬, 범위 밖이면 5~20 안으로 */
   function roomKillTarget() { return room ? normalizeKillTarget(room.meta.killTarget) : FFA_KILLS.def; }
+  /** 좀비 방 난이도(방장이 고른다. 방 메타 zdiff) */
+  function roomZombieDiff() { return room ? hordeDifficulty(room.meta.zdiff) : 'normal'; }
   let lastMode = 'team';
   let lastRuleset = DEFAULT_RULESET;
   /** (방장) 폭파 미션으로 바꾸기 전 { ruleset, mapId }. 다른 모드로 돌아가면 그 규칙(과 쓸 수 있으면 그 맵)으로 되돌린다 */
@@ -1291,6 +1294,15 @@ export function createSession(options = {}) {
     const k = parseKillTarget(v);
     if (k === null || k === roomKillTarget()) return;
     safeMeta({ killTarget: k });
+    onMeta();
+  }
+  /** (방장, 좀비 방) 난이도 바꾸기. 하드는 방장 기기에서 열렸을 때만(노말 이상에서 사신 처치, account.hordeHard) */
+  function setZombieDiff(v) {
+    if (!room || phase !== 'room' || !room.isHost() || hm || !isZombieMode(roomMode())) return;
+    const d = hordeDifficulty(v);
+    const a = account();
+    if (d === roomZombieDiff() || (d === 'hard' && !(a && a.hordeHard))) return;
+    safeMeta({ zdiff: d });
     onMeta();
   }
 
@@ -1547,7 +1559,7 @@ export function createSession(options = {}) {
   }
   function hostCreateHorde(h) {
     const list = room.players().slice(0, ZOMBIE_MAX);
-    h.m = createHorde({ ...hordeOpts(), players: list.map((x) => ({ id: x.id, name: x.name })), rules: o.hordeRules || undefined });
+    h.m = createHorde({ ...hordeOpts(), players: list.map((x) => ({ id: x.id, name: x.name })), rules: { ...(o.hordeRules || {}), difficulty: roomZombieDiff() } });
     h.members = new Set(list.map((x) => x.id));
     h.prepDeadline = now() + o.prepTimeoutMs;
     h.lastTick = now();
@@ -2323,7 +2335,8 @@ export function createSession(options = {}) {
         if (a && !a.dead) { a.dead = true; W('actorDeath', id, {}); }
       },
       onFeed: (text) => pushChat({ system: true, text }, false),
-      onCodex: (d) => { const a = account(); if (a && typeof a.noteCodex === 'function') a.noteCodex(d); }
+      onCodex: (d) => { const a = account(); if (a && typeof a.noteCodex === 'function') a.noteCodex(d); },
+      hardUnlocked: () => { const a = account(); return !!(a && a.hordeHard); }
     });
   }
   /** 카드 고르기·다시 뽑기를 방장에게(내가 방장이면 바로) */
@@ -3408,6 +3421,7 @@ export function createSession(options = {}) {
     ui.on('room:mode', (p) => setMode(p && p.mode)),
     ui.on('room:ruleset', (p) => setRoomRuleset(p && p.ruleset)),
     ui.on('room:killTarget', (p) => setKillTarget(p && p.killTarget)),
+    ui.on('room:zdiff', (p) => setZombieDiff(p && p.difficulty)),
     ui.on('room:chat', (p) => sendChat(p && p.text)),
     ui.on('chat:send', (p) => sendChat(p && p.text, p && p.scope)),
     ui.on('chat:open', () => onChatOpen()),

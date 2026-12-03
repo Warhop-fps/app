@@ -2505,3 +2505,61 @@ describe('열차 맵(지하철 horde.train)', () => {
     assert.equal(without[0], 0, `열차가 없으면 사람 3 m 앞 문은 쓰지 않는다 ${without}`);
   });
 });
+
+describe('난이도(이지·노말·하드)', () => {
+  /** spec(종류 또는 보스) 하나를 바로 내보낸다 → 새 좀비 */
+  function spawnOne(d, spec) {
+    const S = d.internals.S;
+    const before = new Set(d.internals.zombies.keys());
+    S.queue.unshift(spec);
+    S.spawnAt = 0;
+    step(d);
+    return [...d.internals.zombies.values()].find((z) => !before.has(z.id) && (spec.boss ? z.boss : z.t && z.t.id === spec.type));
+  }
+  test('이지: 일반 좀비 체력·이동 속도 30% 감소, 보스 체력 50% 감소(같은 판의 노말과 비교)', () => {
+    const pair = (difficulty) => {
+      const { d } = makeFlat({ startStage: 9, rules: { difficulty } });
+      return { walker: spawnOne(d, { type: 'walker' }), boss: spawnOne(d, { boss: BOSSES[0].id }) };
+    };
+    const n = pair('normal'), e = pair('easy');
+    assert.ok(Math.abs(e.walker.maxHp - n.walker.maxHp * 0.7) <= 1, `${e.walker.maxHp} vs ${n.walker.maxHp}`);
+    assert.ok(near(e.walker.speed, n.walker.speed * 0.7, 1e-9), `${e.walker.speed} vs ${n.walker.speed}`);
+    assert.ok(Math.abs(e.boss.maxHp - n.boss.maxHp * 0.5) <= 1, `${e.boss.maxHp} vs ${n.boss.maxHp}`);
+    assert.equal(e.boss.speed, n.boss.speed, '보스 이동 속도는 그대로');
+  });
+  test('하드: 일반 좀비 이동 속도 +20%, 자폭 새가 모든 스테이지에 나온다(노말은 10의 배수만)', () => {
+    const speed = (difficulty) => spawnOne(makeFlat({ startStage: 4, rules: { difficulty } }).d, { type: 'walker' }).speed;
+    assert.ok(near(speed('hard'), speed('normal') * 1.2, 1e-9));
+    const hard = { ...HORDE, difficulty: 'hard' };
+    assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s, hard)), [1, 1, 1, 1, 2]);
+    assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s)), [0, 0, 1, 0, 0]);
+  });
+  test('하드 갑옷: 체력보다 먼저 깎이고, 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
+    const { d, pos } = makeFlat({ startStage: 4, rules: { difficulty: 'hard' } });
+    let Z = null;
+    for (let i = 0; i < 80 && !Z; i++) { const z = spawnOne(d, { type: 'walker' }); if (z.plate > 0) Z = z; }
+    assert.ok(Z, '15% 확률이라 80마리 안에 갑옷 좀비가 나온다');
+    assert.equal(Z.plateMax, Math.round(Z.maxHp * 0.5));
+    Z.state = 'move';
+    d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 5, kind: 'shot', count: 1, shotId: 7001 });
+    assert.ok(Z.plate < Z.plateMax, '갑옷이 깎였다');
+    assert.equal(Z.hp, Z.maxHp, '갑옷이 남아 있는 동안 체력은 그대로');
+    const snap = JSON.parse(JSON.stringify(d.snapshot()));
+    const view = applyHordeSnapshot(snap);
+    assert.equal(view.difficulty, 'hard');
+    const seen = view.zombies.find((z) => z.id === Z.id);
+    assert.ok(seen.plate > 0 && seen.plate < 1, `화면용 갑옷 비율 ${seen.plate}`);
+    const restored = restoreHorde(snap, { players: [{ id: 'p1', name: 'P1' }], world: null, nav: null, spawns: FAR_SPAWNS, getPositions: () => pos });
+    assert.equal(restored.rules.difficulty, 'hard', '방장 이전 뒤에도 하드');
+    const again = restored.internals.zombies.get(Z.id);
+    assert.ok(near(again.plate / again.plateMax, seen.plate, 0.02), '갑옷 남은 비율을 잇는다');
+  });
+  test('노말 스냅샷에는 난이도·갑옷 칸이 없다(예전 모양 그대로)', () => {
+    const { d } = makeFlat({ startStage: 4 });
+    spawnOne(d, { type: 'walker' });
+    const snap = d.snapshot();
+    assert.equal('df' in snap, false);
+    assert.ok(snap.z.every((r) => r.length === 8));
+    assert.equal(applyHordeSnapshot(snap).difficulty, 'normal');
+  });
+});

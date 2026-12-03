@@ -80,8 +80,27 @@ export const HORDE = Object.freeze({
   waveSpeed: 26,          // 검기 속도(m/s)
   waveRadius: 0.7,        // 검기 판정 반지름(m)
   waveMaxHits: 1,         // 검기 하나가 맞히는 좀비 상한(단일 대상)
-  waveSlackM: 2.5         // 방장이 검기 거리를 받아 주는 여유(m)
+  waveSlackM: 2.5,        // 방장이 검기 거리를 받아 주는 여유(m)
+  difficulty: 'normal'    // 난이도(HORDE_DIFFICULTY). 혼자 하기 브리핑·방장이 고른다
 });
+
+/**
+ * 좀비 물량 막기 난이도(요청 2026-12-03). normal이 예전 그대로다.
+ * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
+ * birdDmg = 공중 자폭 새 피해 배율, birdsEveryStage = 새가 모든 스테이지에 나온다(1스테이지부터, 수는 max(1, 스테이지/10)),
+ * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎인다)을 입고 나올 확률.
+ * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
+ */
+export const HORDE_DIFFICULTY = Object.freeze({
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1, jump: 1.5, birdDmg: 2, birdsEveryStage: true, armorChance: 0.15, armorFrac: 0.5 })
+});
+export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
+/** 모르는 값은 normal */
+export const hordeDifficulty = (v) => (HORDE_DIFFICULTY_IDS.includes(v) ? v : 'normal');
+/** 그 난이도의 배율 표 */
+export const difficultyOf = (v) => HORDE_DIFFICULTY[hordeDifficulty(v)];
 
 /**
  * 좀비가 쓰러지며 떨어뜨리는 보급품. 걸어서 닿으면 줍는다(방장이 확인한다).
@@ -261,9 +280,13 @@ export function bossHpMul(stage) {
   return 0.6 + 0.08 * s + 0.0012 * s * s;
 }
 
-/** 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0 */
+/**
+ * 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0.
+ * 하드(birdsEveryStage)는 모든 스테이지에 max(1, 스테이지/10)마리
+ */
 export function birdsPerStage(stage, rules = HORDE) {
   const s = stageOf(stage);
+  if (difficultyOf(rules.difficulty).birdsEveryStage) return Math.max(1, Math.floor(s / rules.birdEvery));
   return s < rules.birdFrom || s % rules.birdEvery !== 0 ? 0 : s / rules.birdEvery;
 }
 
