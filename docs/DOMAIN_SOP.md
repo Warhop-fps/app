@@ -15,7 +15,7 @@
 | 왜 `warhop-api`처럼 한 단계인가 | Cloudflare 무료 인증서는 `*.minkyulabs.com` 한 단계만 덮는다. `api.warhop.minkyulabs.com`처럼 두 단계면 HTTPS가 깨진다 |
 | 코드 | 브랜치 `feature/minkyulabs-domain`(2026-11-27, `tools/set-domain.mjs --keep-old`로 만듦, 시험 통과). 옛 workers.dev 주소도 계속 허용한다 |
 | 1단계 (오늘) | 정적 파일 Cloudflare Pages, Worker 두 개 그대로. 약 30분, 비용 0원 |
-| 2단계 (나중) | `warhop` DNS만 CloudFront로 돌리고 `warhop-game`을 EC2에 연결 (`docs/ORG_AWS_SOP.md`) |
+| 2단계 (게임 서버) | `warhop-game`만 EC2에 연결. 사이트 `warhop`은 Pages 그대로(2026-12-03 확정) |
 
 ## 1. 용어 풀이
 
@@ -189,11 +189,9 @@ Warhop-fps/app → Settings → Secrets and variables → Actions:
 
 운영 콘솔(`https://warhop-admin.minkyulabs.com`)의 공지 쪽에서 "새 주소: warhop.minkyulabs.com" 공지를 보낸다(`docs/NOTICE.md`). **옛 주소의 브라우저 저장소(기기 토큰)는 넘어오지 않는다.** 구글·카카오를 연결한 사람은 다시 로그인하면 그대로이고, 연결 안 한 사람은 진행 상황이 새로 시작된다.
 
-## 5. 2단계: AWS로 바꿀 때
+## 5. 2단계: 게임 서버를 붙일 때
 
-1. `docs/AWS_STATIC_SOP.md`대로 CloudFront + S3를 만들고, 인증서는 `warhop.minkyulabs.com`으로 받는다.
-2. Pages 맞춤 도메인에서 `warhop.minkyulabs.com`을 빼고, DNS에 `warhop` CNAME → CloudFront 주소를 넣는다. 주소가 그대로라 사용자도 OAuth도 바꿀 것이 없다.
-3. 게임 서버 EC2를 만든 뒤 DNS에 `warhop-game` A → EIP, **DNS only(회색 구름)**.
+사이트(`warhop`)는 Cloudflare Pages에 그대로 둔다(2026-12-03 확정, CloudFront 이전 계획은 접음). 게임 서버 EC2를 만든 뒤 DNS에 `warhop-game` A → EIP, **DNS only(회색 구름)** 하나만 더한다. 자세한 절차는 `docs/GAME_SERVER_LAUNCH_SOP.md` E단계.
 
 ## 6. 비용
 

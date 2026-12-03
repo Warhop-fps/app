@@ -1,7 +1,7 @@
 <!--
   Date: 06NOV2026
   Author: Minkyu Jung
-  Purpose: 정지된 개인 계정의 저장소를 GitHub 조직 Warhop-fps/app으로 옮기고, 그 위에서 AWS(CloudFront+S3, EC2 서울)로 출발하는 절차(SOP). 용어 풀이, 값 지도, 단계별 명령·확인, 실패 표, 예상 비용.
+  Purpose: 정지된 개인 계정의 저장소를 GitHub 조직 Warhop-fps/app으로 옮기고, 그 위에서 AWS(게임 서버 EC2 서울)로 출발하는 절차(SOP). 용어 풀이, 값 지도, 단계별 명령·확인, 실패 표, 예상 비용.
 -->
 # GitHub 조직 이전 → AWS 출발 (SOP)
 
@@ -11,7 +11,7 @@
 |---|---|
 | 왜 | 2026-11-24 개인 계정(JungMK0720)이 정지돼 저장소·GitHub Pages 게임이 404. 복구 요청은 제출했지만 답이 없다 |
 | 새 집 | 조직 **Warhop-fps**, 저장소 **Warhop-fps/app**(공개). 부계정 `minkyu-k530`이 조직 관리자(admin) |
-| 다음 집 | 정적 파일 CloudFront + S3, 게임 서버 EC2 서울(t4g.small), 로그인·결제 API는 Cloudflare Worker `skala-api` 유지, DB는 Supabase 유지 |
+| 다음 집 | 게임 서버 EC2 서울(t4g.small)만 AWS. 정적 파일은 Cloudflare Pages, 로그인·결제 API는 Cloudflare Worker `skala-api`, DB는 Supabase 그대로(2026-12-03 확정: CloudFront + S3 계획은 접음) |
 | 이미 한 일 | 2026-11-27: main·작업 브랜치를 조직 저장소에 올림(4절), 코드 속 옛 저장소 주소 2곳을 새 주소로 바꿈(`chore/warhop-org`) |
 | 소유자 몫 | 조직 보안 설정(5절), AWS 로그인·지원금 확인·terraform 실행(6절), DNS·OAuth 주소 바꾸기 |
 
@@ -44,7 +44,7 @@
 - [ ] 3. 조직 보안 설정 (5절, 소유자 10분)
 - [ ] 4. `chore/warhop-org` PR 머지
 - [ ] 5. 밤샘 브랜치 A→B→F→C→D→E→G1→G2 순서로 PR·머지 (한 번에 하나씩)
-- [ ] 6. AWS: 로그인 → 지원금 확인 → 예산 알림 → 정적 사이트 → 게임 서버 (6절)
+- [ ] 6. AWS: 로그인 → 지원금 확인 → 예산 알림 → 게임 서버 (6절)
 - [ ] 7. 도메인 사기 → `set-domain.mjs` → Worker 재배포 → OAuth 리디렉션 바꾸기
 - [ ] 8. 사용자에게 새 주소 공지 (운영자 패널 공지, 소유자가 보냄)
 
@@ -84,14 +84,13 @@ github.com/organizations/Warhop-fps/settings 에서:
 
 | 단계 | 문서 | 조직 이전 때문에 바꿀 것 |
 |---|---|---|
-| 정적 사이트 CloudFront + S3 | `docs/AWS_STATIC_SOP.md` (브랜치 `feature/aws-static-hosting`) | OIDC 신뢰 조건의 저장소를 `repo:Warhop-fps/app:ref:refs/heads/main`으로. GitHub variable은 **조직 저장소** Settings에 다시 넣는다(옛 저장소 값은 따라오지 않는다) |
 | 게임 서버 EC2 서울 | `infra/aws/README.md` | `repo_url` 기본값이 새 주소로 바뀌었다(`chore/warhop-org`). EC2는 공개 저장소에서 코드를 받으므로 저장소를 비공개로 바꾸면 부팅이 실패한다 |
 | 블루/그린 배포·SSM | 브랜치 `feature/game-server-deploy` | 위와 같음 |
 | Worker 두 개 | `docs/CLOUDFLARE_SOP.md` | 새 게임 주소를 `ALLOWED_ORIGINS`에 넣고 재배포(`set-domain.mjs`가 고쳐 준다) |
 
 ## 7. 예상 AWS 비용 (월, 2026-11-27 추정)
 
-환율 $1 = 1,400원. 부가세 제외. 실제 단가는 적용 시점에 [EC2](https://aws.amazon.com/ec2/pricing/on-demand/)·[CloudFront](https://aws.amazon.com/cloudfront/pricing/)·[VPC IPv4](https://aws.amazon.com/vpc/pricing/) 요금표로 확인한다. 지원금이 먼저 빠지지만 만료·소진 뒤에는 카드로 청구된다.
+환율 $1 = 1,400원. 부가세 제외. 실제 단가는 적용 시점에 [EC2](https://aws.amazon.com/ec2/pricing/on-demand/)·[VPC IPv4](https://aws.amazon.com/vpc/pricing/) 요금표로 확인한다. 지원금이 먼저 빠지지만 만료·소진 뒤에는 카드로 청구된다.
 
 ### 고정비 (사람이 없어도 나가는 돈)
 
@@ -100,8 +99,6 @@ github.com/organizations/Warhop-fps/settings 에서:
 | EC2 t4g.small 서울 | 약 $0.0208/시간 × 730 | 약 $15.2 |
 | 공인 IPv4 1개(EIP) | $0.005/시간 × 730 | $3.65 |
 | EBS gp3 12 GB | 약 $0.0912/GB | 약 $1.1 |
-| S3 (사이트 약 12 MB) | GB당 약 $0.025 | $0.01 미만 |
-| CloudFront | 매달 1 TB·요청 1천만 건 무료 구간 | $0 |
 | CloudWatch 경보 2개·SNS 메일·Budgets 2개 | 무료 구간 안 | $0 |
 | ACM 인증서·SSM 접속 | 무료 | $0 |
 | **고정 합계** | | **약 $20 (약 2.8만 원)** |

@@ -154,7 +154,7 @@ from public.fps_events where name = 'error' order by id desc limit 30;
 | `fps_events`가 비어 있다 | (1) Worker가 옛 코드 (2) 0002 미실행 (3) localhost에서 열었다 (4) 브라우저 추적 거부가 켜져 있다 | (1) 3-3 다시 (2) 3-2 (3) 배포된 주소로 연다 (4) 정상, 그 브라우저는 보내지 않는다 |
 | 브라우저 개발자 도구에 `/v1/events` **404** | Worker가 옛 코드 | 3-3 |
 | `/v1/events` **503** `DB_MISSING` | 0002를 안 했거나 API가 새 함수를 아직 모른다 | 0002 실행. 그래도면 SQL Editor에서 `notify pgrst, 'reload schema';` |
-| `/v1/events` **403** `origin_not_allowed` | 게임 주소가 Worker 허용 목록에 없다(예: CloudFront로 옮긴 뒤) | `server/api/wrangler.toml`의 `ALLOWED_ORIGINS`에 새 게임 주소(https://…)를 더하고 3-3 |
+| `/v1/events` **403** `origin_not_allowed` | 게임 주소가 Worker 허용 목록에 없다(예: 사이트 주소를 바꾼 뒤) | `server/api/wrangler.toml`의 `ALLOWED_ORIGINS`에 새 게임 주소(https://…)를 더하고 3-3 |
 | `/v1/events` **429** | 같은 IP·같은 브라우저가 너무 많이 보냈다 | 정상 동작. 1분~1시간 뒤 풀린다 |
 | `npm run check`가 `schema.sql이 … 다릅니다` | 누가 `schema.sql`을 직접 고쳤다 | 그 내용을 새 번호 파일로 옮기고 `node tools/check-migrations.mjs --write` |
 | `npm run check`가 `0003번이 와야 합니다` | 번호를 건너뛰었거나 두 사람이 같은 번호를 썼다 | 늦게 만든 쪽의 번호를 다음 번호로 바꾸고 맨 끝 번호 줄도 같이 바꾼다 |
