@@ -39,6 +39,7 @@ import { OPERATOR_IDS } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
 import { OperatorBody, loadOperators, operatorsReady } from './operator-model.js';
 import { corpseState } from './corpse.js';
+import { afterBoot, bootGate } from '../core/boot-gate.js';
 
 const FONT = "'Pretendard','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif";
 
@@ -311,8 +312,8 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
     if (local) local.attachBody(tpl);
     return tpl;
   }
-  // 부팅하자마자 받기 시작한다(맵 로드의 prewarm이 결과를 기다린다). 실패는 prewarm이 다시 시도하며 화면에 알린다
-  if (!mgr.tpl) loadOperators().then(onReady, (err) => console.error('[avatars]', err.message || err));
+  // 첫 화면이 뜬 뒤에 받기 시작한다(첫 화면과 회선을 나눠 쓰지 않게). 맵 로드의 prewarm은 그 전이라도 바로 받아 기다린다. 실패는 prewarm이 다시 시도하며 화면에 알린다
+  if (!mgr.tpl) afterBoot(() => { if (!mgr.tpl) loadOperators().then(onReady, (err) => console.error('[avatars]', err.message || err)); });
 
   /**
    * 미리 준비용 묶음: 대원 하나의 뼈대에 모든 대원 × 두 팀 지오메트리를 붙인 메시와 든 무기·안경 메시.
@@ -513,7 +514,7 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
   let P = null;
   let poser = null;
   let broken = !three || typeof three.setRenderTarget !== 'function' || typeof document === 'undefined';
-  const ready = loadOperators();
+  const ready = bootGate().then(() => loadOperators());   // 첫 화면이 뜬 뒤에 받는다
   ready.catch(() => {});
 
   function setup(type) {

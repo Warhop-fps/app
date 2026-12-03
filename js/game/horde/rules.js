@@ -187,14 +187,13 @@ export const ZOMBIE_TYPES = Object.freeze({
     radius: 0.3, scale: 0.72, from: 20, weight: 2, color: 0x9aabd2, cloth: 0x41476c, flying: true,
     ranged: Object.freeze({ every: 3300, speed: 17, dmg: 12, range: 20, windupMs: 450 })
   }),
-  // 사슬꾼: 30스테이지부터 가끔. 20초마다 그랩(맞으면 사슬꾼 앞으로 끌려간다), 평타에 맞으면 기절하며 공중에 뜬다
+  // 사슬꾼: 30스테이지부터 가끔. 갈고리에 맞으면 사슬꾼 앞으로 끌려가고, 평타에 맞으면 제자리에서 기절한다.
   grabber: Object.freeze({
     id: 'grabber', code: 8, name: t('horde.zombie.grabber'), hp: 700, speed: 2.4, damage: 14, attackMs: 1400, windupMs: 450, range: 1.6,
     radius: 0.45, scale: 1.3, from: 30, weight: 0.8, color: 0xd2a63a, cloth: 0x5a4a3a,
-    // 그랩: 예고(0.7초) 동안 겨눈 쪽 바닥에 선이 뜨고, 갈고리는 18 m/s로 곧게 날아 사슬과 함께 보인다(20 m면 약 1.1초). 선 밖으로 비켜서면 피한다
-    grab: Object.freeze({ every: 20000, range: 20, speed: 18, windupMs: 700, dmg: 8 }),
-    // 평타 기절: up은 위로 튀는 속도(m/s). 15.7이면 약 7.7 m 뜬다(예전 7 → 약 1.5 m의 5배 높이)
-    stun: Object.freeze({ ms: 1200, up: 15.7 })
+    // 갈고리는 21 m/s로 발사하고, 맞으면 플레이어를 붙잡은 채 24 m/s로 회수한다.
+    grab: Object.freeze({ every: 20000, range: 20, speed: 21, returnSpeed: 24, windupMs: 700, dmg: 8 }),
+    stun: Object.freeze({ ms: 1200 })
   }),
   // 마녀: 40스테이지부터. 포물선으로 저주 물약을 던진다. 맞으면 10초 동안 회복 불가
   witch: Object.freeze({

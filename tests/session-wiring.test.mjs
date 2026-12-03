@@ -2557,6 +2557,38 @@ describe('로비·대기실 화면', () => {
     room.dispose();
   });
 
+  test('대기실: 맵·데이터를 다 받기 전에는 준비·출격을 누를 수 없고 버튼에 진행률을 보인다', () => {
+    const ctx = uiCtx();
+    let state = { ready: false, done: 1, total: 3, pct: 42 };
+    const asked = [];
+    let notify = null;
+    ctx.prep = { need: (req) => { asked.push(req.mapId); return state; }, onChange: (fn) => { notify = fn; return () => { notify = null; }; } };
+    const room = createRoom(ctx);
+    const players = [{ id: 'a', name: '하늘', team: 'owner' }, { id: 'b', name: '구름', team: 'charterer' }];
+    room.show({ roomId: 'r1', name: '방', mapId: 'alley', mode: 'team', ruleset: 'classic', max: 4, hostId: 'a', meId: 'b', players, chat: [] });
+    const ready = byText(room.el, '받는 중 42%')[0];
+    assert.ok(ready, '준비 버튼에 진행률');
+    assert.equal(ready.disabled, true);
+    assert.equal(asked.at(-1), 'alley', '이 방의 맵을 받는다');
+    ready.fire('click');
+    assert.equal(lastEmit(ctx, 'room:ready'), undefined, '받는 중에는 준비를 보내지 않는다');
+
+    state = { ready: true, done: 3, total: 3, pct: 100 };
+    notify();
+    const now = byText(room.el, '준비하기')[0];
+    assert.equal(now.disabled, false);
+    now.fire('click');
+    assert.deepEqual(lastEmit(ctx, 'room:ready').payload, { ready: true });
+
+    // 방장: 받는 중이면 출격이 잠긴다
+    state = { ready: false, done: 0, total: 3, pct: 5 };
+    room.show({ roomId: 'r1', name: '방', mapId: 'alley', mode: 'team', ruleset: 'classic', max: 4, hostId: 'a', meId: 'a', players: players.map((x) => ({ ...x, ready: true })), chat: [] });
+    const start = byText(room.el, '받는 중 5%')[0];
+    assert.ok(start && start.disabled, '방장 출격 버튼도 잠긴다');
+    room.dispose();
+    assert.equal(notify, null, '닫으면 구독을 끊는다');
+  });
+
   test('로비: 경기 중인 방은 팀전만 잠기고 개인전은 언제든 들어간다', () => {
     const ctx = uiCtx();
     const lobby = createLobby(ctx);

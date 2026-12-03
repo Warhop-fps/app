@@ -42,7 +42,7 @@ const cleanName = (n) => cleanNickname(n).slice(0, NICKNAME_MAX);
  * @param {{ settings?: { get(k), set(k, v), all?() }, account?: object, maps?: Array|object, injectCss?: boolean }} [options]
  *   settings: core의 createSettings(bus) 저장소. 넘기면 설정을 그 저장소 하나로만 읽고 쓴다.
  *   account : js/account의 createAccount 결과. 없으면 마이페이지·상점·닉네임 게이트를 쓰지 않는다.
- *   maps    : js/maps/index.js 모듈(MAP_LIST·MAPS) 또는 맵 목록 배열.
+ *   maps    : js/maps/store.js·index.js 모듈(MAP_LIST·MAPS) 또는 맵 목록 배열.
  */
 export function createUI(rootEl, options = {}) {
   if (!rootEl || typeof rootEl.append !== 'function') throw new Error('createUI(rootEl): DOM 요소가 필요합니다'); // i18n-ok: 개발자용 오류
@@ -102,8 +102,10 @@ export function createUI(rootEl, options = {}) {
     setPlayerName: (n) => { playerName = cleanName(n); },
     weapons: new Map(),
     maps: new Map(),
-    mapData: null, // 맵 id → 원본 맵 데이터(비밀 스팟 수를 셀 때 쓴다)
+    mapData: null, // 맵 id → 원본 맵 데이터(미니맵 약도). 브라우저는 받는 대로 채워진다(maps/store.js)
+    secretCounts: null, // 맵 id → 비밀 스팟 수(맵 데이터를 받기 전에도 안다)
     avatarArt: null, // (캐릭터 id, 팀) → 초상 그림 주소 | null (ui.setAvatarArt)
+    prep: null, // 경기 준비물 받기(game/prep.js). 대기실 준비 버튼이 진행률을 보이고 다 받으면 눌린다
     later(fn, ms) {
       const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
       timers.set(id, 'timeout');
@@ -245,12 +247,27 @@ export function createUI(rootEl, options = {}) {
     return api;
   }
 
-  /** 맵 등록. js/maps/index.js 모듈이나 [{ id, name, nameEn, desc, tag?, rulesets? }] 배열을 받는다. */
+  /**
+   * 맵 등록. js/maps/store.js·index.js 모듈이나 [{ id, name, nameEn, desc, tag?, rulesets? }] 배열을 받는다.
+   * 모듈에 onMapLoaded가 있으면(store.js) 맵 데이터를 받을 때마다 떠 있는 화면(onMaps)을 다시 그려 미니맵 약도를 채운다
+   */
+  let offMapLoaded = null;
+  let mapRefresh = 0;
   function setMaps(source) {
     const list = Array.isArray(source) ? source : source && Array.isArray(source.MAP_LIST) ? source.MAP_LIST : [];
     ctx.maps.clear();
     for (const m of list) if (m && m.id != null) ctx.maps.set(String(m.id), normMap(m));
     if (source && source.MAPS) ctx.mapData = source.MAPS;
+    ctx.secretCounts = source && source.SECRET_COUNTS ? source.SECRET_COUNTS : null;
+    if (offMapLoaded) offMapLoaded();
+    offMapLoaded = source && typeof source.onMapLoaded === 'function' ? source.onMapLoaded(() => {
+      // 맵이 연달아 도착하면 한 번만 다시 그린다
+      if (disposed || mapRefresh) return;
+      mapRefresh = ctx.later(() => {
+        mapRefresh = 0;
+        for (const s of Object.values(screens)) if (s.visible && s.onMaps) s.onMaps();
+      }, 120);
+    }) : null;
     return api;
   }
 
@@ -345,6 +362,12 @@ export function createUI(rootEl, options = {}) {
       for (const name of ['shop', 'mypage']) if (screens[name].visible) screens[name].update();
       return api;
     },
+    /** 경기 준비물 받기(game/prep.js: need·onChange). 대기실이 준비 버튼에 진행률을 보인다 */
+    setPrep(prep) {
+      ctx.prep = prep && typeof prep.need === 'function' ? prep : null;
+      if (screens.room.visible) screens.room.update();
+      return api;
+    },
 
     dispose() {
       if (disposed) return;
@@ -352,6 +375,7 @@ export function createUI(rootEl, options = {}) {
       for (const [id, kind] of timers) { if (kind === 'interval') clearInterval(id); else clearTimeout(id); }
       timers.clear();
       for (const off of cleanups.splice(0)) off();
+      if (offMapLoaded) offMapLoaded();
       for (const s of Object.values(screens)) s.dispose();
       notice.dispose();
       scope.dispose();

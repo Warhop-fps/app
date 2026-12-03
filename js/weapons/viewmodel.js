@@ -32,6 +32,7 @@
 import * as THREE from 'three';
 import { getDef } from './defs.js';
 import { ARMS_MODEL, WEAPON_MODELS, armsModelReady, hasArmsModel, hasWeaponModel, loadArmsModel, loadWeaponModel, weaponModelReady } from './models.js';
+import { afterBoot } from '../core/boot-gate.js';
 
 export const VIEWMODEL_LAYER = 30;
 /** 모형을 가진 무기 id(DESIGN 3.2 표 순서) */
@@ -629,8 +630,9 @@ export function createViewmodel(camera, opts = {}) {
     // 바꾼 팔이 있으면 바로 셰이더를 준비한다. 든 무기의 팔만 남았을 때도 해 두어야 다음 무기를 꺼내는 첫 프레임이 끊기지 않는다
     if (done && warmRenderer) { try { warmRenderer.compile(root, camera, mountScene || undefined); } catch (e) { /* 첫 사용 때 준비된다 */ } }
   }
-  // 도착하는 대로 바꾼다(보통 로딩 화면·대기 중). 다음 프레임을 기다리지 않아야 경기 첫 프레임에 일이 몰리지 않는다
-  if (hasDOM && hasArmsModel() && !armsModelReady()) loadArmsModel().then((scene) => { if (scene) { armsDirty = true; applyArmSwaps(); } });
+  // 도착하는 대로 바꾼다(보통 로딩 화면·대기 중). 다음 프레임을 기다리지 않아야 경기 첫 프레임에 일이 몰리지 않는다.
+  // 받기는 첫 화면이 뜬 뒤에 시작한다(첫 화면과 회선을 나눠 쓰지 않게)
+  if (hasDOM && hasArmsModel() && !armsModelReady()) afterBoot(() => loadArmsModel().then((scene) => { if (scene) { armsDirty = true; applyArmSwaps(); } }));
 
   // ── 칼날 로프트 ─────────────────────────────────────────────
   /**

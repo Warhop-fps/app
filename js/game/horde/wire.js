@@ -17,7 +17,7 @@ export const YASUO_ULT_STRIKES = 5;
 /** 열차 단계(스냅샷 tn[0] 번호 순서, director.js 열차 단계): 없음 · 들어오는 중 · 서서 문 엶 · 문 닫는 중 · 떠나는 중 */
 export const TRAIN_STATES = Object.freeze(['gone', 'arrive', 'open', 'close', 'depart']);
 
-export const HORDE_SNAPSHOT_VERSION = 2;
+export const HORDE_SNAPSHOT_VERSION = 3;
 /** 단계(스냅샷 zp). 'cards' = 증강을 고르는 동안(좀비·스테이지 시간이 멈춘다). 'break'는 예전 쉬는 시간 자리라 쓰지 않는다 */
 export const HORDE_PHASES = Object.freeze(['warmup', 'prep', 'wave', 'cards', 'break', 'over']);
 export const PHASE_CODE = Object.freeze({ warmup: 0, prep: 1, wave: 2, cards: 3, break: 4, over: 5 });
@@ -99,7 +99,8 @@ export function applyHordeSnapshot(s) {
     });
   }
   const projectiles = (Array.isArray(s.pr) ? s.pr : []).filter(Array.isArray).map((r) => ({
-    id: num(r[0]) | 0, kind: num(r[1]) | 0, pos: [fromCm(r[2]), fromCm(r[3]), fromCm(r[4])], vel: [fromCm(r[5]), fromCm(r[6]), fromCm(r[7])], arc: !!r[8], owner: num(r[9]) | 0
+    id: num(r[0]) | 0, kind: num(r[1]) | 0, pos: [fromCm(r[2]), fromCm(r[3]), fromCm(r[4])], vel: [fromCm(r[5]), fromCm(r[6]), fromCm(r[7])], arc: !!r[8], owner: num(r[9]) | 0,
+    returnMs: typeof r[11] === 'string' ? Math.max(0, num(r[10])) : null, target: typeof r[11] === 'string' ? r[11] : null
   }));
   const hazards = (Array.isArray(s.hz) ? s.hz : []).filter(Array.isArray).map((r) => ({
     id: num(r[0]) | 0, kind: num(r[1]) | 0, pos: [fromCm(r[2]), fromCm(r[3]), fromCm(r[4])], r: fromCm(r[5]), leftMs: num(r[6]), ms: Math.max(1, num(r[7], 1))

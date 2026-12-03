@@ -964,6 +964,12 @@
 .sk-room-foot-actions { display: flex; gap: 8px; }
 .sk-ready-btn.is-on { color: #06180e; background: var(--sk-ok); box-shadow: none; }
 .sk-ready-btn.is-on:hover:not(:disabled) { background: #52c98a; box-shadow: none; }
+/* 경기 준비물을 받는 동안(js/ui/room.js · game/prep.js): 버튼 바닥에 진행 막대를 채우고 누를 수 없다 */
+.sk-room-foot .sk-btn.is-prep:disabled {
+  opacity: 1; cursor: progress; color: var(--sk-text);
+  background: linear-gradient(90deg, rgba(232, 163, 61, .32) var(--sk-prep, 0%), rgba(24, 32, 42, .9) var(--sk-prep, 0%));
+  box-shadow: inset 0 0 0 1px rgba(232, 163, 61, .45);
+}
 
 /* ===================== 9. 로드아웃 ===================== */
 .sk-loadout {

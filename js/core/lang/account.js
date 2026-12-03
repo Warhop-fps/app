@@ -167,6 +167,8 @@ export default {
   'account.toMenu': ['메뉴로', 'Back to menu'],
   'account.toShop': ['무기고로', 'Armory'],
   'account.title': ['요원 기록부', 'Operator File'],
+  'account.tabCodex': ['도감', 'Codex'],
+  'account.tabRecord': ['기록', 'Record'],
   'account.currentName': ['지금 닉네임 · ', 'Nickname · '],
   'account.panelName': ['닉네임 변경', 'Change Nickname'],
   'account.panelGear': ['장비', 'Loadout'],

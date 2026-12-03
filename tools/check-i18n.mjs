@@ -26,6 +26,7 @@ export const SKIP_DIRS = Object.freeze([
 /** 통째로 건너뛰는 파일과 이유 */
 export const SKIP_FILES = Object.freeze({
   'js/engine/debug.js': '?debug=1 개발자 패널',
+  'js/game/devtools.js': '로컬 주소 전용 F10 개발 도구 창',
   'js/ui/demo.js': 'dev/ui-demo.html QA 전용 목 화면',
   'js/core/profanity.js': '채팅 욕설 목록(화면 글자가 아니다)'
 });
@@ -47,6 +48,8 @@ export const PAIRED_DATA = Object.freeze([
   'js/maps/hopneon.js',
   'js/maps/hopsteel.js',
   'js/maps/index.js',
+  'js/maps/registry.js',
+  'js/maps/catalog.js',
   'js/maps/jetty.js',
   'js/maps/karaoke.js',
   'js/maps/longshot.js',
