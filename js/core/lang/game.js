@@ -173,7 +173,7 @@ export default {
   'game.brief.zdiffHardLock': ['노말 모드 최종 보스(사신)를 잡으면 열립니다.', 'Unlocks after you defeat the final boss (Reaper) on Normal.'],
   'game.brief.zdiff.easy': ['이지: 좀비 체력과 이동 속도가 30%, 보스 체력이 50% 줄어요 · 자폭 새·비행 좀비·하늘을 나는 보스와 최종 보스(사신)가 나오지 않아요.', 'Easy: zombies have 30% less HP and speed, bosses 50% less HP · no kamikaze birds, flying zombies, flying bosses or final boss (Reaper).'],
   'game.brief.zdiff.normal': ['노말: 기본 난이도예요.', 'Normal: the standard difficulty.'],
-  'game.brief.zdiff.hard': ['하드: 좀비 이동 속도 20% 증가, 점프력 1.5배 · 자폭 새가 매 스테이지 나오고 피해가 2배 · 일부 좀비가 갑옷(보호막)을 입고 나와요.', 'Hard: zombies are 20% faster and jump 1.5x higher · kamikaze birds come every stage and deal 2x damage · some zombies spawn with armor (a shield).'],
+  'game.brief.zdiff.hard': ['하드: 좀비 이동 속도 20% 증가, 점프력 1.5배 · 보스 체력 1.5배, 스킬을 1.5배 자주 써요 · 자폭 새가 매 스테이지 나오고 피해가 2배 · 일부 좀비가 갑옷(보호막)을 입고 나와요.', 'Hard: zombies are 20% faster and jump 1.5x higher · bosses have 1.5x HP and use skills 1.5x as often · kamikaze birds come every stage and deal 2x damage · some zombies spawn with armor (a shield).'],
   'game.brief.difficulty': ['난이도', 'Difficulty'],
   'game.brief.countFfa': ['봇 수 (나 + 봇, 최대 8명)', 'Bots (you + bots, max 8)'],
   'game.brief.countTeam': ['인원 (나 + 봇)', 'Team size (you + bots)'],

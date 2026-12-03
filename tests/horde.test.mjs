@@ -2736,6 +2736,25 @@ describe('난이도(이지·노말·하드)', () => {
     assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s, hard)), [1, 1, 1, 1, 2]);
     assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s)), [0, 0, 1, 0, 0]);
   });
+  test('하드 보스: 체력 1.5배, 스킬을 1.5배 자주 쓴다(처음 쓰기까지·쿨타임 모두 1/1.5)', () => {
+    const boss = (difficulty) => {
+      const { d } = makeFlat({ startStage: 9, rules: { difficulty } });
+      return { d, Z: spawnOne(d, { boss: 'butcher' }) };
+    };
+    const n = boss('normal'), h = boss('hard');
+    assert.ok(Math.abs(h.Z.maxHp - n.Z.maxHp * 1.5) <= 1, `${h.Z.maxHp} vs ${n.Z.maxHp}`);
+    const first = (x) => x.Z.skillReady.map((t) => t - x.Z.bornAt);
+    first(h).forEach((v, i) => assert.ok(near(v, first(n)[i] / 1.5, 1e-6), `처음 쓰기까지 ${v} vs ${first(n)[i]}`));
+    // 돌진 하나만 곧 쓰게 하고 쓴 뒤의 쿨타임을 잰다
+    const { d, P } = makeFlat({ startStage: 9, rules: { difficulty: 'hard' } });
+    P('p1').hp = P('p1').maxHp = 1e6;
+    const Z = bossAt(d, 'butcher', [0, 0, 8], 'charge');
+    const S = d.internals.S;
+    let cd = null;
+    for (let i = 0; i < 200 && cd === null; i++) { step(d); if (Z.skill) cd = Z.skillReady[Z.skill.i] - S.clock; }
+    const s = Z.boss.skills.find((x) => x.kind === 'charge');
+    assert.ok(cd !== null && cd >= (s.cd * 0.9) / 1.5 - 40 && cd <= (s.cd * 1.15) / 1.5, `쿨타임 ${cd} (기본 ${s.cd})`);
+  });
   test('하드 갑옷: 체력보다 먼저 깎이고(깨지는 한 방의 넘친 피해는 버린다), 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
     const { d, pos } = makeFlat({ startStage: 4, rules: { difficulty: 'hard' } });
     let Z = null;

@@ -609,7 +609,8 @@ export function createHorde(o = {}) {
       state: 'rise', until: S.clock + (boss ? 1800 : 650), attackReady: S.clock + 900,
       target: null, targetAt: 0, node: -1, losAt: 0, los: false, jumpAt: 0, stuck: 0, progressAt: S.clock, bestDist: Infinity,
       slowUntil: 0, slowMul: 1, hasteUntil: 0, hasteMul: 1, armorUntil: 0, armorMul: 1, enraged: false,
-      rangedAt: S.clock + 1500 + rng() * 1500, grabAt: S.clock + 3000 + rng() * 3000, windGrab: false, skill: null, skillReady: boss ? boss.skills.map((s, i) => S.clock + 2500 + i * 1800 + rng() * 1200) : null,
+      // 보스 스킬 첫 사용 시각: 하드는 bossSkillRate만큼 앞당긴다(rules.js HORDE_DIFFICULTY)
+      rangedAt: S.clock + 1500 + rng() * 1500, grabAt: S.clock + 3000 + rng() * 3000, windGrab: false, skill: null, skillReady: boss ? boss.skills.map((s, i) => S.clock + (2500 + i * 1800 + rng() * 1200) / DIF.bossSkillRate) : null,
       roamUntil: 0, roamDir: 0, roamCheckAt: 0, roamFrom: null,   // 원거리 적: 쏜 뒤 쿨타임 동안 무작위 방향으로 돌아다닌다(roam)
       hop: null, hopAt: 0,                                       // 러너 뛰어오르기: 진행 중인 뜀 { from, to, t0, ms }, 다시 뛸 수 있는 시각
       prey: null, bornAt: S.clock,                               // 자폭 새: 노리는 사람 id, 나온 시각
@@ -1824,7 +1825,7 @@ export function createHorde(o = {}) {
     if (rg && now >= Z.rangedAt && d <= rg.range && (d > 3 || Math.abs(dy) >= 1.6)) {
       if (world && !lineOfSight(world, [p[0], p[1] + 1.4, p[2]], [T.pos[0], T.pos[1] + 1.2, T.pos[2]])) Z.rangedAt = now + 600;
       else {
-        Z.state = 'wind'; Z.until = now + rg.windupMs; Z.windRanged = true; Z.rangedAt = now + rg.every * (0.8 + rng() * 0.4) * (rage ? rage.cd : 1);
+        Z.state = 'wind'; Z.until = now + rg.windupMs; Z.windRanged = true; Z.rangedAt = now + rg.every * (0.8 + rng() * 0.4) * (rage ? rage.cd : 1) / (Z.boss ? DIF.bossSkillRate : 1);
         return;
       }
     }
@@ -2173,7 +2174,7 @@ export function createHorde(o = {}) {
       // 순간이동은 예고를 시작할 때 갈 자리를 정한다(화면은 그 자리에 움직이지 않는 빨간 원). 내려설 곳이 없으면 쓰지 않는다
       const blinkTo = s.kind === 'blink' ? aimBlink(Z, T, s) : null;
       if (s.kind === 'blink' && !blinkTo) continue;
-      Z.skillReady[i] = S.clock + s.cd * cdMul * (0.9 + rng() * 0.25);
+      Z.skillReady[i] = S.clock + s.cd * cdMul * (0.9 + rng() * 0.25) / DIF.bossSkillRate;   // 하드: 보스가 스킬을 bossSkillRate배 자주 쓴다
       Z.skill = { i, s, phase: 'wind', until: S.clock + s.windup, tx: T.pos[0], ty: T.pos[1], tz: T.pos[2], target: T.id, t0: S.clock, hit: new Set(), r: 0 };
       if (s.kind === 'leap') aimLeap(Z.skill, T);
       if (blinkTo) { Z.skill.to = blinkTo; Z.skill.tx = blinkTo[0]; Z.skill.ty = blinkTo[1]; Z.skill.tz = blinkTo[2]; }
@@ -2482,7 +2483,7 @@ export function createHorde(o = {}) {
           return;
         }
         Z.skill = null;
-        Z.skillReady[k.i] = S.clock + s.moveMs * (rage ? rage.cd : 1);
+        Z.skillReady[k.i] = S.clock + s.moveMs * (rage ? rage.cd : 1) / DIF.bossSkillRate;
         return;
       }
       case 'disc': {
