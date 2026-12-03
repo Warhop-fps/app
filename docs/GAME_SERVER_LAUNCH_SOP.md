@@ -349,7 +349,7 @@ terraform -chdir=infra/aws init
 **확인**: `Terraform has been successfully initialized!`
 
 ```powershell
-terraform -chdir=infra/aws plan -out=launch.tfplan
+terraform -chdir=infra/aws plan "-out=launch.tfplan"
 ```
 
 **확인**: 끝 줄 `Plan: N to add, 0 to change, 0 to destroy.` → **destroy가 0인지 꼭 본다.** 목록에 `aws_instance.game`, `aws_eip.game`, `aws_budgets_budget.monthly`, 경보들이 보인다. destroy가 1 이상이면 **멈추고** ⚙에게.
@@ -581,7 +581,7 @@ echo '{"ratio":0,"accepting":false}' | sudo tee /etc/fps/rollout.json
 | C-3 `Not logged in` | wrangler 로그인 풀림 | `npx wrangler login` → 다시 |
 | C 확인에서 `not_found` | Worker 재배포(C-5) 안 됨 | C-5 다시 |
 | plan에 `destroy` 1 이상 | 폴더·값 오타 / 예전 state | **apply하지 않고** 화면 전체를 ⚙에게 |
-| apply 중 `DuplicateRecordException` … `warhop-monthly` | 손으로 만든 예산이 남아 있다 | D-4의 예산 삭제 → `terraform -chdir=infra/aws plan -out=launch.tfplan` → apply 다시(이미 만든 것은 이어서 만든다) |
+| apply 중 `DuplicateRecordException` … `warhop-monthly` | 손으로 만든 예산이 남아 있다 | D-4의 예산 삭제 → `terraform -chdir=infra/aws plan "-out=launch.tfplan"` → apply 다시(이미 만든 것은 이어서 만든다) |
 | `EntityAlreadyExists ... oidc-provider` | OIDC 공급자가 이미 있음 | ARN을 `terraform.tfvars`의 `github_oidc_provider_arn`에 넣고 D-3 다시 |
 | `allowed_origins는 쉼표로 구분한 주소 목록` 오류 | tfvars의 출처 값에 공백·`*` 한 글자 | D-2의 값을 그대로 복사 |
 | apply 중 오류(권한·이름·AMI 등) | 첫 실행 | 오류 전체를 복사해 ⚙에게. 이미 만들어진 것은 다시 apply하면 이어서 만든다 |

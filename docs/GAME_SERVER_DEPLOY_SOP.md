@@ -74,7 +74,7 @@ GitHub에는 **비밀(secrets)을 하나도 넣지 않는다.** 위 네 값은 �
    ```
    /usr/local/bin/node server/node.js --host 127.0.0.1 --trust-proxy
    ```
-   포트는 환경 변수 `PORT`로 넘긴다(슬롯 a = 8801, 8802 …). 이 값은 권위 서버 시제품 기준이다. 최종 서버의 시작 명령·옵션이 다르면 `-var='service_command=...'`로 바꾼다. 의존성 설치 명령은 `install_command`(기본 `npm --prefix server ci --omit=dev --ignore-scripts`).
+   포트는 환경 변수 `PORT`로 넘긴다(슬롯 a = 8801, 8802 …). 이 값은 권위 서버 시제품 기준이다. 최종 서버의 시작 명령·옵션이 다르면 `"-var=service_command=..."`로 바꾼다. 의존성 설치 명령은 `install_command`(기본 `npm --prefix server ci --omit=dev --ignore-scripts`).
 3. 게임 서버가 `/healthz`(정상이면 200)와 `/metrics`(Prometheus 글자, `skala_rooms`·`skala_players`·`skala_connections`·`skala_tick_ms{q="0.95"}`)를 내야 배포·지표가 동작한다.
 4. 준비물: AWS CLI v2, Session Manager 플러그인, Terraform 1.9 이상, GitHub CLI(`gh`). README의 "준비"를 먼저 끝낸다.
    ```powershell
@@ -122,12 +122,12 @@ git push origin game-server-v1.0.0
 
 ```powershell
 terraform -chdir=infra/aws init
-terraform -chdir=infra/aws plan -out=launch.tfplan -var='domain=<도메인>' -var='budget_email=<메일>' -var='repo_ref=game-server-v1.0.0'
+terraform -chdir=infra/aws plan "-out=launch.tfplan" "-var=domain=<도메인>" "-var=budget_email=<메일>" "-var=repo_ref=game-server-v1.0.0"
 terraform -chdir=infra/aws apply launch.tfplan
 terraform -chdir=infra/aws output
 ```
 
-- `infra/aws/static`을 먼저 apply했다면 plan에 `-var='github_oidc_provider_arn=<그 OIDC 공급자 ARN>'`을 더한다(계정에 하나만 만들 수 있다).
+- `infra/aws/static`을 먼저 apply했다면 plan에 `"-var=github_oidc_provider_arn=<그 OIDC 공급자 ARN>"`을 더한다(계정에 하나만 만들 수 있다).
 - plan 결과에서 `aws_instance.game`, `aws_iam_role.game_deploy`, `aws_ssm_document.deploy`, 경보 `tick_p95`·`healthz`가 만들어지는지 본다.
 - 성공하면 `Apply complete!`와 함께 `public_ip`, `instance_id`, `deploy_role_arn`, `deploy_document_name`, `game_server_url`이 나온다. 메모해 둔다(비밀 아님).
 - 이미 서버가 있는 상태에서 apply하면 user-data가 바뀌어 **서버가 새로 만들어진다**(`instance_id`가 바뀐다. 4.5의 변수도 고친다). 사람이 없는 시간에 한다.
@@ -218,7 +218,7 @@ aws cloudwatch describe-alarms --region ap-northeast-2 --alarm-name-prefix warho
 |---|---|---|
 | Actions가 초록인데 `Game server deployment skipped` | GitHub 변수 세 개 중 하나가 없다 | 4.5 |
 | `Run this from a game-server-v* tag` | 브랜치에서 수동 실행했다 | Run workflow에서 Use workflow from → Tags → 태그 선택 |
-| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | 태그 이름이 `game-server-v`로 시작하지 않음, 저장소 이름이 `github_repository`와 다름, OIDC 공급자 없음 | 태그 이름 확인, `-var='github_repository=소유자/이름'`으로 apply |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | 태그 이름이 `game-server-v`로 시작하지 않음, 저장소 이름이 `github_repository`와 다름, OIDC 공급자 없음 | 태그 이름 확인, `"-var=github_repository=소유자/이름"`으로 apply |
 | `AccessDeniedException ... ssm:SendCommand` | `GAME_SERVER_INSTANCE_ID`·`GAME_SERVER_DEPLOY_DOCUMENT`가 terraform output과 다름(서버를 새로 만든 뒤 흔함) | `terraform output`으로 다시 넣기 |
 | `InvalidInstanceId` 또는 상태 `Undeliverable` | 서버가 꺼졌거나 SSM 에이전트가 연결 안 됨 | 콘솔 EC2 상태 확인, Systems Manager → Fleet Manager에 서버가 Online인지 |
 | 로그에 `비밀 값을 읽지 못했습니다` / `SSM Parameter Store에 없는 값` | 4.1을 안 했거나 이름 오타 | 4.1, `terraform output secret_parameter_names`와 이름 비교 |
@@ -229,7 +229,7 @@ aws cloudwatch describe-alarms --region ap-northeast-2 --alarm-name-prefix warho
 | 바깥 `/healthz`만 실패, 서버 안 `curl 127.0.0.1:8801/healthz`는 성공 | DNS 미전파, 인증서 발급 실패 | DNS 확인 후 `sudo systemctl restart caddy`, `journalctl -u caddy` |
 | `healthz` 경보 ALARM | 받는 슬롯 프로그램 중 하나가 200이 아니거나, Caddy가 죽었거나, 지표 수집기가 멈춤 | `systemctl status 'fps-game@*' caddy fps-metrics.timer`, `journalctl -u fps-metrics -n 20` |
 | `tick-p95` 경보 ALARM | 한 프로그램에 방·사람이 많아 1/30초 안에 계산을 못 한다 | 사람이 몰린 시간인지 확인. 길어지면 더 큰 인스턴스(`instance_type`)나 서버 쪽 방 수 제한을 검토 |
-| apply 때 `EntityAlreadyExists ... oidc-provider` | 계정에 GitHub OIDC 공급자가 이미 있다 | `-var='github_oidc_provider_arn=<ARN>'` (IAM → Identity providers에서 확인) |
+| apply 때 `EntityAlreadyExists ... oidc-provider` | 계정에 GitHub OIDC 공급자가 이미 있다 | `"-var=github_oidc_provider_arn=<ARN>"` (IAM → Identity providers에서 확인) |
 
 ## 7. 무엇이 어디에 있나
 
