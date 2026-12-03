@@ -21,7 +21,8 @@ crons = ["*/10 * * * *"]
 [vars]
 # 브라우저 Origin 허용 목록(중계 서버와 같은 규칙, ':*'는 모든 포트). 게임 주소를 도메인으로 옮기면 여기에 더한다
 # https://*.game-files.crazygames.com = CrazyGames에 올린 게임 파일이 열리는 주소(docs/PORTAL.md)
-ALLOWED_ORIGINS = "https://jungmk0720.github.io,https://*.game-files.crazygames.com,http://localhost:*,http://127.0.0.1:*,https://warhop.minkyulabs.com,https://warhop-admin.minkyulabs.com"
+# https://html.itch.zone · https://html-classic.itch.zone = itch.io에 올린 HTML5 게임이 열리는 주소(docs/ITCH_SOP.md)
+ALLOWED_ORIGINS = "https://jungmk0720.github.io,https://*.game-files.crazygames.com,https://html.itch.zone,https://html-classic.itch.zone,http://localhost:*,http://127.0.0.1:*,https://warhop.minkyulabs.com,https://warhop-admin.minkyulabs.com"
 SUPABASE_URL = "https://zqlsrkxxibfnsfahkogn.supabase.co"
 # 운영 콘솔(admin/)의 주소. POST /admin/notice는 이 Origin에서 온 요청만 받는다(ALLOWED_ORIGINS에도 같은 주소가 있어야 CORS가 열린다). docs/ADMIN_CONSOLE_SOP.md
 ADMIN_ORIGINS = "https://warhop-admin.minkyulabs.com"

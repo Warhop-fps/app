@@ -61,6 +61,12 @@
 
 ### CrazyGames 안에서 숨기는 것
 
+포털 제출본은 CrazyGames와 itch.io 두 가지다(`npm run build:crazygames`, `npm run build:itch`). 둘 다 `js/config.js`에 `portal.noPay = true`가 들어가 `platform.noPay`가 켜지고, 아래 결제·코인 항목이 모두 숨는다. itch.io 올리기는 `docs/ITCH_SOP.md`.
+
+- 코인 전용 물건(정의에 `coinOnly: true`)은 상점·무기고·장비 고르기에서 숨는다. 예전 계정이 이미 가진 것만 보이고 장착은 그대로 된다(`shownInShop`, `js/account/economy.js`).
+- 계정(`js/account/online.js`)은 noPay면 결제 주문·환불·코인 사기 요청을 서버에 보내지 않는다.
+- 개인정보 처리방침의 `<!-- pay -->` 구간을 빼고 `<!--portal …-->` 문단을 꺼낸다. 사람이 읽는 파일(html·css·json·txt)에 결제 문구가 남으면 빌드가 실패한다.
+
 - 상점의 코인 충전 탭·주문 내역과 물건별 코인 구매 단추(토스 결제는 외부 결제이고 iframe에서 깨진다). 포인트 구매는 그대로.
 - 닉네임 화면의 "다른 기기에서 불러오기", 마이페이지의 구글·카카오 계정 연결(외부 로그인). 기기 토큰 계정은 그대로 동작한다.
 - 일시정지·설정의 전체 화면 단추와 전체 화면 자동 켜기.
@@ -82,6 +88,7 @@ CrazyGames에 파일을 올리면 게임의 Origin이 `https://<게임>.game-fil
 
 - `server/relay/src/rules.js` `DEFAULT_ORIGINS`, `server/relay/wrangler.toml`, `server/api/wrangler.toml`의 `ALLOWED_ORIGINS`에 `https://*.game-files.crazygames.com`.
 - 규칙(`originAllowed`, 두 서버 같음): `://*.`이 있으면 그 도메인의 하위 도메인만, 같은 scheme, 기본 포트만. `https://www.crazygames.com`처럼 게임 파일 주소가 아닌 곳은 허용하지 않는다.
+- itch.io: 같은 세 곳에 `https://html.itch.zone`, `https://html-classic.itch.zone`(정확한 주소, 하위 도메인 규칙 아님). itch는 zip을 자기 주소에서 열므로 `_headers`의 `frame-ancestors`는 바꿀 것이 없다.
 - Supabase는 CORS를 막지 않으므로 바꿀 것이 없다.
 - `_headers`의 `frame-ancestors`는 이미 `*.crazygames.com`·`crazygames.com`·`capacitor://app.crazygames.com`을 허용한다(우리 도메인을 iframe으로 제출할 때만 필요). 문서는 앱 하위 도메인까지 덮는 `capacitor://*.crazygames.com`을 권하므로 iframe 방식으로 가면 그 값으로 바꾼다.
 - 게임 CSP(`index.html` meta와 `_headers`): `script-src`에 `https://sdk.crazygames.com`, `connect-src`에 `https://cza.crazygames.com`(SDK 통계), `img-src`에 `https://images.crazygames.com`(SDK 배너 그림).
@@ -89,7 +96,7 @@ CrazyGames에 파일을 올리면 게임의 Origin이 `https://<게임>.game-fil
 **소유자 단계(배포는 아직 안 했다):**
 1. `cd server/relay && npx wrangler deploy` — 새 `ALLOWED_ORIGINS`와 하위 도메인 규칙이 들어간다.
 2. `cd server/api && npx wrangler deploy` — 같은 규칙. 결제는 포털에서 숨기지만 로그인 교환·저장 API의 Origin 검사가 같은 함수를 쓴다.
-3. 대시보드에서 `ALLOWED_ORIGINS`를 따로 덮어쓴 적이 있으면 그 값에도 `https://*.game-files.crazygames.com`을 더한다.
+3. 대시보드에서 `ALLOWED_ORIGINS`를 따로 덮어쓴 적이 있으면 그 값에도 `https://*.game-files.crazygames.com`, `https://html.itch.zone`, `https://html-classic.itch.zone`을 더한다.
 4. Pages 배포(우리 도메인): 새 CSP가 담긴 `index.html`·`_headers`를 평소처럼 배포한다.
 5. 확인: CrazyGames 미리보기에서 로비 접속·방 만들기·채팅, 브라우저 콘솔에 `origin_not_allowed`·CSP 오류가 없는지.
 

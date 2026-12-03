@@ -45,8 +45,8 @@ const BANNED_RE = new RegExp(BANNED_WORDS.join('|'), 'gi');
 
 const LOCAL_TOOL_DIR = `.${BANNED_WORDS[0]}`;   // git에서 제외된 개발 도구 설정 폴더
 // .wrangler = wrangler dev가 server/relay 안에 만드는 로컬 상태·임시 번들(.gitignore)
-// dist·dist-crazygames = tools/build-site.mjs의 배포 산출물(.gitignore). 묶음(js/b/)은 축소된 코드라 머리말이 없다
-const HEADER_SKIP_DIRS = new Set(['.git', LOCAL_TOOL_DIR, 'node_modules', '.wrangler', 'audio', 'dist', 'dist-crazygames', 'dist-admin']);
+// dist·dist-crazygames·dist-itch·dist-admin = tools/build-site.mjs의 배포 산출물(.gitignore). 묶음(js/b/)은 축소된 코드라 머리말이 없다
+const HEADER_SKIP_DIRS = new Set(['.git', LOCAL_TOOL_DIR, 'node_modules', '.wrangler', 'audio', 'dist', 'dist-crazygames', 'dist-itch', 'dist-admin']);
 const SCAN_SKIP_DIRS = new Set(['.git', LOCAL_TOOL_DIR, 'node_modules', '.wrangler']);   // git을 못 쓸 때의 금지 단어 검사용
 const BINARY_EXT = new Set(['.bin', '.mp3', '.wav', '.ogg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.zip', '.pdf', '.glb']);
 

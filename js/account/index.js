@@ -63,7 +63,7 @@ import {
   normalizeProfile, normalizeStats, sameProfile, sameProgress, secretEntry
 } from './store.js';
 
-export { START_POINTS, coinPriceOf, isAvatarId, isEmoteId, matchReward, priceOf, quickRespawnCost } from './economy.js';
+export { START_POINTS, coinPriceOf, isAvatarId, isCoinOnly, shownInShop, isEmoteId, matchReward, priceOf, quickRespawnCost } from './economy.js';
 export { cleanNickname, nicknameKey, validateNickname } from './nickname.js';
 
 export const SAVE_DEBOUNCE_MS = 2000;
