@@ -26,6 +26,8 @@
  *                                   게임 서버가 서명한 경기 결과(match-result.js). 서버끼리만(Origin 있으면 403), GAME_RESULT_SECRET 없으면 404
  *   POST /admin/notice              { accessToken, kind, text?, ttl?, id? } → { ok, line } | { ok:false, error }
  *                                   운영 콘솔 전용(admin.js): ADMIN_ORIGINS만, 관리자(aal2) 토큰을 Supabase로 확인·기록한 뒤 공지 줄을 서명한다
+ *   POST /admin/spectate            { accessToken, hub? } → { ok, ticket, scope, exp } | { ok:false, error }
+ *                                   운영 콘솔 전용(admin.js): 확인·기록은 공지와 같고, 중계 서버의 방 목록 표나 방 하나의 몰래 관전 표를 서명한다
  */
 import * as admin from './admin.js';
 import * as auth from './auth.js';
@@ -140,6 +142,9 @@ export async function route(request, env, deps) {
       if (url.pathname === '/admin/notice') {
         // 운영 콘솔 전용. Origin 검사(ADMIN_ORIGINS)는 admin.notice가 한다. CORS 헤더는 ALLOWED_ORIGINS에 콘솔 주소가 있어야 붙는다
         return withCors(await admin.notice(await readJson(request, admin.ADMIN_BODY_LIMIT), ctx, origin));
+      }
+      if (url.pathname === '/admin/spectate') {
+        return withCors(await admin.spectate(await readJson(request, admin.ADMIN_BODY_LIMIT), ctx, origin));
       }
       const handler = Object.prototype.hasOwnProperty.call(POST_ROUTES, url.pathname) ? POST_ROUTES[url.pathname] : null;
       if (!handler) return withCors(json({ ok: false, error: 'not_found' }, 404));

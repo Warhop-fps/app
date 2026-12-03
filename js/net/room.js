@@ -26,6 +26,10 @@
  *  _hello 새로 온 사람 → 방장이 _meta로 응답 / _meta 방장 공지 / _pi 방장 핑(+전원 RTT표) / _po 퐁
  *  _me presence 즉시 패치 / _bye 퇴장 / _kick 강퇴(정원 초과) / _ka 방장 keepalive / _upok uplink 구독 확인
  *
+ * 운영자 몰래 관전(Room.spectate, 중계 서버만): 방 허브 이름(목록에서 받은 값, 비밀번호 방은 비밀 값까지)으로 듣기만 한다.
+ *   presence를 올리지 않고 아무것도 보내지 않으며(_push가 버린다) 방장이 되지 않는다. 방장은 presence에서 가장 이른 사람으로 짐작하고
+ *   방장 공지(_meta·_pi)를 보낸 사람을 그대로 따른다. 중계 서버도 숨은 관전자의 송신을 모두 버린다(server/relay/src/hub.js).
+ *
  * 시계: NTP 방식. 퐁에 보낸 시각 t0(내 시계)을 싣고, 방장은 받은 시각 t1과 함께 다음 핑(t2)에 돌려준다.
  *   내가 핑을 받은 시각 t3 → offset = ((t1-t0) + (t2-t3)) / 2, delay = (t3-t0) - (t2-t1)
  *   최근 8개 중 delay가 가장 작은 표본을 쓴다(오차 ≤ delay/2).
@@ -54,6 +58,7 @@ export const ROOM_DEFAULTS = Object.freeze({
   pingWaitingMs: 10000,     // 대기 중 방장 핑 간격(프레임 비용 있음)
   pingPlayingMs: 4000,      // 경기 중 핑 간격(상태 프레임에 얹혀 가므로 사실상 공짜)
   helloTimeoutMs: 3000,     // 참가 시 방장 응답 대기
+  spectateJoinMs: 8000,     // 몰래 관전 참가 대기(표가 틀리면 답이 없다)
   queueTtlMs: 10000,        // 연결이 끊긴 동안 쌓인 메시지 보존 시간
   queueMax: 300,
   pingPresenceMinMs: 60000, // presence의 ping 값 갱신 최소 간격(실시간 값은 players()가 방장 RTT표로 제공)
@@ -64,6 +69,8 @@ const RESERVED_ME = new Set(['id', 'joinedAt', 'v', 'presence_ref']);
 const META_LOCKED = new Set(['roomId', 'hostId', 'term', 'net', 'hz']);
 const MAX_FRAME_CHARS = 80000; // 256KB 한도 대비 여유 (UTF-8 3바이트 문자 가정)
 const ROOM_ID_RE = /^[a-z0-9_-]{1,40}$/i;
+/** 관전할 방 허브 이름 → [전체, 방 id]. server/relay/src/rules.js ROOM_HUB_RE와 같다 */
+const SPECTATE_HUB_RE = /^skalafps:room:([A-Za-z0-9_-]{1,40})(?::[0-9a-f]{24})?$/;
 const EVENT_RE = /^[^_][\s\S]{0,63}$/;
 
 const nowMs = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
@@ -164,13 +171,40 @@ export class Room extends Emitter {
     }
   }
 
+  /**
+   * 운영자 몰래 관전(중계 서버만). hub = 방 허브 전체 이름. 소켓에는 미리 관전 표를 걸어 둔다(Net.spectateRoom).
+   * 듣기만 한다: presence·메시지를 보내지 않고 방장이 되지 않는다. 방에 아무도 없으면 ROOM_NOT_FOUND
+   */
+  static async spectate(net, hub, opts = {}) {
+    const m = SPECTATE_HUB_RE.exec(String(hub || ''));
+    if (!m) throw netError('BAD_ROOM_ID', t('net.badRoomId'));
+    const room = new Room(net, m[1], { ...opts, spectate: true, hub: m[0] });
+    room._meta.locked = m[0] !== ROOM_TOPIC_PREFIX + m[1];
+    try {
+      // 표가 틀리면 중계 서버가 연결을 거절해 참가 답이 오지 않는다. 일반 참가(15초)보다 빨리 포기한다
+      await room.ch.join({ timeoutMs: room.opt.spectateJoinMs });
+      await room._waitPresence(room.opt.helloTimeoutMs);
+      const ids = room._presenceIds();
+      if (!ids.length) throw netError('ROOM_NOT_FOUND', t('net.roomNotFound'));
+      if (!room._hostId || !ids.includes(room._hostId)) room._hostId = room._earliest(ids);
+      room._term = Math.max(room._term, 1);
+      room._markReady();
+      return room;
+    } catch (e) {
+      await room._abort();
+      throw e;
+    }
+  }
+
   constructor(net, roomId, opt = {}) {
     super();
     this.net = net;
     this.id = roomId;
     this.opt = { ...ROOM_DEFAULTS, ...((net.opts && net.opts.room) || {}), ...opt };
+    /** 운영자 몰래 관전: 듣기만 한다(Room.spectate) */
+    this._spectator = !!this.opt.spectate;
     // 비밀번호 방은 비밀 값(net/secret.js)을 채널 이름에 붙인다. 비밀번호를 모르면 같은 채널을 찾을 수 없다
-    this.topic = ROOM_TOPIC_PREFIX + roomId + (this.opt.secret ? ':' + this.opt.secret : '');
+    this.topic = this._spectator ? String(this.opt.hub) : ROOM_TOPIC_PREFIX + roomId + (this.opt.secret ? ':' + this.opt.secret : '');
     this._meId = net.me.id;
     this._my = { id: net.me.id, name: net.me.name, team: null, ready: false, joinedAt: 0, ping: 0, v: 1 };
     this._meta = { roomId, name: '', mapId: '', max: 8, status: 'waiting', topo: this.opt.topology, net: 'mesh', hz: 0 };
@@ -240,7 +274,10 @@ export class Room extends Emitter {
 
   get closed() { return this._closed; }
 
-  isHost() { return this._hostId === this._meId; }
+  isHost() { return !this._spectator && this._hostId === this._meId; }
+
+  /** 운영자 몰래 관전 중인가(듣기만 한다) */
+  get spectator() { return this._spectator; }
   hostId() { return this._hostId; }
 
   /** 방 시계(ms) — 방장 Date.now() 기준으로 맞춘 값. 라운드 타이머 등에 사용 */
@@ -295,7 +332,7 @@ export class Room extends Emitter {
 
   /** 내 presence 갱신(team, ready 등). 다른 사람에게는 즉시 패치 + presence(한도 내 병합) */
   updateMe(fields) {
-    if (this._closed || !fields || typeof fields !== 'object') return false;
+    if (this._closed || this._spectator || !fields || typeof fields !== 'object') return false;
     const patch = {};
     for (const [k, v] of Object.entries(fields)) {
       if (RESERVED_ME.has(k) || v === undefined) continue;
@@ -352,7 +389,7 @@ export class Room extends Emitter {
     const wasHost = this.isHost();
     // 남은 큐 + _bye를 한 프레임으로 즉시 송신(동기) — 페이지 종료 직전에도 나가도록
     try {
-      if (this.ch.state === 'joined') {
+      if (this.ch.state === 'joined' && !this._spectator) {
         const m = [];
         for (const e of this._q) if (!e.fin) m.push(e.to ? [e.event, e.payload, e.to] : [e.event, e.payload]);
         m.push(['_bye', 0]);
@@ -378,6 +415,7 @@ export class Room extends Emitter {
   }
 
   _push(event, payload, to, merge, fin) {
+    if (this._spectator) { this.stats.dropped++; return; }   // 관전자는 보내지 않는다
     const at = nowMs();
     if (merge) {
       const key = event + '\u0000' + (to || '');
@@ -594,6 +632,19 @@ export class Room extends Emitter {
     if (!p || typeof p !== 'object') return;
     const T = Math.max(0, p.term | 0);
     const cur = this._hostId;
+    if (this._spectator) {
+      // 관전자는 다투지 않는다: 방장이라고 알린 사람을 그대로 따른다
+      if (full && Array.isArray(p.roster)) {
+        this._roster = p.roster.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map((x) => [x[0], typeof x[1] === 'number' ? x[1] : 0]);
+      }
+      this._hostId = from;
+      this._term = Math.max(this._term, T);
+      this._hostConfirmed = true;
+      if (full) this._applyClaimData(p);
+      if (cur !== from) this._emitHost(cur, 'claim');
+      if (full) this._resolveMetaWaiters(true);
+      return;
+    }
     if (full && Array.isArray(p.roster)) {
       this._roster = p.roster.filter((x) => Array.isArray(x) && typeof x[0] === 'string').map((x) => [x[0], typeof x[1] === 'number' ? x[1] : 0]);
     }
@@ -923,7 +974,8 @@ export class Room extends Emitter {
 
   _candidate(now) {
     const ids = new Set(this.ch.presence.keys());
-    ids.add(this._meId);
+    if (!this._spectator) ids.add(this._meId);
+    else ids.delete(this._meId);
     let best = null;
     for (const id of ids) {
       if (id !== this._meId) {
@@ -944,6 +996,11 @@ export class Room extends Emitter {
     const cand = this._candidate(now);
     if (!cand) return;
     const prev = this._hostId;
+    if (this._spectator) {
+      // 관전자: 남은 사람 중 가장 이른 사람으로 짐작만 한다(term은 올리지 않는다). 진짜 방장이 알리면 _onClaim이 따른다
+      if (cand !== prev) { this._hostId = cand; this._hostConfirmed = false; this._electedAt = now; this._emitHost(prev, reason); }
+      return;
+    }
     const term = this._term + 1;
     if (cand === this._meId) { this._becomeHost(term, reason); return; }
     this._hostId = cand;
@@ -954,6 +1011,7 @@ export class Room extends Emitter {
   }
 
   _becomeHost(term, reason) {
+    if (this._spectator) return;
     const prev = this._hostId;
     this._hostId = this._meId;
     this._term = term;
@@ -1071,7 +1129,7 @@ export class Room extends Emitter {
 
   /** relay용 uplink 채널 참가/퇴장 */
   _syncUplinks() {
-    if (this._closed) return;
+    if (this._closed || this._spectator) return;
     const relay = this._meta.net === 'relay' && this._ready;
     const host = this.isHost();
     if (relay && !host) {
@@ -1178,6 +1236,11 @@ export class Room extends Emitter {
   _dispose() {
     if (this._closed) return;
     this._closed = true;
+    // 관전을 마쳤다: 소켓이 표를 잊게 한다(다음 연결은 일반 참가, 만료된 표로 다시 붙지 않는다)
+    if (this._spectator && this.net.socket && typeof this.net.socket.unwatch === 'function') {
+      const hub = this.topic;
+      Promise.resolve().then(() => this.net.socket.unwatch(hub));   // 채널 퇴장(phx_leave)을 먼저 보낸다
+    }
     clearInterval(this._tickTimer);
     clearTimeout(this._flushTimer);
     clearTimeout(this._graceTimer);

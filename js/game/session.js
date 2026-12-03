@@ -29,6 +29,9 @@
  *          개인전을 시작할 때 게임 서버 방에 먼저 붙고 'mx' prep에 eng:'s'·gr(서버 방 id)을 싣는다. 모두 같은 서버 방에 붙어 입력만 보내고,
  *          점수판·이벤트는 게임 서버 것을 방장 판정 때와 같은 길(onMatchData)로 받는다(js/game/serverlink.js). 방장 판정·히트 주장·상태 방송은 끈다.
  *          서버에 닿지 않으면 그 방은 방장 판정으로 돌아간다. 서버가 포인트를 넣는 사람(welcome.paid)은 브라우저가 포인트를 더하지 않는다(docs/SERVER.md 16절)
+ *   운영자 몰래 관전  spectate({ hub, ticket }): 운영 콘솔이 연 탭. 방 허브에 숨은 관전자로 붙어(net.spectateRoom, Room.spectate) 듣기만 한다.
+ *          방 사람들에게 보이지 않고 아무것도 보내지 않는다(Room과 중계 서버가 둘 다 막는다). 경기에 늦게 들어온 사람처럼 방장 스냅샷으로 합류하고
+ *          출격하지 않으며 world.setObserver로 살아 있는 모두를 따라가며 본다. 채팅·기록·포인트·게임 서버 경기는 하지 않는다. 나가면 메뉴로
  *
  * 계약서: js/game/SESSION_API.md
  */
@@ -84,6 +87,8 @@ export const relayRoomNote = (max) => t('room.relayNote', { max });
 /** 채팅 도배 막기: 내가 보내는 것은 5초에 4줄까지(넘으면 안내만), 받는 것은 한 사람당 5초에 6줄까지(고친 클라이언트 대비) */
 export const CHAT_LIMIT = Object.freeze({ windowMs: 5000, send: 4, receive: 6 });
 const CHAT_SLOW = t('room.chatSlow');
+/** 관전 연결이 이만큼 다시 붙지 못하면 관전을 마친다(표가 만료돼 거절되는 경우) */
+const WATCH_LOST_MS = 20000;
 /** 레이 판정에서 움직이는 지형(engine/movers.js)을 빼는 옵션 */
 const STATIC_ONLY = Object.freeze({ filter: (c) => !c.dynamic });
 const TEAM_CHAT_NO_TEAM = t('room.teamChatNoTeam');
@@ -627,6 +632,8 @@ export function createSession(options = {}) {
   let roomEngine = null;          // (방장) 이 방의 판정 엔진 'server' | 'host' | null(아직 모름 = 방장 판정)
   let engineAsking = null;
   let serverOpening = null;       // 게임 서버 방에 붙는 중인 경기 id
+  let spectating = false;         // 운영자 몰래 관전 중(spectate)
+  let watchLostTimer = null;      // 관전 연결이 다시 붙지 못하면 관전을 마친다(watchLostCheck)
   const serverFailed = new Set(); // 붙지 못한 경기 id(같은 prep 알림이 다시 와도 다시 붙지 않는다)
   const gsConfig = () => o.config || globalThis.SKALA_CONFIG || {};
 
@@ -780,6 +787,78 @@ export function createSession(options = {}) {
       if (act) act();
     }
     return api;
+  }
+
+  /**
+   * 운영자 몰래 관전(운영 콘솔이 연 탭, js/game/index.js). req = { hub: 방 허브 전체 이름, ticket: 관전 표 }.
+   * 로비를 구독하지 않고 그 방에 숨은 관전자로 바로 붙는다. 실패하면 로비 화면에 사유를 띄운다
+   */
+  async function spectate(req) {
+    if (disposed || (phase !== 'idle' && phase !== 'closed')) return api;
+    const hub = String((req && req.hub) || '');
+    const ticket = String((req && req.ticket) || '');
+    spectating = true;
+    phase = 'connecting';
+    lobbyError = null; lobbyNotice = t('room.watch.connecting');
+    U('show', 'lobby', { rooms: [], loading: true, error: null, notice: lobbyNotice, joining: null, name: playerName });
+    screen('lobby');
+    try {
+      await ensureNet();
+      if (disposed) return api;
+      if (!net || typeof net.spectateRoom !== 'function') { const e = new Error('spectate unavailable'); e.code = 'NO_CONFIG'; throw e; }   // i18n-ok: 화면에는 code로 고른 글자가 나간다
+      const r = await net.spectateRoom(hub, ticket);
+      if (disposed) { try { await r.leave(); } catch (_) { /* noop */ } return api; }
+      await attachRoom(r);
+    } catch (e) {
+      if (disposed) return api;
+      spectating = false;
+      phase = 'lobby';
+      lobbyNotice = null;
+      // 표가 거절되면 중계 서버가 연결을 받지 않아 참가가 시간 초과로 끝난다(브라우저는 403을 따로 알려 주지 않는다)
+      lobbyError = e && (e.code === 'JOIN_TIMEOUT' || e.code === 'BAD_TICKET') ? t('room.watch.denied') : t('room.watch.failed', { reason: errorText(e) });
+      U('update', 'lobby', { loading: false, error: lobbyError, notice: null, joining: null });
+    }
+    return api;
+  }
+
+  /**
+   * 관전 연결이 끊겨 다시 붙지 못한다(표는 10분만 써서, 중계 서버 재배포 등으로 끊긴 뒤에는 거절된다).
+   * 끝없이 '다시 연결 중'에 머물지 않게 잠시 기다려 보고 관전을 마친 뒤 다시 [관전]을 누르라고 알린다
+   */
+  function watchLostCheck(state) {
+    clearTimeout(watchLostTimer);
+    watchLostTimer = null;
+    if (state !== 'reconnecting') return;
+    watchLostTimer = setTimeout(() => {
+      watchLostTimer = null;
+      if (!spectating || !room) return;
+      endSpectate(room).then(() => {
+        if (disposed) return;
+        // 관전 시작이 거절될 때와 같은 화면(로비 자리에 사유)
+        phase = 'lobby';
+        lobbyNotice = null;
+        lobbyError = t('room.watch.denied');
+        U('show', 'lobby', { rooms: [], loading: false, error: lobbyError, notice: null, joining: null, name: playerName });
+        screen('lobby');
+      }, (err) => report(err, 'spectate lost'));
+    }, WATCH_LOST_MS);
+  }
+
+  /** 관전을 마치고 메뉴로(관전 탭은 일반 로비로 가지 않는다) */
+  async function endSpectate(r) {
+    clearTimeout(watchLostTimer);
+    watchLostTimer = null;
+    leaving = true;
+    teardownMatch();
+    detachRoom();
+    if (r) { try { await r.leave(); } catch (e) { report(e, 'room.leave'); } }
+    leaving = false;
+    spectating = false;
+    if (disposed) return;
+    phase = 'idle';
+    const heard = emit('exit', {});
+    if (coreScreens) coreScreen('menu');
+    else if (!heard) U('show', 'menu');
   }
 
   /** 로비로. error = 실패 안내(⚠️ + 다시 시도), notice = 알림(자리 비움으로 방이 닫힘 등. 다시 시도 없이) */
@@ -960,7 +1039,7 @@ export function createSession(options = {}) {
     }
     if (playerName && r.me && r.me.name !== playerName) fix.name = playerName;   // 연결 뒤 바뀐 닉네임
     if (!r.me || r.me.av !== myAvatar()) fix.av = myAvatar();                     // 내 캐릭터(팀 배정과 같은 presence 갱신에 싣는다)
-    if (Object.keys(fix).length) r.updateMe(fix);
+    if (Object.keys(fix).length && !spectating) r.updateMe(fix);
     pushChat({
       system: true,
       text: r.isHost()
@@ -972,6 +1051,7 @@ export function createSession(options = {}) {
           ? t('room.joinedFfa', { room: r.meta.name || t('room.roomFallback'), rule: loc(RULESETS[lastRuleset], 'name'), k: lastKills })
           : t('room.joined', { room: r.meta.name || t('room.roomFallback'), rule: loc(RULESETS[lastRuleset], 'name'), mode: MODE_LABEL[lastMode] }))
     }, false);
+    if (spectating) pushChat({ system: true, text: t('room.watch.note') }, false);
     idleReset();
     prevHost = null;
     rosterSig = rosterSigOf(list);
@@ -1183,6 +1263,7 @@ export function createSession(options = {}) {
 
   function onClosed(info) {
     if (leaving || !room) return;
+    if (spectating) { endSpectate(null); return; }   // 관전하던 방이 닫혔다 → 메뉴로
     const reason = String((info && info.reason) || '');
     teardownMatch();
     detachRoom();
@@ -1191,6 +1272,7 @@ export function createSession(options = {}) {
 
   function onRoomConnection(e) {
     if (!e) return;
+    if (spectating) watchLostCheck(e.state);
     if (e.state === 'reconnecting') {
       if (phase === 'match') W('setHint', t('room.reconnecting'));
       else pushChat({ system: true, text: t('room.reconnecting') });
@@ -1348,6 +1430,7 @@ export function createSession(options = {}) {
    */
   function sendChat(text, scope) {
     if (!room || !sync || !platform.chatAllowed) return;   // 포털이 채팅을 끄면 보내지 않는다
+    if (spectating) { pushChat({ system: true, text: t('room.watch.readOnly') }); return; }   // 관전자는 읽기만
     const msg = maskProfanity(cleanText(text, 120));
     if (!msg) return;
     const teamOnly = scope === 'team' && teamChatOk();
@@ -1384,6 +1467,7 @@ export function createSession(options = {}) {
   /** 방에서 나가 로비로. note가 있으면 로비에 그 안내를 띄운다(자리 비움으로 닫힌 방 등) */
   async function leaveRoom(note = null) {
     const notice = typeof note === 'string' && note ? note : null;
+    if (spectating) { await endSpectate(room); return; }
     if (!room) { if (phase !== 'lobby' && net) enterLobby(null, notice); return; }
     const r = room;
     leaving = true;
@@ -1919,6 +2003,8 @@ export function createSession(options = {}) {
       const mapId = cleanText(p.map, 32) || room.meta.mapId || o.mapId;
       // 서버 판정 경기: 같은 게임 서버 방(gr)에 붙는다. 방장은 경기 중 3초마다 다시 알린다(늦게 들어온 사람)
       if (p.eng === 's') {
+        // 관전 탭은 게임 서버 방에 붙지 않는다(붙으면 그 서버에 참가자로 들어간다)
+        if (spectating) { if (!serverFailed.has(p.mid)) { serverFailed.add(p.mid); pushChat({ system: true, text: t('room.watch.server') }); } return; }
         if (typeof p.gr !== 'string' || !/^[a-z0-9]{1,16}$/.test(p.gr) || serverFailed.has(p.mid) || serverOpening) return;
         openServerMatch({ mid: p.mid, mapId, ruleset: p.rs, gr: p.gr, create: false }).then((ok) => {
           if (ok || disposed) return;
@@ -2186,6 +2272,7 @@ export function createSession(options = {}) {
     c.mapName = (res && res.mapName) || '';
     c.mapData = (res && res.data) || null;
     W('setMode', c.mode);
+    if (spectating) W('setObserver', true);   // 출격하지 않고 살아 있는 사람 모두를 따라가며 본다
     if (isZombieMode(c.mode)) startHordeClient(c);   // FFA면 모든 액터가 적, 폭파 미션이면 폭탄 화면(loadMap이 'team'으로 되돌리므로 로드 뒤에)
     W('setControlsEnabled', true);
     // 경기 채팅: HUD와 함께 보이고(loadMap이 HUD를 띄운 뒤), 휴대폰 채팅 버튼을 켠다. 줄은 enterMatch에서 비웠다. 포털이 채팅을 끄면 띄우지 않는다
@@ -2389,7 +2476,8 @@ export function createSession(options = {}) {
     c.horde.apply(hv, evs, now());
     if (current !== c) return;
     c.localAlive = !!(vp && vp.alive) && !!world.localAlive;
-    if (!vp || !vp.spawned) W('setHint', t('room.spectateStage')); else W('setHint', '');
+    if (spectating) W('setHint', t('room.watch.hint'));
+    else if (!vp || !vp.spawned) W('setHint', t('room.spectateStage')); else W('setHint', '');
     placeActors(c.view, null);
     // 일어난 동료(놓친 spawn 이벤트): 쓰러진 표시를 거둔다
     for (const p of c.view.players) { const a = actors.get(p.id); if (a && a.dead && p.alive) a.dead = false; }
@@ -2483,7 +2571,7 @@ export function createSession(options = {}) {
     W('reset');
     call(ui.killfeed, 'clear');
     if (c.playing) spawnMe((spawns && spawns[me]) || fallbackSpawn(c, v));
-    else { c.localAlive = false; W('setHint', t('room.spectateRound')); }
+    else { c.localAlive = false; W('setHint', spectating ? t('room.watch.hint') : t('room.spectateRound')); }
     placeActors(v, spawns);
     const score = (ev && ev.score) || (v && v.score) || { owner: 0, charterer: 0 };
     const mp = matchPointTeams(score, v && v.rules);
@@ -2506,6 +2594,7 @@ export function createSession(options = {}) {
 
   function spawnMe(sp) {
     const c = current;
+    if (spectating) return;   // 운영자 관전: 출격하지 않는다
     W('spawnLocal', { id: me, name: myName(), team: c.team, spawn: { ...sp }, loadout: c.pick });
     c.localAlive = true;
     c.localHp = (c.view && c.view.rules && c.view.rules.hp) || DEFAULT_RULES.hp;
@@ -3050,6 +3139,7 @@ export function createSession(options = {}) {
    */
   function recordResult(c, v, ev) {
     const a = account();
+    if (spectating) return null;   // 관전자는 기록·포인트가 없다
     if (!a || typeof a.recordMatch !== 'function' || c.startedAt == null || recordedMids.has(c.mid)) return null;
     const summary = matchSummary({
       view: v, event: ev, me, mode: c.mode, ruleset: c.ruleset, mapId: c.mapId, team: c.team,
@@ -3464,6 +3554,7 @@ export function createSession(options = {}) {
       try { const p = ctx.setScreen('menu'); if (p && p.catch) p.catch(() => {}); } catch (_) { /* noop */ }
     }
     disposed = true;
+    clearTimeout(watchLostTimer);
     teardownMatch();
     unsubscribeLobby();
     for (const f of uiOffs.splice(0)) safeOff(f);
@@ -3487,6 +3578,8 @@ export function createSession(options = {}) {
 
   const api = {
     open,
+    /** 운영자 몰래 관전: { hub, ticket }(운영 콘솔이 연 탭) */
+    spectate,
     dispose,
     /** 방에서 나가 로비로 */
     leave: leaveRoom,
@@ -3515,6 +3608,8 @@ export function createSession(options = {}) {
     get sync() { return sync; },
     get me() { return me; },
     get isHost() { return !!(room && room.isHost()); },
+    /** 운영자 몰래 관전 중인가 */
+    get spectating() { return spectating; },
     /** 방장일 때 돌리는 경기 객체(match.js 또는 restoreMatch) */
     get match() { return hm ? hm.m : null; },
     /** 마지막으로 반영한 경기 상태(applySnapshot 모양) */

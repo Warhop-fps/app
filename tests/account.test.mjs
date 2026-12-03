@@ -2295,7 +2295,7 @@ describe('supabase/schema.sql', () => {
     assert.ok(!/create\s+table\s+(?!if not exists)/i.test(code));
     assert.ok(!/create\s+function/i.test(code), '함수는 create or replace만 쓴다');
     assert.ok(!/create\s+(unique\s+)?index\s+(?!if not exists)/i.test(code));
-    assert.ok(!/\bdrop\s+(?!function if exists )/i.test(code), '데이터를 지우는 문장이 없다(인자가 바뀐 함수만 지우고 다시 만든다)');
+    assert.ok(!/\bdrop\s+(?!function if exists |constraint if exists )/i.test(code), '데이터를 지우는 문장이 없다(인자가 바뀐 함수, 다시 거는 check 제약만 지운다)');
     assert.ok(!/\b(truncate|delete from)\b/i.test(code));
     assert.match(code, /create extension if not exists pgcrypto with schema extensions;/);
     assert.equal((code.match(/\$\$/g) || []).length % 2, 0, '$$ 짝이 맞는다');

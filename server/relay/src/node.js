@@ -14,6 +14,8 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { Hub } from './hub.js';
+import { RoomRegistry } from './registry.js';
+import { SPECTATE, adminCors, checkRoomsAuth, checkWatch } from './admin.js';
 import { DEFAULT_ORIGINS, HEARTBEAT_REQUEST, HEARTBEAT_RESPONSE, LIMITS, originAllowed, parseHub } from './rules.js';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -47,14 +49,27 @@ function decodeFrame(buf) {
 }
 
 /**
- * @param {{ port?: number, host?: string, origins?: string, limits?: object, now?: () => number, sweepMs?: number, log?: (line: object) => void }} [opts]
- * @returns {Promise<{ url, port, hubs: Map, stats, dropAll(): void, close(): Promise<void> }>}
+ * @param {{ port?: number, host?: string, origins?: string, limits?: object, now?: () => number, sweepMs?: number, log?: (line: object) => void,
+ *           spectateKey?: string }} [opts]
+ *   spectateKey: 운영자 관전 표를 확인하는 공개 열쇠(Worker의 SPECTATE_PUBLIC_KEY). 비우면 관전·방 목록이 꺼진다
+ * @returns {Promise<{ url, port, hubs: Map, registry: RoomRegistry, stats, dropAll(): void, close(): Promise<void> }>}
  *   dropAll: 모든 WebSocket을 서버 쪽에서 끊는다(네트워크가 잠깐 끊긴 상황, QA용)
  */
-export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAULT_ORIGINS, limits = LIMITS, now = () => Date.now(), sweepMs = 15000, log = () => {} } = {}) {
+export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAULT_ORIGINS, limits = LIMITS, now = () => Date.now(), sweepMs = 15000, log = () => {}, spectateKey = '' } = {}) {
   const hubs = new Map();   // 허브 이름 -> Hub
   const sockets = new Set();
-  const stats = { connections: 0, rejected: 0 };
+  const stats = { connections: 0, rejected: 0, spectators: 0 };
+  const registry = new RoomRegistry({ now });
+  const reported = new Map();   // 허브 이름 -> 마지막으로 알린 hub.rev
+
+  /** Worker의 RelayHub._report와 같다: 인원·방 메타가 바뀌면 목록에 알리고, 비면 지운다 */
+  const report = (hub, force = false) => {
+    if (hub.kind !== 'room') return;
+    if (!force && reported.get(hub.name) === hub.rev) return;
+    reported.set(hub.name, hub.rev);
+    const info = hub.roomInfo();
+    if (info) registry.report(info); else registry.remove(hub.name);
+  };
 
   const hubFor = (name) => {
     let hub = hubs.get(name);
@@ -64,12 +79,35 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
 
   const server = createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://relay');
+    if (url.pathname === '/admin/rooms') {
+      // Worker adminRooms와 같다: 방 목록 표를 확인한 뒤에만 목록을 준다
+      const origin = req.headers.origin || '';
+      const okOrigin = !origin || originAllowed(origin, origins);
+      const cors = adminCors(origin, okOrigin && !!origin);
+      const send = (status, body) => {
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors, 'access-control-allow-origin': cors['access-control-allow-origin'] || 'null' });
+        res.end(body == null ? '' : JSON.stringify(body));
+      };
+      if (!okOrigin) { send(403, { ok: false, error: 'origin_not_allowed' }); return; }
+      if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
+      if (req.method !== 'GET') { send(405, { ok: false, error: 'method_not_allowed' }); return; }
+      checkRoomsAuth(req.headers.authorization, spectateKey, now()).then((auth) => {
+        if (!auth.ok) { send(auth.reason === 'not_configured' ? 503 : 403, { ok: false, error: auth.reason === 'not_configured' ? 'not_configured' : 'forbidden' }); return; }
+        send(200, { ok: true, rooms: registry.list(), now: now() });
+      }, () => send(500, { ok: false, error: 'internal' }));
+      return;
+    }
     const ok = url.pathname === '/' || url.pathname === '/health';
     res.writeHead(ok ? 200 : 404, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
     res.end(JSON.stringify(ok ? { ok: true, service: 'skala-relay-node' } : { ok: false, error: 'not_found' }));
   });
 
   server.on('upgrade', (req, socket) => {
+    socket.on('error', () => socket.destroy());
+    upgrade(req, socket).catch(() => { try { socket.destroy(); } catch (_) { /* 이미 닫힘 */ } });
+  });
+
+  async function upgrade(req, socket) {
     const deny = (status, text) => { stats.rejected++; try { socket.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch (_) { socket.destroy(); } };
     const url = new URL(req.url || '/', 'http://relay');
     const key = req.headers['sec-websocket-key'];
@@ -77,12 +115,19 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
     if (!originAllowed(req.headers.origin, origins)) { deny(403, 'Forbidden'); return; }
     const info = parseHub(url.searchParams.get('hub'));
     if (!info) { deny(400, 'Bad Request'); return; }
+    // 관전 표시가 있으면 표가 맞아야만 받는다(Worker fetch와 같다)
+    const watch = await checkWatch(req.headers['sec-websocket-protocol'], info.name, spectateKey, now());
+    if (watch.asked && !watch.ok) { deny(403, 'Forbidden'); return; }
+    const hidden = watch.asked;
+    if (socket.destroyed) return;
     const hub = hubFor(info.name);
-    if (!hub.canAccept()) { deny(503, 'Service Unavailable'); return; }
+    if (!hub.canAccept({ hidden })) { deny(503, 'Service Unavailable'); return; }
     const accept = createHash('sha1').update(key + WS_GUID).digest('base64');
-    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    const proto = hidden ? `Sec-WebSocket-Protocol: ${SPECTATE.PROTOCOL}\r\n` : '';
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n${proto}\r\n`);
     socket.setNoDelay(true);
     stats.connections++;
+    if (hidden) stats.spectators++;
     sockets.add(socket);
 
     let closed = false;
@@ -98,11 +143,12 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
       },
       save() { /* Node 어댑터는 잠들지 않으므로 남길 필요가 없다 */ }
     };
-    hub.attach(conn);
+    hub.attach(conn, null, { hidden });
     const gone = () => {
       sockets.delete(socket);
       closed = true;
       hub.detach(conn);
+      report(hub);
     };
 
     let buf = Buffer.alloc(0);
@@ -129,16 +175,18 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
         // Durable Object의 setWebSocketAutoResponse와 같다: 정해진 하트비트에는 허브를 거치지 않고 답한다
         if (text === HEARTBEAT_REQUEST) { conn.send(HEARTBEAT_RESPONSE); hub.touch(conn); continue; }
         hub.receive(conn, text);
+        report(hub);
       }
     });
     socket.on('close', gone);
     socket.on('error', gone);
-  });
+  }
 
   const sweepTimer = setInterval(() => {
     for (const [name, hub] of hubs) {
       hub.sweep();
-      if (!hub.size) hubs.delete(name);   // 빈 허브는 버린다(Durable Object가 잠드는 것과 같다)
+      report(hub, true);
+      if (!hub.size) { hubs.delete(name); reported.delete(name); }   // 빈 허브는 버린다(Durable Object가 잠드는 것과 같다)
     }
   }, sweepMs);
   if (sweepTimer.unref) sweepTimer.unref();
@@ -149,6 +197,7 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
     url: `http://${host}:${actual}`,
     port: actual,
     hubs,
+    registry,
     stats,
     dropAll() { for (const s of [...sockets]) s.destroy(); },
     close() {
@@ -164,10 +213,11 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
 }
 
 function parseArgs(argv) {
-  const o = { port: 8788, host: '127.0.0.1' };
+  const o = { port: 8788, host: '127.0.0.1', spectateKey: process.env.SPECTATE_PUBLIC_KEY || '' };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--port') o.port = Number(argv[++i]);
     else if (argv[i] === '--host') o.host = String(argv[++i]);
+    else if (argv[i] === '--spectate-key') o.spectateKey = String(argv[++i]);
     else throw new Error('모르는 옵션: ' + argv[i]);
   }
   return o;

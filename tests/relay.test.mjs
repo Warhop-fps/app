@@ -193,7 +193,7 @@ describe('중계 허브', () => {
     a.take();
     hub.receive(b, untrackText());
     assert.ok(a.of('presence_diff')[0].payload.leaves.pb);
-    assert.deepEqual(hub.counts(), { conns: 2, members: 2, tracked: 1 });
+    assert.deepEqual(hub.counts(), { conns: 2, members: 2, tracked: 1, hidden: 0 });
   });
 
   test('broadcast: 보낸 사람 빼고 모두에게, self면 자기도 받는다', () => {
@@ -337,7 +337,7 @@ describe('중계 허브', () => {
     assert.ok(hub.attach(a, savedA) && hub.attach(b, savedB));
     assert.ok(!hub.attach(fakeConn(), { ...savedA, closed: true }), '닫힌 연결은 되살리지 않는다');
     assert.ok(!hub.attach(fakeConn(), { ...savedA, hub: 'skalafps:room:other' }), '다른 허브의 상태는 받지 않는다');
-    assert.deepEqual(hub.counts(), { conns: 2, members: 2, tracked: 1 });
+    assert.deepEqual(hub.counts(), { conns: 2, members: 2, tracked: 1, hidden: 0 });
     hub.attach(c);
     hub.receive(c, joinText('pc'));
     assert.deepEqual(c.of('presence_state')[0].payload.pa.metas, [metaA], '같은 phx_ref로 되살아난다');

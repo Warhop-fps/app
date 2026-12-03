@@ -13,6 +13,7 @@ export const NAV = Object.freeze([
   Object.freeze({ id: 'inbox', label: '건의함', icon: 'inbox' }),
   Object.freeze({ id: 'notices', label: '공지', icon: 'megaphone' }),
   Object.freeze({ id: 'players', label: '회원', icon: 'users' }),
+  Object.freeze({ id: 'rooms', label: '방', icon: 'eye' }),
   Object.freeze({ id: 'audit', label: '관리 기록', icon: 'shield' })
 ]);
 
@@ -25,11 +26,12 @@ export const FEEDBACK_MAX = 1000;
 
 export const AUDIT_LABEL = Object.freeze({
   'auth.login': '로그인', 'auth.logout': '로그아웃', 'notice.send': '공지 보냄', 'notice.retract': '공지 내림',
-  'feedback.reply': '건의 답 저장', 'feedback.status': '건의 상태 바꿈', 'player.view': '회원 정보 봄'
+  'feedback.reply': '건의 답 저장', 'feedback.status': '건의 상태 바꿈', 'player.view': '회원 정보 봄',
+  'spectate.rooms': '방 목록 봄', 'spectate.watch': '방 관전'
 });
 export const AUDIT_GROUPS = Object.freeze([
   Object.freeze({ id: '', label: '전체' }), Object.freeze({ id: 'auth', label: '로그인' }), Object.freeze({ id: 'notice', label: '공지' }),
-  Object.freeze({ id: 'feedback', label: '건의' }), Object.freeze({ id: 'player', label: '회원' })
+  Object.freeze({ id: 'feedback', label: '건의' }), Object.freeze({ id: 'player', label: '회원' }), Object.freeze({ id: 'spectate', label: '관전' })
 ]);
 
 export const TTL_OPTIONS = Object.freeze([10, 30, 60, 180, 600, 1800, 3600]);
@@ -53,6 +55,10 @@ export const MESSAGES = Object.freeze({
   notFound: '찾는 항목이 없어요. 목록을 새로 불러와 주세요.',
   replyLong: `답은 ${REPLY_MAX}자까지 쓸 수 있어요.`,
   noticeOff: '공지 서명 서버가 아직 준비되지 않았어요(NOTICE_PRIVATE_KEY).',
+  spectateOff: '관전 서버가 아직 준비되지 않았어요(API·중계 서버 배포와 SPECTATE_PUBLIC_KEY를 확인해 주세요).',
+  spectateDb: '관리 기록을 남기지 못해 관전 표를 받지 못했어요. 마이그레이션 0007을 실행했는지 확인해 주세요.',
+  spectateRelay: '중계 서버가 관전 표를 받지 않았어요. 중계 서버의 SPECTATE_PUBLIC_KEY가 공지 공개 열쇠와 같은지, ALLOWED_ORIGINS에 콘솔 주소가 있는지, 이 컴퓨터 시계가 맞는지 확인해 주세요.',
+  popup: '새 탭을 열지 못했어요. 브라우저의 팝업 차단을 풀고 다시 눌러 주세요.',
   unknown: '알 수 없는 문제가 났어요. 다시 해 주세요.'
 });
 
@@ -348,8 +354,37 @@ export function auditRow(a) {
   else if (a.action === 'feedback.status') detail = `${FEEDBACK_STATUS_LABEL[d.from] || d.from || '–'} → ${FEEDBACK_STATUS_LABEL[d.to] || d.to || '–'}`;
   else if (a.action === 'feedback.reply') detail = d.cleared ? '답을 지움' : `${formatNumber(d.length)}자`;
   else if (a.action === 'player.view') detail = String(d.name || '');
-  const target = typeof a.target === 'string' ? a.target.replace(/^feedback:/, '건의 #').replace(/^player:/, '회원 #').replace(/^notice:/, '공지 ') : '';
+  else if (a.action === 'spectate.watch') detail = d.locked ? '비밀번호 방' : '';
+  const target = typeof a.target === 'string'
+    ? a.target.replace(/^feedback:/, '건의 #').replace(/^player:/, '회원 #').replace(/^notice:/, '공지 ').replace(/^skalafps:room:([A-Za-z0-9_-]+)(:\*\*\*)?$/, '방 $1').replace(/^rooms$/, '방 목록')
+    : '';
   return { id: int(a.id), at: toMs(a.at), actor: String(a.actorEmail || '–'), action: AUDIT_LABEL[a.action] || String(a.action || ''), target, detail };
+}
+
+/* ------------------------------------------------------------------ 방(몰래 관전) */
+
+export const ROOM_MODE_LABEL = Object.freeze({ team: '팀전', ffa: '개인전', bomb: '폭파 미션', zombie: '좀비' });
+/** 운영 콘솔이 관전 탭을 여는 게임 주소. js/config.js에 site.url이 있으면 그것을 쓴다 */
+
+/** 중계 서버 방 목록 한 줄 → 화면 한 줄 { hub, id, name, mode, map, players, max, status, locked, since } | null */
+export function roomRow(r) {
+  if (!r || typeof r !== 'object' || typeof r.hub !== 'string') return null;
+  const m = /^skalafps:room:([A-Za-z0-9_-]{1,40})(?::[0-9a-f]{24})?$/.exec(r.hub);
+  if (!m) return null;
+  const meta = r.meta && typeof r.meta === 'object' ? r.meta : {};
+  const players = int(r.players);
+  return {
+    hub: r.hub,
+    id: m[1],
+    name: String(meta.name || '').slice(0, 32) || `방 ${m[1]}`,
+    mode: ROOM_MODE_LABEL[meta.mode] || '모름',
+    map: String(meta.mapId || '') || '–',
+    players,
+    max: int(meta.max) || null,
+    status: meta.status === 'playing' ? '경기 중' : meta.mode ? '대기실' : '–',
+    locked: !!r.locked,
+    since: Number(r.since) > 0 ? Number(r.since) : null
+  };
 }
 
 /* ------------------------------------------------------------------ 주소(해시) */

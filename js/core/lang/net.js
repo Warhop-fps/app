@@ -31,4 +31,5 @@ export default {
   'net.gameServerUrlMissing': ['게임 서버 주소(gameServer.url)가 없습니다', 'Game server URL (gameServer.url) is missing'],
   'net.gameServerTimeout': ['게임 서버 응답 시간 초과', 'The game server did not answer in time'],
   'net.gameServerClosed': ['게임 서버 연결이 끊겼습니다 ({code})', 'Disconnected from the game server ({code})'],
+  'net.spectateTicketBad': ['관전 표가 올바르지 않습니다', 'The spectate ticket is not valid'],
 };

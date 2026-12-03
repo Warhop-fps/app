@@ -305,6 +305,8 @@ function buildWorld(ctx, opts) {
   // ammoBank: 좀비 물량 막기에서 바꿔 넣었던 무기의 남은 탄/투척 횟수(무기 id → { mag, reserve } | { count })
   const local = { id: String(ctx.session.id), name: String(ctx.session.name || ''), team: 'owner', alive: false, spawned: false, deadAt: 0, loadout: null, ownDrops: new Set(), ammoBank: new Map() };
   const spec = { id: null, idx: 0, yaw: 0, name: '' };
+  /** 운영자 몰래 관전(멀티 세션 setObserver): 내 몸 없이 살아 있는 모든 사람을 따라가며 본다. unloadMap이 끈다 */
+  let observer = false;
   const actors = new Map();
   const rnd = { phase: null, round: 0, score: { owner: 0, charterer: 0 }, timeLeftMs: null, elapsed: 0, alive: null, teamSize: null, target: 3, bestOf: 5, ffa: null, attack: null };
   let map = null, nades = null, active = false, simPaused = false, uiPaused = false, controls = true;
@@ -533,7 +535,8 @@ function buildWorld(ctx, opts) {
   offs.push(() => { document.removeEventListener('mousedown', onMouseDown); document.removeEventListener('mouseup', onMouseUp); });
   offs.push(bus.on('input:fire', (e) => {
     if (!e || !e.down) return;
-    if (active && local.spawned && !local.alive) { spec.idx++; spec.id = null; }  // 관전 대상 바꾸기
+    if (active && ((local.spawned && !local.alive) || observer)) { spec.idx++; spec.id = null; }  // 관전 대상 바꾸기
+    if (observer) return;   // 관전자는 쏘지 않는다
     // 이모트 중·휠이 열린 동안의 좌클릭은 이모트 취소/선택에만 쓴다(사격 안 함, MODES.md 4.2·4.3)
     if (emoteBusy()) return;
     latch.fire = true;
@@ -805,6 +808,7 @@ function buildWorld(ctx, opts) {
   }
 
   function unloadMap() {
+    observer = false;
     const was = active || !!map;
     loadSeq++;
     showLoading(false);
@@ -880,6 +884,7 @@ function buildWorld(ctx, opts) {
   /* ---------- 로컬 플레이어 ---------- */
   function spawnLocal(o = {}) {
     if (!map) throw new Error('spawnLocal: 먼저 loadMap()을 부르세요');   // i18n-ok: 개발자용 오류
+    if (observer) return;   // 운영자 관전: 몸이 없다(라운드 시작이 모두를 스폰해도 나는 보기만 한다)
     cancelLocalEmote('spawn');
     swordHold = null; swordLook = null;
     hookPull = null;
@@ -2447,9 +2452,9 @@ function buildWorld(ctx, opts) {
   function updateSpectate(dt) {
     const cam = R.camera;
     // 개인전: 아군이 없다 → 쓰러진 시점 그대로 부활 대기. 배틀로얄은 부활이 없어 살아 있는 아무나(먼저 royale.watch) 따라가며 본다
-    if (mode === 'ffa' && !royale) { spec.name = ''; return; }
-    if (performance.now() - local.deadAt < SPECTATE_DELAY_MS) { spec.name = ''; return; }
-    const mine = (x) => !!royale || x.team === local.team;
+    if (mode === 'ffa' && !royale && !observer) { spec.name = ''; return; }
+    if (!observer && performance.now() - local.deadAt < SPECTATE_DELAY_MS) { spec.name = ''; return; }
+    const mine = (x) => observer || !!royale || x.team === local.team;
     const list = [];
     for (const a of actors.values()) if (a.alive && a.state && mine(a)) list.push(a);
     if (!list.length) { spec.id = null; spec.name = ''; return; }
@@ -2505,7 +2510,7 @@ function buildWorld(ctx, opts) {
       if (Math.abs(cam.fov - baseFov) > 1e-3) R.setFov(baseFov);
       input.setLookScale(1);
       if (ui) ui.scope.set(0);
-      if (local.spawned) updateSpectate(dt);
+      if (local.spawned || observer) updateSpectate(dt);
     }
     // 폭발 흔들림: 설정의 화면 흔들림 배율(0 끔 ~ 1 기본)만큼 더한다
     const sh = fx.getShake(), shk = num(settings.get('shake'), 1);
@@ -2544,7 +2549,7 @@ function buildWorld(ctx, opts) {
     const alive = local.spawned && local.alive;
     const p = alive ? arsenal.getHud(R.baseFov) : { crosshair: false };
     // 죽어서 관전 중이면 오른쪽 아래 무기 칸·탄약을 감춘다
-    p.dead = local.spawned && !alive;
+    p.dead = (local.spawned || observer) && !alive;
     // 이모트 중: 크로스헤어 숨김 + hud.emote(이름·아이콘). 휠 화면은 UI 'emotes'
     const em = alive && emoteLocal ? emoteInfo(emoteLocal) : null;
     if (em || (alive && thirdAmount() > 0.01)) p.crosshair = false;
@@ -2590,7 +2595,7 @@ function buildWorld(ctx, opts) {
     const prompt = !!swap && swap.prompt && alive && !ui.isVisible('loadout');
     const held = prompt ? getDef(swap.free ? arsenal.getWeapon().id : local.loadout || arsenal.getWeapon().id) : null;
     p.swap = prompt ? { seconds: swap.free ? 0 : swapLeft(), weaponName: held ? held.short || held.name : '', note: swap.props.note || '' } : null;
-    p.spectate = !alive && local.spawned ? spec.name : '';
+    p.spectate = !alive && (local.spawned || observer) ? spec.name : '';
     ui.hud.set(p);
     intelAimFrame(alive);
     ui.hud.minimapFrame(alive ? player.state.pos : null, player.state.yaw, actors.values(), avatars, local.team, mode, mode === 'zombie' ? horde : null);
@@ -2686,6 +2691,12 @@ function buildWorld(ctx, opts) {
     closeSwap,
     unloadMap,
     reset,
+    /** 운영자 몰래 관전: 내 몸 없이 살아 있는 사람 모두를 따라가며 본다(왼쪽 클릭 = 다음 사람). 맵을 내리면 꺼진다 */
+    setObserver(on) {
+      observer = !!on;
+      spec.id = null; spec.idx = 0;
+      if (observer) { local.alive = false; local.spawned = false; vm.setVisible(false); }
+    },
     spawnLocal,
     setLocalLoadout,
     setLocalHp, hurtLocal,

@@ -8,15 +8,22 @@
  * 연결(conn)은 { send(text), close(code, reason), save(state) }를 가진 물건이다.
  *   Durable Object: WebSocket을 감싸고 save = ws.serializeAttachment(state)   (worker.js)
  *   Node 어댑터·시험: node 소켓이나 가짜 연결을 감싼 물건                      (src/node.js, tests/relay.test.mjs)
- * 연결마다 남기는 상태(save) = { v, id, hub, at, seen, m, closed? }, m = { jr, key, pres, self, meta, ref } | null
- *   at = 연결 시각, seen = 마지막으로 메시지를 받은 시각(SEEN_SAVE_MS마다 갱신),
+ * 연결마다 남기는 상태(save) = { v, id, hub, at, seen, m, h?, closed? }, m = { jr, key, pres, self, meta, ref } | null
+ *   at = 연결 시각, seen = 마지막으로 메시지를 받은 시각(SEEN_SAVE_MS마다 갱신), h = 1이면 숨은 관전자(운영자, 아래),
  *   jr = 참가 join_ref, key = presence 키(플레이어 id), pres = presence 사용, self = 내 broadcast도 받기,
  *   meta = track한 presence 한 줄, ref = 그 줄의 phx_ref
  * Durable Object가 잠들었다 깨어나면 메모리는 비고 이 상태만 남는다. attach(conn, 남긴 상태)로 허브를 다시 세운다.
  * 죽은 연결 판단은 seen과, 잠든 동안 런타임이 하트비트에 대신 답한 시각(sweep의 seenAt)으로 한다.
+ *
+ * 숨은 관전자(attach(conn, null, { hidden: true }), 운영자 몰래 관전. 관전 표 확인은 worker.js·node.js가 연결을 받기 전에 한다)
+ *   - 참가(phx_join)·나가기·하트비트만 처리한다. broadcast·presence track·그 밖의 것은 답 없이 버린다(경고·끊기도 없다)
+ *   - presence에 오르지 않으므로 다른 사람의 presence_state·diff에 나오지 않는다. 인원(members·maxConns·maxMembers)에도 세지 않는다
+ *   - 방의 presence와 대상 없는 프레임을 받는다. 특정 사람에게 가는 메시지(to)는 받지 않는다
+ *   - 연결 상태에 h를 남겨 Durable Object가 잠들었다 깨어나도 숨은 관전자로 다시 붙는다
+ * 방 정보(roomInfo): 보이는 참가자 수, 비밀번호 방인지, 방장이 보낸 _meta에서 본 방 이름·모드·맵. 운영자 방 목록(registry.js)에 올린다.
  */
 import {
-  Bucket, LIMITS, checkFrame, cleanMeta, frameFor, joinConfig, maskHub, parseEnvelope, parseHub, randomTag,
+  Bucket, LIMITS, checkFrame, cleanMeta, cleanRoomMeta, frameFor, joinConfig, maskHub, parseEnvelope, parseHub, randomTag,
   broadcastText, presenceDiffText, presenceStateText, replyText, systemText
 } from './rules.js';
 
@@ -43,26 +50,36 @@ export class Hub {
     this.refPrefix = randomTag(6);   // 깨어날 때마다 새로 정하므로 잠들기 전의 ref와 겹치지 않는다
     this.refSeq = 0;
     this.since = now();              // 통계는 이 객체가 생기거나 깨어난 뒤부터 센다
+    this.roomMeta = null;            // 방장이 보낸 _meta에서 본 방 이름·모드·맵(운영자 방 목록용). 깨어나면 다음 _meta까지 비어 있다
+    this.hidden = 0;                 // 숨은 관전자 연결 수
+    this.rev = 0;                    // 방 정보(roomInfo)가 바뀔 수 있는 일(참가·퇴장·presence·_meta)마다 1씩. 어댑터가 이 값으로 다시 알릴지 정한다
     this.stats = { opened: 0, closedIdle: 0, closedAbuse: 0, msgsIn: 0, msgsOut: 0, charsIn: 0, charsOut: 0, dropped: 0, rejected: 0 };
   }
 
+  /** 연결 수(숨은 관전자 포함). 알람·빈 허브 정리가 이 값을 본다 */
   get size() { return this.conns.size; }
 
-  /** 새 연결을 더 받을 수 있는가 */
-  canAccept() { return this.conns.size < this.cap.maxConns; }
+  /** 새 연결을 더 받을 수 있는가. hidden = 숨은 관전자(따로 maxHidden까지) */
+  canAccept({ hidden = false } = {}) {
+    if (hidden) return this.kind === 'room' && this.hidden < (this.limits.maxHidden || 0);
+    return this.conns.size - this.hidden < this.cap.maxConns;
+  }
 
-  /** 새 연결(saved 없음) 또는 깨어난 뒤 다시 세우는 연결(saved = 남긴 상태). 받지 않는 상태면 false */
-  attach(conn, saved) {
+  /** 새 연결(saved 없음) 또는 깨어난 뒤 다시 세우는 연결(saved = 남긴 상태). 받지 않는 상태면 false. opts.hidden = 숨은 관전자(새 연결일 때) */
+  attach(conn, saved, { hidden = false } = {}) {
     const t = this.now();
     let st;
     if (saved) {
       if (typeof saved !== 'object' || saved.hub !== this.name || saved.closed) return false;
       const at = Number.isFinite(+saved.at) ? +saved.at : t;
       st = { v: SAVED_VERSION, id: String(saved.id || randomTag()), hub: this.name, at, seen: Number.isFinite(+saved.seen) ? +saved.seen : at, m: saved.m && typeof saved.m === 'object' ? { ...saved.m } : null };
+      if (saved.h === 1) { st.h = 1; if (st.m) { st.m.meta = null; st.m.ref = null; } }
     } else {
       st = { v: SAVED_VERSION, id: randomTag(), hub: this.name, at: t, seen: t, m: null };
+      if (hidden) st.h = 1;
       this.stats.opened++;
     }
+    if (st.h) this.hidden++;
     const L = this.limits;
     this.conns.set(conn, {
       st,
@@ -93,6 +110,13 @@ export class Hub {
       return;
     }
     if (msg.topic !== this.topic) { this._reply(conn, msg, 'error', { reason: 'topic_not_allowed' }); return; }
+    if (rt.st.h) {
+      // 숨은 관전자: 듣기만 한다. 보내려는 것은 답 없이 버린다(다른 사람에게 아무 흔적도 남기지 않는다)
+      if (msg.event === 'phx_join') this._join(conn, rt, msg);
+      else if (msg.event === 'phx_leave') this._leave(conn, rt, msg);
+      else this.stats.hiddenDropped = (this.stats.hiddenDropped || 0) + 1;
+      return;
+    }
     switch (msg.event) {
       case 'phx_join': this._join(conn, rt, msg); return;
       case 'phx_leave': this._leave(conn, rt, msg); return;
@@ -122,6 +146,8 @@ export class Hub {
     const rt = this.conns.get(conn);
     if (!rt) return;
     this.conns.delete(conn);
+    if (rt.st.h) this.hidden--;
+    this.rev++;
     const m = rt.st.m;
     rt.st.m = null;
     rt.st.closed = true;
@@ -152,20 +178,37 @@ export class Hub {
     return n;
   }
 
-  /** 참가 중인 사람 수, presence를 올린 사람 수 */
+  /** 참가 중인 사람 수, presence를 올린 사람 수(숨은 관전자는 세지 않는다. hidden에 따로) */
   counts() {
     let members = 0, tracked = 0;
     for (const rt of this.conns.values()) {
-      if (!rt.st.m) continue;
+      if (!rt.st.m || rt.st.h) continue;
       members++;
       if (rt.st.m.meta) tracked++;
     }
-    return { conns: this.conns.size, members, tracked };
+    return { conns: this.conns.size - this.hidden, members, tracked, hidden: this.hidden };
   }
 
   /** 기록용 요약. 비밀번호 방의 비밀 값은 지운다 */
   summary() {
     return { hub: maskHub(this.name), kind: this.kind, ...this.counts(), upSec: Math.round((this.now() - this.since) / 1000), ...this.stats };
+  }
+
+  /**
+   * 운영자 방 목록에 올릴 정보. 로비이거나 보이는 참가자가 없으면 null.
+   * { hub(비밀 값 포함 전체 이름), players(presence를 올린 사람), members, locked, since(가장 먼저 붙은 보이는 연결 시각), meta }
+   */
+  roomInfo() {
+    if (this.kind !== 'room') return null;
+    let members = 0, tracked = 0, since = Infinity;
+    for (const rt of this.conns.values()) {
+      if (rt.st.h || !rt.st.m) continue;
+      members++;
+      if (rt.st.m.meta) tracked++;
+      if (rt.st.at < since) since = rt.st.at;
+    }
+    if (!members) return null;
+    return { hub: this.name, players: tracked, members, locked: /:[0-9a-f]{24}$/.test(this.name), since, meta: this.roomMeta ? { ...this.roomMeta } : null };
   }
 
   /* ---------------- 처리 ---------------- */
@@ -175,8 +218,9 @@ export class Hub {
     if (cfg.error) { this._reply(conn, msg, 'error', { reason: cfg.error }); return; }
     // 같은 채널에 다시 참가하면 앞의 참가를 먼저 정리한다(Phoenix와 같다)
     if (rt.st.m) this._removeMember(conn, rt);
-    if (this.counts().members >= this.cap.maxMembers) { this._reply(conn, msg, 'error', { reason: 'hub_full' }); return; }
+    if (!rt.st.h && this.counts().members >= this.cap.maxMembers) { this._reply(conn, msg, 'error', { reason: 'hub_full' }); return; }
     rt.st.m = { jr: msg.joinRef || msg.ref || '', key: cfg.key, pres: cfg.presence, self: cfg.self, meta: null, ref: null };
+    this.rev++;
     rt.pres = [];
     this._save(conn, rt.st);
     this._reply(conn, msg, 'ok', {});
@@ -195,6 +239,7 @@ export class Hub {
 
   _removeMember(conn, rt) {
     const m = rt.st.m;
+    this.rev++;
     rt.st.m = null;
     rt.pres = [];
     if (m && m.meta) this._diff({}, { [m.key]: { metas: [metaOut(m)] } });
@@ -209,17 +254,28 @@ export class Hub {
     if (p.type !== 'broadcast' || p.event !== 'f') { this._abuse(conn, rt, t, 'bad_event'); return; }
     const chk = checkFrame(p.payload, m.key, this.limits);
     if (chk.error) { this._abuse(conn, rt, t, chk.error); return; }
+    this._peekMeta(chk.frame.m);
     const common = broadcastText(this.topic, 'f', frameFor(chk.frame, chk.targets, null));
     const own = new Map();
     for (const [c, r] of this.conns) {
       const mm = r.st.m;
       if (!mm || (c === conn && !mm.self)) continue;
       let text = common;
-      if (chk.targets && chk.targets.has(mm.key)) {
+      // 숨은 관전자는 대상 없는 메시지만 받는다(키가 누군가와 같아도 그 사람 몫은 받지 않는다)
+      if (chk.targets && !r.st.h && chk.targets.has(mm.key)) {
         text = own.get(mm.key);
         if (!text) { text = broadcastText(this.topic, 'f', frameFor(chk.frame, chk.targets, mm.key)); own.set(mm.key, text); }
       }
       this._send(c, text);
+    }
+  }
+
+  /** 방장 공지(_meta)에서 방 이름·모드·맵을 본다(운영자 방 목록용). 누가 보냈든 마지막 값 */
+  _peekMeta(m) {
+    for (const x of m) {
+      if (x[0] !== '_meta' || x.length !== 2 || !x[1] || typeof x[1] !== 'object') continue;
+      const meta = cleanRoomMeta(x[1].meta);
+      if (meta && JSON.stringify(meta) !== JSON.stringify(this.roomMeta)) { this.roomMeta = meta; this.rev++; }
     }
   }
 
@@ -233,6 +289,7 @@ export class Hub {
     rt.pres = rt.pres.filter((x) => t - x < this.limits.presenceWindowMs);
     if (rt.pres.length >= this.limits.presencePerWindow) { this._reply(conn, msg, 'error', { reason: 'rate_limited' }); return; }
     rt.pres.push(t);
+    this.rev++;
     if (p.event === 'track') {
       const c = cleanMeta(p.payload, { key: m.key, kind: this.kind }, this.limits);
       if (c.error) { this._reply(conn, msg, 'error', { reason: c.error }); return; }

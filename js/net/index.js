@@ -133,6 +133,20 @@ export class Net extends Emitter {
     });
   }
 
+  /**
+   * 운영자 몰래 관전(중계 서버만). hub = 방 허브 전체 이름, ticket = 관전 표(API POST /admin/spectate).
+   * 듣기만 하는 방(Room.spectate)을 돌려준다. 다른 사람에게는 보이지 않는다
+   */
+  spectateRoom(hub, ticket) {
+    return this._serial(async () => {
+      await this._leaveCurrent();
+      this._assertOpen();
+      if (this.transport !== 'relay' || typeof this.socket.watch !== 'function') throw netError('NO_CONFIG', t('net.relayUrlMissing'));
+      this.socket.watch(String(hub), ticket);
+      return this._attach(await Room.spectate(this, String(hub)));
+    });
+  }
+
   _serial(fn) {
     if (this._closed) return Promise.reject(netError('CLOSED', t('net.alreadyClosed')));
     const run = this._op.then(fn, fn);

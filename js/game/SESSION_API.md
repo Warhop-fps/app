@@ -177,6 +177,13 @@ ui.on('menu:multi', () => s.open({ name: ctx.session.name }));
   방장이 바뀌어도 `mid`가 그대로이고 값은 합산되어 있어 두 번 세지 않는다. 경기 중에 나간 사람, 취소된 경기, 한 번도 출격하지 않은 관전자는 기록하지 않는다.
 - 경기 화면을 떠날 때 `world.unloadMap()`(액터·HUD·잠금 정리)을 부른다.
 
+### 운영자 몰래 관전(`spectate({ hub, ticket })`, 중계 서버만)
+- 운영 콘솔이 연 탭의 주소 조각(`#spectate=<허브>&t=<관전 표>`)을 `game/spectate-link.js`가 읽고 바로 지운 뒤, `game/index.js`가 메뉴를 띄우고 부른다.
+- `net.spectateRoom(hub, ticket)`(`Room.spectate`)으로 듣기만 하는 방에 붙는다. 내 presence를 올리지 않고 아무것도 보내지 않으며 방장이 되지 않는다. 중계 서버도 숨은 관전자의 송신을 버린다.
+- 경기 중이면 늦게 들어온 사람처럼 맵을 열고 출격하지 않은 채 `world.setObserver(true)`로 본다. 채팅은 읽기만(보내면 안내만 뜬다), 결과는 기록하지 않는다(`recordMatch` 없음).
+- 표가 틀리거나 10분이 지나면 참가 시간 초과로 끝나고 `room.watch.denied`를 띄운다. 방이 닫히거나 [나가기]면 메뉴로 돌아간다. 게임 서버 판정 경기는 아직 관전하지 않는다(`room.watch.server`).
+- `spectating` 게터로 관전 중인지 안다.
+
 ## 4. 개인전(FFA)
 
 | 단계 | 세션이 하는 일 |
