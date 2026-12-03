@@ -1775,6 +1775,7 @@ export function createHorde(o = {}) {
     if (Z.boss && Z.boss.flight && !Z.aloft && Z.state !== 'rise' && Z.hp <= Z.maxHp * Z.boss.flight.at) takeOff(Z, ev);
     if (Z.state === 'rise') { if (now >= Z.until) Z.state = 'move'; else return; }
     if (Z.boss && Z.boss.bats) batTick(Z);
+    if (Z.boss && Z.boss.meteor && Z.hp < Z.maxHp * Z.boss.meteor.at) meteorTick(Z);
     // 뛰어오르던 러너가 밀리거나 얼거나 끌려가면 뜀은 끊긴다(그 자리에서 떨어진다)
     if (Z.hop && (Z.knockUntil > now || Z.frozenUntil > now || Z.pullUntil > now)) Z.hop = null;
     // 밀려 날아가는 중(공기총·BC-7 서류 가방): 날아가다 땅에 닿을 때까지 아무것도 못 한다(얼어 있어도 날아간다)
@@ -1985,7 +1986,7 @@ export function createHorde(o = {}) {
   /* ------------------------------------------------------------------ 투사체 · 장판 */
   function addProjectile(kind, from, vel, opts) {
     if (projectiles.length >= R.maxProjectiles) projectiles.shift();
-    projectiles.push({ id: S.nextProj++, kind, pos: from.slice(), vel: vel.slice(), arc: !!opts.arc, dmg: opts.dmg || 0, blast: opts.blast || null, pool: opts.pool || null, slow: opts.slow || null, pull: opts.pull || 0, boss: !!opts.boss, noHeal: opts.noHeal || 0, chain: opts.chain || null, r: opts.r || 0.55, lift: opts.lift || null, born: S.clock, life: opts.life || 4000 });
+    projectiles.push({ id: S.nextProj++, kind, pos: from.slice(), vel: vel.slice(), arc: !!opts.arc, dmg: opts.dmg || 0, blast: opts.blast || null, pool: opts.pool || null, slow: opts.slow || null, pull: opts.pull || 0, boss: !!opts.boss, noHeal: opts.noHeal || 0, chain: opts.chain || null, r: opts.r || 0.55, lift: opts.lift || null, meteor: opts.meteor || null, floor: opts.floor != null ? opts.floor : null, born: S.clock, life: opts.life || 4000 });
   }
   function aimVelocity(from, to, speed, arc) {
     const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
@@ -2094,6 +2095,8 @@ export function createHorde(o = {}) {
         if (pr.pos[1] <= gy + 0.05) { hitWorld = true; pr.pos[1] = gy + 0.05; }
         else if (!lineOfSight(world, p0, pr.pos)) hitWorld = true;
       }
+      // 메테오: 겨눈 바닥 높이(floor)에 닿으면 떨어진 것(충돌 월드가 없는 시험장에서도)
+      if (!hitPlayer && !hitWorld && pr.floor != null && pr.pos[1] <= pr.floor + 0.05) { hitWorld = true; pr.pos[1] = pr.floor + 0.05; }
       if (hitWorld && pr.pull) hitPlayer = null;
       const expired = S.clock - pr.born > pr.life;
       if (!hitPlayer && !hitWorld && !expired) continue;
@@ -2127,8 +2130,9 @@ export function createHorde(o = {}) {
         const gy = world ? getGroundY(world, at[0], at[2], at[1] + 0.5) : 0;
         addHazard(pr.pool.kind, at[0], gy, at[2], pr.pool, pr.boss);
       }
+      if (pr.meteor) meteorImpact(pr, at, ev, bounced);
       if (pr.chain) addFx('shock', at, 1.2);
-      else if (!pr.blast && !hitPlayer && !pr.lift) addFx('splat', at, 0.8);
+      else if (!pr.blast && !hitPlayer && !pr.lift && !pr.meteor && pr.kind !== PROJECTILE_KINDS.ember) addFx('splat', at, 0.8);
     }
     for (const b of bounced) addProjectile(b.kind, b.at, b.vel, b.opts);
   }
@@ -2320,6 +2324,49 @@ export function createHorde(o = {}) {
     O.state = 'move';
   }
 
+  /**
+   * 메테오(전설의 화룡, 체력이 meteor.at 아래): every[0]~every[1] ms마다 살아 있는 사람 하나를 무작위로 골라, 그 사람이 지금 속도로 fallMs 뒤에 있을 자리
+   * (경로 예측, 수평만) 위 height m(천장이 있으면 그 0.8 m 아래)에서 곧장 떨어뜨린다. 떨어질 자리 바닥에 빨간 예고 원(피해 없는 장판)을 그린다
+   */
+  function meteorTick(Z) {
+    const m = Z.boss.meteor, now = S.clock;
+    if (Z.meteorAt == null) Z.meteorAt = now + 1500;
+    if (now < Z.meteorAt) return;
+    Z.meteorAt = now + m.every[0] + rng() * (m.every[1] - m.every[0]);
+    const list = aliveList().filter((P) => P.pos);
+    if (!list.length) return;
+    const P = list[Math.floor(rng() * list.length) % list.length];
+    const lead = m.fallMs / 1000, v = P.vel || [0, 0, 0];
+    let ax = P.pos[0] + (v[0] || 0) * lead, az = P.pos[2] + (v[2] || 0) * lead;
+    let gy = world ? getGroundY(world, ax, az, P.pos[1] + 1) : P.pos[1];
+    // 앞선 자리가 바닥 밖·다른 층이면 지금 발 자리를 겨눈다
+    if (!Number.isFinite(gy) || Math.abs(gy - P.pos[1]) > 1.5) { ax = P.pos[0]; az = P.pos[2]; gy = P.pos[1]; }
+    let h = m.height;
+    if (world) {
+      const up = raycastWorld(world, [ax, gy + 1.8, az], [0, 1, 0], m.height);
+      if (up) h = Math.max(2.4, 1.8 + up.dist - 0.8);
+    }
+    const fall = Math.max(0.3, lead);
+    addProjectile(PROJECTILE_KINDS.meteor, [ax, gy + h, az], [0, -h / fall, 0], { r: 1.2, meteor: m, floor: gy, life: m.fallMs + 1500 });
+    addHazard('meteor', ax, gy, az, { r: m.r, ms: m.fallMs + 100, dps: 0 });
+  }
+  /** 메테오가 닿았다: 반경 r 안(높이 차이 2.5 m 안, 보이는) 사람에게 dmg(고정), 바닥 1 m 높이에서 무작위 방향을 기준으로 십자(n갈래)로 불덩이(한 발 shards.dmg 고정) */
+  function meteorImpact(pr, at, ev, out) {
+    const m = pr.meteor;
+    const gy = world ? getGroundY(world, at[0], at[2], at[1] + 0.5) : at[1];
+    const c = [at[0], Number.isFinite(gy) ? gy : at[1], at[2]];
+    addFx('blast', [c[0], c[1] + 0.5, c[2]], m.r);
+    for (const P of aliveList()) {
+      if (!P.pos || hyp2(P.pos[0] - c[0], P.pos[2] - c[2]) > m.r || Math.abs(P.pos[1] - c[1]) > 2.5) continue;
+      if (world && !lineOfSight(world, [c[0], c[1] + 0.6, c[2]], [P.pos[0], P.pos[1] + 1, P.pos[2]])) continue;
+      hurtPlayer(P, m.dmg, null, ev, { area: true, at: c });
+    }
+    const s = m.shards, base = rng() * Math.PI * 2;
+    for (let i = 0; i < s.n; i++) {
+      const a = base + (i / s.n) * Math.PI * 2;
+      out.push({ kind: PROJECTILE_KINDS.ember, at: [c[0], c[1] + 1, c[2]], vel: [Math.cos(a) * s.speed, 0, Math.sin(a) * s.speed], opts: { dmg: s.dmg, r: 0.6, life: (s.range / s.speed) * 1000 } });
+    }
+  }
   /** 전설의 화룡이 날아오른다: 하던 스킬을 거두고 날기 시작한다(끝까지 내려오지 않는다). 처음 offMs는 불을 뿜지 않고 날아오르기만 한다 */
   function takeOff(Z, ev) {
     const f = Z.boss.flight;

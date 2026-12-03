@@ -2754,6 +2754,51 @@ describe('최종 보스 사신', () => {
     assert.ok(d.internals.hazards.length > before && d.internals.hazards.some((h) => h.kindName === 'fire' && h.dps === Z.boss.flight.pool.dps), '겨눈 바닥에 불길 장판');
     assert.ok(Z.aloft, '끝까지 내려오지 않는다');
   });
+
+  test('전설의 화룡 메테오: 체력이 절반 아래면 3~5초마다 무작위 사람이 달려갈 자리 위에서 떨어져 100, 떨어진 자리에서 십자로 50짜리 불덩이 넷', () => {
+    const { d, pos, P } = makeFlat({ startStage: 70, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies;
+    S.queue.length = 0;
+    const Z = bossAt(d, 'dragon', [0, 0, 30], null);
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    // 메테오만 본다: 날아오르되 불은 뿜지 않고, 박쥐도 부르지 않는다
+    Z.batAt = Infinity;
+    Z.aloft = { on: false, until: Infinity, next: 0, poolNext: 0, aim: null, ang: 0, dir: 1, k: { s: { kind: 'breath' }, phase: 'act', tx: 0, tz: 0, until: 0, r: 0 } };
+    Z.fly = true; Z.cruise = 6;
+    const p = P('p1');
+    p.hp = p.maxHp = 1e5; p.shield = 0; p.invulnUntil = 0;
+    pos.p1 = [-12, 0, 0];
+    step(d, 3);
+    assert.equal(d.internals.projectiles.filter((q) => q.kind === PROJECTILE_KINDS.meteor).length, 0, '절반 위에서는 메테오가 없다');
+    Z.hp = Z.maxHp * 0.49;
+    // 사람은 초속 4 m로 +x로 달린다
+    const m = Z.boss.meteor, spawned = [];
+    let meteor = null, hp0 = 0, embers = null;
+    for (let i = 0; i < Math.ceil(9000 / STEP); i++) {
+      pos.p1 = [pos.p1[0] + 4 * STEP / 1000, 0, 0];
+      const seen = new Set(d.internals.projectiles.map((q) => q.id));
+      step(d);
+      for (const q of d.internals.projectiles) {
+        if (seen.has(q.id)) continue;
+        if (q.kind === PROJECTILE_KINDS.meteor) { spawned.push(S.clock); if (!meteor) { meteor = { x: q.pos[0], y: q.pos[1], px: pos.p1[0], mark: d.internals.hazards.find((h) => h.kindName === 'meteor' && Math.abs(h.x - q.pos[0]) < 0.01) }; hp0 = p.hp; } }
+        if (q.kind === PROJECTILE_KINDS.ember && !embers) embers = d.internals.projectiles.filter((e) => e.kind === PROJECTILE_KINDS.ember).map((e) => e.vel.slice());
+      }
+      if (embers && spawned.length >= 2) break;
+    }
+    assert.ok(meteor && meteor.y > 10, '머리 위 높이에서');
+    assert.ok(Math.abs(meteor.x - (meteor.px + 4 * m.fallMs / 1000)) < 1, `달려갈 자리를 겨눈다 ${meteor.x.toFixed(2)} / ${meteor.px.toFixed(2)}`);
+    assert.ok(meteor.mark && meteor.mark.r === m.r && !(meteor.mark.dps > 0), '떨어질 자리 바닥에 피해 없는 예고 원');
+    assert.ok(hp0 - p.hp >= m.dmg, `맞으면 100 ${hp0 - p.hp}`);
+    assert.equal(embers && embers.length, 4, '불덩이 넷');
+    for (let i = 1; i < 4; i++) {
+      const a = embers[0], b = embers[i];
+      const dot = (a[0] * b[0] + a[2] * b[2]) / (Math.hypot(a[0], a[2]) * Math.hypot(b[0], b[2]));
+      assert.ok(Math.abs(dot) < 0.01 || Math.abs(dot + 1) < 0.01, '십자');
+    }
+    assert.ok(d.internals.projectiles.filter((e) => e.kind === PROJECTILE_KINDS.ember).every((e) => e.dmg === m.shards.dmg), '불덩이 50');
+    assert.ok(spawned.length >= 2 && spawned[1] - spawned[0] >= m.every[0] - STEP && spawned[1] - spawned[0] <= m.every[1] + STEP, `간격 ${spawned[1] - spawned[0]}`);
+  });
 });
 
 describe('인원과 상관없는 좀비', () => {
