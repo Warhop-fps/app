@@ -93,7 +93,7 @@ server/
   tools/fake-client.js  가짜 클라이언트(지연 흉내, 보간, 조준 봇)
   tools/bots.js         떠 있는 서버에 가짜 클라이언트를 붙여 한 판 돌리기
   test/                 WebSocket 시험과 어댑터 부품 시험
-  package.json          의존성 ws 8.22.0(정확히 고정, ws 자체는 런타임 의존성 없음). 사이트에는 여전히 npm 패키지가 없다
+  package.json          의존성 ws 8.23.1(정확히 고정, ws 자체는 런타임 의존성 없음). 사이트에는 여전히 npm 패키지가 없다
 ```
 
 ```
