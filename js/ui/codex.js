@@ -14,7 +14,7 @@ import { CARDS, TIERS } from '../game/horde/cards.js';
 
 /** 좀비 종류마다 칸에 보이는 그림(보스·증강은 정의의 icon) */
 const ZOMBIE_ICON = Object.freeze({
-  walker: '🧟', runner: '🏃', brute: '🦍', spitter: '🤢', bomber: '💣', crawler: '🐛', flyer: '🦇', grabber: '⛓️', witch: '🧙', bird: '🐦', skull: '💀'
+  walker: '🧟', runner: '🏃', brute: '🦍', spitter: '🤢', bomber: '💣', crawler: '🐛', flyer: '🦇', grabber: '⛓️', witch: '🧙', bird: '🐦', skull: '💀', firebat: '🔥'
 });
 const TIER_ORDER = Object.freeze(['common', 'rare', 'epic', 'legend']);
 

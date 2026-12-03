@@ -13,8 +13,8 @@ import { BOSSES, SKILL_NAMES } from './horde/bosses.js';
 import { ZOMBIE_TYPES } from './horde/rules.js';
 import { isTextEntry } from '../engine/debug.js';
 
-/** 혼자 소환하면 노릴 대상이 없어 움직이지 못하는 좀비(자폭 새·해골 유도탄은 나올 때 대상을 정한다) */
-const NO_SUMMON = new Set(['bird', 'skull']);
+/** 혼자 소환하면 노릴 대상이 없어 움직이지 못하는 좀비(자폭 새·해골 유도탄·화염 박쥐는 나올 때 대상을 정한다) */
+const NO_SUMMON = new Set(['bird', 'skull', 'firebat']);
 
 const el = (tag, style, text) => {
   const e = document.createElement(tag);

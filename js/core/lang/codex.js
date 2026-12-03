@@ -74,5 +74,6 @@ export default {
   'codex.zdesc.bird': ['10의 배수 스테이지에 나타나 가장 높은 곳에 있는 사람에게 내리꽂혀 터져요. 피해는 작지만 크게 날려 보내요.', 'Appears every 10th stage and dives at whoever stands highest. Low damage, but it sends you flying.'],
   'codex.zdesc.skull': ['사신이 내보내는 유도탄이에요. 노리는 사람에게 곧장 날아와 터져요. 쏘면 부서져요.', 'A homing missile sent by the Reaper. It flies straight at its target and explodes. Shoot it down.'],
   'codex.zdesc.stinker': ['하드에만 나와요. 썩은 냄새를 풍기며 돌아다니고, 지나간 자리에 연두색 독가스를 남겨요. 가스 안에 있으면 계속 피해를 받아요.', 'Hard only. Reeks of rot and leaves a trail of green toxic gas. Standing in the gas keeps hurting you.'],
-  'codex.zdesc.jiangshi': ['하드에만 나와요. 두 팔을 뻗은 채 늘 높이 뛰어다니고, 휘두르지 않고 머리 위로 내려앉아 발로 밟아요. 밟히면 멀리 날아가요.', 'Hard only. Hops high with arms outstretched and, instead of swinging, lands on you feet first. A stomp sends you flying.']
+  'codex.zdesc.jiangshi': ['하드에만 나와요. 두 팔을 뻗은 채 늘 높이 뛰어다니고, 휘두르지 않고 머리 위로 내려앉아 발로 밟아요. 밟히면 멀리 날아가요.', 'Hard only. Hops high with arms outstretched and, instead of swinging, lands on you feet first. A stomp sends you flying.'],
+  'codex.zdesc.firebat': ['전설의 화룡이 3초마다 불러내요. 노리는 사람에게 곧장 날아와 터지고 불을 붙여요. 쏘면 부서져요.', 'Summoned by the Elder Fire Dragon every 3 seconds. It homes in on its target, explodes and sets you ablaze. Shoot it down.']
 };
