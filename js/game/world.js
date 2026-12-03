@@ -559,7 +559,11 @@ function buildWorld(ctx, opts) {
   offs.push(bus.on('input:drop', () => { dropHeldGun(); }));
   offs.push(bus.on('input:slot', (e) => { latch.slot = e && e.slot; }));
   offs.push(bus.on('input:cycle', (e) => { latch.wheel = (e && e.dir) || 0; }));
-  offs.push(bus.on('input:lock', (e) => { if (e && !e.locked) rmbDown = false; }));
+  offs.push(bus.on('input:lock', (e) => {
+    if (e && !e.locked) rmbDown = false;
+    // 카드를 고르고 건 포인터 잠금이 다음 증강 화면이 뜬 뒤에 잡히면 커서 없이 카드를 고를 수 없다: 카드 화면이 떠 있으면 바로 푼다
+    else if (e && e.locked && ui && ui.isVisible('cards') && !input.touchMode) input.exitLock();
+  }));
 
   offs.push(bus.on('settings:change', (e) => {
     const k = e && e.key;

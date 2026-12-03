@@ -79,6 +79,7 @@ function fakeWorld() {
 }
 
 function fakeUi() {
+  const handlers = new Map();
   const log = [];
   const visible = new Set();
   const hud = { centers: [], callouts: [], banners: [], center(text, ms, o) { hud.centers.push({ text, ms, ...(o || {}) }); }, callout(text) { hud.callouts.push(text); }, banner(b) { hud.banners.push(b); } };
@@ -88,7 +89,9 @@ function fakeUi() {
     update(name, props) { log.push({ kind: 'update', name, props }); },
     hide(name) { visible.delete(name); },
     isVisible: (name) => visible.has(name),
-    on: () => () => {},
+    on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name); },
+    /** 화면이 낸 UI 이벤트(예: 'cards:pick')를 client에 보낸다 */
+    emit(name, e) { const fn = handlers.get(name); if (fn) fn(e); },
     /** 그 화면에 마지막으로 넘긴 값 */
     lastProps(name) { const l = log.filter((c) => c.name === name); return l.length ? l[l.length - 1].props : null; }
   };
@@ -99,14 +102,15 @@ function rig(t, { solo = false, revive = true, touchMode = false } = {}) {
   const clock = mockNow(t);
   const world = fakeWorld();
   const ui = fakeUi();
-  const input = { state: { interact: false, use: false }, touchMode, locked: true };
+  const input = { state: { interact: false, use: false }, touchMode, locked: true, locks: 0, requestLock() { this.locks++; } };
   const sent = [];
   const feed = [];
-  const actions = { pick() {}, reroll() {}, loot() {} };
+  const picked = [];
+  const actions = { pick(id) { picked.push(id); }, reroll() {}, loot() {} };
   if (revive) actions.revive = (id, on) => sent.push([id, on]);
   const client = createHordeClient({ world, ui, meId: 'me', myName: () => NAMES.me, input, solo, actions, onFeed: (line) => feed.push(line) });
   const env = {
-    clock, world, ui, input, sent, feed, client,
+    clock, world, ui, input, sent, feed, client, picked,
     apply(players, events = [], over = {}) { client.apply(view(players, over), events, clock.t); },
     frame(ms = 16) { clock.t += ms; client.frame(ms / 1000); }
   };
@@ -630,5 +634,43 @@ describe('검토 뒤 고친 것', () => {
     assert.equal(env.ui.lastProps('horde').pickWhy, 'chest');
     env.apply([player('me', { offer: ['hp1', 'regen1', 'leech1'], picks: 1, chest: false })], [], { phase: 'cards' });
     assert.equal(env.ui.lastProps('horde').pickWhy, 'level');
+  });
+});
+
+describe('증강 고르기 창: 제안이 이어질 때', () => {
+  const A = ['hp1', 'regen1', 'leech1'];
+  const B = ['hp1', 'hp2', 'regen2'];
+  const shows = (env) => env.ui.log.filter((c) => c.kind === 'show' && c.name === 'cards');
+
+  test('고를 몫이 더 남았으면 고른 뒤 창을 닫지 않고 포인터를 잠그지 않으며, 다음 제안을 새로 띄운다', (t) => {
+    const env = rig(t);
+    env.input.locked = false;
+    env.apply([player('me', { offer: A, picks: 2, rerolls: 1 })]);
+    assert.ok(env.ui.isVisible('cards'));
+    env.ui.emit('cards:pick', { id: 'hp1' });
+    assert.deepEqual(env.picked, ['hp1']);
+    assert.ok(env.ui.isVisible('cards'), '다음 제안을 기다리는 동안 창을 그대로 둔다');
+    assert.equal(env.input.locks, 0, '창이 남아 있으면 포인터를 다시 잠그지 않는다(잠금이 다음 카드 화면 위에서 잡혀 고를 수 없었다)');
+    // 방장 확인: 다음 제안에 방금 고른 카드(hp1)가 또 있어도 기다리지 않고 새 제안으로 띄운다
+    const before = shows(env).length;
+    env.apply([player('me', { offer: B, picks: 1, rerolls: 1, cards: ['hp1'] })], [{ type: 'card', id: 'me', card: 'hp1' }, { type: 'offer', id: 'me' }]);
+    assert.equal(shows(env).length, before + 1);
+    assert.deepEqual(shows(env).at(-1).props.cards.map((c) => c.id), B);
+    // 마지막 몫을 고르면 창을 닫고 포인터를 다시 잠근다
+    env.ui.emit('cards:pick', { id: 'hp2' });
+    assert.ok(!env.ui.isVisible('cards'));
+    assert.equal(env.input.locks, 1);
+  });
+
+  test('방장이 확인하지 않은 고르기는 1.5초 뒤 같은 제안을 다시 띄운다', (t) => {
+    const env = rig(t);
+    env.apply([player('me', { offer: A, picks: 2, rerolls: 1 })]);
+    env.ui.emit('cards:pick', { id: 'regen1' });
+    const before = shows(env).length;
+    env.apply([player('me', { offer: A, picks: 2, rerolls: 1 })]);
+    assert.equal(shows(env).length, before, '확인을 기다리는 동안은 다시 그리지 않는다');
+    env.clock.t += 1600;
+    env.apply([player('me', { offer: A, picks: 2, rerolls: 1 })]);
+    assert.equal(shows(env).length, before + 1, '카드가 같아도 새로 그려 다시 고를 수 있다');
   });
 });
