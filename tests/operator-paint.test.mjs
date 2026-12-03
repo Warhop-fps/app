@@ -11,7 +11,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_PAINT_BYTES, PAINT_DIR, checkOperatorPaint, checkPaintLayout, checkPaintShader, webpSize } from '../tools/check-operator-paint.mjs';
-import { ATLAS, PAINT_REV, PAINTED, PAINT_SHEET, paintEnabled, paintFragDecl, paintState, paintTexture, paintUrl, setPaintEnabled, sheetLayout } from '../js/engine/operator-paint.js';
+import { ATLAS, PAINT_REV, PAINTED, PAINT_SHEET, paintEnabled, paintFragDecl, paintState, paintTexture, paintUrl, setPaintEnabled, sheetLayout, usePaintThree } from '../js/engine/operator-paint.js';
 import { SHIPPED } from '../tools/build-site.mjs';
 import { avatarArtEl } from '../js/ui/parts.js';
 import { AVATARS } from '../js/core/avatar-defs.js';
@@ -135,6 +135,10 @@ test('무늬 받기: 목록에 없는 대원은 null, 낮은 품질이면 새로
     assert.equal(paintState(id), 'none');
     assert.equal(paintTexture(id), null, '끄면 받지 않는다');
   } finally { setPaintEnabled(true); }
+  // three는 operator-model.js가 넘긴다(이 모듈은 three 없이 읽힌다). 넘기기 전에는 만들지 않는다
+  assert.equal(paintTexture(id), null, 'three를 받기 전에는 null');
+  assert.equal(paintState(id), 'idle');
+  usePaintThree({ Texture: class { constructor() { this.isTexture = true; this.flipY = true; } }, NoColorSpace: '', LinearMipmapLinearFilter: 1008, LinearFilter: 1006 });
   const tex = paintTexture(id, () => { throw new Error('node에는 그림이 없어 부르지 않는다'); });
   assert.ok(tex && tex.isTexture && tex.flipY === false);
   assert.equal(paintTexture(id), tex, '한 번만 만든다');
@@ -205,4 +209,11 @@ test('연결: 초상·미리 보기·부팅·배포·검사 스크립트가 무�
   const pkg = JSON.parse(src('package.json'));
   assert.equal(pkg.scripts['check:paint'], 'node tools/check-operator-paint.mjs');
   assert.ok(pkg.scripts.check.includes('npm run check:paint'));
+});
+
+
+test('operator-paint.js는 three를 직접 들이지 않고, operator-model.js가 three를 넘긴다(검사기가 npm ci 없이 돈다)', () => {
+  const paint = readFileSync(new URL('../js/engine/operator-paint.js', import.meta.url), 'utf8');
+  assert.ok(!/^import .* from 'three';/m.test(paint));
+  assert.ok(/^usePaintThree\(THREE\);/m.test(readFileSync(new URL('../js/engine/operator-model.js', import.meta.url), 'utf8')));
 });

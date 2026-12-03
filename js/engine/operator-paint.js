@@ -14,7 +14,11 @@
  * - 옆 칸은 |x| < ARM_X 안쪽만 쓴다. T자 팔이 옆에서 몸통을 가리기 때문이다(기준 사진도 팔을 잘라 찍는다). 팔은 앞·뒤 칸으로만 칠한다.
  * - 무늬 한 장(ATLAS 2048²): 위 절반 = 실사 대원(앞·뒤 1024², 옆 512×1024 둘), 아래 절반 오른쪽 = 블록 대원(좀비 모드)이 같은 배치를 반 크기로 쓴다.
  */
-import * as THREE from 'three';
+// three는 직접 들이지 않는다. 검사기·node 시험이 three 없이(npm ci 전) 이 약속(칸, 셰이더 조각, 목록)을 읽기 때문이다.
+// 무늬 텍스처를 만들 three는 operator-model.js가 usePaintThree로 넘긴다
+let THREE = null;
+/** 무늬 텍스처를 만들 three 이름 공간을 받는다(operator-model.js가 불러올 때 한 번). 받기 전에는 paintTexture가 null이다 */
+export function usePaintThree(ns) { THREE = ns || null; }
 
 /** 기준 사진: 그림 도구 출력과 같은 16:9 크기. 바탕은 자홍(키 색), 오른쪽 아래 구석은 워터마크 자리라 비운다 */
 export const PAINT_SHEET = Object.freeze({ width: 2752, height: 1536, key: 0xff00ff, armX: 0.25, gapPx: 64, padPx: 48, reserveRightPx: 180 });
@@ -207,7 +211,7 @@ export function paintTexture(id, onLoad) {
   if (!PAINTED.has(id)) return null;
   let e = cache.get(id);
   if (!e) {
-    if (!enabled) return null;
+    if (!enabled || !THREE) return null;
     const tex = new THREE.Texture();
     tex.flipY = false;
     tex.colorSpace = THREE.NoColorSpace;

@@ -32,7 +32,8 @@ import { hairOf } from './operator-hair.js';
 import { solveTwoBone } from './limb-ik.js';
 import { sampleEmote, fk, sideRot, emoteEvents, emoteProp } from './emoteanim.js';
 
-import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, hasPaint } from './operator-paint.js';
+import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, hasPaint, usePaintThree } from './operator-paint.js';
+usePaintThree(THREE);   // 무늬 텍스처는 이 모듈과 같은 three로 만든다(operator-paint.js는 three를 직접 들이지 않는다)
 export const OPERATOR_MODEL_URL = new URL('../../assets/models/operators/operators.glb', import.meta.url).href;
 export const MODEL_SCALE = 0.96;
 /**
