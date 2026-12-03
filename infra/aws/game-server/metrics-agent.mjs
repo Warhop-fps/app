@@ -121,8 +121,8 @@ export function slotPorts(stateDir = STATE_DIR) {
 
 /** @returns {Promise<number>} 종료 코드 */
 export async function main(env = process.env) {
-  const namespace = env.FPS_METRICS_NAMESPACE || 'SkalaFps/GameServer';
-  const service = env.FPS_METRICS_SERVICE || 'skala-fps-game';
+  const namespace = env.FPS_METRICS_NAMESPACE || 'Warhop/GameServer';
+  const service = env.FPS_METRICS_SERVICE || 'warhop-game';
   const ports = slotPorts();
   const active = await Promise.all(ports.active.map((p) => probe(p, true)));
   // 비우는 중인 옛 프로세스는 응답할 때만 센다(이미 멈췄으면 samples가 null)

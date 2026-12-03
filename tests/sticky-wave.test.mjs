@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createGrenade, stepGrenade, createGrenadeSystem, PROJECTILES, GRENADE_PHYSICS, projectileCode, projectileKind } from '../js/weapons/grenade.js';
 import { waveHitT, waveHitPoint, losReach, c4Offset, c4WorldPos, C4_STICK_H, C4_STICK_H_LOW } from '../js/game/horde/contact.js';
 import { createHordeView } from '../js/game/horde/view.js';
-import { HAZARD_KINDS } from '../js/game/horde/bosses.js';
+import { HAZARD_KINDS, bossById } from '../js/game/horde/bosses.js';
 import { ZF } from '../js/game/horde/director.js';
 import { HORDE } from '../js/game/horde/rules.js';
 import { createWorld, makeBox } from '../js/engine/physics.js';
@@ -596,5 +596,26 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     frame(45);                                                          // 650 ms가 지나 다 올라왔다
     const t = v.touchingZombie([0, 1, -5], 0.45);
     assert.ok(t && t.id === 7, JSON.stringify(t));
+  });
+
+  test('암흑 군주가 살아 있는 동안 검은 안개(setDarkness)가 1까지 짙어지고, 사라지면 0으로 걷힌다', () => {
+    const seen = [];
+    const v = createHordeView({ THREE: fakeThree(), scene: fakeScene(), setDarkness: (k) => seen.push(k) });
+    v.setActive(true);
+    let now = 1000;
+    const frame = (n) => { for (let i = 0; i < n; i++) { now += 1000 / 60; v.frame(1 / 60, now); } };
+    const shade = { id: 9, def: bossById('shade'), hp: 100, maxHp: 100 };
+    v.push({ zombies: [], bosses: [{ ...shade, def: bossById('butcher') }] }, now, 'me');
+    frame(30);
+    assert.equal(seen.length, 0, '다른 보스는 어둡게 하지 않는다');
+    v.push({ zombies: [], bosses: [shade] }, now, 'me');
+    frame(30);
+    assert.ok(seen.at(-1) > 0.3 && seen.at(-1) < 1, `서서히 짙어진다 ${seen.at(-1)}`);
+    frame(60);
+    assert.equal(seen.at(-1), 1);
+    v.push({ zombies: [], bosses: [] }, now, 'me');
+    frame(120);
+    assert.equal(seen.at(-1), 0, '쓰러지면 걷힌다');
+    v.dispose();
   });
 });

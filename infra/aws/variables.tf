@@ -3,7 +3,7 @@
 # Purpose: 서버 크기·도메인·배포 원본·예산 알림의 운영 입력을 정의한다.
 variable "project" {
   type        = string
-  default     = "skala-fps"
+  default     = "warhop"
   description = "모든 AWS 자원의 project 태그와 이름 접두사"
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{0,29}$", var.project))
@@ -147,11 +147,11 @@ variable "health_timeout_seconds" {
 
 variable "secret_parameter_path" {
   type        = string
-  default     = "/skala-fps/game"
+  default     = "/warhop/game"
   description = "게임 서버 비밀 값을 둔 SSM Parameter Store 경로. 값은 소유자가 CLI로 직접 넣고 Terraform에는 이름만 둔다"
   validation {
     condition     = can(regex("^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$", var.secret_parameter_path))
-    error_message = "secret_parameter_path는 /로 시작하고 /로 끝나지 않는 경로입니다(예: /skala-fps/game)."
+    error_message = "secret_parameter_path는 /로 시작하고 /로 끝나지 않는 경로입니다(예: /warhop/game)."
   }
 }
 

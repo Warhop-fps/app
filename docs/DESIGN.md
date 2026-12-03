@@ -286,7 +286,7 @@ account.remoteEnabled
 - **등급**(`tier`): 상점 카드와 마이페이지에 `정예` · `특수` · `코인 전용` 표시가 붙는다(기본 등급은 표시 없음). 상점 순서는 이 표 그대로다.
 - **전투 분석 장비**(`intel: true`, 기본 등급이 아닌 10종): 맞힌 적의 남은 체력과 입힌 피해가 크로스헤어 아래에 보인다. 표시만 하고 판정·수치는 바꾸지 않는다. 좀비 물량 막기에서는 꺼진다. 무엇이 보이는지는 `docs/BALANCE.md` 8절, 연결은 `js/game/WORLD_API.md` 6.1절.
 - **코인 전용**(`coinOnly: true`, `av_nova`, `av_gust`, `av_vector`, `av_baekho`, `av_titan`): 코인으로만 산다. `account.buy`는 포인트가 넉넉해도 `{ ok:false, reason:'coinOnly' }`이고(`account.canSell`도 false), 서버 `fps_save_profile`도 포인트로 사는 길에서 모르는 물건처럼 버린다(`fps_coin_only`). 코인 가격은 다른 꾸미기와 같은 식(표 값 ÷ 10, 올림)이라 표에 값이 남아 있고, 서버의 장착 검사도 그 값을 본다. 상점 카드는 포인트 값·포인트 구매 버튼 대신 코인 값과 "코인으로 사기"만 보이고, 코인을 쓸 수 없으면(오프라인·닉네임 미등록·코인 꺼짐·서버가 아직 모름) 버튼 대신 이유 한 줄이 보인다.
-- 새 캐릭터 7종과 새 이모트 4종은 소유자가 실서버에서 `supabase/migrations/0004_characters.sql`을, 키가 다른 3종(돌풍, 벡터, 타이탄)은 `0005_height_characters.sql`을 실행해야 상점에서 열린다. 절차는 `docs/CHARACTER_SOP.md`.
+- 새 캐릭터 7종과 새 이모트 4종은 소유자가 실서버에서 `supabase/migrations/0004_characters.sql`을, 키가 다른 3종(돌풍, 벡터, 타이탄)은 `0006_height_characters.sql`을 실행해야 상점에서 열린다. 절차는 `docs/CHARACTER_SOP.md`.
 - 히트박스(2절)는 모두 같다(여성·기계 체형은 겉면만 안쪽으로 다듬는다, docs/art/CHARACTER_ART.md 5절). 보이는 키는 돌풍(0.93)과 타이탄(1.05)만 다르다. 그림만 발바닥 기준으로 줄이거나 키우고 판정 히트박스와 1인칭 눈높이는 그대로라, 작은 캐릭터를 사도 맞는 넓이는 같다(docs/art/CHARACTER_ART.md 5.1절). 정예·특수·코인 전용 캐릭터는 전투 분석 장비를 쓴다(docs/BALANCE.md 8절). 그 밖에는 모양만 다르고, 머리 장비는 히트박스 머리 구 둘레를 크게 벗어나거나 머리를 가리지 않는다.
 - 전투복은 팀 `color`, 가슴 표식·완장·띠는 팀 `light`라 어느 캐릭터든 팀이 잘 보인다. 개인전은 다른 사람을 모두 한 팀 색으로 그린다(적은 한 가지 색).
 - 장비 칸 `loadout.avatar`. 모르거나 가지지 않은 id면 기본 캐릭터로 정규화한다. 가격표는 이 표가 정본이고 `fps_item_price`와 같아야 한다(`tests/account.test.mjs`).
@@ -314,6 +314,7 @@ account.remoteEnabled
 ### Supabase (`supabase/schema.sql`, 새 프로젝트 전용)
 테이블 `public.fps_players(id, token_hash unique, name, name_key unique, points, owned jsonb, loadout jsonb, stats jsonb, secrets jsonb, created_at, updated_at)`. RLS 켜고 anon 직접 접근 없음. RPC(SECURITY DEFINER): `fps_check_nickname(p_name)`, `fps_claim_nickname(p_token, p_name)`, `fps_get_profile(p_token)`, `fps_save_profile(p_token, p_points, p_owned, p_loadout, p_stats, p_secrets, p_delta?)`(p_delta: 포인트 변화량, 있으면 서버가 `저장된 값 + 변화량`으로 계산), `fps_top_players(p_limit)`, `fps_features()`(서버가 아는 기능: 캐릭터 구매, 건의함, 서버 가격표 prices, delta). 화면은 서버 포인트를 기준으로 하고 탭 복귀·1분마다 다시 읽는다(`docs/POINTS_SOP.md`). 설정 절차는 `docs/SUPABASE_SETUP.md`. 멀티 채널은 `skalafps:lobby`, `skalafps:room:<id>`이며 테이블이 필요 없다.
 로그인 연결·테스트 결제 절(`fps_tokens`, `fps_identities`, `fps_auth_used`, `fps_orders`, `fps_coin_ledger`, `fps_players.coins`, `fps_api_*`)은 server/api Worker만 Supabase 비밀 키로 부른다. 토큰으로 사람을 찾는 RPC는 `fps_player_id(hash)`로 처음 기기 토큰과 로그인으로 더한 토큰을 함께 본다.
+운영 콘솔(`admin/`, 따로 배포)은 Supabase Auth 로그인 + 필수 2단계 인증(`aal2`) 뒤 관리자 표 `fps_admins`에 있는 계정만 `fps_admin_*` security definer 함수로 건의·회원·관리 기록을 본다. 표에는 정책을 두지 않고 함수가 관리자 확인과 관리 기록(`fps_admin_audit`, 넣기만 됨)을 맡는다. 공지 서명은 API Worker(`POST /admin/notice`)가 한다. 절차는 docs/ADMIN_CONSOLE_SOP.md.
 
 ## 8. UI
 

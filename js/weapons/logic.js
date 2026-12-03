@@ -1013,6 +1013,7 @@ export function createArsenal(opts = {}) {
         if (k === 'magAdd' || k === 'nades') mods[k] = Math.max(0, Math.round(v));
         else if (k === 'thrift') mods[k] = v >= 1 ? 1 : clamp(v, 0, 0.9);   // 1 = 탄이 절대 줄지 않는다(재장전 시간 −100% 증강)
         else if (k === 'finiteMags') mods[k] = Math.max(0, v);
+        else if (k === 'fire' || k === 'sideFire') mods[k] = Math.max(0.05, pos(v, MOD_BASE[k]));   // 연사 배율은 위 한도가 없다(요청 2026-12-03)
         else mods[k] = clamp(pos(v, MOD_BASE[k]), 0.05, 20);
       }
     }
@@ -1026,14 +1027,6 @@ export function createArsenal(opts = {}) {
     return { ...mods };
   }
 
-  /** 들고 있는 총들(주무기·보조)의 예비 탄을 최대까지 채운다 */
-  function refillReserve() {
-    for (const slot of [1, 2]) {
-      const id = loadout[slot];
-      const rmax = reserveOf(id);
-      if (rmax != null) inv[id].reserve = rmax;
-    }
-  }
   /** 지금 가지고 있는 주무기·보조무기의 탄창과 예비 탄을 최대까지 채운다(보급 투하). */
   function refillAmmo() {
     for (const slot of [1, 2]) {
@@ -1148,7 +1141,6 @@ export function createArsenal(opts = {}) {
     },
     setMods,
     getMods: () => ({ ...mods }),
-    refillReserve,
     refillAmmo,
     refillGrenades,
     addMagAmmo,

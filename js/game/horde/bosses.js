@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신. 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
+ * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신, 하드 36스테이지에만 나오는 암흑 군주. 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
  *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격·낫 칼날·회전 베기·해골 유도탄)을 값으로 조합한다.
  *          동작 구현은 director.js, 그림은 view.js. 이름·생김새는 이 게임에서 직접 지었다.
  */
@@ -14,8 +14,8 @@ export const SKILL_KINDS = Object.freeze({
   charge: 1,   // 예고 뒤 직선으로 돌진. 부딪히면 피해 + 밀려남
   slam: 2,     // 제자리에서 내려찍기. 반경 안 피해
   nova: 3,     // 퍼져 나가는 고리. 고리가 지나갈 때 땅에 있으면 맞는다(점프로 피한다)
-  leap: 4,     // 예고+체공 뒤 사람이 있을 자리를 예상해 그곳으로 뛰어올라 떨어진다. 예고 동안 자리를 따라가지 않는다
-  blink: 5,    // 사람 뒤로 순간이동
+  leap: 4,     // 사람이 달리는 쪽으로 살짝 앞선 자리를 처음에 정하고(바닥에 점점 커지는 빨간 원), 예고 뒤 그곳으로 뛰어올라 떨어진다. 예고 동안 자리를 따라가지 않는다
+  blink: 5,    // 사람 뒤 자리를 처음에 정하고(바닥에 움직이지 않는 빨간 원), 예고 1초 뒤 그곳으로 순간이동
   summon: 6,   // 좀비를 불러낸다
   volley: 7,   // 투사체 여러 발(산·통·가시). 떨어진 자리에 장판을 남길 수 있다
   pool: 8,     // 장판 덩어리를 포물선으로 던진다. 떨어진 자리에 장판(피해·느려짐)
@@ -45,7 +45,8 @@ export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web
  * hp = 5스테이지 기준 체력(bossHpMul을 곱한다. 첫 보스인 3스테이지는 약 0.85배), damage = 근접 피해(dmgMul을 곱한다), scale = 화면·히트박스 배율, radius = 충돌 반지름.
  * enrage = 체력이 at 아래로 내려가면 빨라지고 세지며 스킬을 더 자주 쓴다(원거리 공격 쿨타임도 cd배).
  * flying = 비행 좀비처럼 공중에서 움직인다(cruise = 노리는 사람 발보다 떠 있는 높이, 없으면 비행 좀비와 같은 5 m). ranged = 일반 좀비의 원거리 공격과 같은 모양(rules.js ZOMBIE_TYPES), blast가 있으면 닿은 자리에서 터진다.
- * final = 최종 보스: 무작위로 뽑지 않고 HORDE.finalEvery 스테이지마다 홀로 나온다(director buildQueue). 스킬의 fixed = 피해에 스테이지·성남 배율을 곱하지 않는다
+ * final = 최종 보스: 무작위로 뽑지 않고 HORDE.finalEvery 스테이지마다 홀로 나온다(director buildQueue). 스킬의 fixed = 피해에 스테이지·성남 배율을 곱하지 않는다.
+ * stage·difficulty = 무작위로 뽑지 않고 그 난이도의 그 스테이지에만 일반 보스 대신 홀로 나온다(director buildQueue). darkness = 살아 있는 동안 화면이 검은 안개로 시야를 좁힌다(view.js → renderer.js setDarkness)
  */
 const BOSS_TABLE = [
   {
@@ -80,7 +81,7 @@ const BOSS_TABLE = [
     id: 'stalker', code: 4, name: t('horde.boss.stalker'), title: t('horde.bossTitle.stalker'), icon: '🌑',
     color: 0x2a2433, accent: 0xb36bff, hp: 2400, speed: 4.6, scale: 1.7, radius: 0.45, damage: 26, attackMs: 900, windupMs: 320, range: 2.0,
     skills: [
-      { kind: 'blink', cd: 6000, windup: 500, behind: 2.6 },
+      { kind: 'blink', cd: 6000, windup: 1000, behind: 2.6 },
       { kind: 'charge', cd: 8000, windup: 600, speed: 19, maxMs: 650, dmg: 28, width: 1.3, knock: 7 }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.65 }
@@ -108,7 +109,7 @@ const BOSS_TABLE = [
     color: 0x9fb4c8, accent: 0xdff4ff, hp: 2300, speed: 3.4, scale: 1.8, radius: 0.45, damage: 22, attackMs: 1000, windupMs: 380, range: 2.0,
     skills: [
       { kind: 'scream', cd: 9000, windup: 900, radius: 18, slow: 0.45, ms: 3000, haste: 0.35, hasteMs: 4000 },
-      { kind: 'blink', cd: 7000, windup: 450, behind: 3 }
+      { kind: 'blink', cd: 7000, windup: 1000, behind: 3 }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   },
@@ -116,7 +117,7 @@ const BOSS_TABLE = [
     id: 'brood', code: 8, name: t('horde.boss.brood'), title: t('horde.bossTitle.brood'), icon: '🕷️',
     color: 0x4a3a2a, accent: 0xff8a4c, hp: 2700, speed: 3.6, scale: 2.0, radius: 0.55, damage: 26, attackMs: 1100, windupMs: 400, range: 2.3,
     skills: [
-      { kind: 'leap', cd: 7000, windup: 700, flightMs: 950, radius: 4.5, dmg: 32 },
+      { kind: 'leap', cd: 7000, windup: 1000, flightMs: 950, radius: 4.5, dmg: 32 },
       { kind: 'volley', cd: 8000, windup: 600, count: 3, fan: 0.4, speed: 14, dmg: 6, proj: 'web', arc: true, pool: { kind: 'web', r: 3, ms: 5000, dps: 0, slow: 0.5 } },
       { kind: 'summon', cd: 12000, windup: 1000, type: 'crawler', n: 5, radius: 3 }
     ],
@@ -158,16 +159,28 @@ const BOSS_TABLE = [
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   },
   {
-    // 요청(2026-12-01): 50스테이지마다 홀로 나오는 보스 중의 보스. 사람 머리 높이로 떠다니며 낫을 쓴다. 체력은 일반 보스(약 2600)의 25배.
+    // 요청(2026-12-01): 50스테이지마다 홀로 나오는 보스 중의 보스. 사람 머리 높이로 떠다니며 낫을 쓴다. 체력은 일반 보스(약 2600)의 10배(2026-12-03, 예전 25배).
     // 회전 베기(가까이) · 해골 유도탄(체력 50, 쏘면 부서짐, 3~10개) · 낫 칼날(회전하는 보라 원판, 1초 간격 1~5발) · 돌진.
     // 피해는 모두 고정값(스테이지·성남 배율 없음, 요청 2026-12-03 너프): 근접(평타·회전 베기·돌진) 100, 원거리(낫 칼날·해골) 70
     id: 'reaper', code: 13, name: t('horde.boss.reaper'), title: t('horde.bossTitle.reaper'), icon: '☠️', flying: true, cruise: 1, final: true,
-    color: 0x3a2f4d, accent: 0xb04cff, hp: 65000, speed: 3.6, scale: 2.6, radius: 0.5, damage: 100, fixedDamage: true, attackMs: 1400, windupMs: 500, range: 2.4,
+    color: 0x3a2f4d, accent: 0xb04cff, hp: 26000, speed: 3.6, scale: 2.6, radius: 0.5, damage: 100, fixedDamage: true, attackMs: 1400, windupMs: 500, range: 2.4,
     skills: [
       { kind: 'reap', cd: 4500, windup: 900, spinMs: 650, radius: 5.5, dmg: 100, knock: 10, fixed: true },
       { kind: 'skulls', cd: 11000, windup: 800, min: 3, max: 10, cap: 20, fixed: true },
       { kind: 'disc', cd: 6000, windup: 700, every: 1000, max: 5, speed: 16, range: 40, dmg: 70, r: 1, fixed: true },
       { kind: 'charge', cd: 9000, windup: 800, speed: 20, maxMs: 1100, dmg: 100, width: 2.2, knock: 12, fixed: true }
+    ],
+    enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
+  },
+  {
+    // 요청(2026-12-03): 하드 36스테이지에 고정으로 홀로 나오는 보스. 나오면 검은 안개가 내려 시야가 16 m 안으로 좁아지고, 쓰러지면 걷힌다.
+    // 어둠 속에서 사람 뒤로 순간이동 · 돌진 · 러너 소환
+    id: 'shade', code: 14, name: t('horde.boss.shade'), title: t('horde.bossTitle.shade'), icon: '🌘', stage: 36, difficulty: 'hard', darkness: true,
+    color: 0x15121c, accent: 0xff2a5a, hp: 3400, speed: 3.6, scale: 2.1, radius: 0.5, damage: 30, attackMs: 1100, windupMs: 400, range: 2.3,
+    skills: [
+      { kind: 'blink', cd: 6500, windup: 1000, behind: 2.8 },
+      { kind: 'charge', cd: 8000, windup: 700, speed: 18, maxMs: 800, dmg: 32, width: 1.5, knock: 8 },
+      { kind: 'summon', cd: 12000, windup: 1100, type: 'runner', n: 4, radius: 3 }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   }
@@ -189,11 +202,11 @@ export const bossByCode = (code) => BY_CODE.get(code | 0) || null;
 export const bossById = (id) => BY_ID.get(String(id)) || null;
 
 /**
- * 이번 보스 스테이지의 일반 보스 n마리(최종 보스는 뽑지 않는다). 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(종류를 고루 돌게),
+ * 이번 보스 스테이지의 일반 보스 n마리(최종 보스·스테이지 고정 보스는 뽑지 않는다). 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(종류를 고루 돌게),
  * 한 스테이지 안에서도 서로 다른 보스로 고른다(종류보다 많이 필요하면 겹친다).
  * rng = 0..1 난수, recent = 최근에 나온 보스 id들(앞쪽이 최근)
  */
-const REGULAR = BOSSES.filter((b) => !b.final);
+const REGULAR = BOSSES.filter((b) => !b.final && !b.stage);
 export function pickBosses(n, rng, recent = []) {
   const out = [];
   const avoid = new Set(recent.slice(0, Math.min(recent.length, 10 - n)));
@@ -205,3 +218,5 @@ export function pickBosses(n, rng, recent = []) {
   }
   return out;
 }
+/** 그 난이도의 그 스테이지에 홀로 나오는 보스(없으면 null) */
+export const stageBoss = (stage, difficulty) => BOSSES.find((b) => b.stage === stage && b.difficulty === difficulty) || null;

@@ -1,6 +1,6 @@
 {
   "name": "skala-fps",
-  "version": "2.3.1",
+  "version": "2.6.0",
   "private": true,
   "type": "module",
   "description": "Warhop: browser multiplayer FPS with no build step (three.js + Supabase Realtime)",
@@ -18,6 +18,8 @@
     "check:migrations": "node tools/check-migrations.mjs",
     "check": "npm run check:headers && npm run check:imports && npm run check:maps && npm run check:migrations && npm run check:paint && npm test",
     "build:crazygames": "node tools/build-site.mjs --portal crazygames",
+    "build:itch": "node tools/build-site.mjs --portal itch",
+    "build:admin": "node tools/build-admin.mjs",
     "server": "node server/node.js",
     "server:install": "npm --prefix server ci",
     "server:bots": "node server/tools/bots.js",

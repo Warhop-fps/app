@@ -725,6 +725,7 @@ window.addEventListener('pagehide', (e) => { if (!e.persisted) ui.dispose(); });
 async function boot() {
   let weapons = WEAPONS;
   let maps = MAPS;
+  let mapModule = null;
   const src = [];
   if (qs.get('mock') !== '1') {
     try {
@@ -733,7 +734,7 @@ async function boot() {
     } catch (e) { console.info('[demo] weapons/defs.js 대신 목 데이터 사용:', e.message); }
     try {
       const m = await import('../maps/index.js');
-      if (Array.isArray(m.MAP_LIST) && m.MAP_LIST.length) { maps = m.MAP_LIST; src.push('maps/index.js'); }
+      if (Array.isArray(m.MAP_LIST) && m.MAP_LIST.length) { maps = m.MAP_LIST; mapModule = m; src.push('maps/index.js'); }
     } catch (e) { console.info('[demo] maps/index.js 대신 목 데이터 사용:', e.message); }
     try {
       const m = await import('../core/consts.js');
@@ -746,7 +747,8 @@ async function boot() {
     } catch (e) { console.info('[demo] core/consts.js 대신 목 이모트 사용:', e.message); }
   }
   mapData = maps;
-  ui.setMaps(maps).setWeapons(weapons);
+  // 모듈을 넘기면 맵 원본 데이터(MAPS)도 등록되어 맵 카드에 미니맵 약도가 그려진다
+  ui.setMaps(mapModule || maps).setWeapons(weapons);
   log('demo:data', src.length ? src.join(', ') : '목 데이터');
   go(qs.get('screen') || 'menu');
 }

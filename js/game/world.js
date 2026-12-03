@@ -415,7 +415,8 @@ function buildWorld(ctx, opts) {
   }
 
   // 좀비 물량 막기(game/horde): 좀비·보스 그리기와 내 사격 판정. 판정 결과는 다른 사격처럼 'hitClaim'(victimId 'z12')으로 나간다
-  const horde = createHordeView({ THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o) });
+  // setDarkness: 암흑 군주(하드 36스테이지)가 살아 있는 동안 검은 안개로 시야를 좁힌다(renderer.js setDarkness)
+  const horde = createHordeView({ THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o), setDarkness: (k) => { if (typeof R.setDarkness === 'function') R.setDarkness(k); } });
   // 좀비 물량 막기 증강의 내 화면 몫. nadeMulti = 한 번에 더 던지는 수류탄 수, nadeRadiusOf(owner) = 그 사람 수류탄의 폭발 반경 배율
   // sticky = C4, waveRange = 우클릭 검기 거리, autoAim = AI 안경의 전방 몸통 자동 조준
   const hordePerk = { speed: 1, pierce: 0, maxHp: 100, nadeMulti: 0, nadeRadiusOf: null, sticky: false, waveRange: 0, waveRangeOf: null, autoAim: false };
@@ -750,7 +751,9 @@ function buildWorld(ctx, opts) {
   /** → 맵 정보. 불러오는 동안 unloadMap이나 새 loadMap이 불렸으면 null이고 아무것도 켜지 않는다 */
   async function loadMap(mapId, opt = {}) {
     const seq = ++loadSeq;
-    const data = ctx.maps && ctx.maps.getMap ? ctx.maps.getMap(mapId) : null;
+    // 맵 데이터를 아직 받지 않았으면(maps/store.js) 목록의 이름을 쓴다. 받기는 ctx.loadMap이 기다린다
+    const data = (ctx.maps && ctx.maps.getMap ? ctx.maps.getMap(mapId) : null)
+      || (ctx.maps && Array.isArray(ctx.maps.MAP_LIST) ? ctx.maps.MAP_LIST.find((m) => m.id === mapId) : null);
     showLoading(true, t('game.world.loading', { name: (data && loc(data, 'name')) || mapId }));
     let built;
     try { built = await ctx.loadMap(mapId); }
@@ -851,6 +854,7 @@ function buildWorld(ctx, opts) {
   function reset() {
     closeSwap();
     swordHold = null; swordLook = null;
+    hookPull = null;
     if (nades) nades.clear();
     c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical();
     for (const m of nadeMeshes) { m.visible = false; m.userData.pillar.visible = false; }
@@ -873,6 +877,7 @@ function buildWorld(ctx, opts) {
     if (!map) throw new Error('spawnLocal: 먼저 loadMap()을 부르세요');   // i18n-ok: 개발자용 오류
     cancelLocalEmote('spawn');
     swordHold = null; swordLook = null;
+    hookPull = null;
     if (o.id != null && String(o.id)) { local.id = String(o.id); player.state.id = local.id; }
     if (o.name) { local.name = String(o.name); player.state.name = local.name; }
     // 팀전: owner/charterer. 개인전: 팀 없음(null) — 아군 이름표 없음, 뷰모델 소매는 남색
@@ -2317,6 +2322,17 @@ function buildWorld(ctx, opts) {
   // 어느 검사의 검 공중 연타: 방장이 정한 보스 뒤 공중 자리 [x, y, z]. 그동안 움직이지 못하고 그 자리에 묶인다(hordeSwordPosition).
   // swordLook = 그동안 시선이 고정되는 보스 가슴 [x, y, z](없으면 시선은 자유)
   let swordHold = null, swordLook = null;
+  let hookPull = null, hookAt = 0;
+  const hookFeet = { x: 0, y: 0, z: 0 };
+
+  function followHook(now) {
+    const { pos, vel, returnMs } = hookPull;
+    const t = clamp(now - hookAt, 0, returnMs) / 1000;
+    hookFeet.x = pos[0] + vel[0] * t;
+    hookFeet.y = pos[1] + vel[1] * t - 1;
+    hookFeet.z = pos[2] + vel[2] * t;
+    player.teleport(hookFeet);
+  }
   /** 시선을 swordLook으로 돌린다(마우스로 돌려도 틱마다 되돌린다) */
   function faceSwordLook() {
     if (!swordLook) return;
@@ -2327,7 +2343,7 @@ function buildWorld(ctx, opts) {
     player.state.yaw = Math.atan2(-dx, -dz);
     player.state.pitch = clamp(Math.asin(dy / len), -1.45, 1.45);
   }
-  const localCanMove = () => !swordHold && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && local.alive && !(stunUntil > performance.now());
+  const localCanMove = () => !swordHold && !hookPull && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && local.alive && !(stunUntil > performance.now());
   /** 무기 입력을 받을 수 있는가: 움직일 수 있고, 입력이 켜져 있고, 커서가 필요한 화면·이모트·휠이 없을 때 */
   const localCanAct = () => localCanMove() && input.enabled && !(ui && ui.needsCursor()) && !emoteLocal && !wheel.open;
   /**
@@ -2351,6 +2367,7 @@ function buildWorld(ctx, opts) {
     runScheduled();
     const st = player.state;
     if (swordHold) { player.teleport({ x: swordHold[0], y: swordHold[1], z: swordHold[2] }); faceSwordLook(); }
+    else if (hookPull && local.spawned && local.alive) followHook(performance.now());
     syncFrozen();
     syncLocalEmote();
     const canAct = localCanAct();
@@ -2679,6 +2696,13 @@ function buildWorld(ctx, opts) {
      */
     hordePush: (view, t) => {
       horde.push(view, t, local.id);
+      const nextHook = local.spawned && local.alive && view?.projectiles?.find((p) => p.target === local.id);
+      if (hookPull && !nextHook && local.alive && view?.phase === 'wave' && !simPaused) followHook(t);
+      if (hookPull || nextHook) {
+        hookPull = nextHook || null;
+        hookAt = t;
+        syncFrozen();
+      }
       hordeGlasses.clear();
       if (view && Array.isArray(view.players)) for (const p of view.players) {
         if (Array.isArray(p.cards) && p.cards.includes('aiGlasses')) hordeGlasses.add(p.id);
@@ -2741,7 +2765,7 @@ function buildWorld(ctx, opts) {
       slowUntil = Math.max(slowUntil, performance.now() + clamp(num(ms, 0), 0, 10000));
       slowMul = Math.min(slowUntil > performance.now() ? slowMul : 1, m);
     },
-    /** 사슬꾼 평타: ms 동안 기절(움직이지도 쏘지도 못한다). 띄우는 힘은 방장의 밀려남으로 따로 온다 */
+    /** 사슬꾼 공격: ms 동안 기절(움직이지도 쏘지도 못한다). */
     stunLocal(ms) {
       stunUntil = Math.max(stunUntil, performance.now() + clamp(num(ms, 0), 0, 5000));
       syncFrozen();
@@ -2760,7 +2784,6 @@ function buildWorld(ctx, opts) {
     pushLocal(v) { if (local.spawned && local.alive) player.push(v); },
     /** 총들의 탄창·예비 탄과 수류탄 채우기, 탄창에 탄 더하기(증강·보급) */
     refillAmmo: () => arsenal.refillAmmo(),
-    refillReserve: () => arsenal.refillReserve(),
     refillGrenades: () => arsenal.refillGrenades(),
     addMagAmmo: (n) => arsenal.addMagAmmo(n),
     /** 총의 예비 탄에 n발(최대까지, id를 안 주면 든 총) → 더한 수 */

@@ -65,6 +65,7 @@ export default {
     t.setSection('마이페이지: 이름 변경');
     await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage") && !__qa.ui.isVisible("menu")', 3000, { label: '마이페이지' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     t.check((await textOf(page, '.sk-my-name')) === NICK, '지금 닉네임');
     await retype(page, '#sk-my-nick', 'a');
     await page.waitFor(`document.querySelector('#sk-my-nick-status').classList.contains('is-bad')`, 3000, { label: '잘못된 이름 표시' });
@@ -136,6 +137,7 @@ export default {
     await t.shot('shop-after-buy');
     await page.click('.sk-shop .sk-btn--ghost');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지로 돌아옴' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     t.check(await page.eval(`!!document.querySelector('.sk-my-equiprow .sk-choice[title="M-44 매그넘"].is-on')`), '마이페이지에도 산 무기가 장착돼 보인다');
     t.check((await textOf(page, '.sk-mypage .sk-points-val')) === '0 P', '마이페이지 포인트');
 
@@ -158,6 +160,7 @@ export default {
     });
     await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     const grid = await page.eval(`Object.fromEntries([...document.querySelectorAll('.sk-my-stats .sk-my-stat')].map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent]))`);
     t.check(grid['킬'] === '10' && grid['데스'] === '4' && grid['K/D'] === '2.50' && grid['헤드샷'] === '3' && grid['반샷'] === '2' && grid['칼 킬'] === '1' && grid['경기'] === '5' && grid['승'] === '2', '전적 값', grid);
     t.check(/12분 30초/.test(grid['플레이 시간']), '플레이 시간', grid['플레이 시간']);
@@ -173,6 +176,7 @@ export default {
     t.setSection('데이터 초기화');
     await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     await page.click('.sk-my-resetbtn');
     await page.waitFor(`!document.querySelector('.sk-mypage .sk-my-resetbox').hidden`, 2000, { label: '확인 상자' });
     await page.clickText('.sk-mypage .sk-my-resetbox .sk-btn', '취소');
@@ -271,7 +275,7 @@ export default {
       t.check(new RegExp(RULESETS[id].desc).test(await textOf(page, '.sk-sheet .sk-field-hint')), `${id}: 규칙 설명`);
     }
     await t.shot('practice-sheet');
-    // 좁은 개인전 맵 넷(공터·운동장·노래방·한옥)의 카드: 아이콘이 그려져 있는지 보고 사진으로 남긴다
+    // 좁은 개인전 맵 넷(공터·운동장·노래방·한옥)의 카드: 미니맵 약도(없으면 아이콘)가 그려져 있는지 보고 사진으로 남긴다
     await page.clickText(seg('규칙'), RULESETS.classic.name);
     const smallNames = ['lot', 'schoolyard', 'karaoke', 'hanok'].map((id) => MAPS[id].name);
     const smallCards = (scrollTo) => page.fn(({ names, scrollTo: to }) => {
@@ -279,10 +283,10 @@ export default {
       const pick = (name) => cards.find((c) => c.querySelector('.sk-mapcard-name').textContent === name);
       const top = pick(to);
       if (top) top.scrollIntoView({ block: 'start' });
-      return names.map((name) => { const c = pick(name); return { name, found: !!c, shapes: c ? c.querySelectorAll('.sk-mapico *').length : 0, tag: c && c.querySelector('.sk-mapcard-tag') ? c.querySelector('.sk-mapcard-tag').textContent : '' }; });
+      return names.map((name) => { const c = pick(name); return { name, found: !!c, shapes: c ? c.querySelectorAll('.sk-mapsketch *, .sk-mapico *').length : 0, tag: c && c.querySelector('.sk-mapcard-tag') ? c.querySelector('.sk-mapcard-tag').textContent : '' }; });
     }, { names: smallNames, scrollTo });
     const small = await smallCards(smallNames[0]);
-    t.check(small.every((c) => c.found && c.shapes > 0 && c.tag === '좁은 맵'), '좁은 개인전 맵 넷의 카드에 아이콘과 꼬리표가 있다', small);
+    t.check(small.every((c) => c.found && c.shapes > 0 && c.tag === '좁은 맵'), '좁은 개인전 맵 넷의 카드에 약도와 꼬리표가 있다', small);
     await sleep(150);
     await t.shot('practice-sheet-small-maps-1');
     await smallCards(smallNames[3]);
@@ -467,6 +471,7 @@ export default {
 
     await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     t.check((await textOf(page, '.sk-my-avname')) === scout.name, '마이페이지에 지금 캐릭터', await textOf(page, '.sk-my-avname'));
     t.check(await page.eval(`!document.querySelector('.sk-my-avatar .sk-av-img').hidden`), '마이페이지 초상');
     const avChoices = await page.eval(`[...document.querySelectorAll('.sk-my-avchoices .sk-choice')].map((b) => [b.title, b.classList.contains('is-on')])`);
@@ -480,6 +485,7 @@ export default {
     t.check((await textOf(page, '.sk-shop .sk-tab.is-on')) === '캐릭터', '마이페이지의 캐릭터 상점 버튼은 캐릭터 탭을 연다', await textOf(page, '.sk-shop .sk-tab.is-on'));
     await page.click('.sk-shop .sk-btn--ghost');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지로' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     await page.press('Escape');
     await page.waitFor('__qa.ui.isVisible("menu")', 3000, { label: '메뉴로' });
     await page.clickText('.sk-menu-btn--sub', '무기고');

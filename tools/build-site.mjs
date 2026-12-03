@@ -1,13 +1,15 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 공개할 게임 파일만 골라 Cloudflare Pages 배포 폴더(dist/)를 만든다. --portal crazygames면 CrazyGames에 올릴 폴더와 zip을 만든다.
+ * Purpose: 공개할 게임 파일만 골라 Cloudflare Pages 배포 폴더(dist/)를 만든다. --portal crazygames|itch면 CrazyGames·itch.io에 올릴 폴더와 zip을 만든다.
+ *          포털 제출본은 결제가 없는 판이다: js/config.js에 portal.noPay = true를 넣고, 개인정보 처리방침의 결제 문단을 뺀다.
  */
 /**
  * 사용법
  *   node tools/build-site.mjs                              dist/ (Cloudflare Pages)
  *   node tools/build-site.mjs --portal crazygames          dist-crazygames/ + dist-crazygames.zip (기본 출시: 광고 꺼짐)
  *   node tools/build-site.mjs --portal crazygames --ads    정식 출시(Full Launch) 제출본: 광고(중간·보상) 켬
+ *   node tools/build-site.mjs --portal itch                dist-itch/ + dist-itch.zip (itch.io HTML5 업로드, SDK·광고 없음, docs/ITCH_SOP.md)
  *   node tools/build-site.mjs --bundle                     dist/를 esbuild 묶음으로(tools/bundle.mjs). 실제 배포(.github/workflows/deploy-pages.yml)는 이것을 쓴다
  *   node tools/build-site.mjs --portal crazygames --no-bundle   묶지 않은 제출본(비교·문제 찾기용)
  *
@@ -17,6 +19,11 @@
  *   - _headers(Pages 전용)·.nojekyll은 넣지 않는다. 문서·시험·도구·서버·dev도 넣지 않는다.
  *   - 게임 코드는 esbuild 묶음(js/b/)이다. three.js·cannon-es까지 묶어 CDN(jsDelivr)에 기대지 않는다. js/에는 config.js·boot.js와 묶음만 들어간다.
  *   - 문서 한도: 파일 1500개, 전체 250MB, 처음 받는 크기 50MB(모바일 홈 20MB). 넘으면 실패한다.
+ *
+ * itch.io 제출본(docs/ITCH_SOP.md):
+ *   - zip 맨 위에 index.html이 있고 모든 경로가 상대 경로다. 파일은 https://html.itch.zone/html/<번호>/index.html 같은 주소에서 열린다.
+ *   - SDK 태그는 넣지 않는다. js/config.js에 portal: { id: 'itch', ads: 'off', noPay: true }를 더한다.
+ *   - 한도(itch.io HTML5 안내): 파일 1000개, 풀었을 때 500MB, 파일 하나 200MB, 경로 240자. 넘으면 실패한다.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -31,6 +38,13 @@ export const PORTAL_SHIPPED = Object.freeze(['index.html', 'privacy.html', 'css'
 export const PORTAL_SDK_TAG = '<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>';
 /** CrazyGames 기술 요건(docs.crazygames.com/requirements/technical) */
 export const PORTAL_LIMITS = Object.freeze({ files: 1500, totalBytes: 250 * 1024 * 1024, initialBytes: 50 * 1024 * 1024, mobileBytes: 20 * 1024 * 1024 });
+/** itch.io HTML5 업로드 한도(itch.io 문서 'Uploading HTML5 games') */
+export const ITCH_LIMITS = Object.freeze({ files: 1000, totalBytes: 500 * 1024 * 1024, fileBytes: 200 * 1024 * 1024, pathChars: 240 });
+/** 포털별 제출본 설정. sdk: index.html에 CrazyGames SDK 태그를 넣는가 */
+export const PORTAL_TARGETS = Object.freeze({
+  crazygames: Object.freeze({ dir: 'dist-crazygames', zip: 'dist-crazygames.zip', sdk: true, limits: PORTAL_LIMITS }),
+  itch: Object.freeze({ dir: 'dist-itch', zip: 'dist-itch.zip', sdk: false, limits: ITCH_LIMITS })
+});
 const OPTIONAL = new Set(['assets', 'fonts', '.nojekyll']);
 
 function copyList(root, dist, list) {
@@ -175,9 +189,10 @@ export function addSdkTag(html) {
   return html.slice(0, at) + '<!-- CrazyGames SDK v3 (tools/build-site.mjs --portal crazygames) -->\n  ' + PORTAL_SDK_TAG + '\n  ' + html.slice(at);
 }
 
-/** js/config.js에 포털 설정을 더한다 */
-export function addPortalConfig(src, ads) {
-  const value = `portal: { id: 'crazygames', ads: '${ads ? 'on' : 'off'}' }`;
+/** js/config.js에 포털 설정을 더한다. 포털 제출본은 언제나 noPay(결제·코인을 숨긴다)다 */
+export function addPortalConfig(src, ads, id = 'crazygames') {
+  if (!PORTAL_TARGETS[id]) throw new Error('알 수 없는 포털: ' + id);
+  const value = `portal: { id: '${id}', ads: '${ads ? 'on' : 'off'}', noPay: true }`;
   if (/\bportal\s*:/.test(src)) throw new Error('js/config.js에 이미 portal 설정이 있습니다');
   const next = src.replace(/\r?\n\};\s*$/, `,\n  ${value}\n};\n`);
   if (next === src) throw new Error('js/config.js의 끝(};)을 찾지 못했습니다');
@@ -185,30 +200,62 @@ export function addPortalConfig(src, ads) {
 }
 
 /**
- * CrazyGames 제출 폴더와 zip을 만든다.
- * @param {string} [root]
- * @param {{ ads?: boolean, zip?: boolean, bundle?: boolean, dir?: string, zipPath?: string }} [opt]
- *   bundle(기본 true): esbuild 묶음. dir·zipPath: 출력 위치(기본 저장소의 dist-crazygames/, dist-crazygames.zip. QA는 임시 폴더를 준다)
- * @returns {Promise<{ dir:string, zip:string|null, files:number, bytes:number, copied:string[], bundle:object|null }>}
+ * 개인정보 처리방침에서 결제 문단을 빼고 포털용 문단을 꺼낸다.
+ *   <!-- pay -->…<!-- /pay -->   결제가 있는 판(우리 도메인)에만 둔다 → 지운다
+ *   <!--portal …-->              포털 제출본에만 보인다 → 주석을 벗긴다
+ * @param {string} html
  */
-export async function buildPortal(root = ROOT, { ads = false, zip = true, bundle = true, dir: outDir = null, zipPath: outZip = null } = {}) {
-  const dir = outDir ? resolve(outDir) : resolve(root, 'dist-crazygames');
+export function portalPrivacy(html) {
+  let out = html.replace(/<!-- pay -->[\s\S]*?<!-- \/pay -->/g, '');
+  out = out.replace(/<!--portal ([\s\S]*?)-->/g, '$1');
+  if (/<!-- \/?pay -->/.test(out)) throw new Error('privacy.html의 pay 표시가 짝이 맞지 않습니다');
+  return out;
+}
+
+/** 포털 제출본에 남으면 안 되는 결제 흔적(글자). 시험과 빌드가 같이 본다 */
+export const PAY_WORDS = Object.freeze(['토스', 'tosspayments', '결제', '환불']);
+
+/** 제출 폴더에서 사람이 읽는 글자 파일(html·css·json·txt)에 결제 흔적이 있으면 그 파일 목록. js는 주석·번역 표가 섞여 보지 않는다(화면은 noPay가 막는다) */
+export function payLeftovers(dir, files) {
+  return files.filter((f) => /\.(html|css|json|txt)$/i.test(f))
+    .filter((f) => { const text = readFileSync(join(dir, f), 'utf8'); return PAY_WORDS.some((w) => text.includes(w)); });
+}
+
+/**
+ * 포털(CrazyGames·itch.io) 제출 폴더와 zip을 만든다.
+ * @param {string} [root]
+ * @param {{ portal?: 'crazygames'|'itch', ads?: boolean, zip?: boolean, bundle?: boolean, dir?: string, zipPath?: string }} [opt]
+ *   bundle(기본 true): esbuild 묶음. dir·zipPath: 출력 위치(기본 저장소의 dist-<포털>/, dist-<포털>.zip. QA는 임시 폴더를 준다)
+ * @returns {Promise<{ portal:string, dir:string, zip:string|null, files:number, bytes:number, copied:string[], bundle:object|null }>}
+ */
+export async function buildPortal(root = ROOT, { portal = 'crazygames', ads = false, zip = true, bundle = true, dir: outDir = null, zipPath: outZip = null } = {}) {
+  const target = PORTAL_TARGETS[portal];
+  if (!target) throw new Error('알 수 없는 포털: ' + portal);
+  if (portal === 'itch' && ads) throw new Error('itch.io 제출본에는 광고가 없습니다');
+  const dir = outDir ? resolve(outDir) : resolve(root, target.dir);
   const copied = copyList(root, dir, PORTAL_SHIPPED);
   const indexPath = join(dir, 'index.html');
-  writeFileSync(indexPath, addSdkTag(readFileSync(indexPath, 'utf8')));
+  if (target.sdk) writeFileSync(indexPath, addSdkTag(readFileSync(indexPath, 'utf8')));
+  const privacyPath = join(dir, 'privacy.html');
+  if (existsSync(privacyPath)) writeFileSync(privacyPath, portalPrivacy(readFileSync(privacyPath, 'utf8')));
   const bundled = bundle ? await bundleInto(root, dir) : (preloadIndex(root, dir), null);
   const configPath = join(dir, 'js', 'config.js');
-  writeFileSync(configPath, addPortalConfig(readFileSync(configPath, 'utf8'), ads));
+  writeFileSync(configPath, addPortalConfig(readFileSync(configPath, 'utf8'), ads, portal));
   const files = listFiles(dir);
   const bytes = files.reduce((n, f) => n + statSync(join(dir, f)).size, 0);
-  if (files.length > PORTAL_LIMITS.files) throw new Error(`파일이 너무 많습니다: ${files.length} > ${PORTAL_LIMITS.files}`);
-  if (bytes > PORTAL_LIMITS.totalBytes) throw new Error(`전체 크기가 한도를 넘습니다: ${bytes}`);
+  const limits = target.limits;
+  if (files.length > limits.files) throw new Error(`파일이 너무 많습니다: ${files.length} > ${limits.files}`);
+  if (bytes > limits.totalBytes) throw new Error(`전체 크기가 한도를 넘습니다: ${bytes}`);
+  if (limits.fileBytes) for (const f of files) if (statSync(join(dir, f)).size > limits.fileBytes) throw new Error('파일 하나가 한도를 넘습니다: ' + f);
+  if (limits.pathChars) for (const f of files) if (f.length >= limits.pathChars) throw new Error('경로가 너무 깁니다: ' + f);
+  const left = payLeftovers(dir, files);
+  if (left.length) throw new Error('포털 제출본에 결제 글자가 남았습니다: ' + left.join(', '));
   let zipPath = null;
   if (zip) {
-    zipPath = outZip ? resolve(outZip) : resolve(root, 'dist-crazygames.zip');
+    zipPath = outZip ? resolve(outZip) : resolve(root, target.zip);
     writeFileSync(zipPath, makeZip(files.map((f) => ({ name: f, data: readFileSync(join(dir, f)) }))));
   }
-  return { dir, zip: zipPath, files: files.length, bytes, copied, bundle: bundled };
+  return { portal, dir, zip: zipPath, files: files.length, bytes, copied, bundle: bundled };
 }
 
 /* ---------------- zip(작은 구현: deflate, zip64 없음. 4GB보다 훨씬 작은 제출본용) ---------------- */
@@ -274,8 +321,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log('dist/ 배포 파일(묶음): ' + r.copied.join(', '));
       report(r.bundle);
     } else if (!portal) console.log('dist/ 배포 파일: ' + buildSite().join(', '));
-    else if (portal === 'crazygames') {
-      const r = await buildPortal(ROOT, { ads: args.includes('--ads'), bundle: !args.includes('--no-bundle') });
+    else if (portal === 'itch') {
+      const r = await buildPortal(ROOT, { portal: 'itch', bundle: !args.includes('--no-bundle') });
+      const mb = (r.bytes / 1024 / 1024).toFixed(2);
+      console.log(`dist-itch/: 파일 ${r.files}개, ${mb} MB (한도 ${ITCH_LIMITS.files}개 · 500 MB · 파일 하나 200 MB)`);
+      report(r.bundle);
+      console.log(`결제·코인 없음(noPay) · zip: ${r.zip}`);
+    } else if (portal === 'crazygames') {
+      const r = await buildPortal(ROOT, { portal: 'crazygames', ads: args.includes('--ads'), bundle: !args.includes('--no-bundle') });
       const mb = (r.bytes / 1024 / 1024).toFixed(2);
       console.log(`dist-crazygames/: 파일 ${r.files}개, ${mb} MB (한도 ${PORTAL_LIMITS.files}개 · 250 MB, 처음 받는 크기 50 MB · 모바일 홈 20 MB)`);
       report(r.bundle);

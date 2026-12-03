@@ -253,7 +253,7 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 - **이모트 번호가 다 찼다.** 4비트 칸이라 15종이 끝이다. 더 넣으려면 전송 형식을 넓혀야 한다.
 - **`snap` 곡선과 `L` 손 모양은 아직 쓰는 동작이 없다.**
 - **보이는 키는 판정과 조금 어긋난다.** 히트박스가 모두 같으므로 타이탄의 헬멧 꼭대기(약 1.9 m)는 맞지 않고, 돌풍은 머리 위 빈 곳에 맞아도 머리 판정이 난다. 어긋남은 머리 구 반지름 안이다(5.1절).
-- 실서버 상점에서는 소유자가 `supabase/migrations/0004_characters.sql`을 실행한 뒤에 새 대원 7명과 새 이모트 4종이, `0005_height_characters.sql`을 실행한 뒤에 키가 다른 3명이 열린다(`docs/CHARACTER_SOP.md`).
+- 실서버 상점에서는 소유자가 `supabase/migrations/0004_characters.sql`을 실행한 뒤에 새 대원 7명과 새 이모트 4종이, `0006_height_characters.sql`을 실행한 뒤에 키가 다른 3명이 열린다(`docs/CHARACTER_SOP.md`).
 
 다음 단계로 볼 것: 머리카락·망토의 흔들림, 이모트 전송 칸 넓히기.
 

@@ -5,7 +5,7 @@
  *          방장 시뮬레이션(director.js)이 만든 스냅샷을 화면(client.js·view.js)과 게임 서버의 손님이 같은 함수로 푼다. director.js에서 옮겨 왔고 모양은 그대로다.
  *          three.js·DOM에 의존하지 않는다. 스냅샷 줄을 바꾸면 director.js snapshot()과 여기 applyHordeSnapshot을 같이 고치고 HORDE_SNAPSHOT_VERSION을 올린다.
  */
-import { zombieByCode, lootByCode } from './rules.js';
+import { zombieByCode, lootByCode, hordeDifficulty } from './rules.js';
 import { decodeCards } from './cards.js';
 import { bossByCode } from './bosses.js';
 
@@ -17,12 +17,12 @@ export const YASUO_ULT_STRIKES = 5;
 /** 열차 단계(스냅샷 tn[0] 번호 순서, director.js 열차 단계): 없음 · 들어오는 중 · 서서 문 엶 · 문 닫는 중 · 떠나는 중 */
 export const TRAIN_STATES = Object.freeze(['gone', 'arrive', 'open', 'close', 'depart']);
 
-export const HORDE_SNAPSHOT_VERSION = 2;
+export const HORDE_SNAPSHOT_VERSION = 3;
 /** 단계(스냅샷 zp). 'cards' = 증강을 고르는 동안(좀비·스테이지 시간이 멈춘다). 'break'는 예전 쉬는 시간 자리라 쓰지 않는다 */
 export const HORDE_PHASES = Object.freeze(['warmup', 'prep', 'wave', 'cards', 'break', 'over']);
 export const PHASE_CODE = Object.freeze({ warmup: 0, prep: 1, wave: 2, cards: 3, break: 4, over: 5 });
 /** 좀비 행의 깃발 비트 */
-export const ZF = Object.freeze({ dead: 1, wind: 2, rise: 4, slow: 8, haste: 16, armor: 32, rage: 64, air: 128, frozen: 256, hook: 512 });
+export const ZF = Object.freeze({ dead: 1, wind: 2, rise: 4, slow: 8, haste: 16, armor: 32, rage: 64, air: 128, frozen: 256, hook: 512, plate: 1024 });
 /** 사람이 만든 장판 종류(스냅샷 af) */
 export const FIELD_KINDS = Object.freeze({ fire: 1 });
 /** 좀비 행의 종류 번호가 이 값 이상이면 보스(100 + 보스 번호) */
@@ -65,7 +65,9 @@ export function applyHordeSnapshot(s) {
       yasuoUlt: Array.isArray(r[28]) ? { z: num(r[28][0]) | 0, leftMs: Math.max(0, num(r[28][1]) | 0),
         pos: [fromCm(r[28][2]), fromCm(r[28][3]), fromCm(r[28][4])], next: clamp(num(r[28][5]) | 0, 1, YASUO_ULT_STRIKES + 1), damage: num(r[28][6]), aoe: Math.max(0, num(r[28][7])) } : null,
       // 공중 연타를 다시 쓰기까지 남은 ms(0 = 준비됨)
-      yasuoUltCdMs: Math.max(0, num(r[29]) | 0)
+      yasuoUltCdMs: Math.max(0, num(r[29]) | 0),
+      // 탄약 폭주(증강) 남은 ms(0 = 없음). 화면이 이 동안 탄을 줄이지 않고 연사를 2배로 건다
+      rushMs: Math.max(0, num(r[30]) | 0)
     });
   }
   const zombies = [];
@@ -78,7 +80,9 @@ export function applyHordeSnapshot(s) {
     const f = num(r[7]) | 0;
     zombies.push({
       id: num(r[0]) | 0, code, boss, type, pos: [fromCm(r[2]), fromCm(r[3]), fromCm(r[4])], yaw: num(r[5]) / 100,
-      hpFrac: clamp(num(r[6]) / 100, 0, 1), flags: f, dead: !!(f & ZF.dead)
+      hpFrac: clamp(num(r[6]) / 100, 0, 1), flags: f, dead: !!(f & ZF.dead),
+      // 갑옷(하드) 남은 비율 0~1. 갑옷이 없으면 0
+      plate: f & ZF.plate ? clamp(num(r[8]) / 100, 0, 1) : 0
     });
   }
   const pids = players.map((p) => p.id);
@@ -95,7 +99,8 @@ export function applyHordeSnapshot(s) {
     });
   }
   const projectiles = (Array.isArray(s.pr) ? s.pr : []).filter(Array.isArray).map((r) => ({
-    id: num(r[0]) | 0, kind: num(r[1]) | 0, pos: [fromCm(r[2]), fromCm(r[3]), fromCm(r[4])], vel: [fromCm(r[5]), fromCm(r[6]), fromCm(r[7])], arc: !!r[8], owner: num(r[9]) | 0
+    id: num(r[0]) | 0, kind: num(r[1]) | 0, pos: [fromCm(r[2]), fromCm(r[3]), fromCm(r[4])], vel: [fromCm(r[5]), fromCm(r[6]), fromCm(r[7])], arc: !!r[8], owner: num(r[9]) | 0,
+    returnMs: typeof r[11] === 'string' ? Math.max(0, num(r[10])) : null, target: typeof r[11] === 'string' ? r[11] : null
   }));
   const hazards = (Array.isArray(s.hz) ? s.hz : []).filter(Array.isArray).map((r) => ({
     id: num(r[0]) | 0, kind: num(r[1]) | 0, pos: [fromCm(r[2]), fromCm(r[3]), fromCm(r[4])], r: fromCm(r[5]), leftMs: num(r[6]), ms: Math.max(1, num(r[7], 1))
@@ -124,6 +129,7 @@ export function applyHordeSnapshot(s) {
   const xa = Array.isArray(s.xp) ? s.xp : [1, 0, 10, 0];
   return {
     mode: 'zombie', phase, stage: num(s.st) | 0, firstStage: Math.max(1, num(s.fs, 1) | 0), timeLeftMs: s.tl == null ? null : num(s.tl), elapsedMs: num(s.el), seed: num(s.sd) >>> 0,
+    difficulty: hordeDifficulty(s.df),
     stageLeftMs: s.sl == null ? null : num(s.sl), xp: { level: Math.max(1, num(xa[0], 1) | 0), xp: num(xa[1]) | 0, need: Math.max(1, num(xa[2], 10) | 0), total: num(xa[3]) | 0 },
     left: num(s.left) | 0, total: num(s.tot) | 0, killedStage: num(s.kd) | 0, recentBosses: Array.isArray(s.rb) ? s.rb.map(String) : [],
     players, zombies, bosses, projectiles, hazards, fx, loot, fields, decoys, yasuoTornadoes, train, over: s.over && typeof s.over === 'object' ? { ...s.over } : null

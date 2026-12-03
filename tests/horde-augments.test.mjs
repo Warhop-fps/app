@@ -108,20 +108,21 @@ describe('QA 요청 증강 묶음', () => {
     assert.equal(zombieHitDamage(c, computePerks(['head4']), { boss: true }, {}).dmg, zombieHitDamage(c, computePerks(['head4']), { boss: false }, {}).dmg * (1 + none.boss));
   });
 
-  test('재장전 시간 −50%, 최대 2번, 두 번이면 재장전이 거의 즉시지만 탄은 그대로 줄어든다', () => {
+  test('빠른 손은 재장전 시간을 한 장에 45%, 두 장에 90% 줄이고 탄은 아끼지 않는다', () => {
     const c = cardById('hands1');
     assert.equal(c.max, 2);
-    assert.equal(c.fx.reloadCut, 0.5);
+    assert.equal(c.fx.reloadCut, 0.45);
     for (const id of ['hands2', 'hands3', 'hands4']) assert.ok(cardById(id).retired, id);
     assert.ok(cardAvailable(c, ['hands1']) && !cardAvailable(c, ['hands1', 'hands1']), '두 번까지');
-    assert.equal(computePerks(['hands1', 'hands1']).reloadCut, 1, '두 번이면 100%');
+    assert.equal(computePerks(['hands1', 'hands1']).reloadCut, 0.9);
     const base = modsFromPerks(computePerks([]));
     const one = modsFromPerks(computePerks(['hands1']));
-    assert.equal(one.reload / base.reload, 2, '시간이 절반');
+    assert.ok(Math.abs(base.reload / one.reload - 0.55) < 1e-9, '한 장이면 원래 시간의 55%');
     assert.equal(one.thrift, 0);
     const two = modsFromPerks(computePerks(['hands1', 'hands1']));
+    assert.ok(Math.abs(base.reload / two.reload - 0.1) < 1e-9, '두 장이면 원래 시간의 10%');
     assert.equal(two.thrift, 0, '빠른 손은 탄을 아껴 주지 않는다');
-    // 실제 무기: 재장전이 거의 즉시라 계속 쏘지만, 쏜 만큼 예비 탄이 줄고 가진 탄만큼만 쏜다
+    // 실제 무기에서는 쏜 만큼 탄이 줄고 가진 탄만큼만 쏜다.
     const a = createArsenal({ primary: 'ar_std', rng: () => 0.999 });
     a.setMods(two);
     a.resetRound({});
@@ -291,9 +292,9 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     const hit = (id, kind) => d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ml_yasuo', part: 'body', dist: 1.5, kind, count: 1, shotId: id });
     assert.deepEqual(swing(1), []);
     assert.equal(hit(1, 'slash').some((e) => e.type === 'reject'), false, '좌클릭도 칼 판정');
-    assert.equal(swing(2)[0]?.type, 'reject', '0.7초 전에는 다시 휘두를 수 없다');
-    step(d, Math.ceil(700 / STEP));
-    swing(2);
+    assert.deepEqual(swing(2), [], '휘두르기 간격은 방장이 보지 않는다(연사 증강·탄약 폭주가 칼도 빠르게 한다)');
+    assert.equal(swing(2)[0]?.type, 'reject', '같은 순서 번호는 다시 받지 않는다');
+    step(d, Math.ceil(300 / STEP));
     assert.equal(hit(2, 'stab').some((e) => e.type === 'reject'), false, '우클릭도 같은 칼 판정');
     assert.equal(p.yasuoHits, 2);
     step(d, Math.ceil(700 / STEP));

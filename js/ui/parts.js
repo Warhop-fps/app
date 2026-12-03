@@ -1,11 +1,12 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 화면 공통 부품. 화면 골격, 모달 시트, 맵 카드, 키캡, 포인트 표시, 캐릭터 초상 칸·등급 표시·특전 글자, 무기 카드 조각(막대·스탯·요약), 무기 그림 칸(없으면 선 아이콘),
+ * Purpose: 화면 공통 부품. 화면 골격, 모달 시트, 맵 카드(미니맵 약도 · 크게 보기), 키캡, 포인트 표시, 캐릭터 초상 칸·등급 표시·특전 글자, 무기 카드 조각(막대·스탯·요약), 무기 그림 칸(없으면 선 아이콘),
  *          하나만 고르는 버튼 묶음, 정수 하나를 고르는 스테퍼(− 값 ＋, 빠른 선택)를 둔다.
  */
 import { h, btn, clamp, fmtPoints, num, setText } from './dom.js';
 import { mapIcon, uiIcon, weaponGlyph, weaponInfo } from './icons.js';
+import { canSketch, mapSketch, mapDetail } from './mapsketch.js';
 import { weaponThumbUrl } from '../weapons/models.js';
 import { TEAMS } from '../core/consts.js';
 import { t, loc, isEnglish } from '../core/i18n.js';
@@ -88,12 +89,43 @@ export function createModal() {
   return { el, open, close, get isOpen() { return !el.hidden; } };
 }
 
-/** 맵 선택 카드(라디오처럼 동작). onPick이 없으면 보기 전용. 점검 중인 맵(m.maintenance)은 자물쇠와 '점검 중'을 달고 누를 수 없다. */
-export function mapCard(m, { selected = false, onPick, small = false } = {}) {
+/**
+ * 맵 크게 보기: 큰 약도와 요소별 설명. 방 만들기 시트 같은 다른 모달 위에 따로 뜬다(그 모달은 그대로 둔다).
+ * 카드가 있는 화면 안에 붙여 화면이 숨으면 함께 숨는다. 배경 클릭·Esc·닫기 버튼으로 닫고 연 버튼으로 포커스를 돌린다.
+ */
+export function openMapZoom(m, data, from) {
+  const host = (from && from.closest && (from.closest('.sk-screen') || from.closest('.sk-ui'))) || document.body;
+  const layer = h('div', { class: 'sk-modal sk-mapzoom-layer' });
+  const close = () => {
+    layer.remove();
+    if (from && from.isConnected && from.focus) from.focus({ preventScroll: true });
+  };
+  layer.addEventListener('pointerdown', (e) => { if (e.target === layer) close(); });
+  layer.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+  const content = sheet({ title: loc(m, 'name') || String(m.id), kicker: 'MINIMAP', body: mapDetail(m, data), onClose: close, cls: 'sk-mapzoom-sheet' });
+  layer.append(content);
+  host.append(layer);
+  content.focus({ preventScroll: true });
+}
+
+/**
+ * 맵 선택 카드(라디오처럼 동작). onPick이 없으면 보기 전용. 점검 중인 맵(m.maintenance)은 자물쇠와 '점검 중'을 달고 누를 수 없다.
+ * data(맵 원본 데이터)를 주면 아이콘 대신 미니맵 약도를 그리고, 작은 카드가 아니면 약도 왼쪽 아래에 '크게 보기' 버튼을 단다.
+ * 버튼 안에 버튼을 둘 수 없어 고르는 카드는 .sk-mapcard-wrap으로 감싸 크게 보기 버튼을 옆에 겹쳐 놓는다.
+ */
+export function mapCard(m, { selected = false, onPick, small = false, data = null } = {}) {
   const name = loc(m, 'name'), desc = loc(m, 'desc'), tag = loc(m, 'tag');
   const locked = m.maintenance === true;
+  const sketch = canSketch(data);
+  const zoom = sketch && !small && !locked ? h('button', {
+    type: 'button', class: 'sk-mapcard-zoom', title: t('maps.zoomAria', { name }), 'aria-label': t('maps.zoomAria', { name }),
+    onclick: (e) => { e.stopPropagation(); openMapZoom(m, data, e.currentTarget); },
+  }, uiIcon('expand'), h('span', { text: t('maps.zoom') })) : null;
+  const art = h('span', { class: 'sk-mapcard-art' }, sketch ? mapSketch(data) : mapIcon(m.id));
   const kids = [
-    mapIcon(m.id),
+    art,
     h('span', { class: 'sk-mapcard-text' },
       h('span', { class: 'sk-mapcard-name', text: name }),
       m.nameEn && !isEnglish() ? h('span', { class: 'sk-mapcard-en', text: m.nameEn }) : null,   // 영어 부제는 한국어 화면에서만
@@ -103,11 +135,15 @@ export function mapCard(m, { selected = false, onPick, small = false } = {}) {
   ];
   const cls = 'sk-mapcard' + (selected && !locked ? ' is-on' : '') + (small ? ' sk-mapcard--sm' : '');
   if (locked) return h('button', { type: 'button', class: cls + ' is-locked', role: 'radio', 'aria-checked': 'false', disabled: true }, kids);
-  if (!onPick) return h('div', { class: cls + ' is-static' }, kids);
-  return h('button', {
+  if (!onPick) {
+    if (zoom) art.append(zoom);
+    return h('div', { class: cls + ' is-static' }, kids);
+  }
+  const card = h('button', {
     type: 'button', class: cls, role: 'radio', 'aria-checked': selected ? 'true' : 'false',
     title: desc || name, onclick: () => onPick(m.id),
   }, kids);
+  return zoom ? h('div', { class: 'sk-mapcard-wrap' }, card, zoom) : card;
 }
 
 export function keycap(label) {
@@ -295,7 +331,8 @@ export function weaponArt(id, slot, cls) {
 // ---------- 하나만 고르는 버튼 묶음 ----------
 /**
  * 장비 칸처럼 몇 개 중 하나를 고르는 작은 버튼 묶음. set(items, selectedId)는 같은 id의 버튼을 그대로 두어 키보드 포커스를 잃지 않는다.
- * items: [{ id, label, icon?, glyph?, art?, title? }]. glyph(icons.js uiIcon 이름)가 있으면 icon 글자 대신 선 아이콘을 그린다.
+ * items: [{ id, label, icon?, glyph?, art?, title?, locked? }]. glyph(icons.js uiIcon 이름)가 있으면 icon 글자 대신 선 아이콘을 그린다.
+ * locked면 흐리게(is-locked, aria-disabled) 그린다. 누르면 onPick은 그대로 불리므로 받는 쪽이 막는다(올리면 title이 보이도록 disabled는 쓰지 않는다).
  * art(무기 id)가 있으면 그 무기의 그림을 넣고, 그림이 없는 무기는 glyph로 그린다. 화살표 키로 옆 버튼으로 옮겨 간다.
  */
 export function createChoiceRow({ label, onPick, cls = '' }) {
@@ -334,6 +371,8 @@ export function createChoiceRow({ label, onPick, cls = '' }) {
       }
       setText(b.text, it.label);
       b.el.title = it.title || it.label;
+      b.el.classList.toggle('is-locked', !!it.locked);
+      if (it.locked) b.el.setAttribute('aria-disabled', 'true'); else b.el.removeAttribute('aria-disabled');
       b.el.classList.toggle('is-on', it.id === selected);
       b.el.setAttribute('aria-checked', it.id === selected ? 'true' : 'false');
       return b.el;

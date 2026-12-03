@@ -162,7 +162,8 @@ async function avatarSection(t) {
   page = await openGame(t, 'sandbox=jetty&ruleset=classic&mode=team&bots=1', { profile: richProfile({ owned: [...WEAPON_IDS, 'av_night'], loadout: { avatar: 'av_night' } }), screen: 'sandbox', width: 1280, height: 720 });
   await waitRun(page);
   await page.eval('__qa.freezeBots()');
-  await waitLive(page);
+  // 대기 단계는 게임 시계로 흐른다. 숨김 데스크톱에서 앞 절의 페이지가 쌓이면 한참 느려져 30초를 넘긴다(12-03, 혼자 돌리면 약 12초)
+  await waitLive(page, 90000);
   await page.waitFor('!__qa.ui.isVisible("loadout")', 8000, { label: '무기 선택 닫힘' });
   await page.eval(`__qa.ui.setSettings({ fov: 60 })`);
   await page.eval(`__qa.world.internals.vm.setVisible(false)`);
@@ -247,6 +248,7 @@ export default {
     await page.press('Escape');
     await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     await see('mypage', '.sk-mypage');
     await page.click('.sk-mypage .sk-my-panelhead .sk-btn--sm');
     await page.waitFor('__qa.ui.isVisible("shop")', 3000, { label: '상점' });
@@ -258,6 +260,7 @@ export default {
     }
     await page.click('.sk-shop .sk-btn--ghost');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지로' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     await page.press('Escape');
     await page.waitFor('__qa.ui.isVisible("menu")', 3000, { label: '메뉴로' });
     await page.clickText('.sk-menu-btn--sub', '설정');

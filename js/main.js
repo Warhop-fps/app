@@ -18,7 +18,8 @@
  * 계정: ctx.account는 플러그인보다 먼저 만들어진다. account.ready를 기다리지 않는다(네트워크가 게임을 막지 않게).
  *   플레이어 이름은 계정 닉네임이다. 닉네임 게이트를 지나기 전에만(예: ?sandbox=) 임시 이름을 쓴다.
  *
- * URL: ?sandbox=<mapId>  메뉴 없이 연습장 · &debug=1  window.__skalafps = ctx, 디버그 패널
+ * URL: ?sandbox=<mapId>  메뉴 없이 연습장 · &debug=1  window.__skalafps = ctx, 디버그 패널(로컬 주소에서는 기본으로 켜진다, &debug=0이면 끔)
+ *      로컬 주소(localhost·127.0.0.1)에서는 F10이 개발 도구 창(game/devtools.js: 좀비 모드 보스·좀비 소환, 무적, F3·F4·F6)을 연다
  *      &plugins=0  플러그인 끄기 · &autoplay=1  (자동 테스트용) 포인터 잠금 없이도 입력·화면 진행, 닉네임 게이트 건너뜀
  *      &nowebgl=1  WebGL이 없는 것처럼 안내 화면을 띄운다(QA용)
  *      &dress=0  맵 꾸밈(engine/dress.js)을 뺀 옛 모습으로 연다(전후 비교·성능 측정용)
@@ -43,10 +44,14 @@ import { createFallbackMenu, createFallbackHud } from './engine/fallback-ui.js';
 import { buildMap } from './maps/builder.js';
 import { t, applyDocumentLang, adoptLocale } from './core/i18n.js';
 import { platform } from './platform/index.js';
+import { openBootGate } from './core/boot-gate.js';
 
 const params = new URLSearchParams(location.search);
+/** 로컬 개발 주소. 디버그 도구를 기본으로 켜고 F10으로 개발 도구 창을 연다. */
+const LOCAL = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
 const FLAGS = {
-  debug: params.has('debug') && params.get('debug') !== '0',
+  debug: params.has('debug') ? params.get('debug') !== '0' : LOCAL,
+  local: LOCAL,
   autoplay: params.has('autoplay') && params.get('autoplay') !== '0',
   plugins: params.get('plugins') !== '0',
   sandbox: params.get('sandbox') || null,
@@ -186,9 +191,12 @@ function createMapHost({ maps, renderer, avatars, bodies }) {
   }
 
   async function loadNow(id) {
-    const data = maps.getMap(id) || maps.TEST_MAP;
+    // 맵 데이터는 필요할 때 받는다(maps/store.js). 받는 동안에도 map:loading으로 로딩 화면을 띄운다
     loading = true;
     bus.emit('map:loading', { id });
+    let data;
+    try { data = (await maps.ensureMap(id)) || maps.TEST_MAP; }
+    catch (err) { data = maps.TEST_MAP; }
     unload();
     await nextFrame();
     await nextFrame();
@@ -489,7 +497,8 @@ async function boot() {
   player.state.id = session.id;
   player.state.name = session.name;
 
-  const maps = await import('./maps/index.js');
+  // 맵 목록만 바로 쓰고(목록표), 맵 데이터는 필요할 때·첫 화면 뒤에 받는다(maps/store.js). 맵 파일 26개를 첫 화면 전에 받지 않는다
+  const maps = await import('./maps/store.js');
   bootProgress(0.9);
   // 문(가까이 오면 열리는 움직이는 지형)이 볼 사람들: 살아 있는 내 몸과 사격 대상(다른 사람·봇)의 발 위치
   const doorBodies = [];
@@ -575,7 +584,15 @@ async function boot() {
   if (!ctx.provided.has('hud')) fallback.push(createFallbackHud(ctx));
 
   if (FLAGS.debug) window.__skalafps = ctx;
-  if (FLAGS.debug) import('./engine/debug.js').then((m) => plugins.push({ name: 'debug', api: m.createDebug(ctx), provides: [] })).catch((err) => console.warn('[debug] 디버그 도구를 불러오지 못했어요', err));
+  if (FLAGS.debug) {
+    import('./engine/debug.js').then((m) => {
+      const api = m.createDebug(ctx);
+      plugins.push({ name: 'debug', api, provides: [] });
+      // 로컬 개발: F10 개발 도구 창(좀비 모드 소환·무적과 F3·F4·F6 단추)
+      if (FLAGS.local) return import('./game/devtools.js').then((d) => plugins.push({ name: 'devtools', api: d.createDevtools(ctx, { debug: api }), provides: [] }));
+      return null;
+    }).catch((err) => console.warn('[debug] 디버그 도구를 불러오지 못했어요', err));
+  }
   wireTeardown(ctx, machine, fallback);
 
   loop.start();
@@ -584,6 +601,7 @@ async function boot() {
   bus.emit('app:ready', { ctx });
   await machine.set('menu');
   hideBoot();
+  openBootGate();   // 첫 화면이 떴다: 미뤄 둔 내려받기(대원·팔 모형, 맵 데이터 등)를 시작한다(core/boot-gate.js)
   platformReady.then(() => platform.loadingStop());
   if (FLAGS.sandbox) await machine.set('sandbox', { mapId: FLAGS.sandbox });
   return ctx;

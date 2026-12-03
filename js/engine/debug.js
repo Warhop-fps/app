@@ -667,7 +667,15 @@ export function createDebug(ctx) {
     }
   }
 
+  /** 이름('panel' F3 · 'hit' F4 · 'wire' F6) → 켜고 끄기. 로컬 개발 도구 창(game/devtools.js)의 단추가 쓴다 */
+  const TOOLS = {
+    panel: () => toggle(!!panel, openPanel, closePanel),
+    hit: () => toggle(!!hit, openHit, closeHit),
+    wire: () => toggle(!!wire, openWire, closeWire),
+  };
   return {
+    toggle(name) { if (!disposed && TOOLS[name]) TOOLS[name](); },
+    isOn(name) { return name === 'panel' ? !!panel : name === 'hit' ? !!hit : name === 'wire' ? !!wire : false; },
     dispose() {
       if (disposed) return;
       disposed = true;

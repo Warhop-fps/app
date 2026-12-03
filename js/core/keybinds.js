@@ -16,7 +16,7 @@
  * 저장: 설정 'keys'에 기본과 다른 동작만 { action: code }로 둔다(storedBindings). 기본이 바뀌어도 사용자가 바꾼 키만 남는다.
  * 겹침: 이미 다른 동작이 쓰는 키로 바꾸면 그 동작은 내 옛 키를 받는다(맞바꾸기). 그래서 어떤 배치든 키 하나에 동작 하나다.
  * 보조 키(화살표·Ctrl·오른쪽 Shift·숫자 패드)는 바꿀 수 없고, 다른 동작의 주 키가 되면 그 동작 몫이 된다.
- * Esc·F11·디버그 키(F3·F4·F6)·Windows 키는 고를 수 없다.
+ * Esc·F11·디버그 키(F3·F4·F6·F10)·Windows 키는 고를 수 없다.
  */
 
 /** 동작 목록(설정 화면 순서). group = 설정 화면의 묶음, alt = 바꿀 수 없는 보조 키 */
@@ -46,8 +46,8 @@ export const BIND_ACTIONS = Object.freeze([
 export const ACTION_IDS = Object.freeze(BIND_ACTIONS.map((a) => a.id));
 const BY_ID = new Map(BIND_ACTIONS.map((a) => [a.id, a]));
 
-/** 고를 수 없는 키: 일시정지(Esc)·전체 화면(F11)·디버그 패널(F3·F4·F6)·운영체제 키 */
-export const RESERVED_CODES = Object.freeze(['Escape', 'F11', 'F3', 'F4', 'F6', 'MetaLeft', 'MetaRight', 'ContextMenu', 'OSLeft', 'OSRight']);
+/** 고를 수 없는 키: 일시정지(Esc)·전체 화면(F11)·디버그 패널(F3·F4·F6·F10)·운영체제 키 */
+export const RESERVED_CODES = Object.freeze(['Escape', 'F11', 'F3', 'F4', 'F6', 'F10', 'MetaLeft', 'MetaRight', 'ContextMenu', 'OSLeft', 'OSRight']);
 const RESERVED = new Set(RESERVED_CODES);
 const BINDABLE = /^(Key[A-Z]|Digit\d|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|F([1-9]|1[0-2])|Arrow(Up|Down|Left|Right)|Space|Tab|Enter|Backspace|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|CapsLock|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash|Insert|Delete|Home|End|PageUp|PageDown|IntlBackslash|IntlRo|IntlYen)$/;
 

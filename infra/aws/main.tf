@@ -23,7 +23,7 @@ locals {
   game_server_host = var.game_server_host != "" ? var.game_server_host : "game.${var.domain}"
   allowed_origins  = var.allowed_origins != "" ? var.allowed_origins : "https://${var.domain},https://www.${var.domain},crazygames"
   # 서버 안 지표 수집기(game-server/metrics-agent.mjs)가 올리는 이름공간과 차원 값
-  metrics_namespace = "SkalaFps/GameServer"
+  metrics_namespace = "Warhop/GameServer"
   metrics_service   = "${var.project}-game"
   secret_arn_prefix = "arn:aws:ssm:${local.region}:${data.aws_caller_identity.current.account_id}:parameter${var.secret_parameter_path}"
 }

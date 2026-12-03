@@ -90,10 +90,13 @@ npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put TOSS_CLIENT_KEY          # test_ck_…
 npx wrangler secret put TOSS_SECRET_KEY          # test_sk_…
+npx wrangler secret put NOTICE_PRIVATE_KEY       # 운영 콘솔 공지 서명 열쇠(.secrets/notice-private-key.txt의 마지막 줄)
 npm run deploy
 ```
 
 `AUTH_SECRET`은 `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`로 만든다. 카카오를 쓰면 `KAKAO_CLIENT_ID`(와 켰다면 `KAKAO_CLIENT_SECRET`)도 넣는다. 배포 전 묶음 검사는 `npm run check`(wrangler dry-run)다.
+
+**운영 콘솔 공지 서명(`POST /admin/notice`)**: `ADMIN_ORIGINS`(운영 콘솔 주소)에서 온 요청만 받는다. 본문의 사용자 토큰이 `aal2`인지 먼저 보고, 그 토큰과 `SUPABASE_PUBLISHABLE_KEY`로 `fps_admin_audit_add`를 불러 관리자 확인과 관리 기록을 한 뒤에만 `NOTICE_PRIVATE_KEY`로 서명한 줄을 돌려준다. secret이 없으면 503(`NOT_CONFIGURED`). 절차는 `docs/ADMIN_CONSOLE_SOP.md`.
 
 게임 서버(EC2)의 경기 결과를 받으려면 `GAME_RESULT_SECRET`(32글자 이상)도 넣는다. 없으면 `POST /v1/match-result`는 404로 닫혀 있다. 약속은 `docs/MATCH_RESULT_CONTRACT.md`, 넣고 바꾸는 절차는 `docs/GAME_RESULT_SECRET_SOP.md`.
 

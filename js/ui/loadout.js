@@ -14,6 +14,8 @@ import { weaponGlyph } from './icons.js';
 import { pickableWeapons, rulesetOf } from '../game/modes.js';
 import { t, loc } from '../core/i18n.js';
 import { actionOf } from '../core/keybinds.js';
+import { platform } from '../platform/index.js';
+import { shownInShop } from '../account/economy.js';
 
 const EXTRA_SLOTS = [['secondary', 2, t('weapons.lo.slotSecondary')], ['melee', 3, t('weapons.lo.slotMelee')], ['grenade', 4, t('weapons.lo.slotGrenade')]];
 const NUMBER_KEYS = 9;
@@ -170,7 +172,8 @@ export function createLoadout(ctx) {
       if (!on) continue;
       shown = true;
       // 좀비 전용 무기(유탄 발사기·바주카포)는 증강으로만 얻으므로 빠른 교체 줄에 넣지 않는다. 상점에서 파는 좀비 전용 무기(shop)는 좀비 모드 창(free)에만 넣는다
-      const list = [...ctx.weapons.values()].filter((w) => w.slot === r.slot && (!w.zombieOnly || (w.shop && p.free)) && (p.free || a.isOwned(w.id)));
+      const list = [...ctx.weapons.values()].filter((w) => w.slot === r.slot && (!w.zombieOnly || (w.shop && p.free)) && (p.free || a.isOwned(w.id))
+        && shownInShop(w, { noPay: platform.noPay, owned: a.isOwned(w.id) }));   // 포털 제출본: 코인 전용 무기는 가진 것만
       const sel = p.free ? (p.current && p.current[r.key]) || null : a.loadout[r.key];
       r.row.set(list.map((w) => ({ id: w.id, label: w.short || loc(w, 'name'), glyph: weaponGlyph(w.id, w.slot), art: w.id, title: loc(w, 'name') })), sel);
     }

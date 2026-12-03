@@ -21,7 +21,6 @@ export const HORDE = Object.freeze({
   xpBase: 10,             // 1레벨 → 2레벨에 필요한 경험치
   xpStep: 10,             // 레벨마다 필요한 경험치가 이만큼 는다(10, 20, 30, …)
   bossXp: 20,             // 보스 처치 경험치(보물 상자는 따로 떨어진다)
-  finalXpDmg: 200,        // 최종 보스(사신)에게 이만큼 피해를 줄 때마다 팀 경험치 1(요청 2026-12-03)
   cardMs: 20000,          // 증강 고르기 제한 시간(지나면 제안 중 하나를 무작위로 받는다)
   pauseOnCards: false,    // true(혼자)면 고르는 동안 좀비·스테이지 시간이 멈춘다. 멀티는 멈추지 않고 고르는 사람만 무적이다
   pickInvulnMs: 2000,     // 멀티에서 증강을 고른 직후 무적 시간(혼자는 별도 규칙)
@@ -81,8 +80,27 @@ export const HORDE = Object.freeze({
   waveSpeed: 26,          // 검기 속도(m/s)
   waveRadius: 0.7,        // 검기 판정 반지름(m)
   waveMaxHits: 1,         // 검기 하나가 맞히는 좀비 상한(단일 대상)
-  waveSlackM: 2.5         // 방장이 검기 거리를 받아 주는 여유(m)
+  waveSlackM: 2.5,        // 방장이 검기 거리를 받아 주는 여유(m)
+  difficulty: 'normal'    // 난이도(HORDE_DIFFICULTY). 혼자 하기 브리핑·방장이 고른다
 });
+
+/**
+ * 좀비 물량 막기 난이도(요청 2026-12-03). normal이 예전 그대로다.
+ * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
+ * birdDmg = 공중 자폭 새 피해 배율, birdsEveryStage = 새가 모든 스테이지에 나온다(1스테이지부터, 수는 max(1, 스테이지/10)),
+ * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎이고 깨지는 한 방의 넘친 피해는 버린다)을 입고 나올 확률.
+ * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
+ */
+export const HORDE_DIFFICULTY = Object.freeze({
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1, jump: 1.5, birdDmg: 2, birdsEveryStage: true, armorChance: 0.15, armorFrac: 0.5 })
+});
+export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
+/** 모르는 값은 normal */
+export const hordeDifficulty = (v) => (HORDE_DIFFICULTY_IDS.includes(v) ? v : 'normal');
+/** 그 난이도의 배율 표 */
+export const difficultyOf = (v) => HORDE_DIFFICULTY[hordeDifficulty(v)];
 
 /**
  * 좀비가 쓰러지며 떨어뜨리는 보급품. 걸어서 닿으면 줍는다(방장이 확인한다).
@@ -169,14 +187,13 @@ export const ZOMBIE_TYPES = Object.freeze({
     radius: 0.3, scale: 0.72, from: 20, weight: 2, color: 0x9aabd2, cloth: 0x41476c, flying: true,
     ranged: Object.freeze({ every: 3300, speed: 17, dmg: 12, range: 20, windupMs: 450 })
   }),
-  // 사슬꾼: 30스테이지부터 가끔. 20초마다 그랩(맞으면 사슬꾼 앞으로 끌려간다), 평타에 맞으면 기절하며 공중에 뜬다
+  // 사슬꾼: 30스테이지부터 가끔. 갈고리에 맞으면 사슬꾼 앞으로 끌려가고, 평타에 맞으면 제자리에서 기절한다.
   grabber: Object.freeze({
     id: 'grabber', code: 8, name: t('horde.zombie.grabber'), hp: 700, speed: 2.4, damage: 14, attackMs: 1400, windupMs: 450, range: 1.6,
     radius: 0.45, scale: 1.3, from: 30, weight: 0.8, color: 0xd2a63a, cloth: 0x5a4a3a,
-    // 그랩: 예고(0.7초) 동안 겨눈 쪽 바닥에 선이 뜨고, 갈고리는 18 m/s로 곧게 날아 사슬과 함께 보인다(20 m면 약 1.1초). 선 밖으로 비켜서면 피한다
-    grab: Object.freeze({ every: 20000, range: 20, speed: 18, windupMs: 700, dmg: 8 }),
-    // 평타 기절: up은 위로 튀는 속도(m/s). 15.7이면 약 7.7 m 뜬다(예전 7 → 약 1.5 m의 5배 높이)
-    stun: Object.freeze({ ms: 1200, up: 15.7 })
+    // 갈고리는 21 m/s로 발사하고, 맞으면 플레이어를 붙잡은 채 24 m/s로 회수한다.
+    grab: Object.freeze({ every: 20000, range: 20, speed: 21, returnSpeed: 24, windupMs: 700, dmg: 8 }),
+    stun: Object.freeze({ ms: 1200 })
   }),
   // 마녀: 40스테이지부터. 포물선으로 저주 물약을 던진다. 맞으면 10초 동안 회복 불가
   witch: Object.freeze({
@@ -262,9 +279,13 @@ export function bossHpMul(stage) {
   return 0.6 + 0.08 * s + 0.0012 * s * s;
 }
 
-/** 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0 */
+/**
+ * 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0.
+ * 하드(birdsEveryStage)는 모든 스테이지에 max(1, 스테이지/10)마리
+ */
 export function birdsPerStage(stage, rules = HORDE) {
   const s = stageOf(stage);
+  if (difficultyOf(rules.difficulty).birdsEveryStage) return Math.max(1, Math.floor(s / rules.birdEvery));
   return s < rules.birdFrom || s % rules.birdEvery !== 0 ? 0 : s / rules.birdEvery;
 }
 

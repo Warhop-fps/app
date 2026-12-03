@@ -7,8 +7,8 @@
 import { resolveStorage } from './store.js';
 
 export const CODEX_KEY = 'skalafps.codex.v1';
-/** z = 일반 좀비 종류(rules.js ZOMBIE_TYPES), b = 보스(bosses.js), c = 증강 카드(cards.js) */
-export const CODEX_KINDS = Object.freeze(['z', 'b', 'c']);
+/** z = 일반 좀비 종류(rules.js ZOMBIE_TYPES), b = 보스(bosses.js), c = 증강 카드(cards.js), u = 열린 것(hard = 하드 난이도. 노말 이상에서 사신을 잡으면 열린다) */
+export const CODEX_KINDS = Object.freeze(['z', 'b', 'c', 'u']);
 const ID_MAX = 40;
 const N_MAX = 1000000000;
 
@@ -19,12 +19,12 @@ const count = (v) => (Number.isFinite(v) && v > 0 ? Math.min(N_MAX, Math.floor(v
 
 /**
  * 어떤 값이 들어와도 온전한 도감을 돌려준다.
- * 형식: { z: { [좀비 종류]: { at, n } }, b: { [보스 id]: { at, n } }, c: { [증강 id]: { at, n } } }
+ * 형식: { z: { [좀비 종류]: { at, n } }, b: { [보스 id]: { at, n } }, c: { [증강 id]: { at, n } }, u: { [열린 것]: { at, n } } }
  * at = 처음 만난(본) 시각(ms), n = 내가 잡은 수(증강은 고른 수)
  */
 export function normalizeCodex(raw) {
   const src = isRecord(raw) ? raw : {};
-  const out = { z: {}, b: {}, c: {} };
+  const out = { z: {}, b: {}, c: {}, u: {} };
   for (const k of CODEX_KINDS) {
     const m = isRecord(src[k]) ? src[k] : {};
     for (const id of Object.keys(m)) {

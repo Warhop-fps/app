@@ -49,14 +49,16 @@ import { h, btn } from '../ui/dom.js';
 import { sheet, createModal, mapCard } from '../ui/parts.js';
 import { lockedMapsForMode } from '../ui/lobby.js';
 import { mapIcon } from '../ui/icons.js';
+import { canSketch, mapSketch } from '../ui/mapsketch.js';
 import { t, loc, isEnglish } from '../core/i18n.js';
 import { createRoyaleRun } from './br/solo.js';
 import { BR, BR_MATCH, brMapData, spreadSpawns } from './br/rules.js';
 import { MEDKIT, botChannelInput } from './br/medkit.js';
 import { startJumpRun } from './jump/solo.js';
 import { normalizeCourse, bestOf, fmtRunTime, JUMP } from './jump/course.js';
+import { HORDE_DIFFICULTY_IDS, hordeDifficulty } from './horde/rules.js';
 
-export const PRACTICE_DEFAULTS = Object.freeze({ mapId: 'alley', mode: 'ffa', ruleset: 'classic', size: 2, ffaBots: 5, brBots: BR.defaultBots, difficulty: 'normal', timeScale: 1 });
+export const PRACTICE_DEFAULTS = Object.freeze({ mapId: 'alley', mode: 'ffa', ruleset: 'classic', size: 2, ffaBots: 5, brBots: BR.defaultBots, difficulty: 'normal', hordeDifficulty: 'normal', timeScale: 1 });
 /** 규칙을 고르면 먼저 선택되는 맵 */
 const RULESET_MAP = Object.freeze({ classic: 'alley', knife: 'rooftop', sniper: 'longshot' });
 /** 폭파 미션을 고르면 먼저 선택되는 맵(미션 칸이 있는 맵) */
@@ -121,11 +123,12 @@ export function loadPrefs() {
   o.ffaBots = clamp(Math.round(num(o.ffaBots, PRACTICE_DEFAULTS.ffaBots)), 1, 7);
   o.brBots = clamp(Math.round(num(o.brBots, PRACTICE_DEFAULTS.brBots)), BR.minBots, BR.maxBots);
   if (!DIFFS.includes(o.difficulty)) o.difficulty = PRACTICE_DEFAULTS.difficulty;
+  o.hordeDifficulty = hordeDifficulty(o.hordeDifficulty);
   return o;
 }
 function savePrefs(p) {
   try {
-    localStorage.setItem(PREF_KEY, JSON.stringify({ mapId: p.mapId, mode: p.mode, ruleset: p.ruleset, size: p.size, ffaBots: p.ffaBots, brBots: p.brBots, difficulty: p.difficulty }));
+    localStorage.setItem(PREF_KEY, JSON.stringify({ mapId: p.mapId, mode: p.mode, ruleset: p.ruleset, size: p.size, ffaBots: p.ffaBots, brBots: p.brBots, difficulty: p.difficulty, hordeDifficulty: p.hordeDifficulty }));
   } catch (e) { /* ignore */ }
 }
 
@@ -142,10 +145,10 @@ function mapsFor(maps, ruleset, mode) {
     if (maps && typeof maps.mapsForMode === 'function') return maps.mapsForMode('zombie', 'classic');
     return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && m.zombie);
   }
-  // 배틀로얄: 맵 데이터의 br 칸(격자·보급 지점·출발 지점)을 엔진이 직접 읽어 고른다(br/rules.js brMapData)
+  // 배틀로얄: 맵 데이터의 br 칸(격자·보급 지점·출발 지점)을 엔진이 직접 읽어 고른다(br/rules.js brMapData). 아직 받지 않은 맵은 목록표의 br 표시로 고른다
   if (mode === 'br') {
     const get = (id) => (maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null);
-    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && !!brMapData(get(m.id)));
+    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && (get(m.id) ? !!brMapData(get(m.id)) : !!m.br));
   }
   // 점프맵은 점프맵 전용 맵에서만 한다(maps/index.js mapsForMode). 다른 모드의 목록에는 점프맵 전용 맵이 없다
   if (mode === 'jump') {
@@ -211,7 +214,9 @@ export function practiceOptions(params = {}, maps = null) {
   const seed = Math.max(0, Math.round(num(params.seed, num(q.get('seed'), 0)))) >>> 0;
   const prepSec = num(params.prepSec, num(q.get('prep'), 0));
   const hordeRules = prepSec > 0 ? { prepMs: clamp(prepSec, 0.2, 60) * 1000 } : null;
-  return { mapId, mode, ruleset, size, ffaBots, brBots, difficulty, timeScale, killTarget, botWeapon, botEmote, bombCarrier, bombSite, loadoutSec, startStage, seed, hordeRules };
+  // 좀비 물량 막기 난이도(easy·normal·hard). 시험용 &zdiff=hard. 하드가 잠겨 있으면 horde/solo.js가 노말로 연다
+  const hordeDiff = hordeDifficulty(params.hordeDifficulty || q.get('zdiff') || prefs.hordeDifficulty);
+  return { mapId, mode, ruleset, size, ffaBots, brBots, difficulty, timeScale, killTarget, botWeapon, botEmote, bombCarrier, bombSite, loadoutSec, startStage, seed, hordeRules, hordeDifficulty: hordeDiff };
 }
 
 export function createPractice({ ctx, world, ui }) {
@@ -1310,12 +1315,18 @@ const THREAT_LABEL = Object.freeze({ low: t('game.brief.threatLow'), mid: t('gam
 /**
  * 메뉴의 연습장을 누르면 여는 설정 시트 = 작전 브리핑(규칙 → 모드 → 맵 → 인원 → 난이도). UI 모듈의 부품(sheet·mapCard·sk-seg)을 그대로 쓴다.
  * 왼쪽 칸은 고른 맵을 위에서 본 평면도와 목표·위험도·인원 요약이다(.sk-brief-intel).
- * @param {{ ui, maps, onStart:(opts)=>void }} o
+ * @param {{ ui, maps, account?:(() => object)|object, onStart:(opts)=>void }} o   account: 좀비 하드 난이도가 열렸는지(account.hordeHard) 본다
  */
-export function createPracticeSetup({ ui, maps, onStart }) {
+export function createPracticeSetup({ ui, maps, account, onStart }) {
   const modal = createModal();
   ui.el.append(modal.el);
   let sel = loadPrefs();
+  let offMaps = null;
+  /** 브리핑이 열려 있는 동안 맵 데이터가 도착하면 평면도·약도를 다시 그린다(maps/store.js onMapLoaded). 시트를 닫으면 끊는다 */
+  function watchMaps(redraw) {
+    if (offMaps) offMaps();
+    offMaps = maps && typeof maps.onMapLoaded === 'function' ? maps.onMapLoaded(redraw) : null;
+  }
 
   function field(label, control) {
     const lab = h('span', { class: 'sk-field-label', text: label });
@@ -1354,29 +1365,41 @@ export function createPracticeSetup({ ui, maps, onStart }) {
     const intel = h('aside', { class: 'sk-brief-intel', 'aria-label': t('game.brief.summary') },
       intelMap, h('div', { class: 'sk-brief-mapline' }, intelName, intelEn), intelRows);
     let intelMapId = null;
+    // 맵 원본 데이터: 브리핑 평면도와 맵 카드의 미니맵 약도에 쓴다. 아직 없으면 아이콘을 그리고 받기 시작한다(받으면 watchMaps가 다시 그린다)
+    const dataOf = (id) => {
+      const data = maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null;
+      if (!data && maps && typeof maps.ensureMap === 'function') maps.ensureMap(id);
+      return data;
+    };
     const drawIntel = () => {
       const m = mapsFor(maps, sel.ruleset, sel.mode).find((x) => x.id === sel.mapId);
-      if (intelMapId !== sel.mapId) { intelMapId = sel.mapId; intelMap.replaceChildren(mapIcon(sel.mapId, 'sk-brief-plan')); }
+      if (intelMapId !== sel.mapId) {
+        intelMapId = sel.mapId;
+        const data = dataOf(sel.mapId);
+        intelMap.replaceChildren(canSketch(data) ? mapSketch(data, { cls: 'sk-brief-plan' }) : mapIcon(sel.mapId, 'sk-brief-plan'));
+      }
       intelName.textContent = m ? loc(m, 'name') : t('game.brief.noMap');
       intelEn.textContent = m && m.nameEn && !isEnglish() ? m.nameEn : '';
       const zombie = sel.mode === 'zombie';
       const jump = sel.mode === 'jump';
       const course = jump && maps && typeof maps.getMap === 'function' ? normalizeCourse(maps.getMap(sel.mapId)) : null;
       const crew = zombie || jump ? t('game.brief.solo') : sel.mode === 'ffa' ? t('game.brief.meBots', { n: sel.ffaBots }) : sel.mode === 'br' ? t('game.brief.meBotsBr', { n: sel.brBots, total: sel.brBots + 1 }) : `${sel.size} vs ${sel.size}`;
-      const threat = zombie ? 'high' : jump ? JUMP_THREAT[course ? course.difficulty : 'easy'] : BRIEF_THREAT[sel.difficulty] || 'mid';
-      // 점프맵: 규칙 줄 대신 이 기기의 최고 기록을 보인다
+      const threat = zombie ? (sel.hordeDifficulty === 'easy' ? 'mid' : 'high') : jump ? JUMP_THREAT[course ? course.difficulty : 'easy'] : BRIEF_THREAT[sel.difficulty] || 'mid';
+      // 마지막 줄에는 좀비 난이도, 점프맵 최고 기록, 또는 경기 규칙을 표시한다.
       const best = jump ? bestOf(sel.mapId) : 0;
-      const last = jump ? ['best', best > 0 ? fmtRunTime(best) : t('game.jump.none')] : ['rule', loc(rulesetOf(sel.ruleset), 'name')];
+      const last = zombie ? ['difficulty', t(`horde.diff.${sel.hordeDifficulty}`)]
+        : jump ? ['best', best > 0 ? fmtRunTime(best) : t('game.jump.none')] : ['rule', loc(rulesetOf(sel.ruleset), 'name')];
       intelRows.replaceChildren(...[['goal', BRIEF_GOAL[sel.mode] || BRIEF_GOAL.team], ['threat', THREAT_LABEL[threat]], ['crew', crew], last]
         .map(([k, v]) => h('div', { class: 'sk-brief-row' + (k === 'threat' ? ` is-${threat}` : '') }, h('dt', { text: t(`game.brief.${k}`) }), h('dd', { text: v }))));
     };
     const drawMaps = () => {
-      mapBox.replaceChildren(...mapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { selected: m.id === sel.mapId, onPick: (id) => { sel.mapId = id; drawMaps(); } })),
-        ...lockedMapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m)));
+      mapBox.replaceChildren(...mapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { selected: m.id === sel.mapId, data: dataOf(m.id), onPick: (id) => { sel.mapId = id; drawMaps(); } })),
+        ...lockedMapsFor(maps, sel.ruleset, sel.mode).map((m) => mapCard(m, { data: dataOf(m.id) })));
       drawIntel();
     };
     sel.mapId = validMapFor(maps, sel.ruleset, sel.mapId, sel.mode);
     drawMaps();
+    watchMaps(() => { intelMapId = null; drawMaps(); });
     // 규칙을 바꾸면 그 규칙의 대표 맵으로 옮긴다
     const ruleHint = h('p', { class: 'sk-field-hint' });
     const drawRuleHint = () => { ruleHint.textContent = sel.mode === 'jump' ? t('game.brief.jumpRule') : fixed(sel.mode) ? t('game.brief.classicOnly', { mode: MODE_NAME[sel.mode] }) : loc(rulesetOf(sel.ruleset), 'desc'); };
@@ -1387,6 +1410,7 @@ export function createPracticeSetup({ ui, maps, onStart }) {
       drawRuleHint();
     };
     const ruleBox = seg(() => (fixed(sel.mode) ? [fixedRuleset(sel.mode)] : RULESET_IDS).map((id) => [id, loc(RULESETS[id], 'name')]), 'ruleset', t('game.brief.rule'), onRuleChange);
+    const rule = field(t('game.brief.rule'), ruleBox);
     // 인원: 팀전 = 팀당 1~4명, 개인전 = 봇 1~7명(나까지 최대 8명), 배틀로얄 = 봇 3~15명(나까지 최대 16명)
     const countKey = () => (sel.mode === 'ffa' ? 'ffaBots' : sel.mode === 'br' ? 'brBots' : 'size');
     const countItems = () => (sel.mode === 'ffa'
@@ -1412,12 +1436,35 @@ export function createPracticeSetup({ ui, maps, onStart }) {
     };
     let shownMode = sel.mode;
     const diff = field(t('game.brief.botDifficulty'), seg(() => [['easy', t('game.brief.easy')], ['normal', t('game.brief.normal')], ['hard', t('game.brief.hard')]], 'difficulty', t('game.brief.difficulty'), () => drawIntel()));
+    // 좀비 물량 막기 난이도: 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다. 잠겨 있으면 누를 수 없고, 올리면(누르면) 여는 방법을 보인다
+    const acc = () => (typeof account === 'function' ? account() : account);
+    const hardOpen = () => { const a = acc(); return !!(a && a.hordeHard); };
+    if (sel.hordeDifficulty === 'hard' && !hardOpen()) sel.hordeDifficulty = 'normal';
+    const zdiffBox = h('div', { class: 'sk-seg', role: 'radiogroup', 'aria-label': t('game.brief.zombieDifficulty') });
+    const zdiffHint = h('p', { class: 'sk-field-hint' });
+    const drawZdiff = (lockedTip = false) => {
+      const open = hardOpen();
+      zdiffBox.replaceChildren(...HORDE_DIFFICULTY_IDS.map((v) => {
+        const locked = v === 'hard' && !open;
+        const on = sel.hordeDifficulty === v;
+        return btn(locked ? t('game.brief.zdiffLocked', { name: t(`horde.diff.${v}`) }) : t(`horde.diff.${v}`), () => {
+          if (locked) { drawZdiff(true); return; }
+          sel.hordeDifficulty = v; drawZdiff(); drawIntel();
+        }, 'sk-seg-btn' + (on ? ' is-on' : '') + (locked ? ' is-locked' : ''),
+        { role: 'radio', 'aria-checked': on ? 'true' : 'false', ...(locked ? { 'aria-disabled': 'true', title: t('game.brief.zdiffHardLock') } : {}) });
+      }));
+      zdiffHint.textContent = lockedTip ? t('game.brief.zdiffHardLock') : t(`game.brief.zdiff.${sel.hordeDifficulty}`);
+    };
+    drawZdiff();
+    const zdiff = field(t('game.brief.zombieDifficulty'), zdiffBox);
     const drawMode = () => {
       count.lab.textContent = sel.mode === 'ffa' ? t('game.brief.countFfa') : sel.mode === 'br' ? t('game.brief.countBr') : t('game.brief.countTeam');
       hint.textContent = HINTS[sel.mode] || HINTS.team;
+      const zombie = sel.mode === 'zombie';
+      rule.el.hidden = ruleHint.hidden = zombie;
+      zdiff.el.hidden = zdiffHint.hidden = !zombie;
       // 좀비 물량 막기와 점프맵에는 봇이 없다
-      count.el.hidden = sel.mode === 'zombie' || sel.mode === 'jump';
-      diff.el.hidden = sel.mode === 'zombie' || sel.mode === 'jump';
+      count.el.hidden = diff.el.hidden = zombie || sel.mode === 'jump';
       drawCount();
       drawIntel();
       if (sel.mode !== shownMode) {
@@ -1442,7 +1489,7 @@ export function createPracticeSetup({ ui, maps, onStart }) {
       // 폭파 미션·좀비는 클래식으로(점프맵은 칼전으로) 출격하지만, 저장하는 규칙은 그 전 규칙이다(다음에 다른 모드로 바꾸면 그 규칙이 돌아온다)
       savePrefs(fixed(sel.mode) ? { ...sel, ruleset: normalizeRuleset(ruleBeforeBomb) } : sel);
       modal.close();
-      onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty });
+      onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty, hordeDifficulty: sel.hordeDifficulty });
     }, 'sk-btn--primary', { 'data-autofocus': '' });
     return sheet({
       title: t('game.brief.title'),
@@ -1450,8 +1497,10 @@ export function createPracticeSetup({ ui, maps, onStart }) {
       body: h('div', { class: 'sk-brief' },
         intel,
         h('div', { class: 'sk-brief-form' },
-          field(t('game.brief.rule'), ruleBox).el,
+          rule.el,
           ruleHint,
+          zdiff.el,
+          zdiffHint,
           field(t('game.brief.mode'), modeBox).el,
           field(t('game.brief.map'), mapBox).el,
           count.el,
@@ -1475,7 +1524,7 @@ export function createPracticeSetup({ ui, maps, onStart }) {
         sel.mode = 'jump';
         sel.mapId = JUMP_MAP;
       }
-      modal.open(build());
+      modal.open(build(), () => { if (offMaps) offMaps(); offMaps = null; });
     },
     close() { modal.close(); },
     get isOpen() { return modal.isOpen; },

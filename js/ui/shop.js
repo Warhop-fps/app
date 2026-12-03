@@ -10,6 +10,7 @@
  *          코인 탭(account.online, 서버가 켜져 있을 때만): 잔액, 테스트 결제 충전 상품, 구매 내역과 환불. 이모트·캐릭터 카드에는 "코인으로 사기"가 붙는다.
  *          캐릭터 카드: 등급 표시(정예·특수·코인 전용)와 전투 분석 장비 한 줄. 코인 전용 캐릭터는 포인트 값·구매 버튼 대신 코인 값과 코인 구매 버튼만 보이고,
  *          코인을 쓸 수 없으면(오프라인·닉네임 미등록·코인 꺼짐·서버가 아직 모름) 꺼진 버튼 대신 이유 한 줄을 보인다.
+ *          포털 제출본(platform.noPay: CrazyGames·itch.io)은 코인 탭·코인 단추를 만들지 않고, 코인 전용 물건(coinOnly)은 가진 것만 보인다.
  */
 import { h, btn, fmtPoints, setText } from './dom.js';
 import { avatarArtEl, avatarPerkText, avatarTierBadge, barMeters, makeScreen, normWeapon, pointsBadge } from './parts.js';
@@ -21,6 +22,7 @@ import { EMOTES, EMOTE_WHEEL, TEAMS, TEAM_IDS } from '../core/consts.js';
 import { AVATARS, DEFAULT_AVATAR } from '../core/avatar-defs.js';
 import { t, loc, fmtNum, getLang } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
+import { shownInShop } from '../account/economy.js';
 
 /** 무기 큰 탭. 무기는 슬롯으로 나누고 투척 장비는 별도 탭에 모은다 */
 const GROUPS = Object.freeze([['primary', t('shop.tab.primary')], ['secondary', t('shop.tab.secondary')], ['melee', t('shop.tab.melee')], ['throw', t('shop.tab.throw')]]);
@@ -107,7 +109,7 @@ export function createShop(ctx) {
 
   // ---------- 코인 (account.online) ----------
   const registered = () => !!ctx.account && ctx.account.remoteEnabled && ctx.account.hasNickname() && !ctx.account.nicknamePending;
-  const coinAvailable = (s) => !platform.isPortal && !!s && s.status === 'ready' && (s.pay.enabled || s.coinsEnabled);
+  const coinAvailable = (s) => !platform.noPay && !!s && s.status === 'ready' && (s.pay.enabled || s.coinsEnabled);
   const coinPriceFor = (id) => {
     const online = ctx.account && ctx.account.online;
     return online && typeof online.coinPrice === 'function' ? online.coinPrice(id) : null;
@@ -115,7 +117,7 @@ export function createShop(ctx) {
 
   /** 이모트·캐릭터 카드의 "코인으로 사기" 버튼 */
   function coinButton(getCard) {
-    if (platform.isPortal) return null;   // CrazyGames 안에서는 외부 결제를 열 수 없다
+    if (platform.noPay) return null;   // 포털 제출본에서는 결제·코인을 쓰지 않는다
     return h('button', { type: 'button', class: 'sk-btn sk-btn--ghost sk-coin-buy', hidden: true, onclick: () => buyWithCoins(getCard()) });
   }
 
@@ -248,7 +250,7 @@ export function createShop(ctx) {
       w.stats.length ? h('dl', { class: 'sk-shop-stats' },
         w.stats.map((s) => h('div', { class: 'sk-shop-stat' }, h('dt', { text: s.label }), h('dd', { text: s.value })))) : null,
       h('footer', { class: 'sk-shop-foot' }, need, action));
-    const card = { id: def.id, w, slotKey: SLOT_KEYS[def.slot] || null, issued: def.id === DEFAULT_LOADOUT.grenade, el: articleEl, state, need, action };
+    const card = { id: def.id, def, w, slotKey: SLOT_KEYS[def.slot] || null, issued: def.id === DEFAULT_LOADOUT.grenade, el: articleEl, state, need, action };
     return card;
   }
 
@@ -263,6 +265,7 @@ export function createShop(ctx) {
     card.action.hidden = !card.slotKey;
     if (!card.slotKey) return;
     const owned = a.isOwned(card.id);
+    card.el.hidden = !shownInShop(card.def, { noPay: platform.noPay, owned });
     const equipped = owned && a.loadout[card.slotKey] === card.id;
     const closed = !owned && !sellable(a, card.id);   // 서버 가격표에 아직 없다
     const short = owned || closed ? 0 : Math.max(0, card.w.price - a.profile.points);
@@ -385,6 +388,7 @@ export function createShop(ctx) {
   function paintEmoteCard(card, wheel) {
     const a = ctx.account;
     const owned = a.isOwned(card.id);
+    card.el.hidden = !shownInShop(card.e, { noPay: platform.noPay, owned });
     const at = wheel.indexOf(card.id);
     const here = owned && at === slot;
     const closed = !owned && !sellable(a, card.id);
@@ -518,6 +522,7 @@ export function createShop(ctx) {
   function paintAvatarCard(card, now, drawArt, open) {
     const a = ctx.account;
     const owned = a.isOwned(card.id);
+    card.el.hidden = !shownInShop(card.a, { noPay: platform.noPay, owned });
     const equipped = owned && now === card.id;
     if (card.coinOnly && !owned) {
       paintCoinOnlyCard(card);
@@ -676,7 +681,8 @@ export function createShop(ctx) {
     if (!avCards.size) for (const a of AVATARS) avCards.set(a.id, buildAvatarCard(a));
     const groups = GROUPS.filter(([g]) => defs.some((d) => groupOf(d) === g));
     const label = Object.fromEntries([...groups, [EMOTE_TAB, t('shop.tab.emote')], [AVATAR_TAB, t('shop.tab.avatar')], [COIN_TAB, t('shop.tab.coins')]]);
-    tabs = [...groups.map(([g]) => g), EMOTE_TAB, AVATAR_TAB, COIN_TAB].map((id) => {
+    // 포털 제출본은 코인 탭을 만들지 않는다(결제가 없다)
+    tabs = [...groups.map(([g]) => g), EMOTE_TAB, AVATAR_TAB, ...(platform.noPay ? [] : [COIN_TAB])].map((id) => {
       const tabEl = h('button', { type: 'button', class: 'sk-tab', role: 'tab', 'data-tab': id, onclick: () => showTab(id) },
         TAB_GLYPH[id] ? uiIcon(TAB_GLYPH[id], 'sk-tab-ico') : null, label[id]);
       return { id, el: tabEl };

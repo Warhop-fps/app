@@ -46,6 +46,7 @@ import { onPaintEnabled, paintState, paintTexture } from './operator-paint.js';
 import { VOXEL_KIT, voxelGlassesGeometry } from './operator-voxel.js';
 import { corpseState } from './corpse.js';
 import { createEmoteFx } from './emote-fx.js';
+import { afterBoot, bootGate } from '../core/boot-gate.js';
 
 const FONT = "'Pretendard','Noto Sans KR','Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif";
 
@@ -340,8 +341,8 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
     if (local) local.attachBody(tpl);
     return tpl;
   }
-  // 부팅하자마자 받기 시작한다(맵 로드의 prewarm이 결과를 기다린다). 실패는 prewarm이 다시 시도하며 화면에 알린다
-  if (!mgr.tpl) loadOperators().then(onReady, (err) => console.error('[avatars]', err.message || err));
+  // 첫 화면이 뜬 뒤에 받기 시작한다(첫 화면과 회선을 나눠 쓰지 않게). 맵 로드의 prewarm은 그 전이라도 바로 받아 기다린다. 실패는 prewarm이 다시 시도하며 화면에 알린다
+  if (!mgr.tpl) afterBoot(() => { if (!mgr.tpl) loadOperators().then(onReady, (err) => console.error('[avatars]', err.message || err)); });
 
   /**
    * 미리 준비용 묶음: 대원 하나의 뼈대에 모든 대원 × 두 팀 지오메트리를 붙인 메시와 든 무기·안경 메시.
@@ -565,7 +566,7 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
   let poser = null;
   let actor = null, actorFx = null, actorCam = null;   // 이모트 미리 보기용 몸·효과·카메라(stage)
   let broken = !three || typeof three.setRenderTarget !== 'function' || typeof document === 'undefined';
-  const ready = loadOperators();
+  const ready = bootGate().then(() => loadOperators());   // 첫 화면이 뜬 뒤에 받는다
   ready.catch(() => {});
   // 덧칠 무늬(operator-paint.js)를 받는 중에 그린 초상은 정점색이다. 무늬가 오면 그 초상을 지우고 onChange로 다시 그리게 한다(메뉴를 막지 않는다)
   const waiting = new Map();   // 초상 키 → 기다리는 무늬의 대원 id

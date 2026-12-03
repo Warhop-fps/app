@@ -38,15 +38,15 @@ const HAZARD_LABEL = Object.freeze({
   [HAZARD_KINDS.frost]: 'frost', [HAZARD_KINDS.shock]: 'shock'
 });
 
-/** 카드 능력치 → 무기 배율(arsenal.setMods) */
-export function modsFromPerks(k, frenzyStacks = 0) {
+/** 카드 능력치 → 무기 배율(arsenal.setMods). rush = 탄약 폭주 중(탄이 줄지 않고 연사 2배) */
+export function modsFromPerks(k, frenzyStacks = 0, rush = false) {
   // 재장전 시간 −reloadCut(0.5 = 절반, 1 = 거의 즉시). 탄은 그대로 줄고 가진 탄만큼만 쏜다
   const cut = Math.min(1, Math.max(0, k.reloadCut || 0));
   return {
-    mag: 1 + k.mag, fire: (1 + k.fireRate) * (1 + (k.frenzy || 0) * Math.min(FRENZY_MAX, frenzyStacks)),
+    mag: 1 + k.mag, fire: (1 + k.fireRate) * (1 + (k.frenzy || 0) * Math.min(FRENZY_MAX, frenzyStacks)) * (rush ? 2 : 1),
     reload: Math.max(0.3, 1 + k.reload) / Math.max(0.02, 1 - cut),
     draw: 1 + k.draw, spread: Math.max(0.2, 1 - k.spread), recoil: Math.max(0.2, 1 - k.recoil),
-    reserve: HORDE.reserveMul * (1 + k.reserve), finiteMags: HORDE.premiumReserveMags, nades: Math.round(k.nades), thrift: k.thrift,
+    reserve: HORDE.reserveMul * (1 + k.reserve), finiteMags: HORDE.premiumReserveMags, nades: Math.round(k.nades), thrift: rush ? 1 : k.thrift,
     // 보조무기 마스터: 보조무기만 연사 2배 · 탄창 2배
     sideFire: k.sideMaster > 0 ? 2 : 1, sideMag: k.sideMaster > 0 ? 2 : 1,
     // 근력팔: 던진 뒤 딜레이 ×(1 − throwCut), 최소 10%
@@ -105,6 +105,8 @@ export function hordeStatusList(o) {
     out.push({ id: 'shield', kind: 'buff', icon: '💠', name: t('horde.st.shield'), desc: t('horde.st.shieldDesc', { n }), value: n });
   }
   const fzN = frenzyStacks(o.frenzy, now);
+  const rushMs = Math.max(0, Number(o.rushMs) || 0);
+  if (rushMs > 0) out.push({ id: 'rush', kind: 'buff', icon: '🔥', name: t('horde.st.rush'), desc: t('horde.st.rushDesc'), leftMs: rushMs });
   if (fzN > 0) {
     // 남은 시간: 기다리는 5초 + 남은 겹이 다 빠지는 시간(한 번 더 맞히면 다시 늘어난다)
     const f = o.frenzy, perStack = 1000 / FRENZY_DECAY_PER_S;
@@ -153,7 +155,8 @@ export function hordeStatusList(o) {
  * @param {(id) => void} [o.onActorDown]
  * @param {(line) => void} [o.onFeed]     카드·보스 소식(채팅 줄)
  * @param {boolean} [o.solo]
- * @param {(delta) => void} [o.onCodex]   도감에 더할 것 { z|b|c: { [id]: 더할 수 } }(account.noteCodex). 몇 초마다 모아서, 판이 끝날 때와 닫을 때 한 번 더
+ * @param {(delta) => void} [o.onCodex]   도감에 더할 것 { z|b|c|u: { [id]: 더할 수 } }(account.noteCodex). 몇 초마다 모아서, 판이 끝날 때와 닫을 때 한 번 더
+ * @param {() => boolean} [o.hardUnlocked]   이 기기에 하드 난이도가 이미 열렸는지(사신을 잡았을 때 처음 열리는 것만 알린다)
  */
 export function createHordeClient(o) {
   const { world, ui } = o;
@@ -166,6 +169,7 @@ export function createHordeClient(o) {
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
   let frenzy = { n: 0, at: 0 };    // 광란: 마지막으로 맞혔을 때의 겹 수와 그 시각(frenzyStacks)
   let frenzyOn = 0;                // 무기에 걸어 둔 광란 겹 수(줄어들면 다시 건다)
+  let rushEnd = 0, rushOn = false; // 탄약 폭주(증강)가 끝나는 때(performance.now)와 무기에 걸어 두었는가
   let swordUlt = false;            // 어느 검사의 검 공중 연타로 내 몸이 묶여 있는가(이벤트를 놓쳐도 스냅샷으로 맞춘다)
   let swordUltCd = 0;              // 지난 스냅샷의 공중 연타 재사용 대기(ms). 0이 되는 순간 준비 알림
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
@@ -219,7 +223,7 @@ export function createHordeClient(o) {
 
   function applyPerks() {
     W('setHordePerks', {
-      mods: modsFromPerks(perks, frenzyOn), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
+      mods: modsFromPerks(perks, frenzyOn, rushOn), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
       pierce: perks.pierce, maxHp, nadeMulti: Math.round(perks.nadeMulti || 0), guard: perks.guard || 0,
       // 수류탄 폭발 반경은 던진 사람의 증강을 따른다(방장 화면이 남의 수류탄 피해도 잰다)
       nadeRadiusOf: (owner) => { const k = perksOf(owner); return 1 + ((k && k.nadeRadius) || 0); },
@@ -333,17 +337,26 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🪽', title: t('horde.c.second'), sub: t('horde.c.secondSub') });
         break;
       case 'boss':
-        // 최종 보스(사신) 스테이지는 따로 크게 알린다
+        // 최종 보스(사신)와 암흑 군주(하드 36스테이지, 검은 안개) 스테이지는 따로 크게 알린다
         if (H) {
           const fin = (ev.bosses || []).find((b) => b.final);
+          const dark = (ev.bosses || []).find((b) => b.dark);
           H.banner(fin ? { icon: fin.icon || '☠️', title: t('horde.c.finalBoss'), sub: t('horde.c.finalBossSub', { name: bossName(fin) }), ms: 4500 }
-            : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
+            : dark ? { icon: dark.icon || '🌘', title: t('horde.c.darkBoss'), sub: t('horde.c.darkBossSub', { name: bossName(dark) }), ms: 4500 }
+              : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
         }
         break;
       case 'bossDown':
         if (H) H.banner({ icon: '🏆', title: t('horde.c.bossDown', { name: bossName(ev) }), sub: ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '' });
         W('sound', 'boss_down');
         if (o.onFeed) o.onFeed(ev.by ? t('horde.c.bossFeedBy', { name: bossName(ev), by: nameOf(String(ev.by)) }) : t('horde.c.bossFeed', { name: bossName(ev) }));
+        // 노말 이상에서 최종 보스 사신을 잡으면(누가 잡았든 함께 있던 사람 모두) 이 기기에 하드 난이도가 열린다(도감 u.hard)
+        if (ev.boss === 'reaper' && last && last.difficulty !== 'easy' && typeof o.onCodex === 'function') {
+          const fresh = typeof o.hardUnlocked === 'function' && !o.hardUnlocked();
+          codexAdd('u', 'hard');
+          codexFlush(true);
+          if (fresh && H) H.callout(t('horde.c.hardUnlocked'));
+        }
         break;
       case 'card': {
         const c = cardById(ev.card);
@@ -400,6 +413,11 @@ export function createHordeClient(o) {
       const before = nade && nade.kind === 'count' ? nade.mag : null;
       const after = W('refillGrenades');
       if (before != null && Number(after) > before) text = t('horde.c.lootAmmoNades');
+      // 탄약 폭주: 방장이 더한 남은 시간을 바로 건다(다음 스냅샷이 맞춘다)
+      if (ev.rushMs > 0) {
+        rushEnd = performance.now() + ev.rushMs;
+        text = `${text} · ${t('horde.c.lootRush', { s: Math.ceil(ev.rushMs / 1000) })}`;
+      }
     } else if (ev.kind === 'med') {
       text = ev.heal > 0 ? t('horde.c.lootMed', { n: ev.heal }) : t('horde.c.lootMedFull');
     } else if (ev.kind === 'chest') {
@@ -517,7 +535,7 @@ export function createHordeClient(o) {
       const c = cardById(cards[i]);
       const inst = c && c.instant;
       if (!inst) continue;
-      if (inst.refill) W('refillReserve');
+      if (inst.refill) W('refillAmmo');   // 탄약 상자: 주무기·보조무기의 지금 탄창과 예비 탄을 모두 가득(요청 2026-12-03)
       if (inst.nades) W('refillGrenades');
       if (inst.swap) swapNow = true;
       if (inst.side && W('equipSidearm', inst.side) && ui && ui.hud) ui.hud.callout(t('horde.c.gotSide', { icon: c.icon, name: loc(WEAPONS[inst.side], 'name') || inst.side }));
@@ -621,7 +639,7 @@ export function createHordeClient(o) {
     // 혼자 하기의 증강 고르기(phase 'cards')는 방장 시계가 멈춰 있다
     const since = v.phase !== 'cards' ? Math.max(0, now - timeAt) : 0;
     return hordeStatusList({
-      me: alive ? me : { ...me, alive: false }, stage: v.stage, solo: !!o.solo, since, perks, frenzy, now, local: L,
+      me: alive ? me : { ...me, alive: false }, stage: v.stage, solo: !!o.solo, since, perks, frenzy, now, local: L, rushMs: rushEnd - now,
       grabStun: !!(L && L.stunMs > 0 && Math.abs(stunAt - grabbedAt) < 100),
       secondReady: secondUsedStage !== v.stage,
       field: alive && fieldHaz ? { kind: HAZARD_LABEL[fieldHaz.kind], leftMs: fieldHaz.leftMs - since } : null
@@ -707,6 +725,8 @@ export function createHordeClient(o) {
       // 공중 연타 재사용 대기가 끝나면 알린다(어느 검사의 검을 든 사람만)
       if (swordUltCd > 0 && !me.yasuoUltCdMs && me.cards.includes('yasuoSword') && H) H.callout(t('horde.c.yasuoUltReady'));
       swordUltCd = me.yasuoUltCdMs || 0;
+      // 탄약 폭주: 방장의 남은 시간으로 끝나는 때를 맞춘다(무기 배율은 frame이 바꾼다)
+      rushEnd = me.rushMs > 0 ? at + me.rushMs : 0;
       // 카드 → 능력치(바뀔 때만)
       const sig = me.cards.join(',');
       if (sig !== cardsSig || me.maxHp !== maxHp) {
@@ -776,7 +796,7 @@ export function createHordeClient(o) {
     const key = kind + ':' + id;
     if (!n && codexSeen.has(key)) return;
     codexSeen.add(key);
-    if (!codexDelta) codexDelta = { z: {}, b: {}, c: {} };
+    if (!codexDelta) codexDelta = { z: {}, b: {}, c: {}, u: {} };
     codexDelta[kind][id] = (codexDelta[kind][id] || 0) + n;
   }
   /** 스냅샷 하나: 맵 위의 좀비·보스, 나에게 온 증강 제안, 새로 고른 증강(내 카드 수가 는 만큼). 몇 초마다 모아 보낸다 */
@@ -807,6 +827,8 @@ export function createHordeClient(o) {
     // 광란: 5초 동안 못 맞히면 겹이 줄어든다. 줄어든 만큼 연사를 되돌린다
     const fzNow = frenzyStacks(frenzy, now);
     if (fzNow !== frenzyOn) { frenzyOn = fzNow; applyPerks(); }
+    const rushNow = now < rushEnd;
+    if (rushNow !== rushOn) { rushOn = rushNow; applyPerks(); }
     // 탄약 제조: 1초마다 탄창 크기의 일정 비율을 예비 탄에
     if (perks.ammoRegen > 0 && myAlive && phase === 'wave' && world.internals) {
       ammoAcc += dt;

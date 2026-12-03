@@ -222,9 +222,9 @@ describe('마이그레이션 0004(캐릭터·이모트)', () => {
   });
 });
 
-describe('마이그레이션 0005(키가 다른 코인 전용 캐릭터)', () => {
+describe('마이그레이션 0006(키가 다른 코인 전용 캐릭터)', () => {
   const m4 = readFileSync(new URL('../supabase/migrations/0004_characters.sql', import.meta.url), 'utf8');
-  const m5 = readFileSync(new URL('../supabase/migrations/0005_height_characters.sql', import.meta.url), 'utf8');
+  const m5 = readFileSync(new URL('../supabase/migrations/0006_height_characters.sql', import.meta.url), 'utf8');
   const body = (text) => text.split(/\r?\n/).filter((l) => !l.trimStart().startsWith('--')).join('\n');
   /** 그 파일 안의 함수 정의 한 개(공백을 한 칸으로 줄인 글) */
   const fnFlat = (text, name) => {

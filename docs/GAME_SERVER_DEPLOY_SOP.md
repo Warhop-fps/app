@@ -54,7 +54,7 @@
 
 | 값 | 어디서 나오나 | 어디에 넣나 | 비밀인가 |
 |---|---|---|---|
-| 결과 서명 비밀 `GAME_RESULT_SECRET` | 4.1에서 직접 만든다(64글자 hex) | SSM Parameter Store `/skala-fps/game/GAME_RESULT_SECRET` (SecureString) | **비밀**. 저장소·tfvars·채팅·메모에 쓰지 않는다 |
+| 결과 서명 비밀 `GAME_RESULT_SECRET` | 4.1에서 직접 만든다(64글자 hex) | SSM Parameter Store `/warhop/game/GAME_RESULT_SECRET` (SecureString) | **비밀**. 저장소·tfvars·채팅·메모에 쓰지 않는다 |
 | 비밀 경로·이름 | `infra/aws/variables.tf`의 `secret_parameter_path`·`secret_names` | 바꿀 일이 없으면 그대로 | 아님 |
 | `repo_ref` | 4.2에서 만드는 첫 태그(예 `game-server-v1.0.0`) | `terraform plan -var` | 아님 |
 | `domain`·`budget_email` | 산 도메인, 받을 메일 | `terraform plan -var` | 아님 |
@@ -92,14 +92,14 @@ GitHub에는 **비밀(secrets)을 하나도 넣지 않는다.** 위 네 값은 �
 ```powershell
 aws sso login
 $secret = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-aws ssm put-parameter --region ap-northeast-2 --name /skala-fps/game/GAME_RESULT_SECRET --type SecureString --value $secret
+aws ssm put-parameter --region ap-northeast-2 --name /warhop/game/GAME_RESULT_SECRET --type SecureString --value $secret
 Remove-Variable secret
 ```
 
 성공하면 `{"Version": 1, "Tier": "Standard"}`가 나온다. 값이 들어갔는지(값은 보이지 않게) 확인:
 
 ```powershell
-aws ssm describe-parameters --region ap-northeast-2 --parameter-filters Key=Name,Values=/skala-fps/game/GAME_RESULT_SECRET
+aws ssm describe-parameters --region ap-northeast-2 --parameter-filters Key=Name,Values=/warhop/game/GAME_RESULT_SECRET
 ```
 
 `"Type": "SecureString"`이 보이면 된다.
@@ -197,11 +197,11 @@ Actions에서 순서대로 초록이 되면 성공이다: `npm run check` → `A
 
 ### 4.7 CloudWatch 확인
 
-1. 콘솔 → CloudWatch → Metrics → All metrics → **SkalaFps/GameServer** → Service. `Rooms`, `Players`, `TickP95Ms`, `HealthCheckOk` 등이 1분마다 찍히는지 본다(처음 몇 분은 비어 있을 수 있다).
-2. 콘솔 → CloudWatch → Alarms. `skala-fps-game-healthz`·`skala-fps-game-tick-p95`가 **OK**(초록)인지 본다. 서버를 막 만든 직후 몇 분은 `INSUFFICIENT_DATA`나 `ALARM`일 수 있다. 10분 뒤에도 `healthz`가 ALARM이면 6절을 본다.
+1. 콘솔 → CloudWatch → Metrics → All metrics → **Warhop/GameServer** → Service. `Rooms`, `Players`, `TickP95Ms`, `HealthCheckOk` 등이 1분마다 찍히는지 본다(처음 몇 분은 비어 있을 수 있다).
+2. 콘솔 → CloudWatch → Alarms. `warhop-game-healthz`·`warhop-game-tick-p95`가 **OK**(초록)인지 본다. 서버를 막 만든 직후 몇 분은 `INSUFFICIENT_DATA`나 `ALARM`일 수 있다. 10분 뒤에도 `healthz`가 ALARM이면 6절을 본다.
 
 ```powershell
-aws cloudwatch describe-alarms --region ap-northeast-2 --alarm-name-prefix skala-fps-game --query "MetricAlarms[].[AlarmName,StateValue]" --output table
+aws cloudwatch describe-alarms --region ap-northeast-2 --alarm-name-prefix warhop-game --query "MetricAlarms[].[AlarmName,StateValue]" --output table
 ```
 
 ## 5. 평소 배포
@@ -264,7 +264,7 @@ aws ssm send-command --region ap-northeast-2 --instance-ids <instance_id> --docu
 나온 `CommandId`로 결과 보기: `aws ssm get-command-invocation --region ap-northeast-2 --command-id <CommandId> --instance-id <instance_id> --query StandardOutputContent --output text`
 
 - 되돌릴 수 있는 것은 `game-server-v*` 태그가 붙은 버전뿐이다. 태그는 지우지 않는다.
-- 서버 전체를 없애는 것은 README의 "철거 / 롤백"을 따른다. SSM Parameter Store의 비밀 값은 `terraform destroy`로 지워지지 않는다. 필요 없으면 `aws ssm delete-parameter --region ap-northeast-2 --name /skala-fps/game/GAME_RESULT_SECRET`.
+- 서버 전체를 없애는 것은 README의 "철거 / 롤백"을 따른다. SSM Parameter Store의 비밀 값은 `terraform destroy`로 지워지지 않는다. 필요 없으면 `aws ssm delete-parameter --region ap-northeast-2 --name /warhop/game/GAME_RESULT_SECRET`.
 
 ## 9. 알아 둘 한계
 

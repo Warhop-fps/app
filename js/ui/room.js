@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 대기실 = 출격 대기(DEPLOYMENT). 팀 또는 개인전 명단, 준비와 시작, 모드·규칙·개인전 목표 킬·맵 변경, 채팅, 내 장비 칸(주무기·보조무기·근접·수류탄)을 다룬다.
+ * Purpose: 대기실 = 출격 대기(DEPLOYMENT). 팀 또는 개인전 명단, 준비와 시작, 모드·규칙·개인전 목표 킬·좀비 난이도·맵 변경, 채팅, 내 장비 칸(주무기·보조무기·근접·수류탄)을 다룬다.
  *          폭파 미션은 팀 칼럼에 전반 진영(먼저 공격/수비)을 붙이고, 규칙은 클래식, 맵은 미션 맵만 고른다.
  *          자리 비움으로 방이 곧 닫히면(idleLeft) 위에 남은 초와 [계속 기다리기] 띠를 띄운다. 화면을 누르거나 키를 치면 'room:active'(1초에 한 번까지).
  *          장비 칸을 누르면 그 칸의 무기 창이 뜨고, 가진 무기는 바로 장착, 안 가진 무기는 포인트로 사서 바로 장착한다(account.buy·equip).
@@ -10,8 +10,10 @@
 import { h, btn, setText, num, fmtPoints, TEAMS, TEAM_KEYS, teamKey, pingText, pingClass, modeKey, modeLabel, MODE_NAME, SIDE_NAME, bombSide } from './dom.js';
 import { makeScreen, mapCard, createChoiceRow, createStepper, createModal, sheet, normWeapon, summaryChips, pointsBadge } from './parts.js';
 import { mapList, mapInfo, uiIcon, weaponGlyph, MODE_GLYPH, RULE_GLYPH } from './icons.js';
+import { mapDataOf } from './mapsketch.js';
 import { RULE_CHOICES, MODE_IDS, ZOMBIE_MAX, mapsForMode, lockedMapsForMode, missionMaps, ruleForMode } from './lobby.js';
 import { RULESETS, normalizeRuleset, FFA_KILLS, FFA_KILL_PRESETS, normalizeKillTarget } from '../game/modes.js';
+import { HORDE_DIFFICULTY_IDS, hordeDifficulty } from '../game/horde/rules.js';
 import { t, loc } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
 
@@ -164,6 +166,21 @@ export function createRoom(ctx) {
     ctx.emit('room:killTarget', { killTarget: next });
   }
 
+  // ---------- 좀비 난이도(좀비 방만. 방장만 바꾼다. 하드는 방장 기기에서 열렸을 때만: 노말 이상에서 최종 보스 사신 처치) ----------
+  const hardOpen = () => !!(ctx.account && ctx.account.hordeHard);
+  const zdiffPick = createChoiceRow({ label: t('game.brief.zombieDifficulty'), onPick: pickZdiff });
+  const zdiffDesc = h('p', { class: 'sk-set-hint' });
+  const zdiffBox = h('div', { class: 'sk-room-kills', hidden: true },
+    h('h3', { class: 'sk-room-kills-title' }, uiIcon(MODE_GLYPH.zombie, 'sk-uico--inline'), t('game.brief.zombieDifficulty')), zdiffPick.el, zdiffDesc);
+  function pickZdiff(id) {
+    const me = normPlayers(p).find((x) => x.me);
+    const next = hordeDifficulty(id);
+    if (!me || !me.host || p.starting || modeKey(p.mode) !== 'zombie' || next === hordeDifficulty(p.hordeDifficulty)) return;
+    if (next === 'hard' && !hardOpen()) { setText(zdiffDesc, t('game.brief.zdiffHardLock')); return; }   // 잠긴 하드: 여는 방법만 알린다
+    screen.update({ hordeDifficulty: next }); // 즉시 반영, 다음 update가 오면 그 값이 우선
+    ctx.emit('room:zdiff', { difficulty: next });
+  }
+
   // ---------- 맵 ----------
   const mapCur = h('div', { class: 'sk-room-mapcur' });
   const mapPick = h('div', { class: 'sk-mapcards sk-mapcards--sm', role: 'radiogroup', 'aria-label': t('room.mapPickLabel') });
@@ -171,7 +188,7 @@ export function createRoom(ctx) {
   /** 작은 카드는 mapCard가 tag를 빼므로 여기서 붙인다('칼전 전용' 같은 표시가 고를 때 보이게) */
   function pickerCard(m) {
     const card = mapCard(m, {
-      small: true, selected: m.id === p.mapId,
+      small: true, selected: m.id === p.mapId, data: mapDataOf(ctx.mapData, m.id),
       onPick: (id) => { if (id !== p.mapId) ctx.emit('room:map', { mapId: id }); },
     });
     if (m.tag) card.querySelector('.sk-mapcard-text').append(h('span', { class: 'sk-mapcard-tag', text: m.tag }));
@@ -220,6 +237,7 @@ export function createRoom(ctx) {
   function toggleReady() {
     const me = normPlayers(p).find((x) => x.me);
     if (!me || me.host) return;
+    if (!me.ready && readyBtn.disabled) return;   // 경기 준비물을 다 받기 전에는 준비할 수 없다
     const ready = !me.ready;
     screen.update({ players: (p.players || []).map((x) => (isMeRaw(x) ? { ...x, ready } : x)) });
     ctx.emit('room:ready', { ready });
@@ -367,7 +385,7 @@ export function createRoom(ctx) {
           h('section', { class: 'sk-panel sk-steel sk-chat' }, h('h2', { class: 'sk-panel-title' }, uiIcon('chat'), t('room.chat')), chatLog, chatForm, chatOff)),
         h('aside', { class: 'sk-room-side' },
           gearBox,
-          h('section', { class: 'sk-panel sk-steel' }, h('h2', { class: 'sk-panel-title' }, uiIcon('rules'), t('room.rules')), rulePick.el, ruleDesc, killBox),
+          h('section', { class: 'sk-panel sk-steel' }, h('h2', { class: 'sk-panel-title' }, uiIcon('rules'), t('room.rules')), rulePick.el, ruleDesc, killBox, zdiffBox),
           h('section', { class: 'sk-panel sk-steel' }, h('h2', { class: 'sk-panel-title' }, uiIcon('map'), t('room.map')), mapCur, mapPick, mapNote))),
       h('footer', { class: 'sk-room-foot sk-steel' }, status, h('div', { class: 'sk-room-foot-actions' }, readyBtn, startBtn))),
     modal.el);
@@ -480,6 +498,19 @@ export function createRoom(ctx) {
       ? t('room.killDescHost', { k: kills, min: FFA_KILLS.min, max: FFA_KILLS.max })
       : t('room.killDesc', { k: kills }));
 
+    // 좀비 난이도: 좀비 방에서만 보인다. 고르는 칸은 방장에게만(잠긴 하드는 흐리게, 올리면 여는 방법)
+    const zd = hordeDifficulty(p.hordeDifficulty);
+    zdiffBox.hidden = !zombie;
+    zdiffPick.el.hidden = !isHost;
+    if (isHost && zombie) {
+      zdiffPick.set(HORDE_DIFFICULTY_IDS.map((id) => {
+        const locked = id === 'hard' && !hardOpen();
+        const name = t(`horde.diff.${id}`);
+        return { id, label: locked ? t('game.brief.zdiffLocked', { name }) : name, title: locked ? t('game.brief.zdiffHardLock') : name, locked };
+      }), zd);
+    }
+    setText(zdiffDesc, isHost ? t(`game.brief.zdiff.${zd}`) : t('room.zdiffHostOnly', { desc: t(`game.brief.zdiff.${zd}`) }));
+
     // 맵: 이 규칙(폭파 미션은 미션 맵)으로 고를 수 있는 맵만, 점검 중인 맵은 끝에 자물쇠 카드로 (바뀐 경우에만 다시 그린다)
     const all = mapList(ctx.maps, p.maps);
     const maps = mapsForMode(all, mode, rs);
@@ -487,7 +518,7 @@ export function createRoom(ctx) {
     const sig = JSON.stringify([isHost, p.mapId, maps, locked]);
     if (sig !== mapSig) {
       mapSig = sig;
-      mapCur.replaceChildren(m ? mapCard(m) : h('p', { class: 'sk-set-hint', text: t('room.mapUnset') }));
+      mapCur.replaceChildren(m ? mapCard(m, { data: mapDataOf(ctx.mapData, m.id) }) : h('p', { class: 'sk-set-hint', text: t('room.mapUnset') }));
       mapPick.hidden = !isHost;
       mapPick.replaceChildren(...(isHost ? [...maps, ...locked].map(pickerCard) : []));
       setText(mapNote, !isHost ? t('room.mapHostOnly') : maps.length ? t('room.mapHostHint') : t('room.noBombMap'));
@@ -499,6 +530,16 @@ export function createRoom(ctx) {
     chatOff.hidden = chatOn;
     if (chatOn) renderChat(p.chat);
     paintGear();
+
+    // 경기 준비물(맵 데이터·대원·팔·내 장비 무기 모형, game/prep.js). 다 받기 전에는 준비·출격을 누를 수 없고 버튼에 진행률을 보인다
+    const prep = ctx.prep ? ctx.prep.need({ mapId: p.mapId, weapons: ctx.account ? gearSlots.map(equippedId).filter(Boolean) : [] }) : null;
+    const prepping = !!(prep && !prep.ready);
+    if (ctx.prep && !prepOff) prepOff = ctx.prep.onChange(() => { if (screen && screen.visible) screen.update(); });
+    const prepLabel = prepping ? t('room.prepBtn', { pct: prep.pct }) : '';
+    for (const b of [readyBtn, startBtn]) {
+      b.classList.toggle('is-prep', prepping);
+      if (prepping) b.style.setProperty('--sk-prep', prep.pct + '%');
+    }
 
     // 시작 조건(방장은 자동 준비)
     //   팀전·폭파 미션: 양 팀 1명 이상 + 팀 미배정 없음 + 방장 외 전원 준비
@@ -512,26 +553,33 @@ export function createRoom(ctx) {
     } else if (byTeam.owner.length < 1 || byTeam.charterer.length < 1) reason = t('room.needBothTeams');
     else if (unassigned.length) reason = t('room.unassignedCount', { n: unassigned.length });
     if (!reason && notReady.length) reason = t('room.notReadyList', { n: notReady.length, names: notReady.map((x) => x.name).join(', ') });
+    if (!reason && isHost && prepping) reason = t('room.prepHintHost');
 
     startBtn.hidden = !isHost;
     readyBtn.hidden = isHost || !me;
     startBtn.disabled = !isHost || !!reason || !!p.starting;
-    setText(startBtn, p.starting ? t('room.deploying') : t('room.deployStart'));
+    setText(startBtn, p.starting ? t('room.deploying') : isHost && prepping ? prepLabel : t('room.deployStart'));
     if (me && !isHost) {
-      setText(readyBtn, me.ready ? t('room.readyCancel') : t('room.readyUp'));
+      setText(readyBtn, me.ready ? t('room.readyCancel') : prepping ? prepLabel : t('room.readyUp'));
+      readyBtn.disabled = prepping && !me.ready;   // 준비 취소는 언제나 된다
       readyBtn.classList.toggle('is-on', me.ready);
       readyBtn.setAttribute('aria-pressed', me.ready ? 'true' : 'false');
     }
     let msg;
     if (isHost) msg = reason || t('room.allReady');
     else if (!me) msg = t('room.waitingInfo');
-    else if (!me.ready) msg = t('room.readyHint');
+    else if (!me.ready) msg = prepping ? t('room.prepHint') : t('room.readyHint');
     else msg = reason ? t('room.waitHostReason', { reason }) : t('room.waitHost');
     setText(status, msg);
     status.classList.toggle('is-ok', isHost && !reason);
   }
 
+  let prepOff = null;
   screen = makeScreen(el, { render, onHide: () => modal.close() });
   screen.onAccount = () => paintGear();
+  // 맵 데이터가 도착하면(maps/store.js) 맵 카드에 미니맵 약도를 채운다
+  screen.onMaps = () => { mapSig = ''; screen.update(); };
+  const dispose = screen.dispose;
+  screen.dispose = () => { if (prepOff) prepOff(); prepOff = null; dispose(); };
   return screen;
 }

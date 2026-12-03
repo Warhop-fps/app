@@ -1,6 +1,6 @@
 -- Date: 06NOV2026
 -- Author: Minkyu Jung
--- Purpose: 마이그레이션 0005. 키가 다른 코인 전용 캐릭터 3종(av_gust 돌풍, av_vector 벡터, av_titan 타이탄)을 가격표에 더하고
+-- Purpose: 마이그레이션 0006(처음엔 0005였는데 관리자 콘솔이 0005를 먼저 써서 옮겼다). 키가 다른 코인 전용 캐릭터 3종(av_gust 돌풍, av_vector 벡터, av_titan 타이탄)을 가격표에 더하고
 --          코인 전용 목록(fps_coin_only)에 넣어 포인트로는 살 수 없게 한다.
 --          고친 함수: fps_price_table(값 3개 추가), fps_coin_only(목록 3개 추가). 표와 데이터는 건드리지 않는다. 가진 물건, 포인트, 코인은 그대로다.
 --          키는 보이는 모습만 다르다(js/engine/operator-look.js height). 판정 히트박스는 모두 같아서 서버에서 바꿀 것이 없다.
@@ -55,4 +55,4 @@ revoke all on function public.fps_coin_only(text) from public, anon, authenticat
 notify pgrst, 'reload schema';
 
 -- ───────────── 이 파일의 번호 ─────────────
-insert into public.fps_schema_migrations (version, name) values (5, 'height_characters') on conflict (version) do nothing;
+insert into public.fps_schema_migrations (version, name) values (6, 'height_characters') on conflict (version) do nothing;
