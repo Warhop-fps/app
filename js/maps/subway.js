@@ -8,8 +8,10 @@
  *          2층으로는 승강장 동쪽 끝 계단으로만 오른다. 서쪽 계단은 무너져 아랫단 두 칸과 매달린 윗단만 남았고(요청 2026-12-03),
  *          가운데 엘리베이터는 고장 나 1층에 멈춘 채 두 층의 문이 열려 있다. 2층 문으로 뛰어내리면 칸 지붕(3.3 m 아래, 낙하 피해 없음)에 서고,
  *          지붕 점검구로 칸 안에 내려가 1층 문으로 나온다(2층으로 가는 내리막 지름길, 올라가는 길은 아니다).
+ *          2층(역사·역무실) 천장은 대부분 무너져 하늘이 뚫렸다(요청 2026-12-03, 1층 승강장 천장 = 2층 바닥판은 그대로): 가장자리 턱과 철골 보 셋만 남고,
+ *          무너진 콘크리트가 대합실 바닥에 낮게 쌓였다. 사람이 2층에 있으면 하늘을 나는 적(비행 좀비·자폭 새·나는 보스)은 뚫린 구멍 위 하늘에서 내려온다(horde.sky).
  */
-import { box, wall, doorwayWall, stairs } from './kit.js';
+import { box, wall, doorwayWall, stairs, clipAbove } from './kit.js';
 
 // 방위: 북 = -z, 남 = +z. y 0 = 1층 승강장 바닥, y 5.9 = 2층 역사 바닥.
 //
@@ -36,7 +38,8 @@ const TRACK_C = 8.3;      // 선로 가운데 |z|
 const TRACK_Y = -0.4;     // 선로 바닥
 const SLAB_B = 5.6;       // 1층 천장(2층 바닥판 밑면)
 const SLAB_T = 5.9;       // 2층 바닥
-const ROOF = 10.2;        // 2층 천장 밑면
+const ROOF = 10.2;        // 2층 천장 밑면(대부분 무너졌다, 아래 brokenRoof)
+const ROOF_TOP = ROOF + 0.4;
 const DOOR_X = [-21, -14, -7, 0, 7, 14, 21];   // 스크린 도어·열차 문 가운데 x
 const DOOR_W = 2;         // 스크린 도어 문간 폭
 const SD_TOP = 2.3;       // 스크린 도어 유리 높이(그 위는 철 머리판)
@@ -61,11 +64,69 @@ const shell = [
   // 서쪽 2층 벽에는 나가는 곳(1번 출구) 문간이 뚫려 있다
   doorwayWall(-HALL_X, -HALL_Z, -HALL_X, HALL_Z, ROOF - SLAB_B + 0.3, T, 'tile', { at: EXIT_Z, w: EXIT_HW * 2, top: 3.6, y: SLAB_B }),
   wall(HALL_X, -HALL_Z, HALL_X, HALL_Z, ROOF - SLAB_B + 0.3, T, 'tile', SLAB_B),
-  // 2층 천장
-  rect(-HALL_X - T, -HALL_Z - T / 2, HALL_X + T, HALL_Z + T / 2, ROOF, ROOF + 0.4, 'concrete'),
+  // 2층 천장: 대부분 무너졌다(아래 brokenRoof)
   // 선로(0.4 m 낮은 바닥, 굴 속까지 이어진다)
   ...both((s) => rect(-HALF_X, s > 0 ? EDGE : -HALL_Z, HALF_X, s > 0 ? HALL_Z : -EDGE, TRACK_Y - 0.3, TRACK_Y, 'stone'))
 ].flat();
+
+/* ---------------- 무너진 2층 천장(요청 2026-12-03) ----------------
+ * 하늘을 나는 적이 내려올 수 있게 2층 천장의 약 3/4이 뚫렸다(역무실 위도). 1층 승강장 천장(2층 바닥판)은 그대로다. 남은 것: 남북 가장자리 턱(북쪽 턱이 발매기 위를 덮는다)·동서 끝 턱,
+ * 턱에서 들쭉날쭉 삐져나온 조각, 철골 보 셋(가운데 보는 엘리베이터 줄을 매달고, 동쪽 보는 가운데가 부러져 끝이 처졌다).
+ * 2층 바닥에서 남은 천장(밑면 10.2 m)까지 4.3 m라 사람은 닿지 못한다. 그래도 날아올라 턱·보 위에 서거나 벽을 넘지 못하게 그 위와 역사 벽 위를 막이(clip)로 덮는다 */
+const LEDGE_Z = 10.1;     // 남북 턱 안쪽 끝 |z|
+const LEDGE_X = 27.5;     // 동서 턱 안쪽 끝 |x|
+const roofSlab = (x0, z0, x1, z1) => rect(x0, z0, x1, z1, ROOF, ROOF_TOP, 'concrete');
+const brokenRoof = [
+  roofSlab(-HALL_X - T, -HALL_Z - T / 2, HALL_X + T, -LEDGE_Z),
+  roofSlab(-HALL_X - T, LEDGE_Z, HALL_X + T, HALL_Z + T / 2),
+  roofSlab(-HALL_X - T, -LEDGE_Z, -LEDGE_X, LEDGE_Z),
+  roofSlab(LEDGE_X, -LEDGE_Z, HALL_X + T, LEDGE_Z),
+  // 턱에서 삐져나온 조각(북·남·서·동)
+  ...[[-27.5, -24], [-20, -18.5], [3, 6.5], [9, 10.5], [17, 21]].map(([x0, x1]) => roofSlab(x0, -LEDGE_Z, x1, -9)),
+  ...[[-25, -21], [-11, -9], [-3, 0.5], [6, 9.5], [19, 23]].map(([x0, x1]) => roofSlab(x0, 9, x1, LEDGE_Z)),
+  ...[[-7, -3.5], [1, 5]].map(([z0, z1]) => roofSlab(-LEDGE_X, z0, -26.6, z1)),
+  ...[[-5, -2], [3.5, 7]].map(([z0, z1]) => roofSlab(26.6, z0, LEDGE_X, z1)),
+  // 끊어져 처진 조각(밑면이 9.4~9.6 m)
+  rect(-23.5, 9.2, -22, 9.8, 9.5, ROOF, 'concrete'),
+  rect(4, -9.6, 5.5, -9.1, 9.4, ROOF, 'concrete'),
+  rect(26.7, -4, 27.3, -3, 9.6, ROOF, 'concrete'),
+  // 철골 보: 서쪽 · 가운데(엘리베이터 줄) · 동쪽(부러져 양 끝이 처졌다)
+  rect(-16.3, -LEDGE_Z, -15.7, LEDGE_Z, ROOF - 0.4, ROOF_TOP, 'steel'),
+  rect(0.7, -LEDGE_Z, 1.35, LEDGE_Z, ROOF - 0.4, ROOF_TOP, 'steel'),
+  rect(13.7, -LEDGE_Z, 14.3, -2.5, ROOF - 0.4, ROOF_TOP, 'steel'),
+  rect(13.75, -2.5, 14.25, -1.6, 9.45, 10, 'steel'),
+  rect(13.7, 3.2, 14.3, LEDGE_Z, ROOF - 0.4, ROOF_TOP, 'steel'),
+  rect(13.75, 2.3, 14.25, 3.2, 9.5, 10.05, 'steel')
+];
+// 막이: 남은 천장·보 위와 역사 네 벽 위(6 m)
+const roofClip = [
+  ...clipAbove(brokenRoof, 6),
+  rect(-HALL_X - T, -HALL_Z - T / 2, HALL_X + T, -HALL_Z + T / 2, ROOF_TOP, ROOF_TOP + 6, 'clip'),
+  rect(-HALL_X - T, HALL_Z - T / 2, HALL_X + T, HALL_Z + T / 2, ROOF_TOP, ROOF_TOP + 6, 'clip'),
+  rect(-HALL_X - T, -HALL_Z, -HALL_X + T, HALL_Z, ROOF_TOP, ROOF_TOP + 6, 'clip'),
+  rect(HALL_X - T, -HALL_Z, HALL_X + T, HALL_Z, ROOF_TOP, ROOF_TOP + 6, 'clip')
+];
+// 대합실 바닥에 떨어진 천장 더미(0.9 m 넘지 않는 엄폐물). 사람 스폰·개찰구·계단 구멍·엘리베이터 문 앞은 비운다
+const roofDebris = [
+  rect(-22.6, 1.7, -20.4, 3.3, SLAB_T, SLAB_T + 0.45, 'concrete'),
+  rect(-22, 2, -20.9, 2.9, SLAB_T + 0.45, SLAB_T + 0.8, 'stone'),
+  rect(-10.4, 1.6, -8.6, 2.6, SLAB_T, SLAB_T + 0.5, 'concrete'),
+  rect(5.8, -5.2, 7.4, -3.8, SLAB_T, SLAB_T + 0.55, 'concrete'),
+  rect(6.2, -4.9, 7, -4.2, SLAB_T + 0.55, SLAB_T + 0.85, 'stone'),
+  rect(19, 4.2, 21.2, 5.8, SLAB_T, SLAB_T + 0.5, 'concrete'),
+  rect(-27.4, -6, -25.6, -4.2, SLAB_T, SLAB_T + 0.6, 'concrete')
+];
+// 무너진 끝에서 삐져나온 철근(장식)
+const roofRebar = [
+  [-24, ROOF + 0.2, -9.1, -23.6, 9.6, -8.4], [-18.5, ROOF + 0.15, -9.1, -18.1, 9.7, -8.6], [6.5, ROOF + 0.2, -9.1, 6.9, 9.5, -8.3],
+  [-21, ROOF + 0.2, 9.1, -20.6, 9.6, 8.5], [0.5, ROOF + 0.2, 9.1, 0.9, 9.7, 8.4], [23, ROOF + 0.15, 9.1, 23.3, 9.6, 8.6],
+  [-26.7, ROOF + 0.2, -3.5, -26.1, 9.7, -3.2], [26.7, ROOF + 0.2, 3.5, 26.1, 9.6, 3.1], [-12, ROOF + 0.2, -9.1, -11.6, 9.6, -8.5]
+].map(([x0, y0, z0, x1, y1, z1]) => ({ type: 'pipe', from: [x0, y0, z0], to: [x1, y1, z1], r: 0.025, mat: 'rust' }));
+/** 하늘 입구(horde.sky): 뚫린 구멍(턱·보·조각에서 0.5 m 넘게 떨어진 네모)과 나오는 높이. 가장 높은 사람이 2층에 있을 때 쓴다 */
+const SKY = {
+  y: 14, floor: SLAB_T,
+  holes: [{ x0: -26, z0: -8, x1: -17, z1: 8.5 }, { x0: -15.3, z0: -8, x1: -0.5, z1: 8.5 }, { x0: 2, z0: -8, x1: 13, z1: 8.5 }, { x0: 15, z0: -8, x1: 26, z1: 8.5 }]
+};
 
 // 굴 속(역사 벽 바깥 ~ 맵 끝): 선로를 남북 벽으로 두르고 끝을 막고 천장을 덮는다. 열차는 이 어둠 속으로 들어갔다 나온다
 const pocket = (east, zc) => {
@@ -247,8 +308,7 @@ const concourse = [
   ]),
   // 편의점 매대(남동쪽)
   rect(18, 8.5, 24, 10.9, F, F + 1.4, 'container_red'),
-  // 2층 천장 등 판(형광등 띠 양옆)
-  ...[-6, 6].map((z) => rect(-26, z - 0.35, 26, z + 0.35, ROOF - 0.06, ROOF, 'white'))
+  // 2층 천장 등 판: 천장과 함께 무너졌다(형광등 띠는 남은 남북 턱 밑에 붙어 있다)
 ].flat();
 
 /* ---------------- 나가는 곳(2층 서쪽 1번 출구) ----------------
@@ -316,11 +376,12 @@ const decor = [
   { type: 'sign', x: 0, y: F + 2.75, z: -E - 0.22, rotY: Math.PI, w: 1.6, h: 0.35, text: '엘리베이터', textEn: 'Elevator', bg: '#20323f', fg: '#ffffff' },
   { type: 'sign', x: 0, y: F + 3, z: Z_IN - 0.06, rotY: Math.PI, w: 5, h: 0.6, text: '대합실 · 1번 출구 →', textEn: 'Concourse · Exit 1 →', bg: '#1f5f9e', fg: '#ffffff' },
   { type: 'banner', x: -28.5, y: F + 2.2, z: 0, rotY: Math.PI / 2, w: 2.6, h: 1, text: '운행 중단', textEn: 'Out of Service', bg: '#a3201b', fg: '#fff3e6' },
-  // 조명: 1층·2층 실제 조명 넷씩, 천장 형광등 띠
+  // 조명: 1층·2층 실제 조명 넷씩, 천장 형광등 띠(2층은 남은 남북 턱 밑)
   ...[-18, -6, 6, 18].map((x) => ({ type: 'light', x, y: SLAB_B - 0.3, z: 0, color: '#e9f3ff', intensity: 1.4, dist: 16 })),
   ...[-18, -6, 6, 18].map((x) => ({ type: 'light', x, y: ROOF - 0.3, z: 4, color: '#fff4e0', intensity: 1.3, dist: 18 })),
   ...[-3.1, 3.1].map((z) => ({ type: 'pipe', from: [-26, SLAB_B - 0.08, z], to: [26, SLAB_B - 0.08, z], r: 0.06, mat: 'neon_cyan' })),
-  ...[-6, 6].map((z) => ({ type: 'pipe', from: [-26, ROOF - 0.08, z], to: [26, ROOF - 0.08, z], r: 0.06, mat: 'neon_cyan' }))
+  ...[-10.4, 10.4].map((z) => ({ type: 'pipe', from: [-26, ROOF - 0.08, z], to: [26, ROOF - 0.08, z], r: 0.06, mat: 'neon_cyan' })),
+  ...roofRebar
 ];
 
 /* ---------------- 스폰 ---------------- */
@@ -354,14 +415,14 @@ export default {
   id: 'subway',
   name: '지하철 환승역',
   nameEn: 'Transfer Station',
-  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다. 승강장 양 끝은 스크린 도어로 막혀 있다. 서쪽 계단은 무너져 동쪽 계단으로만 올라가고, 문이 열린 채 1층에 멈춘 엘리베이터 승강로로는 뛰어내려 1층으로 내려갈 수 있다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that pour out of the trains pulling in on both tracks every stage. Screen doors seal off the tracks; the west stairs have collapsed so the east stairs are the only way up, and you can drop down the open shaft of the elevator stuck on the ground floor.',
+  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다. 승강장 양 끝은 스크린 도어로 막혀 있다. 서쪽 계단은 무너져 동쪽 계단으로만 올라가고, 문이 열린 채 1층에 멈춘 엘리베이터 승강로로는 뛰어내려 1층으로 내려갈 수 있다. 2층 천장은 대부분 무너져 하늘을 나는 적이 그 구멍으로 내려온다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that pour out of the trains pulling in on both tracks every stage. Screen doors seal off the tracks; the west stairs have collapsed so the east stairs are the only way up, and you can drop down the open shaft of the elevator stuck on the ground floor. Most of the concourse ceiling has caved in, and flying enemies swoop down through the gaps.',
   tag: '좀비 전용', tagEn: 'Zombies Only',
   size: { x: HALF_X * 2, z: HALF_Z * 2 },
   rulesets: ['classic'],
   modes: ['zombie'],
-  horde: { gates: GATES, train: TRAIN },
+  horde: { gates: GATES, train: TRAIN, sky: SKY },
   theme: {
-    // 천장이 덮여 하늘과 해는 보이지 않는다. 하늘색은 실내 간접광 색으로만 쓰인다
+    // 2층 천장이 대부분 무너져 하늘이 보인다(흐린 하늘)
     sky: '#3a4254', skyTop: '#a7b3c6', fog: [30, 110], sunDir: [0.15, 0.95, 0.2],
     sunColor: '#d4def0', sunIntensity: 0.4, ambient: 1.2, ground: 'tile'
   },
@@ -370,7 +431,7 @@ export default {
     charterer: GATES.map(({ x, z, rotY }) => ({ x, z, rotY })),
     ffa: []
   },
-  solids: [...shell, ...tunnels, ...doors, ...platform, ...elevatorShaft, ...slab, ...rails, ...concourse, ...exitWay, ...lines],
+  solids: [...shell, ...brokenRoof, ...roofClip, ...roofDebris, ...tunnels, ...doors, ...platform, ...elevatorShaft, ...slab, ...rails, ...concourse, ...exitWay, ...lines],
   decor,
   pads: [],
   portals: [],

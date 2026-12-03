@@ -2241,6 +2241,42 @@ describe('좀비 전용 맵', () => {
     assert.ok(!isZombieMap(maps.MAPS.alley), '일반 맵은 좀비 전용이 아니다');
   });
 
+  test('지하철 2층 천장은 구멍으로 하늘이 뚫리고(1층 천장은 그대로), 사람이 2층에 있으면 하늘을 나는 적은 구멍 위 하늘에서 내려온다', async () => {
+    const { default: map } = await import('../js/maps/subway.js');
+    const { raycastWorld } = await import('../js/engine/physics.js');
+    const { hordeSky } = await import('../js/maps/collision.js');
+    const world = buildCollision(map).world;
+    const sky = hordeSky(map);
+    assert.ok(sky && sky.holes.length >= 3, '하늘 입구');
+    for (const h of sky.holes) {
+      const x = (h.x0 + h.x1) / 2, z = (h.z0 + h.z1) / 2;
+      assert.equal(raycastWorld(world, [x, 7, z], [0, 1, 0], 30), null, `2층 (${x}, ${z}) 위가 뚫렸다`);
+    }
+    const hit = raycastWorld(world, [-6, 1, 0], [0, 1, 0], 10);
+    assert.ok(hit && Math.abs(1 + hit.dist - 5.6) < 0.05, '1층 승강장 천장(2층 바닥판)은 그대로');
+    // 2층에 있으면 비행 좀비·자폭 새가 구멍 위 하늘에서, 1층에 있으면 좀비 문에서 나온다
+    const inHole = (p) => sky.holes.some((h) => p[0] >= h.x0 && p[0] <= h.x1 && p[2] >= h.z0 && p[2] <= h.z1) && p[1] > sky.y;
+    const { d, pos } = makeFlat({ startStage: 20, sky, gates: [{ x: 30, y: 0, z: 0 }, { x: -30, y: 0, z: 0 }, { x: 0, y: 0, z: 30 }, { x: 0, y: 0, z: -30 }] });
+    const S = d.internals.S, zs = d.internals.zombies;
+    const spawn = (spec) => {
+      const before = new Set(zs.keys());
+      if (spec.bird) S.birdAt = [S.clock]; else { S.queue.unshift(spec); S.spawnAt = 0; }
+      step(d);
+      return [...zs.values()].find((z) => !before.has(z.id) && (spec.bird ? z.t && z.t.id === 'bird' : z.t && z.t.id === spec.type));
+    };
+    pos.p1 = [0, 5.9, 0];
+    for (const spec of [{ type: 'flyer' }, { bird: true }]) {
+      const Z = spawn(spec);
+      assert.ok(Z && inHole(Z.body.pos), `2층: ${JSON.stringify(spec)} ${Z && Z.body.pos.map((v) => v.toFixed(1))}`);
+      assert.equal(Z.state, 'move', '하늘에서 곧장 움직인다');
+    }
+    const walker = spawn({ type: 'walker' });
+    assert.ok(walker && !inHole(walker.body.pos), '걷는 좀비는 좀비 문에서');
+    pos.p1 = [0, 0, 0];
+    const low = spawn({ type: 'flyer' });
+    assert.ok(low && !inHole(low.body.pos) && low.body.pos[1] < 3, '모두 1층이면 좀비 문에서');
+  });
+
   test('휴게소 버스 사다리를 오르고 화장실 사다리에서는 옆으로 밀려도 떨어지지 않는다', async () => {
     const { default: map } = await import('../js/maps/restarea.js');
     const world = buildCollision(map).world;

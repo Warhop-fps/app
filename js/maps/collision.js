@@ -71,6 +71,20 @@ function trainOk(t) {
 }
 
 /**
+ * 좀비 물량 막기 맵의 하늘 입구(horde.sky, 지하철 2층의 무너진 천장): 가장 높은 사람의 발이 floor 높이(−0.5 m) 이상이면
+ * 하늘을 나는 적(비행 좀비·자폭 새·나는 보스)은 좀비 문 대신 holes 가운데 한 곳(넓이에 비례해 고른다) 위 y 높이에서 나온다(game/horde/director.js skyPoint).
+ * { y, floor, holes: [{ x0, z0, x1, z1 }] } → 같은 모양(숫자로) 또는 없으면 null
+ */
+export function hordeSky(data) {
+  const s = data && data.horde && data.horde.sky;
+  return skyOk(s) ? { y: +s.y, floor: +s.floor, holes: s.holes.map((h) => ({ x0: +h.x0, z0: +h.z0, x1: +h.x1, z1: +h.z1 })) } : null;
+}
+function skyOk(s) {
+  return !!s && typeof s === 'object' && isNum(s.y) && isNum(s.floor) && +s.y > +s.floor && Array.isArray(s.holes) && s.holes.length > 0
+    && s.holes.every((h) => h && ['x0', 'z0', 'x1', 'z1'].every((k) => isNum(h[k])) && +h.x1 > +h.x0 && +h.z1 > +h.z0);
+}
+
+/**
  * 배틀로얄 칸(docs/MAP_GUIDE.md 13절) 규칙. 격자는 GRID×GRID 칸(A~H × 1~8)이고, 전리품 자리와 시작 자리는 이보다 적으면 안 된다
  */
 export const BR_RULES = Object.freeze({ GRID: 8, MIN_LOOT: 100, MIN_SPAWNS: 24, TIERS: Object.freeze(['common', 'rare']) });
@@ -351,6 +365,7 @@ function checkHorde(data, size, warnings) {
   if (wire !== undefined && !Array.isArray(wire)) warnings.push('horde.wire must be an array');
   else if (wire) wire.forEach((b, i) => { if (!wireBoxOk(b)) warnings.push(`horde.wire[${i}] needs x0<x1, z0<z1, y0<y1 and dps > 0`); });
   if (data.horde.train !== undefined && !trainOk(data.horde.train)) warnings.push(`horde.train needs tracks [{ z, dir }], doors [x…], edge, doorW, doorH, x0 < x1, y and positive ${TRAIN_MS.join(', ')}`);
+  if (data.horde.sky !== undefined && !skyOk(data.horde.sky)) warnings.push('horde.sky needs y > floor and holes [{ x0 < x1, z0 < z1 }]');
 }
 
 const vec2 = (v) => Array.isArray(v) && v.length === 2 && v.every(isNum);

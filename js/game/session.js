@@ -49,7 +49,7 @@ import { createHordeClient, hordeScoreboard } from './horde/client.js';
 import { cardRows } from './horde/solo.js';
 import { HORDE, hordeDifficulty } from './horde/rules.js';
 import { buildNavGrid } from './navgrid.js';
-import { isZombieMap, hordeWire, hordeTrain } from '../maps/collision.js';
+import { isZombieMap, hordeWire, hordeTrain, hordeSky } from '../maps/collision.js';
 import { t, loc } from '../core/i18n.js';
 import { maskProfanity } from '../core/profanity.js';
 import { platform } from '../platform/index.js';
@@ -1555,7 +1555,7 @@ export function createSession(options = {}) {
     const spawns = (current && current.spawns) || (m && m.spawns) || {};
     // 좀비 전용 맵은 좀비가 좀비 문(레드 쪽 스폰 자리, 바닥 높이 포함)에서만 나온다
     const gates = current && isZombieMap(current.mapData) && Array.isArray(spawns.charterer) ? spawns.charterer : undefined;
-    return { world: m ? m.world : null, nav: navFor(current && current.mapData), spawns, gates, wire: hordeWire(current && current.mapData), train: hordeTrain(current && current.mapData), getPositions: positions };
+    return { world: m ? m.world : null, nav: navFor(current && current.mapData), spawns, gates, wire: hordeWire(current && current.mapData), train: hordeTrain(current && current.mapData), sky: hordeSky(current && current.mapData), getPositions: positions };
   }
   function hostCreateHorde(h) {
     const list = room.players().slice(0, ZOMBIE_MAX);

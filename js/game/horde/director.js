@@ -121,6 +121,7 @@ const rangedOf = (Z) => (Z.t ? Z.t.ranged : Z.boss ? Z.boss.ranged : null) || nu
  * @param {Array<{x,y,z}>} [o.gates]  좀비 문(좀비 전용 맵의 spawns.charterer, 바닥 높이 y 포함). 주면 좀비는 여기서만 나온다
  * @param {Array<object>} [o.wire]  가시 철조망 상자(maps/collision.js hordeWire). 안에 선 사람은 0.5초마다 dps × 피해 배율로 닳는다
  * @param {object} [o.train]  열차(maps/collision.js hordeTrain, 지하철). 있으면 좀비는 열차가 서서 문이 열린 동안에만 좀비 문으로 나온다
+ * @param {object} [o.sky]    하늘 입구(maps/collision.js hordeSky, 지하철 2층의 무너진 천장). 가장 높은 사람이 floor 층에 있으면 하늘을 나는 적은 구멍 위 하늘에서 나온다
  */
 export function createHorde(o = {}) {
   const R = Object.freeze({ ...HORDE, ...(o.rules || {}) });
@@ -136,6 +137,7 @@ export function createHorde(o = {}) {
     .map((g) => [+g.x, Number.isFinite(+g.y) ? +g.y : NaN, +g.z]);
   const wire = Array.isArray(o.wire) ? o.wire : [];
   const train = o.train && typeof o.train === 'object' ? o.train : null;
+  const sky = o.sky && Array.isArray(o.sky.holes) && o.sky.holes.length ? o.sky : null;
   const getPositions = typeof o.getPositions === 'function' ? o.getPositions : () => ({});
   const seed = (num(o.seed, 0) >>> 0) || ((Math.random() * 4294967296) >>> 0) || 1;
   const rng = makeRng(hashSeed(seed, 'run'));
@@ -587,6 +589,23 @@ export function createHorde(o = {}) {
     }
     return [best[0], y, best[2]];
   }
+  /**
+   * 하늘을 나는 적의 출현 자리: 하늘 입구(o.sky)가 있고 살아 있는 가장 높은 사람의 발이 그 층(floor −0.5 m 이상)에 있으면
+   * 구멍 하나(넓이에 비례해 고른다) 안의 무작위 자리 위 sky.y 높이, 아니면 null(좀비 문에서 나온다)
+   */
+  function skyPoint() {
+    if (!sky) return null;
+    let top = -Infinity;
+    for (const P of aliveList()) if (P.pos) top = Math.max(top, P.pos[1]);
+    if (top < sky.floor - 0.5) return null;
+    let total = 0;
+    for (const h of sky.holes) total += (h.x1 - h.x0) * (h.z1 - h.z0);
+    let r = rng() * total, hole = sky.holes[sky.holes.length - 1];
+    for (const h of sky.holes) { r -= (h.x1 - h.x0) * (h.z1 - h.z0); if (r <= 0) { hole = h; break; } }
+    return [hole.x0 + rng() * (hole.x1 - hole.x0), sky.y, hole.z0 + rng() * (hole.z1 - hole.z0)];
+  }
+  /** 하늘을 나는 적인가(비행 좀비·자폭 새·나는 보스) */
+  const fliesSpec = (spec) => !!(spec.boss ? (bossById(spec.boss) || {}).flying : (ZOMBIE_TYPES[spec.type] || {}).flying);
 
   function makeZombie(spec, at, extra = {}) {
     const boss = spec.boss ? bossById(spec.boss) : null;
@@ -662,9 +681,10 @@ export function createHorde(o = {}) {
       const next = S.queue[0];
       if (!next.boss && alive >= cap) break;
       S.queue.shift();
-      const at = pickSpawnPoint(next.boss ? R.spawnSafeM + 6 : R.spawnSafeM);
+      const air = fliesSpec(next) ? skyPoint() : null;
+      const at = air || pickSpawnPoint(next.boss ? R.spawnSafeM + 6 : R.spawnSafeM);
       const Z = makeZombie(next, at);
-      if (train) Z.state = 'move';   // 열차 문에서 걸어 나온다(땅에서 솟지 않는다)
+      if (train || air) Z.state = 'move';   // 열차 문에서 걸어 나온다 · 하늘에서 내려온다(땅에서 솟지 않는다)
       if (Z.boss) ev.push({ type: 'bossSpawn', z: Z.id, boss: Z.boss.id, name: Z.boss.name });
       else alive++;
     }
@@ -698,7 +718,7 @@ export function createHorde(o = {}) {
       if (!stageBusy()) continue;
       const prey = birdPrey();
       if (!prey) continue;
-      const Z = makeZombie({ type: 'bird' }, pickSpawnPoint(R.spawnSafeM));
+      const Z = makeZombie({ type: 'bird' }, skyPoint() || pickSpawnPoint(R.spawnSafeM));
       Z.prey = prey;
       Z.state = 'move';   // 공중에서 나온다(땅에서 솟아오르지 않는다)
     }
