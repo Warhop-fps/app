@@ -3,13 +3,15 @@
  * Author: Minkyu Jung
  * Purpose: 마이페이지 = 요원 기록부(OPERATOR FILE). 닉네임 변경, 포인트, 전적, 장비 3칸(상점과 같은 무기 그림, 없으면 선 아이콘), 캐릭터(초상·등급 표시·전투 분석 장비 한 줄·가진 캐릭터 고르기), 찾은 비밀 스팟,
  *          도감 탭(기본)은 만난 좀비·보스·특성을(ui/codex.js), 기록 탭은 전적과 계정 관리(이 기기의 데이터 초기화, 두 번 확인)를 보여 준다.
- *          여는 쪽이 탭을 고를 수 있다: ctx.hooks.myPageTab('codex' | 'record'). 메뉴의 프로필 단추는 기록 탭, 도감 단추는 도감 탭(ui/menu.js).
+ *          여는 쪽이 탭을 고를 수 있다: ctx.hooks.myPageTab('codex' | 'record' | 'friends'). 메뉴의 프로필 단추는 기록 탭(받은 친구 요청이 있으면 친구 탭), 도감 단추는 도감 탭(ui/menu.js).
+ *          친구 탭과 기록 탭의 친구 코드 줄은 ui/friends.js가 만든다.
  *          계정 연결 칸(account.online): 구글·카카오 계정 잇기, 다른 닉네임에 연결된 계정으로 이 기기를 바꿀지 묻기, 이 기기에서 로그아웃(두 번 확인).
  *          이벤트: mypage:back, mypage:shop { tab? }. 계정이 바뀌면 index.js가 다시 그린다.
  */
 import { h, btn, setText, fmtPlayTime } from './dom.js';
 import { avatarArtEl, avatarPerkText, createChoiceRow, makeScreen, paintAvatarTier, pointsBadge } from './parts.js';
 import { createCodexPanel } from './codex.js';
+import { createFriendsPanel } from './friends.js';
 import { uiIcon, weaponGlyph } from './icons.js';
 import { createNicknameField } from './nickname.js';
 import { createProviderRow, onlineState, paintNote, providerLabel } from './online.js';
@@ -27,8 +29,9 @@ const EQUIP_SLOTS = [['primary', 1, t('account.slotPrimary')], ['secondary', 2, 
 
 const count = (n) => fmtNum(Number(n || 0));
 
-/** 탭: 도감 | 기록. 열 때는 기본 탭(도감)이고, 여는 쪽이 고르면(ctx.hooks.myPageTab) 그 탭으로 바꾼다 */
-const TABS = Object.freeze(['codex', 'record']);
+/** 탭: 도감 | 기록 | 친구. 열 때는 기본 탭(도감)이고, 여는 쪽이 고르면(ctx.hooks.myPageTab) 그 탭으로 바꾼다 */
+const TABS = Object.freeze(['codex', 'record', 'friends']);
+const TAB_LABEL = Object.freeze({ codex: 'account.tabCodex', record: 'account.tabRecord', friends: 'friends.tab' });
 const DEFAULT_TAB = 'codex';
 /** 탭 이름 거르기: 목록에 있는 이름만 받고, 모르는 값이면 기본 탭 */
 const tabOf = (id) => (TABS.includes(id) ? id : DEFAULT_TAB);
@@ -172,15 +175,19 @@ export function createMyPage(ctx) {
   // ---------- 좀비 물량 막기 도감 ----------
   const codexPanel = createCodexPanel();
   const codexContent = h('div', { id: 'sk-my-panel-codex', role: 'tabpanel', 'aria-labelledby': 'sk-my-tab-codex' }, codexPanel.el);
+  // 친구 탭(ui/friends.js). 게스트 안내의 [계정 연결하러 가기]는 기록 탭의 계정 연결 칸으로
+  const friendsPanel = createFriendsPanel(ctx, { onLink: () => { showTab('record'); if (typeof linkPanel.scrollIntoView === 'function') linkPanel.scrollIntoView({ block: 'nearest' }); } });
   const tabButtons = TABS.map((id) => h('button', {
     id: `sk-my-tab-${id}`, type: 'button', class: 'sk-tab', role: 'tab', 'aria-controls': `sk-my-panel-${id}`,
     onclick: () => showTab(id),
-  }, t(id === 'codex' ? 'account.tabCodex' : 'account.tabRecord')));
+  }, t(TAB_LABEL[id]), id === 'friends' ? friendsPanel.badge : null));
   /** 탭을 보인다. 모르는 이름이면 기본 탭(tabOf) */
   function showTab(want) {
     const id = tabOf(want);
     codexContent.hidden = id !== 'codex';
     recordContent.hidden = id !== 'record';
+    friendsPanel.el.hidden = id !== 'friends';
+    if (id === 'friends') friendsPanel.onShow(); else friendsPanel.onHide();
     for (let i = 0; i < TABS.length; i++) {
       const selected = TABS[i] === id;
       tabButtons[i].classList.toggle('is-on', selected);
@@ -194,7 +201,7 @@ export function createMyPage(ctx) {
       const i = tabButtons.indexOf(e.target);
       if (i < 0) return;
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1
-        : e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? (i + 1) % TABS.length : -1;
+        : e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i - 1 + TABS.length) % TABS.length : -1;
       if (next < 0) return;
       e.preventDefault();
       showTab(TABS[next]);
@@ -299,7 +306,7 @@ export function createMyPage(ctx) {
   const recordContent = h('div', { class: 'sk-my-grid', id: 'sk-my-panel-record', role: 'tabpanel', 'aria-labelledby': 'sk-my-tab-record' },
         h('div', { class: 'sk-my-col' },
           h('section', { class: 'sk-panel sk-steel' },
-            h('h2', { class: 'sk-panel-title' }, uiIcon('user'), t('account.panelName')), nameForm, nameNote),
+            h('h2', { class: 'sk-panel-title' }, uiIcon('user'), t('account.panelName')), nameForm, nameNote, friendsPanel.codeRow),
           h('section', { class: 'sk-panel sk-steel' },
             h('div', { class: 'sk-my-panelhead' },
               h('h2', { class: 'sk-panel-title' }, uiIcon('armory'), t('account.panelGear')), shopBtn),
@@ -325,7 +332,7 @@ export function createMyPage(ctx) {
           h('h1', { class: 'sk-h1 sk-stencil', text: t('account.title') }),
           h('p', { class: 'sk-bar-sub' }, h('span', { text: t('account.currentName') }), nameNow)),
         points.el),
-      tabBar, codexContent, recordContent));
+      tabBar, codexContent, recordContent, friendsPanel.el));
 
   // 입력칸에서 친 키는 index.js가 전파를 막으므로 캡처 단계에서 듣는다. 게이트가 위에 떠 있으면(inert) 무시한다.
   ctx.listen(window, 'keydown', (e) => {
@@ -348,6 +355,7 @@ export function createMyPage(ctx) {
     renderSecrets(profile.secrets);
     codexPanel.render(a.codex);
     renderLink();
+    friendsPanel.render();
     // 저장이 끝난 뒤나 입력 중에는 건드리지 않는다. 다른 탭이나 서버가 닉네임을 바꿨을 때만 따라간다.
     if (first || (field.state === 'same' && field.value() !== profile.nickname)) field.reset(profile.nickname);
   }
@@ -355,7 +363,7 @@ export function createMyPage(ctx) {
   const screen = makeScreen(el, {
     render,
     onShow: () => { showTab(DEFAULT_TAB); backBtn.focus({ preventScroll: true }); },
-    onHide: () => { field.stop(); closeReset(false); logoutBox.hidden = true; },
+    onHide: () => { field.stop(); closeReset(false); logoutBox.hidden = true; friendsPanel.onHide(); },
     onDispose: () => field.dispose(),
   });
   // 여는 쪽이 탭을 고른다: 메뉴의 프로필 단추는 마이페이지를 연 바로 뒤 이것을 불러 기록 탭으로 바꾼다(ui/menu.js).

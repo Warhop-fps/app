@@ -7,6 +7,7 @@
  *          닉네임 입력은 없다. 처음 정하는 곳은 닉네임 게이트, 바꾸는 곳은 요원 기록부(마이페이지)다.
  *          좀비 물량 막기는 작은 시트에서 '같이 하기'(공개 좀비 방을 바로 만든다)와 '혼자 하기'(좀비 모드를 고른 연습장 시트) 중 하나를 고르고 [확인]을 누른다.
  *          건의하기: 이 기기에서 보낸 적이 있으면 5분에 한 번까지 내 건의를 읽어, 운영자의 새 답이 있으면 버튼에 표시를 켠다(ui/feedback.js).
+ *          친구: 메뉴를 그릴 때 5분에 한 번까지 친구 목록을 읽어(account.friends) 받은 요청이 있으면 프로필 옆에 숫자 점을 띄우고, 그때 프로필은 친구 탭을 연다.
  */
 import { h, svg, btn, setText } from './dom.js';
 import { makeScreen, createModal, pointsBadge, sheet } from './parts.js';
@@ -15,6 +16,7 @@ import { createSettingsPanel } from './settings.js';
 import { createControlsPanel } from './controls.js';
 import { createFeedbackPanel, readFeedbackLocal } from './feedback.js';
 import { latestReplyAt } from '../account/feedback.js';
+import { LIST_POLL_MS } from '../account/friends.js';
 import { BRAND } from '../core/brand.js';
 import { VERSION } from '../core/consts.js';
 import { DEFAULT_AVATAR, avatarById } from '../core/avatar-defs.js';
@@ -180,10 +182,24 @@ export function createMenu(ctx) {
   const nameText = h('strong', { class: 'sk-name-text', id: 'sk-player-name' });
   const points = pointsBadge('sk-points--strip');
   points.el.id = 'sk-player-points';
+  // 받은 친구 요청 점(ui/friends.js와 같은 모양). 숫자는 눈으로만, 읽는 글자는 숨긴 칸이 준다
+  const friendNum = h('span', { 'aria-hidden': 'true' });
+  const friendSr = h('span', { class: 'sk-vh' });
+  const friendDot = h('span', { class: 'sk-fr-dot sk-fr-dot--menu', id: 'sk-player-friends', hidden: true }, friendNum, friendSr);
   const playerBtn = h('button', {
     type: 'button', class: 'sk-player', 'aria-label': t('menu.profileAria'), 'aria-describedby': 'sk-player-name sk-player-points',
-    onclick: () => openMyPage('record'),
-  }, h('span', { class: 'sk-name-ico' }, uiIcon('user')), nameText, points.el);
+    onclick: () => openMyPage(friendDot.hidden ? 'record' : 'friends'),
+  }, h('span', { class: 'sk-name-ico' }, uiIcon('user')), nameText, points.el, friendDot);
+  function paintFriendDot() {
+    const fr = ctx.account && ctx.account.friends;
+    if (fr && !playerBtn.disabled) fr.refresh({ maxAgeMs: LIST_POLL_MS });
+    const n = fr ? fr.incomingCount : 0;
+    friendDot.hidden = !n;
+    setText(friendNum, n > 9 ? '9+' : n ? String(n) : '');
+    setText(friendSr, n ? t('friends.dotAria', { n }) : '');
+    // 단추 설명은 점이 보일 때만 받은 요청 수를 더한다(없을 때는 닉네임과 포인트만 읽힌다)
+    playerBtn.setAttribute('aria-describedby', n ? 'sk-player-name sk-player-points sk-player-friends' : 'sk-player-name sk-player-points');
+  }
 
   // ---------- 출격(멀티플레이)과 레일 버튼 ----------
   const multiBtn = menuBtn('globe', t('menu.multi'), MULTI_SUB, () => start('menu:multi'), 'sk-menu-btn--main sk-deploy', '',
@@ -270,6 +286,7 @@ export function createMenu(ctx) {
     operatorStage.dataset.avatar = (avatarById(a && a.loadout && a.loadout.avatar) || avatarById(DEFAULT_AVATAR)).id;
     // 계정이 없으면(마이페이지를 쓰지 않는 UI) 프로필은 누를 수 없고 이름만 보인다
     playerBtn.disabled = !ctx.account;
+    paintFriendDot();
     recordBtn.el.hidden = !ctx.account;
     shopBtn.el.hidden = !ctx.account;
     // 건의는 온라인 서버로만 간다

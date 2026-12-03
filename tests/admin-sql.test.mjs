@@ -130,8 +130,8 @@ describe('예약 번호', () => {
   const mig = (n, name) => ({ file: `${String(n).padStart(4, '0')}_${name}.sql`, text: `${HEAD}${n === 1 ? TABLE : ''}${recordLine(n, name)}\n` });
 
   test('예약한 번호는 비어도 통과하고, 예약이 아닌 빈 번호는 막는다', () => {
-    // 0004(대원 꾸미기)가 들어와 지금 예약은 비어 있다. 예약 동작은 인자로 시험한다
-    assert.deepEqual(Object.keys(RESERVED), []);
+    // 지금 예약은 0008(칭호, 훈장, 다른 브랜치)뿐이다. 그 파일이 들어오면 RESERVED와 이 줄에서 함께 지운다. 예약 동작은 인자로 시험한다
+    assert.deepEqual(Object.keys(RESERVED), ['8']);
     const files = [mig(1, 'a'), mig(2, 'b'), mig(3, 'c'), mig(5, 'admin')];
     assert.deepEqual(checkMigrationFiles(files, { 4: 'chars' }).errors, []);
     assert.match(checkMigrationFiles(files).errors.join('\n'), /0004번이 와야/);

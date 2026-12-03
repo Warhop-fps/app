@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { START_POINTS, priceTable } from '../../js/account/economy.js';
+import { createFakeFriends } from './fake-friends.mjs';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -41,10 +42,12 @@ function decodeFrame(buf) {
  * @param {{ takenNames?: string[], delayMs?: number, features?: boolean, feedback?: boolean }} [options] takenNames: 이미 등록된 것으로 칠 닉네임, delayMs: 메시지 지연,
  *   features: false면 schema.sql을 다시 실행하기 전의 서버처럼 fps_features를 모른다(캐릭터 구매가 닫힌다)
  *   feedback: false면 건의함 함수가 없는 서버(fps_send_feedback·fps_my_feedback이 404)
+ *   friends: false면 친구 함수가 없는 서버(fps_friend_*가 404). 친구 흉내는 ./fake-friends.mjs, 시나리오는 돌려받은 friends로 상대 쪽을 움직인다
  * @returns {Promise<{ url, config, stats, feedback, reply(id, text), close() }>} config는 js/config.js에 넣을 글자
  */
-export async function startFakeSupabase({ takenNames = [], delayMs = 0, features = true, feedback: feedbackOn = true } = {}) {
+export async function startFakeSupabase({ takenNames = [], delayMs = 0, features = true, feedback: feedbackOn = true, friends: friendsOn = true } = {}) {
   const players = new Map();          // 토큰 → 프로필
+  const friends = createFakeFriends(players);   // 친구 함수(0009). friends: false면 0009를 실행하기 전 서버처럼 404
   const topics = new Map();           // 전체 topic → Set(연결)
   const conns = new Set();
   const stats = { rpc: {}, broadcasts: 0, presence: 0, joins: 0, connections: 0 };
@@ -101,7 +104,7 @@ export async function startFakeSupabase({ takenNames = [], delayMs = 0, features
         return { ok: true, items };
       }
       default:
-        return { ok: false, error: 'UNKNOWN' };
+        return friends.handles(fn) ? friends.call(fn, a) : { ok: false, error: 'UNKNOWN' };
     }
   }
 
@@ -115,7 +118,7 @@ export async function startFakeSupabase({ takenNames = [], delayMs = 0, features
     req.on('end', () => {
       stats.rpc[m[1]] = (stats.rpc[m[1]] || 0) + 1;
       // 함수가 없는 서버는 PostgREST처럼 404(PGRST202)를 준다
-      if (!feedbackOn && FEEDBACK_FNS.has(m[1])) { res.writeHead(404, { ...CORS, 'Content-Type': 'application/json' }); res.end('{"code":"PGRST202"}'); return; }
+      if ((!feedbackOn && FEEDBACK_FNS.has(m[1])) || (!friendsOn && friends.handles(m[1]))) { res.writeHead(404, { ...CORS, 'Content-Type': 'application/json' }); res.end('{"code":"PGRST202"}'); return; }
       let args = {};
       try { args = JSON.parse(body || '{}'); } catch (err) { args = {}; }
       res.writeHead(200, { ...CORS, 'Content-Type': 'application/json' });
@@ -255,6 +258,7 @@ export async function startFakeSupabase({ takenNames = [], delayMs = 0, features
     players,
     topics,
     feedback,
+    friends,
     /** 운영자가 Table Editor에서 reply를 적은 것처럼 답을 단다(새 글이면 확인함으로) */
     reply(id, text) {
       const f = feedback.find((x) => x.id === id);

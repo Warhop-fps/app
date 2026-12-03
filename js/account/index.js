@@ -49,6 +49,7 @@
  *     .logout()                   연결한 계정이 있을 때만. 이 기기의 토큰을 끊고 새 기기처럼 시작한다
  *     .buyCoins(productId)        주문을 만들고 결제 페이지로 떠난다. .refund(orderId), .buyWithCoins(itemId), .refresh()
  *     .takeNotice()               결제·로그인을 마치고 돌아온 결과 알림 { tone, text, open, tab } 또는 null. bus 'account:notice'로도 알린다
+ *   account.friends               친구 목록(친구 코드, 요청, 수락, 삭제, 차단, 최근 접속). 모양과 결과는 ./friends.js, 서버는 0009_friends.sql
  *
  * 닉네임 게이트는 'account:change'도 들어야 한다. 프로필을 잃어도 토큰이 남아 있으면 동기화가 끝난 뒤 닉네임이 돌아온다.
  */
@@ -62,6 +63,7 @@ import { FEEDBACK_MESSAGES, feedbackInfo, feedbackResult, normalizeFeedbackItems
 import { t } from '../core/i18n.js';
 import { createOnline } from './online.js';
 import { createCodexStore } from './codex.js';
+import { createFriends } from './friends.js';
 import {
   LOADOUT_SLOTS, PROFILE_KEY, TOKEN_KEY, createStore, defaultProfile, generateToken, isSecretId, mergeProfiles, normalizeOwned,
   normalizeProfile, normalizeStats, sameProfile, sameProgress, secretEntry
@@ -860,6 +862,7 @@ export function createAccount({
     clearTimeout(retryTimer);
     retryTimer = null;
     if (online) online.dispose();
+    friends.dispose();
     flush();
   }
 
@@ -881,6 +884,12 @@ export function createAccount({
       emit,
       ready
     }
+  });
+
+  // 친구 목록(./friends.js): 닉네임이 서버에 등록된 뒤에만 묻고, 기기 토큰이 바뀌면 스스로 비운다. 바뀌면 화면을 다시 그린다
+  const friends = createFriends({
+    remote, token: () => store.token(), onChange: announce,
+    registered: () => remote.enabled && !!profile.nickname && !pendingClaim && !awaitingProfile
   });
 
   return Object.freeze({
@@ -926,6 +935,7 @@ export function createAccount({
     sendFeedback,
     myFeedback,
     online: online.api,
+    friends: friends.api,
     dispose
   });
 }

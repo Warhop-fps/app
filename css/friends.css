@@ -1,0 +1,74 @@
+/*
+ * Date: 06NOV2026
+ * Author: Minkyu Jung
+ * Purpose: 친구 목록 스타일(js/ui/friends.js가 처음 쓸 때 붙인다). 마이페이지 친구 탭, 기록 탭의 친구 코드 줄, 메뉴 프로필과 탭 이름 옆 받은 요청 점,
+ *          대기실 초대 띠. 색은 테마 변수(--sk-*)를 따른다. 숨김(hidden)은 fps.css의 .sk-ui [hidden] 규칙이 맡는다.
+ */
+
+/* ---------- 받은 요청 점(메뉴 프로필, 마이페이지 친구 탭 이름) ---------- */
+.sk-fr-dot {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--sk-bad, #e5484d); color: #fff; font: 800 11px/1 var(--sk-mono, ui-monospace, monospace); font-variant-numeric: tabular-nums;
+}
+.sk-tab .sk-fr-dot { margin-left: 2px; }
+.sk-fr-dot--menu { position: absolute; top: 0; right: 0; transform: translate(35%, -35%); box-shadow: 0 0 0 2px rgba(11, 15, 20, .85); pointer-events: none; }
+
+/* ---------- 친구 탭 ---------- */
+.sk-fr-gate { align-items: flex-start; }
+.sk-fr-gatetext { font-size: 14px; font-weight: 700; color: var(--sk-muted, #8494a6); }
+
+.sk-fr-coderow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.sk-fr-coderow--record { padding-top: 10px; border-top: 1px solid var(--sk-line, #26313d); }
+.sk-fr-code { font: 800 20px/1.2 var(--sk-mono, ui-monospace, monospace); letter-spacing: .06em; color: var(--sk-accent-hi, #f2c27a); user-select: all; }
+.sk-fr-coderow--record .sk-fr-code { font-size: 16px; }
+.sk-fr-code.is-wait { font: 600 13px/1.2 var(--sk-font, system-ui, sans-serif); letter-spacing: 0; color: var(--sk-dim, #7d8da0); user-select: none; }
+.sk-fr-copynote { font-size: 12px; font-weight: 700; color: var(--sk-ok, #3dbb78); }
+.sk-fr-copynote.is-bad { color: var(--sk-bad, #e5484d); }
+.sk-fr-copynote:empty { display: none; }
+.sk-fr-guest { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--sk-line, #26313d); }
+
+.sk-fr-add { display: flex; gap: 8px; }
+.sk-fr-input { flex: 1; min-width: 0; font-family: var(--sk-mono, ui-monospace, monospace); letter-spacing: .06em; text-transform: uppercase; }
+.sk-fr-input::placeholder { text-transform: none; }
+.sk-fr-send { flex: none; }
+.sk-fr-status { min-height: 0; }
+.sk-fr-status:empty { display: none; }
+
+.sk-fr-stale { font-size: 12px; font-weight: 700; color: var(--sk-warn, #e8a33d); }
+
+.sk-fr-list { display: flex; flex-direction: column; gap: 6px; }
+.sk-fr-empty { font-size: 12.5px; color: var(--sk-dim, #7d8da0); }
+.sk-fr-row {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 6px 10px;
+  padding: 6px 8px; border-radius: 2px; background: var(--sk-well, rgba(11, 15, 20, .72));
+}
+.sk-fr-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
+.sk-fr-row.is-inroom { box-shadow: inset 2px 0 0 var(--sk-ok, #3dbb78); }
+/* 대표 캐릭터 그림은 fps.css의 .sk-av-art(120x160, 좁은 화면 96x128)를 쓰므로 두 단계 선택자로 작게 줄인다 */
+.sk-fr-row .sk-fr-av { width: 40px; height: 52px; }
+.sk-fr-row .sk-fr-av .sk-av-ico { font-size: 20px; }
+.sk-fr-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sk-fr-name { overflow: hidden; font-size: 14px; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; color: var(--sk-text, #d8e1ea); }
+.sk-fr-seen { font-size: 12px; color: var(--sk-muted, #8494a6); }
+.sk-fr-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.sk-fr-confirm { grid-column: 1 / -1; margin: 2px 0 0; }
+
+/* 좁은 화면: 단추 줄을 이름 아래로 내린다 */
+@media (max-width: 560px) {
+  .sk-fr-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .sk-fr-row--plain { grid-template-columns: minmax(0, 1fr); }
+  .sk-fr-acts { grid-column: 1 / -1; justify-content: flex-start; }
+  .sk-fr-add { flex-wrap: wrap; }
+  .sk-fr-send { flex: 1 1 auto; }
+}
+
+/* ---------- 대기실 초대 띠 ---------- */
+.sk-fr-invite {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 12px; border-radius: 2px;
+  background: rgba(61, 187, 120, .1); box-shadow: inset 0 0 0 1px rgba(61, 187, 120, .38);
+}
+.sk-fr-invico { flex: none; font-size: 18px; color: var(--sk-ok, #3dbb78); }
+.sk-fr-invtext { flex: 1 1 220px; min-width: 0; font-size: 14px; font-weight: 700; color: var(--sk-text, #d8e1ea); }
+.sk-fr-invnote { font-size: 12.5px; font-weight: 700; color: var(--sk-muted, #8494a6); }
+.sk-fr-invnote:empty { display: none; }
+.sk-fr-invclose { flex: none; }
