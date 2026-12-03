@@ -81,6 +81,7 @@ export default {
   'horde.c.bossFeedBy': ['👑 {name} 처치 · {by}', '👑 {name} defeated · {by}'],
   'horde.c.bossFeed': ['👑 {name} 처치', '👑 {name} defeated'],
   'horde.c.hardUnlocked': ['하드 모드가 열렸습니다.', 'Hard mode unlocked.'],
+  'horde.c.hardCleared': ['하드 모드 클리어!', 'Hard mode cleared!'],
   'horde.c.endlessTransition': ['무한 모드로 전환합니다.', 'Entering Endless mode.'],
   'horde.diff.easy': ['이지', 'Easy'],
   'horde.diff.normal': ['노말', 'Normal'],

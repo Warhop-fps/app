@@ -367,12 +367,15 @@ export function createHordeClient(o) {
           codexAdd('u', 'hard');
           codexFlush(true);
         }
-        const endless = reaper && last?.difficulty === 'normal' && !endlessAnnounced;
+        // 무한 모드 전환 알림(처음 한 번): 노말은 사신, 하드는 70스테이지 전설의 화룡을 잡으면 그 난이도를 클리어한 것
+        const hardClear = ev.boss === 'dragon' && last?.difficulty === 'hard';
+        const endless = ((reaper && last?.difficulty === 'normal') || hardClear) && !endlessAnnounced;
         if (endless) endlessAnnounced = true;
         if (H) {
           const title = t('horde.c.bossDown', { name: bossName(ev) });
           const finish = ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '';
-          const sub = endless ? (fresh ? `${t('horde.c.hardUnlocked')} ${t('horde.c.endlessTransition')}` : t('horde.c.endlessTransition')) : finish;
+          const lead = hardClear ? t('horde.c.hardCleared') : fresh ? t('horde.c.hardUnlocked') : '';
+          const sub = endless ? (lead ? `${lead} ${t('horde.c.endlessTransition')}` : t('horde.c.endlessTransition')) : finish;
           H.banner({ icon: '🏆', title, sub, ...(endless ? { ms: 4500 } : null) });
           if (fresh && !endless) H.callout(t('horde.c.hardUnlocked'));
         }
