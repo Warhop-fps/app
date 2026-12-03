@@ -21,6 +21,8 @@ import { originAllowed } from '../server/api/src/http.js';
 const ROOT = new URL('..', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), 'utf8');
 const noBlock = { show() {}, hide() {} };
+// CI의 check 작업은 npm ci를 하지 않아 esbuild가 없다. 그때는 실제 빌드 시험만 건너뛴다(tests/bundle-deploy.test.mjs와 같은 방식)
+const HAS_ESBUILD = existsSync(new URL('node_modules/esbuild', ROOT));
 
 describe('포털 판별과 noPay', () => {
   test('itch.io: 쿼리·빌드 설정·*.itch.zone 주소', () => {
@@ -117,7 +119,7 @@ describe('개인정보 처리방침(포털용)', () => {
 
 describe('포털 제출본 빌드', () => {
   for (const portal of ['itch', 'crazygames']) {
-    test(`${portal}: noPay 설정, 결제 글자 없음, zip 맨 위 index.html`, { timeout: 180000 }, async (t) => {
+    test(`${portal}: noPay 설정, 결제 글자 없음, zip 맨 위 index.html`, { timeout: 180000, skip: !HAS_ESBUILD && 'esbuild가 설치되지 않음(npm ci)' }, async (t) => {
       const { buildPortal, PAY_WORDS, PORTAL_SDK_TAG, PORTAL_TARGETS } = await import('../tools/build-site.mjs');
       const tmp = mkdtempSync(join(tmpdir(), `portal-${portal}-`));
       t.after(() => rmSync(tmp, { recursive: true, force: true }));
