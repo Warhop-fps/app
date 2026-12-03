@@ -108,20 +108,21 @@ describe('QA 요청 증강 묶음', () => {
     assert.equal(zombieHitDamage(c, computePerks(['head4']), { boss: true }, {}).dmg, zombieHitDamage(c, computePerks(['head4']), { boss: false }, {}).dmg * (1 + none.boss));
   });
 
-  test('재장전 시간 −50%, 최대 2번, 두 번이면 재장전이 거의 즉시지만 탄은 그대로 줄어든다', () => {
+  test('빠른 손은 재장전 시간을 한 장에 45%, 두 장에 90% 줄이고 탄은 아끼지 않는다', () => {
     const c = cardById('hands1');
     assert.equal(c.max, 2);
-    assert.equal(c.fx.reloadCut, 0.5);
+    assert.equal(c.fx.reloadCut, 0.45);
     for (const id of ['hands2', 'hands3', 'hands4']) assert.ok(cardById(id).retired, id);
     assert.ok(cardAvailable(c, ['hands1']) && !cardAvailable(c, ['hands1', 'hands1']), '두 번까지');
-    assert.equal(computePerks(['hands1', 'hands1']).reloadCut, 1, '두 번이면 100%');
+    assert.equal(computePerks(['hands1', 'hands1']).reloadCut, 0.9);
     const base = modsFromPerks(computePerks([]));
     const one = modsFromPerks(computePerks(['hands1']));
-    assert.equal(one.reload / base.reload, 2, '시간이 절반');
+    assert.ok(Math.abs(base.reload / one.reload - 0.55) < 1e-9, '한 장이면 원래 시간의 55%');
     assert.equal(one.thrift, 0);
     const two = modsFromPerks(computePerks(['hands1', 'hands1']));
+    assert.ok(Math.abs(base.reload / two.reload - 0.1) < 1e-9, '두 장이면 원래 시간의 10%');
     assert.equal(two.thrift, 0, '빠른 손은 탄을 아껴 주지 않는다');
-    // 실제 무기: 재장전이 거의 즉시라 계속 쏘지만, 쏜 만큼 예비 탄이 줄고 가진 탄만큼만 쏜다
+    // 실제 무기에서는 쏜 만큼 탄이 줄고 가진 탄만큼만 쏜다.
     const a = createArsenal({ primary: 'ar_std', rng: () => 0.999 });
     a.setMods(two);
     a.resetRound({});

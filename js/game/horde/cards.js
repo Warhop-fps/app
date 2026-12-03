@@ -110,8 +110,8 @@ const FAMILIES = [
   { key: 'blade', name: t('horde.card.blade'), icon: '🔪', stat: 'melee', vals: [0.2, 0.35, 0.55, 0.9], text: (v) => t('horde.cardDesc.blade', { pct: pc(v) }) },
   { key: 'demo', name: t('horde.card.demo'), icon: '🧨', stat: 'nade', vals: [0.18, 0.3, 0.48, 0.75], text: (v) => t('horde.cardDesc.demo', { pct: pc(v), nadeUp: NADE_UP }), nade: true },
   { key: 'trigger', name: t('horde.card.trigger'), icon: '⚡', stat: 'fireRate', vals: [0.06, 0.1, 0.15, 0.22], text: (v) => t('horde.cardDesc.trigger', { pct: pc(v) }) },
-  // 재장전 시간 −50%, 최대 2번(번호가 밀리지 않게 II~IV 자리는 남기고 제안에서만 뺀다). 두 번이면 재장전이 거의 즉시다(탄은 그대로 줄어든다)
-  { key: 'hands', name: t('horde.card.hands'), icon: '🔄', stat: 'reloadCut', vals: [0.5, 0.5, 0.5, 0.5], text: () => t('horde.cardDesc.hands'), minTier: 2, only: 1, max: 2, retire: [1, 2, 3] },
+  // 최대 두 장까지 적용한다. 기존 전송 번호를 유지하기 위해 II~IV는 제안에서만 제외한다.
+  { key: 'hands', name: t('horde.card.hands'), icon: '🔄', stat: 'reloadCut', vals: [0.45, 0.45, 0.45, 0.45], text: () => t('horde.cardDesc.hands'), minTier: 2, only: 1, max: 2, retire: [1, 2, 3] },
   { key: 'mag', name: t('horde.card.mag'), icon: '📦', stat: 'mag', vals: [0.12, 0.2, 0.32, 0.5], text: (v) => t('horde.cardDesc.mag', { pct: pc(v) }) },
   {
     key: 'ammo', name: t('horde.card.ammo'), icon: '🧰', stat: 'reserve', vals: [0.5, 1, 1.5, 2],
