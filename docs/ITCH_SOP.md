@@ -16,6 +16,8 @@ itch.io 규칙은 바뀔 수 있으니 올리기 전에 https://itch.io/docs/cre
 
 itch 주소를 허락하는 설정이 `server/relay/wrangler.toml`, `server/api/wrangler.toml`에 들어갔다. 배포하기 전에는 itch에서 멀티플레이·건의가 막힌다(혼자 하기는 된다).
 
+12-03 확인: 배포된 중계 Worker는 아직 itch 주소를 거절한다(`origin_not_allowed`). API Worker는 이미 허락한다. 그래서 2번(relay)만 하면 된다. 확인 명령은 `curl.exe -s -H "Origin: https://html.itch.zone" -H "Upgrade: websocket" -H "Connection: Upgrade" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" https://warhop-relay.minkyulabs.com/ws` → `bad_hub`이면 허락된 것, `origin_not_allowed`면 아직이다.
+
 1. PowerShell에서 저장소 폴더로 간다.
 2. `cd server/relay` → `npx wrangler deploy` → 끝에 `https://skala-relay.skala-fps.workers.dev`가 보이면 된다.
 3. `cd ../api` → `npx wrangler deploy` → 끝에 `https://skala-api.skala-fps.workers.dev`가 보이면 된다.

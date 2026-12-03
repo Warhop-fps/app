@@ -134,7 +134,7 @@ npm run qa:hidden -- --only crazygames
 | Age rating | PEGI 12 |
 | Launch type | **Basic Launch** |
 | Covers / Videos | 5절의 다섯 파일 |
-| Privacy policy | 계정·건의를 서버에 저장하므로 `privacy.html`의 공개 주소를 넣는다(`https://warhop.minkyulabs.com/privacy.html`) |
+| Privacy policy | 계정·건의를 서버에 저장하므로 `privacy.html`의 공개 주소를 넣는다(`https://warhop.minkyulabs.com/privacy`. Cloudflare Pages가 `.html`을 떼는 주소로 돌려보내므로 처음부터 이 주소를 넣는다) |
 
 **Description (영어, 연령에 맞게 피·잔혹 표현 없이 썼다)**
 
