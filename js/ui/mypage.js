@@ -2,7 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 마이페이지 = 요원 기록부(OPERATOR FILE). 닉네임 변경, 포인트, 전적, 장비 3칸(상점과 같은 무기 그림, 없으면 선 아이콘), 캐릭터(초상·가진 캐릭터 고르기), 찾은 비밀 스팟,
- *          좀비 물량 막기 도감(만난 좀비·보스·특성의 특징과 스펙, ui/codex.js), 이 기기의 데이터 초기화(두 번 확인)를 보여 준다.
+ *          도감 탭(기본)은 만난 좀비·보스·특성을, 기록 탭은 전적과 계정 관리를 보여 준다.
  *          계정 연결 칸(account.online): 구글·카카오 계정 잇기, 다른 닉네임에 연결된 계정으로 이 기기를 바꿀지 묻기, 이 기기에서 로그아웃(두 번 확인).
  *          이벤트: mypage:back, mypage:shop { tab? }. 계정이 바뀌면 index.js가 다시 그린다.
  */
@@ -157,6 +157,35 @@ export function createMyPage(ctx) {
 
   // ---------- 좀비 물량 막기 도감 ----------
   const codexPanel = createCodexPanel();
+  const codexContent = h('div', { id: 'sk-my-panel-codex', role: 'tabpanel', 'aria-labelledby': 'sk-my-tab-codex' }, codexPanel.el);
+  const tabs = ['codex', 'record'];
+  const tabButtons = tabs.map((id) => h('button', {
+    id: `sk-my-tab-${id}`, type: 'button', class: 'sk-tab', role: 'tab', 'aria-controls': `sk-my-panel-${id}`,
+    onclick: () => showTab(id),
+  }, t(id === 'codex' ? 'account.tabCodex' : 'account.tabRecord')));
+  function showTab(id) {
+    codexContent.hidden = id !== 'codex';
+    recordContent.hidden = id !== 'record';
+    for (let i = 0; i < tabs.length; i++) {
+      const selected = tabs[i] === id;
+      tabButtons[i].classList.toggle('is-on', selected);
+      tabButtons[i].setAttribute('aria-selected', String(selected));
+      tabButtons[i].tabIndex = selected ? 0 : -1;
+    }
+  }
+  const tabBar = h('div', {
+    class: 'sk-tabs', role: 'tablist', 'aria-label': t('account.title'),
+    onkeydown: (e) => {
+      const i = tabButtons.indexOf(e.target);
+      if (i < 0) return;
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? (i + 1) % tabs.length : -1;
+      if (next < 0) return;
+      e.preventDefault();
+      showTab(tabs[next]);
+      tabButtons[next].focus();
+    },
+  }, tabButtons);
 
   // ---------- 초기화 ----------
   const resetText = h('p', { class: 'sk-confirm-text' });
@@ -252,15 +281,7 @@ export function createMyPage(ctx) {
   const backBtn = btn([uiIcon('back'), h('span', { text: t('account.menu') })], back, 'sk-btn--ghost', { 'aria-label': t('account.toMenu') });
   const shopBtn = btn(t('account.toShop'), () => ctx.emit('mypage:shop', {}), 'sk-btn--sm');
 
-  const el = h('section', { class: 'sk-screen sk-page sk-mypage', hidden: true, tabindex: '-1', 'aria-label': t('account.title') },
-    h('div', { class: 'sk-page-inner' },
-      h('header', { class: 'sk-bar' },
-        backBtn,
-        h('div', { class: 'sk-bar-title' },
-          h('h1', { class: 'sk-h1 sk-stencil', text: t('account.title') }),
-          h('p', { class: 'sk-bar-sub' }, h('span', { text: t('account.currentName') }), nameNow)),
-        points.el),
-      h('div', { class: 'sk-my-grid' },
+  const recordContent = h('div', { class: 'sk-my-grid', id: 'sk-my-panel-record', role: 'tabpanel', 'aria-labelledby': 'sk-my-tab-record' },
         h('div', { class: 'sk-my-col' },
           h('section', { class: 'sk-panel sk-steel' },
             h('h2', { class: 'sk-panel-title' }, uiIcon('user'), t('account.panelName')), nameForm, nameNote),
@@ -279,8 +300,17 @@ export function createMyPage(ctx) {
             h('h2', { class: 'sk-panel-title' }, uiIcon('target'), t('account.panelStats')), statGrid),
           h('section', { class: 'sk-panel sk-steel' }, secretsTitle, secretsBox),
           h('section', { class: 'sk-panel sk-steel' },
-            h('h2', { class: 'sk-panel-title' }, uiIcon('alert'), t('account.panelData')), resetBtn, resetBox))),
-      codexPanel.el));
+            h('h2', { class: 'sk-panel-title' }, uiIcon('alert'), t('account.panelData')), resetBtn, resetBox)));
+
+  const el = h('section', { class: 'sk-screen sk-page sk-mypage', hidden: true, tabindex: '-1', 'aria-label': t('account.title') },
+    h('div', { class: 'sk-page-inner' },
+      h('header', { class: 'sk-bar' },
+        backBtn,
+        h('div', { class: 'sk-bar-title' },
+          h('h1', { class: 'sk-h1 sk-stencil', text: t('account.title') }),
+          h('p', { class: 'sk-bar-sub' }, h('span', { text: t('account.currentName') }), nameNow)),
+        points.el),
+      tabBar, codexContent, recordContent));
 
   // 입력칸에서 친 키는 index.js가 전파를 막으므로 캡처 단계에서 듣는다. 게이트가 위에 떠 있으면(inert) 무시한다.
   ctx.listen(window, 'keydown', (e) => {
@@ -309,7 +339,7 @@ export function createMyPage(ctx) {
 
   const screen = makeScreen(el, {
     render,
-    onShow: () => backBtn.focus({ preventScroll: true }),
+    onShow: () => { showTab('codex'); backBtn.focus({ preventScroll: true }); },
     onHide: () => { field.stop(); closeReset(false); logoutBox.hidden = true; },
     onDispose: () => field.dispose(),
   });
