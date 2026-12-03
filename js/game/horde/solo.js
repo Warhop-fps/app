@@ -10,7 +10,7 @@ import { cardById, TIERS } from './cards.js';
 import { hordeDifficulty } from './rules.js';
 import { getDef, DEFAULT_LOADOUT } from '../../weapons/defs.js';
 import { isWeaponAllowed } from '../modes.js';
-import { hordeWire, hordeTrain } from '../../maps/collision.js';
+import { hordeWire, hordeTrain, hordeSky } from '../../maps/collision.js';
 import { zombieGates } from './sim/room.js';
 import { t } from '../../core/i18n.js';
 
@@ -61,7 +61,7 @@ export function startHordeSolo(o) {
   // 좀비 전용 맵은 좀비가 좀비 문(레드 쪽 스폰 자리)에서만 나온다
   const gates = zombieGates(info.data || map.data, map.spawns);
   const director = createHorde({
-    players: [{ id: me.id, name: me.name }], world: map.world, nav, spawns: map.spawns, gates, wire: hordeWire(info.data || map.data), train: hordeTrain(info.data || map.data), seed: opts.seed || undefined,
+    players: [{ id: me.id, name: me.name }], world: map.world, nav, spawns: map.spawns, gates, wire: hordeWire(info.data || map.data), train: hordeTrain(info.data || map.data), sky: hordeSky(info.data || map.data), seed: opts.seed || undefined,
     startStage: opts.startStage || 1, rules: { ...SOLO_RULES, ...(opts.hordeRules || {}), difficulty: soloDifficulty(opts.hordeDifficulty) },
     // yaw·slot·air: 방패(든 무기·바라보는 방향)와 공중 강타(점프 중)가 읽는다
     getPositions: () => {
