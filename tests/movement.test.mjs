@@ -64,6 +64,15 @@ describe('지면', () => {
     assert.ok(t <= 0.2 + 1e-9, `걸린 시간 ${t.toFixed(3)}초`);
   });
 
+  test('바깥 바람(drift): 서 있어도 그 속도로 끌려가고 속도에는 남지 않으며, 벽에는 막힌다', () => {
+    const world = flatWorld(makeBox(2, 0, -5, 3, 3, 5)), b = newBody();
+    for (let i = 0; i < 60; i++) moveQuake(world, b, noKeys(), DT, { drift: [1.5, 0] });
+    assert.ok(Math.abs(b.pos[0] - 1.5) < 0.02, `1초에 1.5 m: ${b.pos[0]}`);
+    assert.equal(hs(b), 0, '속도에는 남지 않는다');
+    for (let i = 0; i < 120; i++) moveQuake(world, b, noKeys(), DT, { drift: [1.5, 0] });
+    assert.ok(b.pos[0] <= 2 - PLAYER.RADIUS + 1e-3, `벽 앞에서 멈춘다: ${b.pos[0]}`);
+  });
+
   test('느린 목표 속도(앉기·천천히 걷기·줌)도 묶이지 않고 같은 시간에 붙고 넘지 않는다', () => {
     for (const speed of [0.6, 1.2, PLAYER.SLOW_WALK, PLAYER.CROUCH_SPEED, WALK * 1.1]) {
       const world = flatWorld(), b = newBody();

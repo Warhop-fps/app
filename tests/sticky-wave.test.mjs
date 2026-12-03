@@ -626,4 +626,21 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.deepEqual(seen.at(-1), ['dark', 1], '검은 안개로 바꾼다');
     v.dispose();
   });
+
+  test('회오리 군주가 살아 있으면 pull 반경 안의 내 발은 보스 쪽으로 끌리고(안쪽 절반은 최대 초속), 반경 밖·쓰러진 뒤에는 끌리지 않는다', () => {
+    const def = bossById('cyclone');
+    const boss = { id: 5, boss: def, type: null, pos: [10, 0, 0], yaw: 0, hpFrac: 1, flags: 0, dead: false };
+    const { v, frame } = setup([boss]);
+    frame(2);
+    const near = v.pullAt([2, 0, 0]);
+    assert.ok(near && near[0] > 0 && Math.abs(near[1]) < 1e-9, `보스 쪽(+x)으로 ${near}`);
+    assert.ok(Math.abs(near[0] - def.pull.speed) < 1e-9, '안쪽 절반은 최대 초속');
+    const edge = v.pullAt([10 - def.pull.r * 0.9, 0, 0]);
+    assert.ok(edge && edge[0] > 0 && edge[0] < def.pull.speed, `가장자리는 약하다 ${edge}`);
+    assert.equal(v.pullAt([10 - def.pull.r - 1, 0, 0]), null, '반경 밖');
+    v.push({ zombies: [{ ...boss, flags: ZF.dead, dead: true }] }, 2000, 'me');
+    frame(2);
+    assert.equal(v.pullAt([2, 0, 0]), null, '쓰러지면 끌지 않는다');
+    v.dispose();
+  });
 });

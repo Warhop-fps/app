@@ -106,6 +106,8 @@ function bossDetail(e, rec) {
   if (b.veil === 'dark') traits.push(t('codex.trait.veilDark'));
   if (b.poison) traits.push(t('codex.trait.veilPoison', { dmg: b.poison.dmg, secs: Math.round(b.poison.everyMs / 1000) }));
   if (b.passive) traits.push(t('codex.trait.passive'));
+  if (b.pull) traits.push(t('codex.trait.pull', { r: fx(b.pull.r), v: fx(b.pull.speed) }));
+  if (b.aura) traits.push(t('codex.trait.aura', { n: b.aura.n || 3, r: fx(b.aura.r), dps: fmtNum(Math.round(b.aura.dps * dmgMul(stage))) }));
   if (b.flying) traits.push(t('codex.trait.flying'));
   if (b.enrage) traits.push(t('codex.trait.enrage', { pct: Math.round(b.enrage.at * 100), speed: fx(b.enrage.speed), dmg: fx(b.enrage.dmg), cd: fx(b.enrage.cd) }));
   return [
@@ -116,7 +118,7 @@ function bossDetail(e, rec) {
       row(t('codex.damageAt', { stage }), b.fixedDamage ? t('codex.damageFixed', { v: melee }) : melee),
       row(t('codex.every'), t('codex.seconds', { v: sec(b.attackMs) })),
       row(t('codex.reach'), t('codex.meters', { v: fx(b.range) })),
-      row(t('codex.from'), b.stage ? t('codex.fromHard', { diff: t(`horde.diff.${b.difficulty}`), stage }) : t('codex.fromBoss', { every: stage })),
+      row(t('codex.from'), b.stage ? t('codex.fromHard', { diff: t(`horde.diff.${b.difficulty}`), stage }) : b.difficulty ? t('codex.fromBossDiff', { diff: t(`horde.diff.${b.difficulty}`), every: stage }) : t('codex.fromBoss', { every: stage })),
       row(t('codex.xp'), fmtNum(HORDE.bossXp)),
       row(t('codex.kills'), fmtNum(rec.n)),
       row(t('codex.firstMet'), day(rec.at))),

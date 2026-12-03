@@ -319,7 +319,7 @@ export function createHorde(o = {}) {
     if (final) q.push({ boss: FINAL_BOSS.id });
     if (fixed) q.push({ boss: fixed.id });
     if (nb) {
-      const ids = pickBosses(nb, rng, S.recentBosses, { noFlying: DIF.noAir });
+      const ids = pickBosses(nb, rng, S.recentBosses, { noFlying: DIF.noAir, difficulty: DIFF_ID });
       S.recentBosses = ids.concat(S.recentBosses).slice(0, 10);
       for (const id of ids) q.push({ boss: id });
     }
@@ -1955,7 +1955,7 @@ export function createHorde(o = {}) {
   /* ------------------------------------------------------------------ 투사체 · 장판 */
   function addProjectile(kind, from, vel, opts) {
     if (projectiles.length >= R.maxProjectiles) projectiles.shift();
-    projectiles.push({ id: S.nextProj++, kind, pos: from.slice(), vel: vel.slice(), arc: !!opts.arc, dmg: opts.dmg || 0, blast: opts.blast || null, pool: opts.pool || null, slow: opts.slow || null, pull: opts.pull || 0, boss: !!opts.boss, noHeal: opts.noHeal || 0, chain: opts.chain || null, r: opts.r || 0.55, born: S.clock, life: opts.life || 4000 });
+    projectiles.push({ id: S.nextProj++, kind, pos: from.slice(), vel: vel.slice(), arc: !!opts.arc, dmg: opts.dmg || 0, blast: opts.blast || null, pool: opts.pool || null, slow: opts.slow || null, pull: opts.pull || 0, boss: !!opts.boss, noHeal: opts.noHeal || 0, chain: opts.chain || null, r: opts.r || 0.55, lift: opts.lift || null, born: S.clock, life: opts.life || 4000 });
   }
   function aimVelocity(from, to, speed, arc) {
     const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
@@ -2078,6 +2078,8 @@ export function createHorde(o = {}) {
           hitPlayer.noHealUntil = Math.max(hitPlayer.noHealUntil || 0, S.clock + pr.noHeal);
           ev.push({ type: 'noHeal', id: hitPlayer.id, ms: pr.noHeal });
         }
+        // 회오리(lift): 맞은 사람을 띄워 날린다(맞은 뒤 무적이 아니었을 때만)
+        if (pr.lift && hitPlayer.alive && hitPlayer.hitUntil !== before) launchPlayer(hitPlayer, at, pr.vel, pr.lift.push, pr.lift.up);
         const G = pr.pull ? zombies.get(pr.pull) : null;
         if (G && G.state !== 'dead' && hitPlayer.alive && hitPlayer.hitUntil !== before && hitPlayer.grabUntil <= S.clock) {
           startHookReturn(pr, hitPlayer, G);
@@ -2095,7 +2097,7 @@ export function createHorde(o = {}) {
         addHazard(pr.pool.kind, at[0], gy, at[2], pr.pool, pr.boss);
       }
       if (pr.chain) addFx('shock', at, 1.2);
-      else if (!pr.blast && !hitPlayer) addFx('splat', at, 0.8);
+      else if (!pr.blast && !hitPlayer && !pr.lift) addFx('splat', at, 0.8);
     }
     for (const b of bounced) addProjectile(b.kind, b.at, b.vel, b.opts);
   }
@@ -2124,6 +2126,27 @@ export function createHorde(o = {}) {
             if (!seen.has(P.id)) { seen.add(P.id); bossHitEffects(P, ev); }
           }
         }
+      }
+    }
+  }
+  /**
+   * 회오리 보스(aura): 몸 둘레를 도는 회오리 반경 r 안(발 높이 차이 2.5 m 안)의 사람은 0.5초마다 dps × 피해 배율의 고정 피해를 받는다
+   * (장판처럼 방어·회피와 관계없고, 무적이면 건너뛴다). 쓰러지거나 일어나는 중인 보스는 돌리지 않는다
+   */
+  function stepAuras(dt, ev) {
+    for (const Z of zombies.values()) {
+      const a = Z.boss && Z.boss.aura;
+      if (!a || Z.state === 'dead' || Z.state === 'rise') continue;
+      Z.auraTick = (Z.auraTick || 0) + dt;
+      if (Z.auraTick < 0.5) continue;
+      const k = Z.auraTick;
+      Z.auraTick = 0;
+      const p = Z.body.pos;
+      for (const P of aliveList()) {
+        if (S.phase === 'over') return;
+        if (!P.pos || invulnerable(P) || hyp2(P.pos[0] - p[0], P.pos[2] - p[2]) > a.r || Math.abs(P.pos[1] - p[1]) > 2.5) continue;
+        applyHpLoss(P, a.dps * k * dmgMul(S.stage), ev);
+        P.hurtAt = S.clock; P.hurtFrom = [p[0], p[1] + 1, p[2]];
       }
     }
   }
@@ -2315,7 +2338,7 @@ export function createHorde(o = {}) {
           return;
         }
         case 'volley': {
-          const from = [p[0], p[1] + 1.8 * Math.min(1.4, Z.scale), p[2]];
+          const from = [p[0], p[1] + (s.low ? 1.0 : 1.8 * Math.min(1.4, Z.scale)), p[2]];   // low: 발 높이에서 바닥을 따라(회오리)
           const to = [k.tx, k.ty + 1.0, k.tz];
           const n = Math.max(1, s.count);
           for (let i = 0; i < n; i++) {
@@ -2324,7 +2347,7 @@ export function createHorde(o = {}) {
             const c = Math.cos(off), sn = Math.sin(off);
             const aim = [from[0] + dx * c - dz * sn, to[1], from[2] + dx * sn + dz * c];
             addProjectile(PROJECTILE_KINDS[s.proj] || 1, from, aimVelocity(from, aim, s.speed, !!s.arc), {
-              arc: !!s.arc, dmg: (s.dmg || 0) * dmgK, blast: s.blast || null, pool: s.pool || null, slow: s.slow || null, boss: true, life: 4000
+              arc: !!s.arc, dmg: (s.dmg || 0) * dmgK, blast: s.blast || null, pool: s.pool || null, slow: s.slow || null, boss: true, life: 4000, r: s.r, lift: s.lift || null
             });
           }
           Z.skill = null;
@@ -2598,6 +2621,7 @@ export function createHorde(o = {}) {
     if (S.phase !== 'wave') return;
     stepProjectiles(dt, ev);
     stepHazards(dt, ev);
+    stepAuras(dt, ev);
     if (wire.length) wireTick(dt, ev);
     stepFields(dt, ev);
     for (const D of [...decoys.values()]) if (S.clock >= D.until) removeDecoy(D, ev, 'time');

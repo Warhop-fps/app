@@ -849,6 +849,7 @@ function buildWorld(ctx, opts) {
     closeSwap();
     swordHold = null; swordLook = null;
     hookPull = null;
+    if (typeof player.setDrift === 'function') player.setDrift(null);   // 회오리 보스의 바람
     if (nades) nades.clear();
     c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical();
     for (const m of nadeMeshes) { m.visible = false; m.userData.pillar.visible = false; }
@@ -2312,6 +2313,8 @@ function buildWorld(ctx, opts) {
     clock += dt;
     runScheduled();
     const st = player.state;
+    // 회오리 보스(좀비 하드): 빨아들이는 바람에 끌려간다(horde view pullAt → player.setDrift, 다음 틱 이동에만 더한다). 그 밖에는 매 틱 없앤다
+    if (typeof player.setDrift === 'function') player.setDrift(mode === 'zombie' && local.spawned && local.alive && !swordHold && !hookPull ? horde.pullAt(st.pos) : null);
     if (swordHold) { player.teleport({ x: swordHold[0], y: swordHold[1], z: swordHold[2] }); faceSwordLook(); }
     else if (hookPull && local.spawned && local.alive) followHook(performance.now());
     syncFrozen();

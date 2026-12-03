@@ -423,13 +423,14 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
 });
 
 describe('보스 · 스테이지 규칙', () => {
-  test('일반 보스 12종과 최종 보스 사신, 하드 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주), 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만, 연구원은 공격하지 않는다)', () => {
-    assert.equal(BOSSES.length, 15);
-    assert.equal(BOSSES.filter((b) => !b.final && !b.stage).length, 12);
+  test('일반 보스 12종과 최종 보스 사신, 하드 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주)와 하드 무작위 보스(회오리 군주), 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만, 연구원은 공격하지 않는다)', () => {
+    assert.equal(BOSSES.length, 16);
+    assert.equal(BOSSES.filter((b) => !b.final && !b.stage && !b.difficulty).length, 12);
     assert.deepEqual(BOSSES.filter((b) => b.final).map((b) => b.id), ['reaper']);
     assert.deepEqual(BOSSES.filter((b) => b.stage).map((b) => [b.id, b.stage, b.difficulty, b.veil, !!b.extra]),
       [['shade', 36, 'hard', 'dark', false], ['researcher', 15, 'hard', 'poison', true]]);
-    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 15);
+    assert.deepEqual(BOSSES.filter((b) => b.difficulty && !b.stage).map((b) => [b.id, b.difficulty]), [['cyclone', 'hard']]);
+    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 16);
     for (const b of BOSSES) {
       if (b.id === 'harpy') { assert.ok(b.flying && b.ranged && b.ranged.blast && !b.skills.length, b.id); continue; }
       if (b.passive) { assert.ok(!b.skills.length && !b.ranged && b.poison, b.id); continue; }
@@ -2806,6 +2807,45 @@ describe('난이도(이지·노말·하드)', () => {
     step(d, Math.ceil(2000 / STEP));
     const loss = 10000 - p.hp;
     assert.ok(loss >= 15 && loss <= 25, `겹친 가스 피해 ${loss}`);
+  });
+
+  test('하드 회오리 군주: 하드에서만 무작위 보스로 뽑히고, 몸 둘레 회오리 반경 안은 0.5초마다 지속 피해, 날린 회오리는 바닥을 따라 가다 맞으면 띄워 날린다', () => {
+    const rng = makeRng(11);
+    let hardSeen = false;
+    for (let i = 0; i < 300; i++) {
+      assert.ok(!pickBosses(2, rng, []).includes('cyclone'), '노말은 뽑지 않는다');
+      assert.ok(!pickBosses(2, rng, [], { difficulty: 'easy' }).includes('cyclone'));
+      if (pickBosses(2, rng, [], { difficulty: 'hard' }).includes('cyclone')) hardSeen = true;
+    }
+    assert.ok(hardSeen, '하드는 뽑는다');
+    // 둘레 회오리: 보스 옆 3 m에 서면 1초에 dps × 피해 배율만큼
+    const { d, pos, P } = makeFlat({ startStage: 9, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies;
+    const Z = spawnOne(d, { boss: 'cyclone' });
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    Z.state = 'move'; Z.body.pos = [pos.p1[0] + 3, 0, pos.p1[2]]; Z.speed = 0;
+    Z.skillReady = Z.skillReady.map(() => Infinity); Z.attackReady = Infinity;
+    const p = P('p1');
+    p.hp = p.maxHp = 100000; p.shield = 0; p.invulnUntil = 0;
+    step(d, Math.ceil(3000 / STEP));
+    const want = Z.boss.aura.dps * dmgMul(S.stage) * 3;
+    assert.ok(Math.abs(100000 - p.hp - want) <= want * 0.2, `3초 둘레 피해 ${100000 - p.hp} (기대 ${want.toFixed(1)})`);
+    p.hp = 100000; pos.p1 = [Z.body.pos[0] - 9, 0, Z.body.pos[2]];
+    step(d, Math.ceil(1000 / STEP));
+    assert.equal(p.hp, 100000, '둘레 밖은 다치지 않는다');
+    // 회오리 날리기: 발 높이로 날아가 맞으면 위로 띄운다
+    const k = Z.boss.skills.findIndex((s) => s.proj === 'twister');
+    Z.skillReady = Z.skillReady.map((t, i) => (i === k ? 0 : Infinity));
+    let tw = null, knock = null;
+    for (let i = 0; i < Math.ceil(5000 / STEP) && !knock; i++) {
+      const seq = p.knockSeq;
+      step(d);
+      tw = tw || d.internals.projectiles.find((q) => q.kind === PROJECTILE_KINDS.twister);
+      if (p.knockSeq !== seq) knock = p.knockV.slice();
+    }
+    assert.ok(tw && Math.abs(tw.pos[1] - 1) < 0.6, '발 높이에서 날아간다');
+    assert.ok(knock && knock[1] >= 7, `맞으면 띄운다 ${knock}`);
   });
 
   test('하드 강시: 하드 8스테이지부터만 섞이고, 늘 높이(2 m 넘게) 뛰어다니며, 휘두르지 않고 내려앉을 때 밟아 피해와 강한 넉백을 준다', () => {
