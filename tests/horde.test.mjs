@@ -423,14 +423,14 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
 });
 
 describe('보스 · 스테이지 규칙', () => {
-  test('일반 보스 12종과 최종 보스 사신, 하드 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주)와 하드 무작위 보스(회오리 군주), 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만, 연구원은 공격하지 않는다)', () => {
-    assert.equal(BOSSES.length, 16);
+  test('일반 보스 12종과 최종 보스 사신, 하드 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주·70스테이지 전설의 화룡)와 하드 무작위 보스(회오리 군주), 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만, 연구원은 공격하지 않는다)', () => {
+    assert.equal(BOSSES.length, 17);
     assert.equal(BOSSES.filter((b) => !b.final && !b.stage && !b.difficulty).length, 12);
     assert.deepEqual(BOSSES.filter((b) => b.final).map((b) => b.id), ['reaper']);
     assert.deepEqual(BOSSES.filter((b) => b.stage).map((b) => [b.id, b.stage, b.difficulty, b.veil, !!b.extra]),
-      [['shade', 36, 'hard', 'dark', false], ['researcher', 15, 'hard', 'poison', true]]);
+      [['shade', 36, 'hard', 'dark', false], ['researcher', 15, 'hard', 'poison', true], ['dragon', 70, 'hard', undefined, false]]);
     assert.deepEqual(BOSSES.filter((b) => b.difficulty && !b.stage).map((b) => [b.id, b.difficulty]), [['cyclone', 'hard']]);
-    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 16);
+    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 17);
     for (const b of BOSSES) {
       if (b.id === 'harpy') { assert.ok(b.flying && b.ranged && b.ranged.blast && !b.skills.length, b.id); continue; }
       if (b.passive) { assert.ok(!b.skills.length && !b.ranged && b.poison, b.id); continue; }
@@ -2636,6 +2636,40 @@ describe('최종 보스 사신', () => {
     }
     const charge = BOSSES.find((b) => b.id === 'reaper').skills.find((s) => s.kind === 'charge');
     assert.ok(charge.fixed && charge.dmg === 100);
+  });
+
+  test('하드 70스테이지에는 일반 보스 대신 전설의 화룡 하나, 화염 숨결은 앞쪽 부채꼴만 정해진 피해 + 화상(기절 없음)이고 정해진 피해의 불길 장판을 남긴다', () => {
+    const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'], startStage: 70, rules: { difficulty: 'hard' } });
+    assert.deepEqual(bossIds(d), ['dragon']);
+    for (const difficulty of ['normal', 'easy']) assert.ok(!bossIds(makeFlat({ startStage: 70, rules: { difficulty } }).d).includes('dragon'), difficulty);
+    const rng = makeRng(3);
+    for (let i = 0; i < 300; i++) assert.ok(!pickBosses(3, rng, [], { difficulty: 'hard' }).includes('dragon'));
+    // p1은 용 앞 8 m(노린다), p2는 용 뒤 12 m(부채꼴 밖)
+    const S = d.internals.S, zs = d.internals.zombies;
+    S.queue.length = 0;
+    const Z = bossAt(d, 'dragon', [0, 0, 8], 'breath');
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    Z.speed = 0;
+    pos.p1 = [0, 0, 0]; pos.p2 = [0, 0, 20];
+    for (const id of ['p1', 'p2']) { const p = P(id); p.hp = p.maxHp = 1e5; p.shield = 0; p.invulnUntil = 0; }
+    const ev = [];
+    let acted = false;
+    for (let i = 0; i < Math.ceil(4000 / STEP); i++) {
+      ev.push(...step(d));
+      if (Z.skill && Z.skill.phase === 'act') acted = true;
+      if (acted && !Z.skill) break;
+    }
+    assert.ok(acted, '숨결을 뿜었다');
+    const breath = Z.boss.skills.find((s) => s.kind === 'breath');
+    const loss = 1e5 - P('p1').hp;
+    assert.ok(loss >= breath.dmg * 6, `앞쪽 피해 ${loss}`);
+    assert.equal(P('p2').hp, 1e5, '뒤쪽은 맞지 않는다');
+    assert.ok(ev.some((e) => e.type === 'burn' && e.id === 'p1'), '화상');
+    assert.ok(!ev.some((e) => e.type === 'stun'), '숨결은 기절시키지 않는다');
+    const fire = d.internals.hazards.filter((h) => h.kindName === 'fire');
+    assert.ok(fire.length >= 3, `불길 장판 ${fire.length}`);
+    assert.ok(fire.every((h) => h.dps === breath.pool.dps), '불길 피해는 스테이지 배율 없이 정해져 있다');
   });
 });
 
