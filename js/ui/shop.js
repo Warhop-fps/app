@@ -5,12 +5,15 @@
  *          포인트는 계정이 바뀔 때마다 바로 갱신한다. 이벤트: shop:back, shop:preview { id }, ui:sound { name:'purchase' }.
  *          카드는 다시 만들지 않고 고쳐서 키보드 포커스를 잃지 않는다.
  *          캐릭터 탭: 초상(ui.setAvatarArt로 받은 그림, 없으면 아이콘)·구매·장착. 초상은 탭을 처음 열 때 그린다.
+ *          이모트 탭의 '보기'는 소리와 함께 내 캐릭터가 그 동작을 하는 미리 보기 무대(ui.setEmoteStage)를 화면 오른쪽 아래에 띄운다.
  *          서버가 캐릭터를 모르면(account.avatarShop) 구매 버튼을 끄고 안내한다. props.tab은 show로 열 때만 따른다.
  *          코인 탭(account.online, 서버가 켜져 있을 때만): 잔액, 테스트 결제 충전 상품, 구매 내역과 환불. 이모트·캐릭터 카드에는 "코인으로 사기"가 붙는다.
+ *          캐릭터 카드: 등급 표시(정예·특수·코인 전용)와 전투 분석 장비 한 줄. 코인 전용 캐릭터는 포인트 값·구매 버튼 대신 코인 값과 코인 구매 버튼만 보이고,
+ *          코인을 쓸 수 없으면(오프라인·닉네임 미등록·코인 꺼짐·서버가 아직 모름) 꺼진 버튼 대신 이유 한 줄을 보인다.
  *          포털 제출본(platform.noPay: CrazyGames·itch.io)은 코인 탭·코인 단추를 만들지 않고, 코인 전용 물건(coinOnly)은 가진 것만 보인다.
  */
 import { h, btn, fmtPoints, setText } from './dom.js';
-import { avatarArtEl, barMeters, makeScreen, normWeapon, pointsBadge } from './parts.js';
+import { avatarArtEl, avatarPerkText, avatarTierBadge, barMeters, makeScreen, normWeapon, pointsBadge } from './parts.js';
 import { uiIcon, weaponGlyph } from './icons.js';
 import { onlineState, orderStatusText, paintNote } from './online.js';
 import { DEFAULT_LOADOUT, PREMIUM_PRICE } from '../weapons/defs.js';
@@ -40,6 +43,24 @@ const CHECKING_NOTE = t('shop.av.checking');
 export const NOT_READY_NOTE = t('shop.notReady');
 /** 계정이 지금 팔 수 있는 물건인가. canSell이 없는 옛 계정 대역은 판다고 본다 */
 const sellable = (a, id) => typeof a.canSell !== 'function' || a.canSell(id);
+/** 코인으로 팔아도 되는 물건인가(서버가 아는 물건). canSellForCoins가 없는 옛 계정 대역은 판다고 본다 */
+const coinSellable = (a, id) => typeof a.canSellForCoins !== 'function' || a.canSellForCoins(id);
+
+/**
+ * 코인 전용 캐릭터를 지금 코인으로 살 수 있는가, 없으면 왜인가.
+ * o = { portal, online(account.online.state | null), registered, listed(서버가 아는 물건) }
+ * → 'ok' | 'portal'(외부 결제를 못 여는 플랫폼) | 'off'(서버·코인 꺼짐) | 'nick'(닉네임 미등록) | 'soon'(서버가 아직 모름)
+ */
+export function coinOnlyState(o) {
+  const s = o && o.online;
+  if (o && o.portal) return 'portal';
+  if (!s || s.status !== 'ready' || !s.coinsEnabled) return 'off';
+  if (!o.registered) return 'nick';
+  if (!o.listed) return 'soon';
+  return 'ok';
+}
+/** coinOnlyState → 카드에 적을 이유 한 줄('ok'는 없음) */
+const COIN_ONLY_NOTE = Object.freeze({ portal: t('shop.av.coinPortal'), off: t('shop.av.coinOff'), nick: t('shop.av.coinNick'), soon: t('shop.av.coinSoon') });
 /** 상점에서 다루는 슬롯과 계정 장비 칸. 기본 수류탄 카드는 장착 중이면 동작이 없고, 연막탄·섬광탄을 장착했을 때만 '장착'이 보인다. */
 const SLOT_KEYS = { 1: 'primary', 2: 'secondary', 3: 'melee', 4: 'grenade' };
 /** 큰 탭 → 선 아이콘 이름 */
@@ -104,13 +125,18 @@ export function createShop(ctx) {
     if (!card.coinBtn) return;
     const s = onlineState(ctx);
     const price = coinPriceFor(card.id);
-    const show = !owned && price != null && !!s && s.status === 'ready' && s.coinsEnabled && registered();
+    const show = !owned && price != null && !!s && s.status === 'ready' && s.coinsEnabled && registered() && coinSellable(ctx.account, card.id);
     card.coinBtn.hidden = !show;
     if (!show) return;
     const short = s.coins == null ? price : Math.max(0, price - s.coins);
     setText(card.coinBtn, t('shop.coin.buy', { n: count(price) }));
     card.coinBtn.disabled = !!s.busy || short > 0;
     card.coinBtn.title = short > 0 ? t('shop.coin.short', { n: count(short) }) : '';
+  }
+
+  /** 코인 전용 캐릭터 카드: 지금 코인으로 살 수 있는가(coinOnlyState) */
+  function coinOnlyNow(card) {
+    return coinOnlyState({ portal: platform.isPortal || !card.coinBtn, online: onlineState(ctx), registered: registered(), listed: coinSellable(ctx.account, card.id) });
   }
 
   async function buyWithCoins(card) {
@@ -301,13 +327,51 @@ export function createShop(ctx) {
       h('p', { class: 'sk-lo-tagline', text: t('shop.emo.wheelTip') })),
     h('div', { class: 'sk-emo-slots', role: 'radiogroup', 'aria-label': t('shop.emo.slots') }, ...chips.map((c) => c.el)));
 
+  // ---------- 이모트 미리 보기 무대: 내 캐릭터가 그 이모트를 하는 모습(ui.setEmoteStage가 그린다). 화면 오른쪽 아래에 떠 있다 ----------
+  const stageCanvas = h('canvas', { class: 'sk-emo-stage-view', width: 240, height: 320, 'aria-hidden': 'true' });
+  const stageName = h('span', { class: 'sk-emo-stage-name' });
+  const stageBox = h('aside', { class: 'sk-emo-stage sk-steel', hidden: true, 'aria-label': t('shop.emo.stage') },
+    h('header', { class: 'sk-emo-stage-head' }, h('span', { class: 'sk-emo-stage-title', text: t('shop.emo.stage') }), stageName,
+      h('button', { type: 'button', class: 'sk-emo-stage-close', 'aria-label': t('shop.emo.stageClose'), title: t('shop.emo.stageClose'), text: '×', onclick: () => stopStage() })),
+    stageCanvas);
+  const stage = { emote: null, t: 0, until: 0, last: 0, raf: 0 };
+  /** 반복형은 두 주기쯤, 한 번형은 끝까지 보여 준 뒤 선 자세로 돌아와 멈춘다 */
+  function playStage(e) {
+    if (typeof ctx.emoteStage !== 'function' || typeof requestAnimationFrame !== 'function') return;
+    stage.emote = e;
+    stage.t = 0;
+    stage.until = e.loop ? Math.max(6, (16 * 60) / (e.bpm || 120)) : (e.duration || 2.5) + 0.3;
+    setText(stageName, loc(e, 'name'));
+    stageBox.hidden = false;
+    if (!stage.raf) { stage.last = performance.now(); stage.raf = requestAnimationFrame(stageFrame); }
+  }
+  function stageFrame(now) {
+    stage.raf = 0;
+    // 고정 위치 요소라 offsetParent로는 보이는지 알 수 없다. 화면(상점)이 닫혔는지는 screen.visible로 본다
+    if (!stage.emote || stageBox.hidden || !stageBox.isConnected || !screen.visible || typeof ctx.emoteStage !== 'function') { stopStage(); return; }
+    // 한 장마다 GPU에서 그림을 읽어 오므로 초당 30장까지만 그린다(메뉴가 버벅이지 않게)
+    if (now - stage.last < 30) { stage.raf = requestAnimationFrame(stageFrame); return; }
+    const dt = Math.min(0.1, Math.max(0, (now - stage.last) / 1000));
+    stage.last = now;
+    stage.t += dt;
+    const on = stage.t < stage.until;
+    ctx.emoteStage(stageCanvas, ctx.account ? ctx.account.avatar : null, artTeam, on ? stage.emote.code : 0, dt);
+    if (stage.t < stage.until + 0.5) stage.raf = requestAnimationFrame(stageFrame);   // 끝나면 선 자세로 돌아온 그림에서 멈춘다
+  }
+  function stopStage() {
+    if (stage.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(stage.raf);
+    stage.raf = 0;
+    stage.emote = null;
+    stageBox.hidden = true;
+  }
+
   function buildEmoteCard(e) {
     const state = h('span', { class: 'sk-shop-state' });
     const need = h('p', { class: 'sk-shop-need' });
     const action = h('button', { type: 'button', class: 'sk-btn sk-shop-action', onclick: () => actEmote(card) });
     const coinBtn = coinButton(() => card);
     const preview = h('button', { type: 'button', class: 'sk-btn sk-btn--ghost sk-emo-preview', title: t('shop.emo.previewTip', { name: loc(e, 'name') }),
-      onclick: () => { ctx.emit('shop:preview', { id: e.id }); say(t('shop.emo.previewing', { name: loc(e, 'name') })); } }, uiIcon('play'), t('shop.emo.listen'));
+      onclick: () => { ctx.emit('shop:preview', { id: e.id }); playStage(e); say(t('shop.emo.previewing', { name: loc(e, 'name') })); } }, uiIcon('play'), t('shop.emo.listen'));
     const articleEl = h('article', { class: 'sk-shop-card sk-steel sk-emo-card', 'aria-label': loc(e, 'name') },
       h('header', { class: 'sk-shop-head' },
         h('span', { class: 'sk-lo-ico', text: e.icon, 'aria-hidden': 'true' }),
@@ -404,28 +468,68 @@ export function createShop(ctx) {
     const need = h('p', { class: 'sk-shop-need' });
     const action = h('button', { type: 'button', class: 'sk-btn sk-shop-action', onclick: () => actAvatar(card) });
     const coinBtn = coinButton(() => card);
-    const articleEl = h('article', { class: 'sk-shop-card sk-steel sk-av-card', 'aria-label': loc(a, 'name'), 'data-avatar': a.id },
+    const perk = avatarPerkText(a);
+    // 코인 전용: 코인을 쓸 수 없을 때 꺼진 버튼 대신 보이는 이유 한 줄
+    const coinNote = a.coinOnly ? h('p', { class: 'sk-av-coinnote', role: 'status', hidden: true }) : null;
+    const articleEl = h('article', { class: 'sk-shop-card sk-steel sk-av-card' + (a.coinOnly ? ' is-coinonly' : ''), 'aria-label': loc(a, 'name'), 'data-avatar': a.id, 'data-tier': a.tier || 'standard' },
       art.el,
       h('div', { class: 'sk-av-body' },
         h('header', { class: 'sk-shop-head' },
           h('div', { class: 'sk-shop-names' },
             h('h3', { class: 'sk-shop-name', text: loc(a, 'name') },
-              a.price ? null : h('span', { class: 'sk-emo-free', text: t('shop.free') })),
-            h('p', { class: 'sk-lo-tagline', text: loc(a, 'desc') })),
+              a.price ? null : h('span', { class: 'sk-emo-free', text: t('shop.free') }),
+              avatarTierBadge(a)),
+            h('p', { class: 'sk-lo-tagline', text: loc(a, 'desc') }),
+            perk ? h('p', { class: 'sk-av-perk', text: perk }) : null),
           state),
-        h('footer', { class: 'sk-shop-foot' }, need, action, coinBtn)));
-    const card = { id: a.id, a, art, el: articleEl, state, need, action, coinBtn };
+        h('footer', { class: 'sk-shop-foot' }, need, coinNote, action, coinBtn)));
+    const card = { id: a.id, a, art, el: articleEl, state, need, action, coinBtn, coinNote, coinOnly: !!a.coinOnly };
     return card;
   }
 
   /** 캐릭터 구매를 열었는가. 계정이 모르면(옛 계정 대역) 연 것으로 본다 */
   const avatarShopState = () => (ctx.account && typeof ctx.account.avatarShop === 'string' ? ctx.account.avatarShop : 'open');
 
+  /**
+   * 코인 전용 캐릭터 카드(아직 사지 않았을 때): 포인트 값·포인트 구매 버튼이 없다. 값 칸에는 코인 값, 구매는 "코인으로 사기" 하나(강조 버튼).
+   * 코인을 쓸 수 없으면 버튼을 감추고 이유 한 줄(coinNote)을 보인다. 산 뒤에는 다른 카드처럼 장착 버튼이 보인다(paintAvatarCard)
+   */
+  function paintCoinOnlyCard(card) {
+    const s = onlineState(ctx);
+    const price = coinPriceFor(card.id);
+    const why = coinOnlyNow(card);
+    const ok = why === 'ok' && price != null;
+    const short = ok ? (s.coins == null ? price : Math.max(0, price - s.coins)) : 0;
+    card.el.classList.toggle('is-owned', false);
+    card.el.classList.toggle('is-equipped', false);
+    setText(card.state, price != null ? t('shop.coin.n', { n: count(price) }) : t('shop.av.tier.premium'));
+    setText(card.need, short > 0 ? t('shop.coin.short', { n: count(short) }) : '');
+    card.action.hidden = true;
+    card.action.disabled = true;
+    setText(card.action, t('shop.soon'));
+    setText(card.coinNote, ok ? '' : COIN_ONLY_NOTE[why] || COIN_ONLY_NOTE.off);
+    card.coinNote.hidden = ok;
+    if (!card.coinBtn) return;
+    card.coinBtn.hidden = !ok;
+    card.coinBtn.classList.toggle('sk-btn--primary', ok && !short);
+    card.coinBtn.classList.toggle('sk-btn--ghost', !(ok && !short));
+    if (!ok) return;
+    setText(card.coinBtn, t('shop.coin.buy', { n: count(price) }));
+    card.coinBtn.disabled = !!s.busy || short > 0;
+    card.coinBtn.title = short > 0 ? t('shop.coin.short', { n: count(short) }) : '';
+  }
+
   function paintAvatarCard(card, now, drawArt, open) {
     const a = ctx.account;
     const owned = a.isOwned(card.id);
     card.el.hidden = !shownInShop(card.a, { noPay: platform.noPay, owned });
     const equipped = owned && now === card.id;
+    if (card.coinOnly && !owned) {
+      paintCoinOnlyCard(card);
+      if (drawArt) card.art.paint(ctx.avatarArt, artTeam);
+      return;
+    }
+    if (card.coinOnly) { card.action.hidden = false; card.coinNote.hidden = true; }
     const closed = !owned && (!open || !sellable(a, card.id));   // 서버가 캐릭터를 알기 전에는 사지 못한다(장착은 된다)
     const short = owned || closed ? 0 : Math.max(0, (card.a.price || 0) - a.profile.points);
     card.el.classList.toggle('is-owned', owned);
@@ -452,6 +556,8 @@ export function createShop(ctx) {
         say(t('shop.shortPts', { p: fmtPoints((card.a.price || 0) - r.points) }));
       } else if (r.reason === 'closed') {
         say(CLOSED_NOTE);
+      } else if (r.reason === 'coinOnly') {
+        say(t('shop.av.coinOnly'));
       } else {
         say(t('shop.av.cantBuy'));
       }
@@ -603,6 +709,7 @@ export function createShop(ctx) {
     paintAll();
   }
 
-  const screen = makeScreen(el, { render, onShow: () => backBtn.focus({ preventScroll: true }) });
+  el.append(stageBox);
+  const screen = makeScreen(el, { render, onShow: () => backBtn.focus({ preventScroll: true }), onHide: stopStage, onDispose: stopStage });
   return screen;
 }

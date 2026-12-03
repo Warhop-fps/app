@@ -105,6 +105,7 @@ export function createUI(rootEl, options = {}) {
     mapData: null, // 맵 id → 원본 맵 데이터(미니맵 약도). 브라우저는 받는 대로 채워진다(maps/store.js)
     secretCounts: null, // 맵 id → 비밀 스팟 수(맵 데이터를 받기 전에도 안다)
     avatarArt: null, // (캐릭터 id, 팀) → 초상 그림 주소 | null (ui.setAvatarArt)
+    emoteStage: null, // (canvas, 캐릭터 id, 팀, 이모트 번호, dt) → 그렸으면 true (ui.setEmoteStage). 상점 이모트 미리 보기
     prep: null, // 경기 준비물 받기(game/prep.js). 대기실 준비 버튼이 진행률을 보이고 다 받으면 눌린다
     later(fn, ms) {
       const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
@@ -304,6 +305,8 @@ export function createUI(rootEl, options = {}) {
       banner: (opts) => hud.banner(opts),
       /** 연속 킬 그림과 글자 { id: 'double'~'hexa'|'legend', title, sub } */
       multiKill: (opts) => hud.multiKill(opts),
+      /** 전투 분석 장비(캐릭터 특전): 맞힌·조준한 적의 남은 체력과 입힌 피해. null이면 조준 표시를 지운다(ui/hud.js enemyIntel) */
+      enemyIntel: (o) => hud.enemyIntel(o),
       reset: () => hud.reset(),
     },
     killfeed: {
@@ -366,6 +369,12 @@ export function createUI(rootEl, options = {}) {
     setPrep(prep) {
       ctx.prep = prep && typeof prep.need === 'function' ? prep : null;
       if (screens.room.visible) screens.room.update();
+      return api;
+    },
+
+    /** 이모트 미리 보기 공급자: fn(canvas, 캐릭터 id, 팀, 이모트 번호, dt초) → 그렸으면 true. 없으면 상점은 소리만 들려준다 */
+    setEmoteStage(fn) {
+      ctx.emoteStage = typeof fn === 'function' ? fn : null;
       return api;
     },
 

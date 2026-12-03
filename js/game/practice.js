@@ -794,7 +794,8 @@ export function createPractice({ ctx, world, ui }) {
       }
       if (ev.attacker === me.id && ev.victim !== me.id) {
         if (ev.halfShot) myHalfShots++;
-        world.feedbackDamage({ amount: ev.amount, head: !!ev.head, kill: ev.hp <= 0, half: !!ev.halfShot, back: !!ev.back, incoming: false });
+        // victimId·hp·maxHp: 전투 분석 장비(캐릭터 특전)의 적 체력 표시가 쓴다(World가 내 캐릭터를 보고 켠다)
+        world.feedbackDamage({ amount: ev.amount, head: !!ev.head, kill: ev.hp <= 0, half: !!ev.halfShot, back: !!ev.back, incoming: false, victimId: ev.victim, hp: ev.hp, maxHp: match.rules.hp, part: ev.part });
       }
     }
     /** 배틀로얄 구급상자: match 'heal' → 체력 */
@@ -1147,7 +1148,7 @@ export function createPractice({ ctx, world, ui }) {
       for (const ev of evs) botWeaponEvent(b, ev);
       if (b.alive) {
         const held = a.getWeapon();
-        world.setActorState(b.id, { pos: b.body.pos, yaw: b.yaw, pitch: b.pitch, alive: true, moving: hs > 0.3, walking: !!c.walk, crouch: b.crouch, emote: b.emote, onGround: b.body.onGround, hp: b.hp, slot: held.slot, weaponId: held.id });
+        world.setActorState(b.id, { pos: b.body.pos, yaw: b.yaw, pitch: b.pitch, alive: true, moving: hs > 0.3, walking: !!c.walk, crouch: b.crouch, emote: b.emote, onGround: b.body.onGround, hp: b.hp, maxHp: match.rules.hp, slot: held.slot, weaponId: held.id });
       }
     }
 

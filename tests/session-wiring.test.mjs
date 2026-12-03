@@ -569,6 +569,14 @@ describe('세션 연결', () => {
     assert.equal(b.world.last('feedbackDamage')[0].amount, 70);
     assert.equal(b.world.last('feedbackDamage')[0].half, false);
     assert.equal(b.world.last('feedbackDamage')[0].incoming, false);
+    // 전투 분석 장비(캐릭터 특전)가 쓰는 값: 맞은 사람·남은 체력·최대 체력·부위. 액터 상태에도 체력이 실린다
+    assert.deepEqual(
+      (({ victimId, hp, maxHp, part }) => ({ victimId, hp, maxHp, part }))(b.world.last('feedbackDamage')[0]),
+      { victimId: 'a', hp: 30, maxHp: 100, part: 'body' });
+    env.frames();
+    assert.equal(b.world.last('setActorState')[0], 'a');
+    assert.equal(b.world.last('setActorState')[1].hp, 30);
+    assert.equal(b.world.last('setActorState')[1].maxHp, 100);
 
     // 두 번째 발로 끝낸다
     await env.run(1000);

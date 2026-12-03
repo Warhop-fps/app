@@ -3,6 +3,7 @@
  * Author: Minkyu Jung
  * Purpose: 게임 화면의 공용 무대(연습장·멀티 공통). 오디오·이펙트·뷰모델·로컬 무기·수류탄·HUD를 core에 잇고, 사격·칼 판정을 주장 이벤트로 내보낸다.
  *          규칙(클래식·칼전·스나전)에 맞는 무기만 쥐어 주고, 발판·포털·비밀 스팟 연출과 표시 전용 물리 소품도 여기서 붙인다.
+ *          캐릭터 특전인 전투 분석 장비(맞힌·조준한 적의 남은 체력과 입힌 피해 표시)도 여기서 HUD에 잇는다.
  */
 /**
  * Warhop — World: 게임 화면의 공용 무대 (연습장·멀티 공통). 계약: ./WORLD_API.md
@@ -29,7 +30,7 @@ import { createTacticalFx } from '../fx/tactical-fx.js';
 import { createSmokeField, flashIntensity, flashBlindSec, throwableOf } from '../weapons/tactical.js';
 import { relativeAngle } from '../ui/dom.js';
 import { droppedGunMesh } from '../engine/avatars.js';
-import { avatarIdOf } from '../core/avatar-defs.js';
+import { avatarIdOf, avatarHasIntel } from '../core/avatar-defs.js';
 import { DEFAULT_RULESET, normalizeRuleset, rulesetOf, pickableWeapons, isWeaponAllowed, shotTargets } from './modes.js';
 import { createDrops, DROP_RADIUS, DROP_MAX, SUPPLY_KINDS } from './drops.js';
 import { normalizeMission, placeMission } from './mission.js';
@@ -50,6 +51,9 @@ const STEEL_MATS = new Set(['steel', 'rust', 'deck', 'tank', 'pipe', 'container_
 const SPECTATE_DELAY_MS = 1600;
 // 개인전 즉시 부활: 부활까지 이보다 적게 남으면 안내를 숨기고 E를 받지 않는다(방장은 500 ms 미만이면 거절, match.QUICK_RESPAWN_MIN_LEFT_MS)
 const QUICK_HIDE_MS = 700;
+// 전투 분석 장비(캐릭터 특전, docs/BALANCE.md): 크로스헤어가 가리킨 적의 체력을 이 거리(m) 안에서, 이 간격(ms)으로 읽는다
+const INTEL_RANGE = 60;
+const INTEL_AIM_MS = 100;
 const QUICK_RETRY_MS = 1500;                     // 요청한 뒤 방장 답(내 spawn)을 기다리는 동안 다시 보내지 않는 시간
 const LOCK_HINT = t('game.world.lockHint');
 // 배틀로얄: 맵의 보급품(100곳 넘게)과 탈락자가 떨어뜨린 총을 모두 둔다 · 쓸 수 있는 칸(투척은 주운 것만)
@@ -333,6 +337,7 @@ function buildWorld(ctx, opts) {
   const multiKill = createMultiKill();            // 내 연속 킬(5초 안에 이어진 처치 수). 시계는 clock
   const scheduled = [];                           // { at, name, opts, tag }
   let heartbeatAt = 0, grenadeSeq = 0, shotSeq = 0;
+  let intelAimAt = 0, intelAimKey = '';          // 전투 분석 장비: 다음 조준 검사 시각 · 지금 HUD에 조준 표시로 넘겨 둔 액터
   const secretsNoAccount = new Set();             // 계정 모듈이 없을 때 이번 실행에서 찾은 비밀 스팟
   let loadingEl = null, loadingText = null;
   const tmpV = new THREE.Vector3();
@@ -829,6 +834,7 @@ function buildWorld(ctx, opts) {
     syncQuickTouch(false);
     multiKill.reset();
     mode = 'team';
+    avatars.setVoxel(false);
     local.loadout = null;
     setRuleset(DEFAULT_RULESET);
     player.setFrozen(false);
@@ -860,6 +866,7 @@ function buildWorld(ctx, opts) {
     scheduled.length = 0;
     multiKill.reset();
     spec.id = null; spec.name = '';
+    intelAimKey = '';                            // hud.reset이 전투 분석 표시도 지운다
     if (ui) {
       ui.hud.reset(); ui.hide('scoreboard'); scoreboardOpen = false;
       if (uiPaused && !ui.isVisible('pause')) uiPaused = false;   // 다른 화면이 일시정지 메뉴를 닫은 채 새 판을 시작한다
@@ -966,6 +973,7 @@ function buildWorld(ctx, opts) {
   function setMode(m) {
     mode = m === 'ffa' || m === 'bomb' || m === 'zombie' ? m : 'team';
     avatars.setLocalTeam(mode === 'ffa' ? null : local.team);
+    avatars.setVoxel(mode === 'zombie');           // 좀비 모드: 대원이 상자로 쌓은 블록 모양이 되어 블록 좀비와 어울린다
     for (const a of actors.values()) refreshAvatar(a);
     horde.setActive(mode === 'zombie' && active);
     return mode;
@@ -1999,7 +2007,7 @@ function buildWorld(ctx, opts) {
     const team = o.team === 'owner' || o.team === 'charterer' ? o.team : mode === 'ffa' ? null : 'charterer';
     let a = actors.get(id);
     if (!a) {
-      a = { id, name: String(o.name || id), team, kind: o.kind === 'bot' ? 'bot' : 'remote', alive: true, state: null, step: 0, last: null, protectUntil: 0, slot: null, weaponId: null, avatar: avatarIdOf(o.avatar) };
+      a = { id, name: String(o.name || id), team, kind: o.kind === 'bot' ? 'bot' : 'remote', alive: true, state: null, step: 0, last: null, protectUntil: 0, slot: null, weaponId: null, avatar: avatarIdOf(o.avatar), hp: null, maxHp: PLAYER.HP };
       actors.set(id, a);
     } else {
       if (o.name) a.name = String(o.name);
@@ -2041,6 +2049,9 @@ function buildWorld(ctx, opts) {
     if (!a) return;
     if (s.avatar !== undefined && avatarIdOf(s.avatar) !== a.avatar) { a.avatar = avatarIdOf(s.avatar); refreshAvatar(a); }   // 캐릭터(모르는 id는 기본)
     noteActorWeapon(a, s.weaponId, s.slot);
+    // 남은 체력·최대 체력(경기 규칙의 hp): 전투 분석 장비의 조준 표시가 읽는다. 숫자가 아니면 앞의 값을 둔다
+    if (s.hp != null && Number.isFinite(+s.hp)) a.hp = Math.max(0, +s.hp);
+    if (s.maxHp != null && +s.maxHp > 0 && Number.isFinite(+s.maxHp)) a.maxHp = +s.maxHp;
     const p = arr3(s.pos);
     const alive = s.alive !== false;
     const crouch = !!s.crouch;
@@ -2088,6 +2099,7 @@ function buildWorld(ctx, opts) {
     const a = actors.get(String(id));
     if (!a) return;
     a.alive = false;
+    a.hp = 0;
     stopSound(a.emoteSnd); a.emoteSnd = null; a.emote = 0;
     let dir = null;
     if (info && info.dir) { const d = info.dir; dir = [num(d[0]), num(d[d.length === 3 ? 2 : 1])]; }
@@ -2164,8 +2176,10 @@ function buildWorld(ctx, opts) {
   /* ---------- 피드백 · 라운드 ---------- */
   /**
    * 내가 맞았거나(incoming, attackerPos) 내가 맞힌 결과의 표시.
-   * 맞힌 쪽: { amount, head, kill, half, back }. half(= match의 halfShot, 이 이름도 받는다)면 저격 반샷이다.
+   * 맞힌 쪽: { amount, head, kill, half, back, victimId?, hp?, maxHp?, part? }. half(= match의 halfShot, 이 이름도 받는다)면 저격 반샷이다.
    * back이면 등 뒤에서 맞힌 백샷: 크로스헤어 아래에 '백샷!'을 한 줄 더 띄운다(헤드샷·반샷 글자와 함께 두 줄까지). 소리·피해는 그대로다
+   * victimId와 hp(맞은 뒤 남은 체력)를 같이 주면, 내 캐릭터가 전투 분석 장비를 쓸 때 hud.enemyIntel로 적 체력과 입힌 피해를 보인다.
+   * maxHp는 경기 규칙의 체력(없으면 setActorState로 받은 값, 그것도 없으면 100). part는 받아만 둔다(표시는 head·half로 한다).
    */
   function feedbackDamage(o = {}) {
     if (!o) return;
@@ -2183,10 +2197,50 @@ function buildWorld(ctx, opts) {
       if (half) ui.hud.callout(t('game.world.halfShot', { amount: Math.round(num(o.amount)) }), 'half');
       else if (head) ui.hud.callout(t('game.world.headshot'), 'head');
       if (o.back) ui.hud.callout(t(kill ? 'game.world.backshotKill' : 'game.world.backshot'), 'back');
+      intelFeedback(o, head, half, kill);
     }
     // half_shot은 hit_marker 대신 난다. 반샷으로 끝낸 킬은 킬 소리와 겹친다
     play(kill ? 'kill' : head ? 'headshot' : half ? 'half_shot' : 'hit_marker');
     if (half && kill) play('half_shot');
+  }
+
+  /* ---------- 전투 분석 장비(캐릭터 특전) ---------- */
+  /** 내 캐릭터가 전투 분석 장비를 쓰는가. 좀비 물량 막기는 제 피해 숫자가 따로 있어 끈다 */
+  function intelOn() {
+    return mode !== 'zombie' && avatarHasIntel(ctx.account ? ctx.account.avatar : null);
+  }
+  /** 그 액터가 적인가: 개인전은 나 말고 모두, 팀 경기는 다른 팀만. 모르는 액터(방금 나간 사람)는 적으로 본다 */
+  function intelEnemy(a) {
+    return !a || mode === 'ffa' || !local.team || a.team !== local.team;
+  }
+  /** 내가 맞힌 결과 → hud.enemyIntel. 표시만 한다: 값은 경기가 모든 화면에 보내는 피해 이벤트(남은 체력 포함)에서 온다 */
+  function intelFeedback(o, head, half, kill) {
+    if (o.victimId == null || o.hp == null || !Number.isFinite(+o.hp) || typeof ui.hud.enemyIntel !== 'function' || !intelOn()) return;
+    const key = String(o.victimId);
+    const a = actors.get(key);
+    if (key === local.id || !intelEnemy(a)) return;
+    ui.hud.enemyIntel({ key, hp: +o.hp, maxHp: num(o.maxHp, 0) > 0 ? +o.maxHp : a ? a.maxHp : PLAYER.HP, amount: num(o.amount), head, half, kill });
+  }
+  /**
+   * 조준 표시: 크로스헤어가 가리킨 적의 남은 체력을 흐린 막대로 보인다(초당 10번만 검사).
+   * 사격과 같은 길(traceShot + shotTargets)로 보므로 벽 뒤와 아군은 잡히지 않고, 연막 너머와 INTEL_RANGE 밖도 보지 않는다.
+   * 가리킨 적이 없어지면 null을 한 번 보내 지운다(맞힌 표시는 HUD가 제 시간까지 둔다)
+   */
+  function intelAimFrame(alive) {
+    const now = performance.now();
+    if (now < intelAimAt) return;
+    intelAimAt = now + INTEL_AIM_MS;
+    if (typeof ui.hud.enemyIntel !== 'function') return;
+    let v = null;
+    if (alive && !emoteLocal && thirdAmount() < 0.01 && intelOn()) {
+      const eye = player.getEye();
+      const hit = traceShot(map.world, eye, player.getAimDir(), INTEL_RANGE, shotTargets(targets(), mode, local.team));
+      const a = hit.kind === 'player' ? actors.get(String(hit.id)) : null;
+      if (a && a.alive && a.hp > 0 && intelEnemy(a) && !smoke.blocks(eye, hit.point, clock)) v = { key: a.id, hp: a.hp, maxHp: a.maxHp, passive: true };
+    }
+    if (!v && !intelAimKey) return;
+    intelAimKey = v ? v.key : '';
+    ui.hud.enemyIntel(v);
   }
 
   /**
@@ -2515,6 +2569,7 @@ function buildWorld(ctx, opts) {
     p.swap = prompt ? { seconds: swap.free ? 0 : swapLeft(), weaponName: held ? held.short || held.name : '', note: swap.props.note || '' } : null;
     p.spectate = !alive && local.spawned ? spec.name : '';
     ui.hud.set(p);
+    intelAimFrame(alive);
     ui.hud.minimapFrame(alive ? player.state.pos : null, player.state.yaw, actors.values(), avatars, local.team, mode, mode === 'zombie' ? horde : null);
   }
 

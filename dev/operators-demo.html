@@ -2,7 +2,7 @@
 <!--
   Date: 06NOV2026
   Author: Minkyu Jung
-  Purpose: 대원 7명 × 두 팀을 한 줄로 세워 이동·앉기·조준·칼·반동·재장전·투척·쓰러짐·이모트를 돌려 보는 개발용 페이지. 히트박스 선과 초상도 같이 본다.
+  Purpose: 모든 대원 × 두 팀을 한 줄로 세워 이동·앉기·조준·칼·반동·재장전·투척·쓰러짐·이모트를 돌려 보는 개발용 페이지. 히트박스 선과 초상도 같이 본다.
 -->
 <html lang="ko">
 <head>
@@ -29,7 +29,7 @@
     #stats { margin-top: 8px; white-space: pre; font: 11px/1.45 ui-monospace, Consolas, monospace; color: #b9c8d8; }
     #err { color: #ff8a80; white-space: pre-wrap; word-break: break-all; }
     #names { position: fixed; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 0; pointer-events: none; }
-    #portraits { position: fixed; right: 10px; top: 10px; display: none; grid-template-columns: repeat(7, 96px); gap: 4px; padding: 8px; border-radius: 10px; background: rgba(6, 14, 26, .86); }
+    #portraits { position: fixed; right: 10px; top: 10px; display: none; grid-template-columns: repeat(7, 96px); max-height: calc(100% - 36px); overflow: auto; gap: 4px; padding: 8px; border-radius: 10px; background: rgba(6, 14, 26, .86); }
     #portraits img { width: 96px; height: 128px; object-fit: contain; background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.12), transparent 70%); border-radius: 6px; }
   </style>
 </head>
@@ -54,6 +54,9 @@
     import { createRenderer } from '../js/engine/renderer.js';
     import { loadOperators, OperatorBody, OPERATOR_MODEL_URL } from '../js/engine/operator-model.js';
     import { createAvatarPortraits } from '../js/engine/avatars.js';
+    import { VOXEL_KIT, voxelGeometry, voxelGlassesGeometry } from '../js/engine/operator-voxel.js';
+    import { glassesGeometry } from '../js/engine/operator-gear.js';
+    import { createEmoteFx } from '../js/engine/emote-fx.js';
     import { OPERATOR_IDS } from '../js/engine/operator-look.js';
     import { AVATARS } from '../js/core/avatar-defs.js';
     import { HITBOX, HITBOX_CROUCH, EMOTES, TEAM_IDS } from '../js/core/consts.js';
@@ -69,13 +72,13 @@
     R.scene.add(ground);
 
     const tpl = await loadOperators().catch((e) => { showErr(e); throw e; });
-    // 한 줄: 블루 7명, 레드 7명(대원 순서 같음). 모두 카메라(+Z 쪽)를 본다
+    // 한 줄: 블루 대원들, 레드 대원들(대원 순서 같음). 모두 카메라(+Z 쪽)를 본다
     const SPACING = 0.95;
     const bodies = [];
     TEAM_IDS.forEach((team, row) => {
       OPERATOR_IDS.forEach((id, i) => {
         const b = new OperatorBody(tpl, id, team);
-        b.root.position.set((row * OPERATOR_IDS.length + i - 6.5) * SPACING + (row ? 0.4 : -0.4), 0, 0);
+        b.root.position.set((row * OPERATOR_IDS.length + i - (OPERATOR_IDS.length - 0.5)) * SPACING + (row ? 0.4 : -0.4), 0, 0);
         b.root.rotation.y = Math.PI;
         R.scene.add(b.root);
         bodies.push({ b, id, team });
@@ -103,7 +106,14 @@
       hitGroups.push({ stand, crouch });
     }
 
-    const state = { mode: 'idle', emote: 0, pitch: 0, crouch: 0, crouchTarget: 0, hit: false, paused: false, spin: false };
+    // 이모트 효과 입자(게임에서는 engine/avatars.js가 같은 일을 한다)
+    const fx = createEmoteFx(R.scene);
+    const drainFx = (dt) => {
+      for (const { b } of bodies) { if (b.root.visible) for (const e of b.fxOut) fx.burst(e.kind, e.pos, e.n); b.fxOut.length = 0; }
+      fx.update(dt);
+    };
+
+    const state = { mode: 'idle', emote: 0, pitch: 0, crouch: 0, crouchTarget: 0, hit: false, paused: false, spin: false, voxel: false };
     const MODES = {
       idle: { mx: 0, mz: 0 }, walk: { mx: 0, mz: -1.8 }, run: { mx: 0, mz: -5.2 }, back: { mx: 0, mz: 4 },
       left: { mx: -4.5, mz: 0 }, right: { mx: 4.5, mz: 0 }, diag: { mx: 3.4, mz: -3.4 },
@@ -128,17 +138,22 @@
     btn($('views'), '히트박스', (e) => { api.hitbox(!state.hit); e.classList.toggle('on', state.hit); });
     btn($('views'), '초상', (e) => { const p = $('portraits'); p.style.display = p.style.display === 'grid' ? 'none' : 'grid'; e.classList.toggle('on', p.style.display === 'grid'); });
     btn($('views'), '멈춤', (e) => { state.paused = !state.paused; e.classList.toggle('on', state.paused); });
+    btn($('views'), '블록(좀비)', (e) => { api.voxel(!state.voxel); e.classList.toggle('on', state.voxel); });
     const all = (fn) => bodies.forEach(({ b }, i) => fn(b, i));
 
     // 초상(상점과 같은 함수)
     const portraits = createAvatarPortraits(R.three);
     await portraits.ready;
+    const portraitImgs = [];
     for (const team of TEAM_IDS) for (const id of OPERATOR_IDS) {
       const img = document.createElement('img');
       img.title = id + ' · ' + team;
       img.src = portraits.get(id, team) || '';
       $('portraits').append(img);
+      portraitImgs.push({ img, id, team });
     }
+    // 덧칠 무늬가 늦게 오면 그 초상을 다시 그린다(게임 상점과 같은 흐름)
+    portraits.onChange(() => { for (const p of portraitImgs) p.img.src = portraits.get(p.id, p.team) || ''; });
 
     // 통계: 대원별 삼각형 수, 그리기 호출, 모델 파일 크기
     const size = await fetch(OPERATOR_MODEL_URL).then((r) => r.arrayBuffer()).then((b) => b.byteLength).catch(() => 0);
@@ -161,6 +176,7 @@
       state.crouch += Math.sign(state.crouchTarget - state.crouch) * Math.min(Math.abs(state.crouchTarget - state.crouch), dt / 0.12);
       const ck = state.crouch * state.crouch * (3 - 2 * state.crouch);
       if (!state.paused) for (const { b } of bodies) b.update(dt, { moveX: m.mx, moveZ: m.mz, crouch: ck, pitch: state.pitch, emote: state.emote });
+      if (!state.paused) drainFx(dt);
       hitGroups.forEach((h) => { h.stand.visible = state.hit && ck < 0.5; h.crouch.visible = state.hit && ck >= 0.5; });
       if (state.spin) camA += dt * 0.3;
       placeCamera();
@@ -180,9 +196,49 @@
       pause(on) { state.paused = !!on; },
       camera(a, d, y, t) { camA = a; camD = d; camY = y; if (t) camT = t; },
       portraits(on) { $('portraits').style.display = on ? 'grid' : 'none'; },
+      /** 덧칠 무늬를 기다리는 초상 수(0이면 모든 초상이 받을 수 있는 무늬로 그려졌다) */
+      portraitsPending: () => portraits.pending,
       panel(on) { $('panel').style.display = on ? '' : 'none'; },
-      only(id) { bodies.forEach((x) => { x.b.root.visible = !id || x.id === id; }); },
-      step(sec, n = 1) { for (let i = 0; i < n; i++) for (const { b } of bodies) { const m = MODES[state.mode]; b.update(sec, { moveX: m.mx, moveZ: m.mz, crouch: state.crouch, pitch: state.pitch, emote: state.emote }); } },
+      only(id, team) { bodies.forEach((x) => { x.b.root.visible = (!id || x.id === id) && (!team || x.team === team); }); },
+      /** 그 대원이 선 자리 [x, y, z](없으면 null) */
+      posOf(id, team) { const x = bodies.find((o) => o.id === id && (!team || o.team === team)); return x ? x.b.root.position.toArray() : null; },
+      /** 한 팀 줄의 가운데 x */
+      rowCenter(team) { const xs = bodies.filter((o) => o.team === team).map((o) => o.b.root.position.x); return (Math.min(...xs) + Math.max(...xs)) / 2; },
+      fov(deg) { R.camera.fov = deg; R.camera.updateProjectionMatrix(); },
+      heldKey(key) { all((b) => b.setHeldKey(key)); },
+      ids: OPERATOR_IDS, teams: TEAM_IDS, renderInfo: () => ({ calls: R.three.info.render.calls, triangles: R.three.info.render.triangles }),
+      trianglesOf: (id) => (state.voxel ? voxelGeometry(tpl, id, 'owner') : tpl.geometry(id, 'owner')).userData.triangles,
+      /** 좀비 모드의 블록 대원 켜기·끄기(게임의 avatars.setVoxel과 같은 OperatorBody.setVoxel) */
+      voxel(on) { state.voxel = !!on; all((b) => { b.setVoxel(state.voxel ? VOXEL_KIT : null); if (b.glasses) b.glasses.geometry = state.voxel ? voxelGlassesGeometry() : glassesGeometry(); }); },
+      /** 좀비 증강 AI 안경(게임의 avatars.js fitGlasses처럼 블록 머리면 블록 얼굴에 맞춘 모양) */
+      glasses(on) { all((b) => { b.setAiGlasses(!!on); if (b.glasses) b.glasses.geometry = state.voxel ? voxelGlassesGeometry() : glassesGeometry(); }); },
+      /** 지금 몸이 블록 대원인 대원 수 */
+      voxelCount: () => bodies.filter(({ b }) => b.mesh.geometry.userData.voxel === true).length,
+      step(sec, n = 1) { for (let i = 0; i < n; i++) { for (const { b } of bodies) { const m = MODES[state.mode]; b.update(sec, { moveX: m.mx, moveZ: m.mz, crouch: state.crouch, pitch: state.pitch, emote: state.emote }); } drainFx(sec); } },
+      fx,
+      /**
+       * 동작 필름: 지금 카메라로 len초 동안의 동작을 n컷으로 나눠 한 화면(4칸 × 2줄)에 모아 그린다. 화면 가운데 세로 띠만 잘라 넣는다.
+       * 멈춤 상태에서 부른다(시간은 step으로만 흐른다). 지우려면 strip(0)
+       */
+      strip(n, len, lead = 0.2) {
+        let c = document.getElementById('strip');
+        if (!n) { if (c) c.remove(); return; }
+        if (!c) { c = document.createElement('canvas'); c.id = 'strip'; c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:20'; document.body.append(c); }
+        c.width = innerWidth; c.height = innerHeight;
+        const g = c.getContext('2d'), src = R.three.domElement;
+        g.fillStyle = '#0b1624'; g.fillRect(0, 0, c.width, c.height);
+        const cols = Math.ceil(n / 2), cw = c.width / cols, ch = c.height / 2;
+        const sw = src.height * (cw / ch), sx = (src.width - sw) / 2;
+        let at = 0;
+        for (let k = 0; k < n; k++) {
+          const want = lead + (len * (k + 0.35)) / n;
+          api.step((want - at) / 16, 16);
+          at = want;
+          placeCamera(); R.update(0); R.render();
+          g.drawImage(src, sx, 0, sw, src.height, (k % cols) * cw, Math.floor(k / cols) * ch, cw, ch);
+          g.fillStyle = '#e8eef5'; g.font = '12px monospace'; g.fillText(want.toFixed(2) + 's', (k % cols) * cw + 6, Math.floor(k / cols) * ch + 16);
+        }
+      },
       bodies, tpl, ready: true
     };
     api.mode('idle');

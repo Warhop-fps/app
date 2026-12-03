@@ -7,6 +7,7 @@
 /*
  *   gearOf(kit, colors) → [[뼈 이름, BufferGeometry(position·normal·color, 색 = 정점색)], ...]
  *   heldGeometry(key) → 손 소켓 기준 무기 지오메트리(소켓 원점 = 오른손 손바닥 쥐는 점, -Z = 총구, +Y = 위)
+ *   propGeometry(id, team) → 이모트 소품('flag' 깃발 · 'binoculars' 쌍안경) 지오메트리. 놓는 법은 engine/operator-model.js poseProp
  *   glassesGeometry() → 좀비 증강 AI 안경(Head 뼈 기준이 아니라 아바타 공간. 붙이는 쪽이 뼈 공간으로 옮긴다)
  *   HEAD_CENTER, HEAD_ORIGIN: 머리 장비 기준점(아바타 공간)
  *
@@ -15,115 +16,18 @@
  * 팔 장비는 바인드 자세(T자, 팔이 ±X로 뻗음)에서 만든다. 오른팔 위팔 중심선: y 1.388, z -0.05, x 0.147~0.321.
  */
 import * as THREE from 'three';
+import { TAU, FX, paint, glow, gloss, metal, weave, colored, box, merge, place, rbox, group, cyl, cylX, cylZ, shell, ball, flipped, aimGeo, rod, mix, tube, lathe, sheet, wrapX, wrapY } from './operator-prims.js';
+import { makeEliteKits } from './operator-kits.js';
+import { teamLookOf } from './operator-look.js';
 
-const TAU = Math.PI * 2;
+export { merge };
 
 /** 머리 중심(히트박스 머리 구 1.62 근처)과 머리 장비 기준점 */
 export const HEAD_CENTER = Object.freeze([0, 1.632, -0.058]);
 export const HEAD_ORIGIN = Object.freeze([0, 1.512, -0.058]);
 
-/* ---------------- 정점색 지오메트리 도우미 ---------------- */
-
-function colored(geo, hex) {
-  const c = new THREE.Color(hex);
-  const n = geo.attributes.position.count;
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
-  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  return geo;
-}
-function box(w, h, d, x, y, z, hex) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.translate(x, y, z);
-  return colored(g, hex);
-}
-/** 정점색 지오메트리 여러 개 → 색인 지오메트리 하나(원본은 버린다) */
-export function merge(geos) {
-  let vc = 0, ic = 0;
-  for (const g of geos) { vc += g.attributes.position.count; ic += g.index ? g.index.count : g.attributes.position.count; }
-  const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3), col = new Float32Array(vc * 3), idx = new Uint32Array(ic);
-  let vo = 0, io = 0;
-  for (const g of geos) {
-    const n = g.attributes.position.count;
-    pos.set(g.attributes.position.array, vo * 3);
-    nor.set(g.attributes.normal.array, vo * 3);
-    col.set(g.attributes.color.array, vo * 3);
-    if (g.index) for (let i = 0; i < g.index.count; i++) idx[io++] = g.index.getX(i) + vo;
-    else for (let i = 0; i < n; i++) idx[io++] = i + vo;
-    vo += n;
-    g.dispose();
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  out.setIndex(new THREE.BufferAttribute(vc < 65536 ? new Uint16Array(idx) : idx, 1));
-  out.computeBoundingSphere();
-  return out;
-}
-const place = (g, x, y, z, rx = 0, ry = 0, rz = 0) => {
-  g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
-  return g;
-};
-/** 돌린 상자: (x,y,z)에 놓고 자기 중심으로 rx·ry·rz만큼 돌린다 */
-const rbox = (w, h, d, x, y, z, rx, ry, rz, hex) => place(box(w, h, d, 0, 0, 0, hex), x, y, z, rx, ry, rz);
-/** 부품 묶음을 한 덩어리로 놓는다(묶음 원점 기준 회전) */
-const group = (parts, x, y, z, rx = 0, ry = 0, rz = 0) => place(merge(parts), x, y, z, rx, ry, rz);
-/** 세운 원기둥. t0·tl로 일부만 두르면 그 사이가 트인다(0 = 뒤 +Z, π = 앞 -Z) */
-function cyl(rTop, rBot, h, seg, x, y, z, hex, open = false, t0 = 0, tl = TAU) {
-  const g = new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, open, t0, tl);
-  g.translate(x, y, z);
-  return colored(g, hex);
-}
-/** 좌우(X축)로 누운 원기둥 */
-function cylX(r, len, seg, x, y, z, hex) {
-  const g = new THREE.CylinderGeometry(r, r, len, seg);
-  g.rotateZ(Math.PI / 2);
-  g.translate(x, y, z);
-  return colored(g, hex);
-}
-/** 앞뒤(Z축)로 누운 원기둥 */
-function cylZ(r, len, seg, x, y, z, hex) {
-  const g = new THREE.CylinderGeometry(r, r, len, seg);
-  g.rotateX(Math.PI / 2);
-  g.translate(x, y, z);
-  return colored(g, hex);
-}
-/** 구의 일부(φ: 0 = 왼쪽 -X, π/2 = 뒤, π = 오른쪽, 3π/2 = 앞 / θ: 0 = 꼭대기)를 늘리고 옮긴다 */
-function shell(r, ws, hs, p0, pl, t0, tl, sx, sy, sz, x, y, z, hex) {
-  const g = new THREE.SphereGeometry(r, ws, hs, p0, pl, t0, tl);
-  g.scale(sx, sy, sz);
-  g.translate(x, y, z);
-  return colored(g, hex);
-}
-/** 안쪽 면(감는 순서·법선 뒤집기). 트인 후드 안감처럼 안에서 보이는 면에 쓴다 */
-function flipped(g) {
-  const idx = g.index.array;
-  for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
-  const n = g.attributes.normal.array;
-  for (let i = 0; i < n.length; i++) n[i] = -n[i];
-  return g;
-}
-/** 지오메트리의 -Z를 D로, -Y를 E로 돌려 pos에 놓는다 */
-function aimGeo(geo, pos, D, E) {
-  const d = new THREE.Vector3(D[0], D[1], D[2]).normalize();
-  const e = new THREE.Vector3(E[0], E[1], E[2]);
-  e.addScaledVector(d, -e.dot(d)).normalize();
-  const z = d.clone().negate(), y = e.clone().negate(), x = new THREE.Vector3().crossVectors(y, z);
-  geo.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z).setPosition(pos[0], pos[1], pos[2]));
-  return geo;
-}
-/** a에서 b까지 이어진 가는 막대(안테나·마이크 대). X축과 나란한 막대에는 쓰지 말 것 */
-function rod(a, b, t, hex) {
-  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const len = Math.hypot(d[0], d[1], d[2]);
-  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  return aimGeo(box(t, t, len, 0, 0, 0, hex), mid, d, [1, 0, 0]);
-}
 /** 예전 목 피벗 좌표로 만든 머리 장비를 새 머리 자리로 옮긴다 */
 const atHead = (geos) => geos.map((g) => g.translate(HEAD_ORIGIN[0], HEAD_ORIGIN[1], HEAD_ORIGIN[2]));
-/** 색을 섞는다(k = 0이면 a, 1이면 b) */
-const mix = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k).getHex();
 
 /* ---------------- 모든 대원 공통: 팀 강조(완장·어깨 패치·소매 끝·허벅지·허리띠·가슴·등 표식·무릎 줄) ----------------
  * 팀은 어두운 팀 색 전투복(GLB 'Swat' 재질 = uniform)과 밝은 표식으로 읽힌다(보이는 면적 10~18%, PRODUCT_PLAN.md 4.3. 잰 값 10.2~11.5%).
@@ -133,23 +37,6 @@ const mix = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k).getHex()
  *                       허벅지(y 0.86) x ±0.105·z -0.048, 좌우 0.053·앞뒤 0.092 / 허리(y 0.96) z -0.0525, 좌우 0.14·앞뒤 0.11.
  */
 const ARM_Y = 1.387, ARM_Z = -0.05, ARM_RY = 0.058, ARM_RZ = 0.055, PROUD = 0.012;
-/**
- * X축(T자 팔)을 감싸는 얇은 띠. 단면은 타원(ry 위아래, rz 앞뒤). t0·tl로 일부만 두르면 휜 판이 된다(t0 = 3π/2 근처가 T자 위 = 팔을 내리면 바깥)
- */
-function wrapX(cx, cy, cz, ry, rz, len, hex, t0 = 0, tl = TAU) {
-  const g = new THREE.CylinderGeometry(1, 1, len, 18, 1, true, t0, tl);
-  g.rotateZ(-Math.PI / 2);   // 높이 축 Y → X. 원래 x = sinθ → -y, z = cosθ
-  g.scale(1, ry, rz);
-  g.translate(cx, cy, cz);
-  return colored(g, hex);
-}
-/** Y축(머리)을 감싸는 얇은 띠. rx 좌우, rz 앞뒤. t0·tl로 일부만 두른다(0 = 뒤 +Z, π = 앞 -Z) */
-function wrapY(cx, cy, cz, rx, rz, h, hex, t0 = 0, tl = TAU) {
-  const g = new THREE.CylinderGeometry(1, 1, h, 24, 1, true, t0, tl);
-  g.scale(rx, 1, rz);
-  g.translate(cx, cy, cz);
-  return colored(g, hex);
-}
 function teamMarks(c, { chest = true, back = true, chestZ = -0.19, backZ = 0.06 } = {}) {
   const out = [];
   const ry = ARM_RY + PROUD, rz = ARM_RZ + PROUD;
@@ -177,17 +64,17 @@ function teamMarks(c, { chest = true, back = true, chestZ = -0.19, backZ = 0.06 
 /* ---------------- 대원별 장비 ---------------- */
 
 // 정찰병
-const HOOD_IN = 0x262b25, GOGGLE = 0x1e2124, AMBER = 0xd9932e, BINO = 0x232628, LENS_DK = 0x5d7a8c;
+const HOOD_IN = 0x262b25, GOGGLE = 0x1e2124, AMBER = gloss(0xd9932e), BINO = 0x232628, LENS_DK = gloss(0x5d7a8c);
 // 공병
-const MUFF = 0x2b2e33, LAMP = 0x6f757c, LAMP_LENS = 0xfff1b8, WRENCH = 0x9aa3ad, REFLECT = 0xc9cfd4;
+const MUFF = 0x2b2e33, LAMP = 0x6f757c, LAMP_LENS = glow(0xfff1b8), WRENCH = metal(0x9aa3ad), REFLECT = metal(0xc9cfd4);
 // 통신병
-const HEADSET = 0x1f2226, MIC = 0x2b2f33, ANTENNA = 0x161819, KNOB = 0x8c9196, LED = 0x6ef08a;
+const HEADSET = 0x1f2226, MIC = 0x2b2f33, ANTENNA = 0x161819, KNOB = metal(0x8c9196), LED = glow(0x6ef08a);
 // 사막 레인저
-const SHADES = 0x14171a, SCARF = 0xcdb68b, SCARF_DK = 0x8e714a, CANTEEN = 0x5c6650, CANTEEN_DK = 0x2e332a;
+const SHADES = gloss(0x14171a), SCARF = weave(0xcdb68b), SCARF_DK = weave(0x8e714a), CANTEEN = 0x5c6650, CANTEEN_DK = 0x2e332a;
 // 야간 작전병
-const BUMP = 0x2b2e32, BUMP_DK = 0x1b1d20, NVG = 0x2c3035, NVG_LENS = 0x63ff8f;
+const BUMP = 0x2b2e32, BUMP_DK = 0x1b1d20, NVG = 0x2c3035, NVG_LENS = glow(0x63ff8f);
 // 중장갑병
-const VISOR = 0x1a2833, VISOR_HI = 0x4f8fb8;
+const VISOR = gloss(0x1a2833), VISOR_HI = gloss(0x4f8fb8);
 
 /** 올려 둔 야간 투시경(앞 -Z = 대물렌즈) */
 function nvgParts() {
@@ -324,7 +211,7 @@ const KITS = Object.freeze({
 
   // 중장갑병: 머리를 감싼 헬멧(가리개·팀 색 볏), 가슴·등판, 어깨 장갑(위팔), 무릎 판
   heavy: (c) => {
-    const plate = c.gear, dark = c.gearDark, light = mix(c.gear, '#ffffff', 0.12);
+    const plate = metal(c.gear), dark = metal(c.gearDark), light = metal(mix(c.gear, '#ffffff', 0.12));
     const pads = [1, -1].map((s) => [s > 0 ? 'UpperArmR' : 'UpperArmL', merge([
       rbox(0.17, 0.07, 0.17, s * 0.2, 1.47, -0.05, 0, 0, -s * 0.12, plate),     // 어깨 장갑(T자에서 위팔 위)
       rbox(0.172, 0.014, 0.172, s * 0.2, 1.51, -0.05, 0, 0, -s * 0.12, c.accent),
@@ -351,17 +238,20 @@ const KITS = Object.freeze({
       ...shinGuards(dark),
       ...teamMarks(c, { chest: false, backZ: 0.112 })
     ];
-  }
+  },
+
+  // 정예·특수·코인 전용 대원 7명(engine/operator-kits.js)
+  ...makeEliteKits({ teamMarks, atHead, shinGuards })
 });
 
 export const GEAR_KITS = Object.freeze(Object.keys(KITS));
 
-/** 장비 묶음 → [[뼈 이름, 지오메트리], ...]. colors = { uniform, accent, strobe(적외선 표시등, 밝은 팀 색), gear } (hex 숫자) */
-export function gearOf(kit, colors) {
+/** 장비 묶음 → [[뼈 이름, 지오메트리], ...]. colors = { uniform, accent, strobe(적외선 표시등, 밝은 팀 색), gear } (hex 숫자), look = 대원 모양(operator-look.js) */
+export function gearOf(kit, colors, look = null) {
   const make = KITS[kit];
   if (!make) throw new Error('모르는 장비 묶음: ' + kit); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
   const c = { ...colors, gearDark: mix(colors.gear, '#000000', 0.35) };
-  return make(c);
+  return make(c, look);
 }
 
 /* ---------------- 손에 드는 무기(손 소켓 기준) ----------------
@@ -369,13 +259,26 @@ export function gearOf(kit, colors) {
  */
 const GUN = 0x2c3034, HELMET_DK = 0x24262a, STEEL = 0xc9d2da, STEEL_DK = 0x6f7884, WRAP = 0x4a1525, BRASS = 0x8f7038;
 
-/** 기본 소지 무기(총 원점 기준, 총구 = -Z). 손잡이 = (0, -0.1, -0.05) */
+/**
+ * 기본 소지 무기(총 원점 기준, 총구 = -Z). 손잡이 = (0, -0.1, -0.05).
+ * 무기 담당의 3인칭 모형(setHeld)이 없을 때와 상점 초상·바닥에 떨어진 총에 쓴다. 특정 총을 닮지 않은 일반 소총 모양이다:
+ * 몸통, 총열 덮개, 총열과 소염기, 기울어진 탄창, 손잡이, 개머리판, 윗레일과 조준기.
+ */
 function gunGeo() {
+  const DK = 0x1b1e21, POLY = 0x3a4046;
   return merge([
-    box(0.06, 0.09, 0.62, 0, 0, -0.18, GUN),
-    box(0.05, 0.14, 0.06, 0, -0.1, -0.05, GUN),
-    box(0.04, 0.05, 0.2, 0, 0.065, -0.2, 0x3e4448),
-    box(0.05, 0.1, 0.16, 0, -0.03, 0.18, 0x5a4632)
+    box(0.05, 0.075, 0.3, 0, 0, -0.05, GUN),                                  // 몸통
+    box(0.046, 0.06, 0.24, 0, 0.002, -0.31, POLY),                            // 총열 덮개
+    cylZ(0.012, 0.16, 8, 0, 0.008, -0.5, metal(0x24272a)),                    // 총열
+    cylZ(0.017, 0.05, 8, 0, 0.008, -0.595, DK),                               // 소염기
+    rbox(0.04, 0.13, 0.05, 0, -0.096, -0.04, 0.26, 0, 0, DK),                 // 손잡이
+    rbox(0.036, 0.16, 0.06, 0, -0.108, -0.165, -0.2, 0, 0, POLY),             // 탄창
+    box(0.038, 0.066, 0.2, 0, -0.006, 0.2, GUN),                              // 개머리판
+    box(0.044, 0.112, 0.035, 0, -0.022, 0.305, DK),                           // 어깨받이
+    box(0.034, 0.02, 0.22, 0, 0.047, -0.07, DK, 0),                           // 윗레일
+    box(0.03, 0.042, 0.066, 0, 0.078, -0.05, DK),                             // 조준기
+    cylZ(0.013, 0.004, 8, 0, 0.082, -0.085, gloss(0x6a2b2b)),                 // 조준기 렌즈
+    box(0.012, 0.03, 0.012, 0, 0.052, -0.41, DK, 0)                           // 가늠쇠
   ]);
 }
 /** 저폴리 칼날(원점 = 밑동, -Z = 칼끝, +Y = 등, -Y = 날). 면마다 정점을 따로 둬 각이 살아 있다 */
@@ -513,6 +416,41 @@ let droppedGeo = null;
 export function droppedGunGeometry() {
   if (!droppedGeo) droppedGeo = gunGeo();
   return droppedGeo;
+}
+
+/* ---------------- 이모트 소품 ----------------
+ * 이모트 동안만 손에 들린다(engine/emoteanim.js의 prop, 놓는 쪽은 operator-model.js poseProp). 팀 색이 들어가는 소품은 팀마다 따로 만든다.
+ */
+const PROPS = {
+  // 깃발: 원점 = 깃대 아래 끝, +Y = 깃대. 깃대 1.75 m, 위쪽에 팀 색 깃발(바람에 휜 모양으로 굳혀 둔다)
+  flag: (T) => {
+    const wave = (u) => [0, -0.12 * (u + 0.5) * (u + 0.5), 0.07 * Math.sin((u + 0.5) * 7.5) * (u + 0.5)];
+    const cloth = (y, hex) => place(sheet(0.66, 0.2, 8, 2, wave, weave(hex)), 0.344, y, 0, 0, 0, 0);
+    return merge([
+      cyl(0.014, 0.016, 1.75, 8, 0, 0.875, 0, 0x4a3b2c),
+      ball(0.026, 0.03, 0.026, 0, 1.77, 0, metal(0xc9a24b), 8, 6),
+      cyl(0.02, 0.02, 0.03, 8, 0, 0.015, 0, metal(0x8c9196)),
+      cloth(1.62, T.accent), cloth(1.42, mix(T.accent, '#ffffff', 0.42)),
+      box(0.012, 0.42, 0.012, 0.016, 1.52, 0, 0x1f2226, 0)
+    ]);
+  },
+  // 쌍안경: 원점 = 가운데, -Z = 대물렌즈(앞)
+  binoculars: () => merge([
+    cylZ(0.03, 0.05, 10, -0.034, 0, -0.04, 0x4b5257), cylZ(0.03, 0.05, 10, 0.034, 0, -0.04, 0x4b5257),
+    cylZ(0.022, 0.07, 10, -0.034, 0, 0.02, 0x5d656b), cylZ(0.022, 0.07, 10, 0.034, 0, 0.02, 0x5d656b),
+    cylZ(0.026, 0.006, 10, -0.034, 0, -0.067, gloss(0x4f7f9c)), cylZ(0.026, 0.006, 10, 0.034, 0, -0.067, gloss(0x4f7f9c)),
+    box(0.04, 0.022, 0.04, 0, 0.006, 0.0, 0x1b1d20), cylZ(0.008, 0.03, 6, 0, 0.022, 0.0, metal(0x8c9196))
+  ])
+};
+export const PROP_IDS = Object.freeze(Object.keys(PROPS));
+const propCache = new Map();
+/** 이모트 소품 지오메트리(소품 × 팀마다 한 번 만들어 나눠 쓴다. 지우지 말 것). 모르는 소품은 null */
+export function propGeometry(id, team) {
+  if (!PROPS[id]) return null;
+  const T = teamLookOf(team);
+  const key = id + ':' + T.accent;
+  if (!propCache.has(key)) propCache.set(key, PROPS[id](T));
+  return propCache.get(key);
 }
 
 let glassesGeo = null;

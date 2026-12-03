@@ -1,13 +1,13 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 마이페이지 = 요원 기록부(OPERATOR FILE). 닉네임 변경, 포인트, 전적, 장비 3칸(상점과 같은 무기 그림, 없으면 선 아이콘), 캐릭터(초상·가진 캐릭터 고르기), 찾은 비밀 스팟,
- *          도감 탭(기본)은 만난 좀비·보스·특성을, 기록 탭은 전적과 계정 관리를 보여 준다.
+ * Purpose: 마이페이지 = 요원 기록부(OPERATOR FILE). 닉네임 변경, 포인트, 전적, 장비 3칸(상점과 같은 무기 그림, 없으면 선 아이콘), 캐릭터(초상·등급 표시·전투 분석 장비 한 줄·가진 캐릭터 고르기), 찾은 비밀 스팟,
+ *          도감 탭(기본)은 만난 좀비·보스·특성을(ui/codex.js), 기록 탭은 전적과 계정 관리(이 기기의 데이터 초기화, 두 번 확인)를 보여 준다.
  *          계정 연결 칸(account.online): 구글·카카오 계정 잇기, 다른 닉네임에 연결된 계정으로 이 기기를 바꿀지 묻기, 이 기기에서 로그아웃(두 번 확인).
  *          이벤트: mypage:back, mypage:shop { tab? }. 계정이 바뀌면 index.js가 다시 그린다.
  */
 import { h, btn, setText, fmtPlayTime } from './dom.js';
-import { avatarArtEl, createChoiceRow, makeScreen, pointsBadge } from './parts.js';
+import { avatarArtEl, avatarPerkText, createChoiceRow, makeScreen, paintAvatarTier, pointsBadge } from './parts.js';
 import { createCodexPanel } from './codex.js';
 import { uiIcon, weaponGlyph } from './icons.js';
 import { createNicknameField } from './nickname.js';
@@ -104,6 +104,9 @@ export function createMyPage(ctx) {
   // ---------- 캐릭터 ----------
   const avArt = avatarArtEl(AVATARS[0], 'sk-av-art--my');
   const avName = h('b', { class: 'sk-my-avname' });
+  // 등급 표시(정예·특수·코인 전용)와 전투 분석 장비 한 줄: 지금 캐릭터에 있을 때만 보인다(상점 카드와 같은 글자)
+  const avTier = h('span', { class: 'sk-av-tier', hidden: true });
+  const avPerk = h('p', { class: 'sk-av-perk', hidden: true });
   const avDesc = h('p', { class: 'sk-my-avdesc' });
   const avRow = createChoiceRow({
     label: t('account.pickAvatar'), cls: 'sk-my-avchoices',
@@ -115,7 +118,11 @@ export function createMyPage(ctx) {
     const a = account();
     const now = avatarById(a.loadout && a.loadout.avatar) || avatarById(DEFAULT_AVATAR);
     setText(avName, loc(now, 'name'));
+    paintAvatarTier(avTier, now);
     setText(avDesc, loc(now, 'desc'));
+    const perk = avatarPerkText(now);
+    setText(avPerk, perk);
+    avPerk.hidden = !perk;
     avArt.paint(ctx.avatarArt, TEAM_IDS[0], now);
     avRow.set(AVATARS.filter((x) => a.isOwned(x.id)).map((x) => ({ id: x.id, label: loc(x, 'name'), title: loc(x, 'name') })), now.id);
   }
@@ -292,7 +299,7 @@ export function createMyPage(ctx) {
           h('section', { class: 'sk-panel sk-steel sk-my-avatar' },
             h('div', { class: 'sk-my-panelhead' },
               h('h2', { class: 'sk-panel-title' }, uiIcon('helmet'), t('account.panelAvatar')), avShopBtn),
-            h('div', { class: 'sk-my-avnow' }, avArt.el, h('div', { class: 'sk-my-avtext' }, avName, avDesc)),
+            h('div', { class: 'sk-my-avnow' }, avArt.el, h('div', { class: 'sk-my-avtext' }, h('div', { class: 'sk-my-avhead' }, avName, avTier), avDesc, avPerk)),
             avRow.el)),
         h('div', { class: 'sk-my-col' },
           linkPanel,

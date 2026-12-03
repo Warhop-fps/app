@@ -40,12 +40,16 @@ ARCHITECTURE.md가 우선하며, 이 문서는 그 위의 구현 계약이다.
 | `js/core/settings.js` | `createSettings(bus)` → `{ get, set, all, reset }`, `DEFAULT_SETTINGS` |
 | `js/engine/physics.js` | `createWorld, solidToCollider, makeBox, rectSubtract, rampHeight, moveCharacter, raycastWorld, raycastPlayers, traceShot, lineOfSight, sphereSweep, getGroundY, findFloor, overlapsCapsule, canStand` |
 | `js/engine/interp.js` | `SnapshotBuffer`, `lerpAngle`, `wrapAngle` |
-| `js/engine/emoteanim.js` | 이모트 키프레임·FK·IK(순수): `sampleEmote, emoteLength, fk, plantY, solveArm, makePose, lerpPose, TRACKS, NEUTRAL, RIG` (16절) |
+| `js/engine/emoteanim.js` | 이모트 키프레임·FK·IK(순수): `sampleEmote, emoteLength, emoteEvents, emoteProp, fk, plantY, solveArm, makePose, lerpPose, TRACKS, EASES, NEUTRAL, RIG` (16절) |
 | `js/engine/renderer.js` | `createRenderer({ container, settings, bus })` |
 | `js/engine/materials.js` | `getMaterial(name), getGroundMaterial, getTexture, matScale, matColor, hasMat, setWaterColor, MAT_INFO, MAT_NAMES` |
 | `js/engine/input.js` | `createInput({ element, bus, settings })` |
 | `js/engine/player.js` | `createLocalPlayer({ bus, input, camera, getWorld })`, `createPlayerState(init)` |
 | `js/engine/avatars.js` | `createAvatars({ scene, camera, delay })` |
+| `js/engine/operator-model.js` | 대원 모델(avatars가 쓴다): `loadOperators()`, `operatorsReady()`, `OperatorBody`(뼈대 몸, 대원 재질, 이모트 소품·효과 사건 `fxOut`), `HAND_SHAPE_IDS` |
+| `js/engine/operator-look.js` · `operator-build.js` | 대원 모양 표(`OPERATOR_LOOK`, 색·체형·머리 모양)와 체형 보정(`BUILDS`, `morphPoint`, `morphPositions`). 순수 데이터·계산이라 node에서 테스트한다 |
+| `js/engine/operator-prims.js` · `operator-gear.js` · `operator-kits.js` · `operator-hair.js` | 정점색 도형 도우미(모서리를 깎은 상자 등, 표면 종류 `FX`), 장비 묶음 `gearOf`·든 무기 `heldGeometry`·이모트 소품 `propGeometry`, 정예·특수·코인 전용 대원 장비 묶음, 머리 모양 `hairOf` (내부용, docs/art/CHARACTER_ART.md) |
+| `js/engine/emote-fx.js` | 이모트 효과 입자: `createEmoteFx(scene)` → `{ burst(kind, pos, n), update(dt), count, points, dispose() }`, `FX_KINDS`, `MAX_PARTICLES` |
 | `js/engine/loop.js` | `createLoop({ tickRate, bus })` |
 | `js/engine/geom.js` · `decor.js` | 배치 지오메트리, 장식 모형 (내부용) |
 | `js/engine/sandbox.js` · `devgun.js` · `fallback-ui.js` | 연습장 과녁, 임시 히트스캔 총, 기본 메뉴·HUD (내부용) |
@@ -266,9 +270,10 @@ pixelRatio는 최대 1.5다. 톤매핑은 Neutral이고, 표지판·이름표는
 
 ## 9. avatars (`createAvatars`) — 원격 플레이어
 
-- 오리지널 저폴리 인물 모델이다: 전투복(팀색)에 캐릭터마다 머리 장비·조끼·부착물이 다르다(DESIGN 7절 캐릭터 표, `core/avatar-defs.js`). 메시는 4개(상체+머리, 양다리, 팔+총)이고 모두 정점색 재질 하나를 쓴다.
+- 뼈대 있는 대원 모델이다(16절 아바타): 전투복(팀색)에 캐릭터 14명마다 머리 장비·조끼·부착물이 다르고, 일부는 체형·머리 모양도 다르다(DESIGN 7절 캐릭터 표, `core/avatar-defs.js`, docs/art/CHARACTER_ART.md). 몸은 장비·머리카락까지 뼈대 메시 하나이고 모든 대원이 정점색 재질 하나를 쓴다.
 - `add(id, { name, team, avatar })`, `remove(id)`, `get(id)`, `list()`, `clear()`. `avatar`는 캐릭터 id이고 모르는 값·생략은 기본 캐릭터(`av_trooper`)다.
-- 캐릭터: `get(id).setAvatar(id)`(다시 그림), `get(id).avatarId`. 몸 치수·히트박스는 모든 캐릭터가 같다. 캐릭터 × 팀마다 부품을 한 번 구워 나눠 쓴다.
+- 캐릭터: `get(id).setAvatar(id)`(다시 그림), `get(id).avatarId`. 키·머리 높이·히트박스는 모든 캐릭터가 같다(체형은 겉면만 안쪽으로 당긴다. `engine/operator-build.js`). 캐릭터 × 팀마다 부품을 한 번 구워 나눠 쓴다.
+- `avatars.emoteFx`: 이모트 효과 입자(`engine/emote-fx.js`). 몸이 쌓아 둔 효과 사건(`OperatorBody.fxOut`)을 `update`가 매 프레임 가져가 터뜨린다. 지금 떠 있는 입자 수는 `emoteFx.count`. World가 할 일은 없다.
 - 상점 초상: `createAvatarPortraits(webglRenderer).get(id, team)` → PNG data URL(240×320, 투명 배경) 또는 `null`. 게임 렌더러로 렌더 타깃에 그려 같은 톤 매핑을 직접 입힌다. 캐릭터 × 팀마다 한 번만 그린다.
 - `push(id, t, state)`: 스냅샷을 넣는다. 아바타가 없으면 자동으로 만든다. 지원하는 state 필드는 다음과 같다.
   - `pos, yaw, pitch, alive`
@@ -430,6 +435,10 @@ pixelRatio는 최대 1.5다. 톤매핑은 Neutral이고, 표지판·이름표는
   | 9 | `creamCheese` | 수신호 ✋ | 반복 | 104 | 기본 |
   | 10 | `fromYou` | 쌍안경 정찰 🔭 | 반복 | 84 | 600 P |
   | 11 | `selfie` | 깃발 흔들기 🚩 | 반복 | 92 | 400 P |
+  | 12 | `heartPop` | 하트 날리기 💖 | 반복 | 108 | 500 P |
+  | 13 | `sitDown` | 잠깐 휴식 🧘 | 반복 | 80 | 700 P |
+  | 14 | `airGuitar` | 에어 기타 🎸 | 반복 | 132 | 900 P |
+  | 15 | `shuffle` | 승전 스텝 🕺 | 반복 | 124 | 1,200 P |
 
 - 그 밖의 export:
   - `EMOTE_IDS`
@@ -437,7 +446,7 @@ pixelRatio는 최대 1.5다. 톤매핑은 Neutral이고, 표지판·이름표는
   - `EMOTE_BLEND = 0.15`(초)
   - `emoteByCode(code)`, `emoteById(id|code)`
   - `emoteSlotAt(x, y)`: 칸 번호 0..7 또는 null. UI의 `emoteIndexAt`와 같은 규칙이다.
-- 전송값은 code(1~15, 0 = 없음)이다. protocol 상태 플래그 6~9번 비트에 실린다.
+- 전송값은 code(1~15, 0 = 없음)이다. protocol 상태 플래그 6~9번 비트에 실린다. 4비트라 15번이 끝이고 지금 다 찼다.
 
 ### 입력 — 휠 (`engine/input.js`)
 - **B를 누르고 있는 동안** 휠이 열린다(`input.state.emoteWheel`).
@@ -488,13 +497,17 @@ pixelRatio는 최대 1.5다. 톤매핑은 Neutral이고, 표지판·이름표는
 - 몸은 뼈대 있는 GLB 대원 모델이다(`assets/models/operators/operators.glb`, Quaternius Ultimate Modular Men SWAT, CC0. 출처는 같은 폴더 `LICENSE.md`).
   - `createAvatars`가 부팅 때 받기 시작하고, 맵 로드의 `prewarm`이 다 받기를 기다린다. 받지 못하면 `prewarm`이 이유를 담아 던져 맵 불러오기가 실패로 끝난다(예전 상자 인물로 대신하지 않는다).
   - 대원 × 팀마다 몸·머리 장비·팀 강조 장비를 한 지오메트리로 굽고(위치·뼈 속성은 두 팀이 같이 쓰고 색만 다르다), 아바타마다 뼈대만 복제한다.
-  - 그리기 호출: 몸 1 + 든 무기 1 + 이름표 1(+ AI 안경 1). 대원 1명 삼각형 6,400~7,900개.
+  - 그리기 호출: 몸 1 + 든 무기 1 + 이름표 1(+ AI 안경 1). 대원 1명 삼각형은 장비·머리카락까지 10,000개 이하다(QA 시나리오 `character-art`가 대원마다 잰다. GLB 몸 부품만은 5,444~7,752개).
+  - 대원 재질은 정점색 Lambert 하나에 셰이더 조각을 얹은 것이고, 정점 속성 `fx`(표면 종류)로 천 결·얼룩 무늬·하이라이트·발광을 가른다. 체형(여성·기계)은 굽는 때 위치에 한 번 건다(docs/art/CHARACTER_ART.md 4·5절).
   - 먼 대원·화면 밖 대원은 몸 동작을 2~6 프레임에 한 번 계산한다(위치·히트박스는 매 프레임).
 - 동작: 이동은 모델 클립(Idle·Walk·Run·Run_Back·Run_Left·Run_Right)을 로컬 속도로 섞는다. 상체 조준(pitch), 총 든 두 팔(IK), 앉기(엉덩이 내리기 + 다리 IK, 앉아 걷기), 칼 휘두르기·반동·재장전·투척은 뼈를 직접 돌린다. 쓰러짐은 Death 클립을 맞은 방향으로 돌려 재생하고 끝 자세에서 멈춘다.
   - 매 갱신 뼈를 덮어쓰기 전 자세로 되돌린 뒤 클립을 얹는다: 클립이 움직이는 뼈는 지난 갱신의 클립 자세(mixer.update 직후 적어 둔 값), 나머지는 쉬는 자세. AnimationMixer는 섞은 값이 지난 갱신과 같으면 뼈에 쓰지 않으므로, 쉬는 자세(T자)로 되돌리면 끝에서 멈춘 Death 클립이 T자로 서 있게 된다(예전 버그).
   - `avatar.swing(kind)`·`recoil()`·`reload(sec)`·`throwNade()`. World는 `actorFire`(반동·칼)·`actorGrenade`(투척)·`actorReload`(봇 재장전)에서 부른다.
   - 3인칭 무기는 오른손목 뼈의 소켓에 붙는다(`setHeld(obj)`의 obj도 소켓 기준, 총구 = -Z).
 - 이모트: `emoteanim.js` 포즈(리그 약속)를 뼈 회전으로 옮긴다. 리그에서 손이 머리·다른 손에 닿는 자세는 이 몸 크기에 맞게 손목 목표를 고쳐 IK로 놓는다. 이모트 중에는 총을 등에 멘다.
+  - 손 모양: 포즈의 `shapeR`·`shapeL`(`HAND_SHAPE_IDS` 10가지: `fist`·`grip`·`hold`·`flat`·`open`·`L`·`point`·`peace`·`thumb`·`horns`)대로 손가락을 굽힌다.
+  - 소품: 동작 정의에 `prop`이 있으면(`emoteProp(id)` → `'flag'`·`'binoculars'`·`null`) 몸이 이모트 동안 그 소품을 두 손 위치에 맞춰 든다(`OperatorBody.poseProp`, 그리기 호출 +1).
+  - 효과: 동작 정의의 `fx`가 정한 박을 지나면(`emoteEvents(id, t0, t1)`) 몸이 `OperatorBody.fxOut`에 `{ kind, n, pos:[월드 x,y,z], team }`을 쌓고(최대 16개), `avatars`가 가져가 `emoteFx.burst`로 터뜨린 뒤 비운다. 입자는 모든 대원 것을 점 구름 하나로 그린다(장면 전체에 그리기 호출 +1).
 - 원격 액터:
   - `avatars.push(id, t, { …, emote: 번호 })` → 처음부터 재생한다(반복형은 계속). 0이 되면 0.15초에 걸쳐 총 든 자세로 돌아온다.
   - 번호 대신 id 문자열도 받는다. 죽으면 이모트를 바로 끈다.
@@ -507,6 +520,7 @@ pixelRatio는 최대 1.5다. 톤매핑은 Neutral이고, 표지판·이름표는
   - 손이 머리에 닿는 자세는 손목 목표 + 작은 IK로 구한다(오차 1.5 cm 이하).
   - 발은 자동으로 접지한다.
   - `sampleEmote(id|code, t)` → 포즈, `fk(pose)`, `TRACKS`, `emoteLength(id)`, `NEUTRAL`을 export한다. three를 쓰지 않아 node 테스트가 된다.
+  - 키프레임 사이 흐름은 도착하는 키의 `ease`가 정한다(`EASES`: `smooth` 기본 · `linear` · `out` · `in` · `back` · `snap`). 언제 무엇을 쓰는지는 docs/art/CHARACTER_ART.md 6절.
 
 ### 미리 준비 (첫 이모트·첫 등장 끊김 방지)
 - `ctx.loadMap(id)`은 맵을 만든 뒤 다음 순서로 준비한다. 모두 로딩 화면 뒤에서 일어나서 화면에는 보이지 않는다.

@@ -1971,6 +1971,21 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
 .sk-av-card { flex-direction: row; align-items: stretch; gap: 12px; }
 .sk-av-card .sk-shop-head { flex-wrap: wrap; }
 .sk-av-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 10px; min-width: 0; }
+/* 캐릭터 등급 표시(정예 · 특수 · 코인 전용)와 특전 한 줄(전투 분석 장비). 상점 카드와 마이페이지가 같이 쓴다(js/ui/parts.js) */
+.sk-av-tier {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 2px; font-size: 11px; font-weight: 800; line-height: 1.5; vertical-align: middle; white-space: nowrap;
+  color: var(--sk-owner-hi); background: rgba(63, 140, 255, .14); box-shadow: inset 0 0 0 1px rgba(151, 193, 255, .55);
+}
+.sk-av-tier[hidden] { display: none; }
+.sk-av-tier[data-tier="special"] { color: #d9c7ff; background: rgba(150, 110, 255, .16); box-shadow: inset 0 0 0 1px rgba(190, 165, 255, .6); }
+.sk-av-tier[data-tier="premium"] { color: #241a02; background: linear-gradient(135deg, #ffe08a, #ffbe2e); box-shadow: none; }
+.sk-av-perk { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--sk-accent-lo); font-size: 12px; font-weight: 700; line-height: 1.4; color: var(--sk-accent-hi); }
+.sk-av-perk[hidden] { display: none; }
+/* 코인 전용 캐릭터: 코인을 쓸 수 없을 때 버튼 대신 보이는 이유 한 줄 */
+.sk-av-coinnote { font-size: 12.5px; font-weight: 700; line-height: 1.4; color: var(--sk-muted); }
+.sk-av-coinnote[hidden] { display: none; }
+.sk-av-card.is-coinonly { box-shadow: inset 0 0 0 1px rgba(255, 190, 46, .35); }
+.sk-my-avhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
 .sk-av-art {
   position: relative; flex: none; display: grid; place-items: center; width: 120px; height: 160px; overflow: hidden; border-radius: 2px;
   background: radial-gradient(70% 52% at 50% 74%, var(--sk-av-glow, rgba(232, 163, 61, .2)), transparent 72%), linear-gradient(180deg, #172338, #0a101b);
@@ -2214,6 +2229,49 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
 .sk-callout[data-tone="back"] { color: #b48cff; }   /* 백샷: 헤드샷과 같은 모양, 보라색으로 구별 */
 .sk-callout[data-tone="kill"] { color: var(--sk-text); text-shadow: 0 1px 2px var(--sk-bg0), 0 0 10px var(--sk-bad); }
 .sk-ui.sk-cursor .sk-callouts, .sk-ui.sk-emo-open .sk-callouts, .sk-hud.is-emote .sk-callouts { visibility: hidden; }
+
+/* 전투 분석 장비(hud.enemyIntel, 계산은 js/ui/intel.js): 크로스헤어와 콜아웃 사이의 가는 적 체력 막대 + 남은 체력 + 입힌 피해.
+ * 평소에는 투명하고 js가 .is-on을 붙인다. data-state: hit(맞힘) · kill(처치) · aim(조준만, 흐리게). 적 이름은 적지 않는다.
+ * 막대는 transform만, 방금 깎은 조각(.sk-intel-chip)은 left·width를 한 번 쓰고 흐려진다 */
+.sk-intel {
+  position: absolute; left: 50%; top: calc(50% + 36px); width: 124px; margin-left: -62px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  opacity: 0; transition: opacity .18s linear; contain: layout style;
+}
+.sk-intel.is-on { opacity: 1; }
+.sk-intel.is-on[data-state="aim"] { opacity: .5; }
+.sk-intel-bar {
+  position: relative; align-self: stretch; height: 4px; border-radius: 2px; overflow: hidden;
+  background: rgba(11, 15, 20, .78); box-shadow: 0 0 0 1px var(--sk-well);
+}
+.sk-intel-fill { position: absolute; inset: 0; background: var(--sk-text); transform: scaleX(0); transform-origin: left; transition: transform .12s var(--sk-ease); }
+.sk-intel.is-low .sk-intel-fill { background: var(--sk-bad); }
+.sk-intel-chip { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--sk-accent); opacity: 0; }
+.sk-intel-chip.is-pop { animation: sk-intel-chip .7s ease-out both; }
+.sk-intel[data-tone="head"] .sk-intel-chip { background: color-mix(in srgb, var(--sk-bad) 75%, var(--sk-warn)); }
+.sk-intel[data-state="aim"] .sk-intel-chip { display: none; }
+.sk-intel[data-state="kill"] .sk-intel-bar { box-shadow: 0 0 0 1px rgba(229, 72, 77, .7); }
+.sk-intel-row {
+  flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 100%;
+  white-space: nowrap; font: 800 12px/1 var(--sk-mono); font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px var(--sk-bg0), 0 0 6px var(--sk-bg0);
+}
+.sk-intel-hp { font-weight: 900; color: var(--sk-text); }
+.sk-intel.is-low .sk-intel-hp { color: var(--sk-charterer-hi); }
+.sk-intel[data-state="kill"] .sk-intel-hp { font-family: var(--sk-display); color: var(--sk-text); text-shadow: 0 1px 2px var(--sk-bg0), 0 0 8px var(--sk-bad); }
+.sk-intel-nums { display: inline-flex; align-items: baseline; gap: 6px; }
+.sk-intel-hit { font-weight: 900; color: var(--sk-accent); }
+.sk-intel[data-tone="head"] .sk-intel-hit { color: color-mix(in srgb, var(--sk-bad) 75%, var(--sk-warn)); }
+.sk-intel-total { font-family: var(--sk-font); font-size: 11px; color: var(--sk-muted); }
+.sk-intel-hit:empty, .sk-intel-total:empty { display: none; }
+@keyframes sk-intel-chip { 0% { opacity: 1; } 45% { opacity: 1; } 100% { opacity: 0; } }
+/* 커서 화면·이모트·관전 중에는 감춘다. 보호 표시·설치/해체·구급상자 막대가 같은 자리에 뜨면 그쪽이 먼저다(둘 다 쏘지 않는 동안이다) */
+.sk-ui.sk-cursor .sk-intel, .sk-ui.sk-emo-open .sk-intel, .sk-hud.is-emote .sk-intel, .sk-hud.is-down .sk-intel,
+.sk-protect:not([hidden]) ~ .sk-intel, .sk-bomb-prog:not([hidden]) ~ .sk-intel { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .sk-intel, .sk-intel-fill { transition: none; }
+  .sk-intel-chip.is-pop { animation: none; }
+}
 
 /* 상단 배너: 점수판 아래로 미끄러져 내려왔다가 올라간다 */
 .sk-hud-banner {
@@ -3058,3 +3116,17 @@ html:not(.pc-touch) .sk-slot:not(.is-active) .sk-slot-ico.has-art { opacity: .75
 @media (prefers-reduced-motion: reduce) {
   html:not(.pc-touch) .sk-slots, html:not(.pc-touch) .sk-slots.is-peek { transform: translate(-50%, 0); }
 }
+/* 이모트 미리 보기 무대(상점 이모트 탭의 '보기'): 화면 오른쪽 아래에 떠서 카드를 넘겨 봐도 계속 보인다. 그림은 engine/avatars.js stage가 그린다 */
+.sk-emo-stage {
+  position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 6;
+  width: 176px; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .5), 0 0 0 1px var(--sk-accent);
+}
+.sk-emo-stage[hidden] { display: none; }
+.sk-emo-stage-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sk-emo-stage-title { flex: none; font-size: 10px; font-weight: 800; letter-spacing: .08em; color: var(--sk-muted); }
+.sk-emo-stage-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 800; color: var(--sk-accent-hi); }
+.sk-emo-stage-close { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--sk-muted); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.sk-emo-stage-close:hover, .sk-emo-stage-close:focus-visible { color: var(--sk-text); background: rgba(255, 255, 255, .08); }
+.sk-emo-stage-view { display: block; width: 160px; height: 213px; border-radius: 4px; background: radial-gradient(circle at 50% 38%, rgba(255, 255, 255, .1), transparent 72%), var(--sk-bg0); }
+@media (max-width: 640px) { .sk-emo-stage { width: 136px; } .sk-emo-stage-view { width: 120px; height: 160px; } }

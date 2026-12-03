@@ -132,6 +132,8 @@ export default {
   'hud.half': ['반샷', 'Half'],
   'hud.back': ['백샷', 'Back'],
   'hud.backTitle': ['등 뒤에서 처치', 'Killed from behind'],
+  'hud.intelKill': ['처치', 'Down'],
+  'hud.intelTotal': ['합계 {n}', 'Total {n}'],
   'hud.brGoal': ['최후의 1인까지', 'Be the last one standing'],
   'hud.brAlive': ['생존', 'Alive'],
   'hud.brAliveUnit': ['명', 'left'],

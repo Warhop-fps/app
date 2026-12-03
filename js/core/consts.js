@@ -163,7 +163,11 @@ export const EMOTES = Object.freeze([
   Object.freeze({ code: 8, id: 'cheer', name: '환호 박수', nameEn: 'Cheer', icon: '👏', loop: true, duration: 0, bpm: 128, price: 0, desc: '머리 위에서 박수 치며 깡충', descEn: 'Claps overhead and hops' }),
   Object.freeze({ code: 9, id: 'creamCheese', name: '수신호', nameEn: 'Hand Signals', icon: '✋', loop: true, duration: 0, bpm: 104, price: 0, desc: '정지, 집결, 전진, 엎드려 — 분대 수신호를 차례로 보낸다', descEn: 'Halt, rally, advance, get down — squad signals in sequence' }),
   Object.freeze({ code: 10, id: 'fromYou', name: '쌍안경 정찰', nameEn: 'Binocular Recon', icon: '🔭', loop: true, duration: 0, bpm: 84, price: 600, desc: '쌍안경으로 왼쪽에서 오른쪽까지 훑다가 목표를 가리키고 엄지를 든다', descEn: 'Scans left to right with binoculars, points at the target, thumbs-up' }),
-  Object.freeze({ code: 11, id: 'selfie', name: '깃발 흔들기', nameEn: 'Flag Wave', icon: '🚩', loop: true, duration: 0, bpm: 92, price: 400, desc: '큰 깃발을 머리 위에서 좌우로 흔든 뒤 땅에 꽂고 허리에 손을 얹는다', descEn: 'Waves a big flag overhead, plants it and puts hands on hips' })
+  Object.freeze({ code: 11, id: 'selfie', name: '깃발 흔들기', nameEn: 'Flag Wave', icon: '🚩', loop: true, duration: 0, bpm: 92, price: 400, desc: '큰 깃발을 머리 위에서 좌우로 흔든 뒤 땅에 꽂고 허리에 손을 얹는다', descEn: 'Waves a big flag overhead, plants it and puts hands on hips' }),
+  Object.freeze({ code: 12, id: 'heartPop', name: '하트 날리기', nameEn: 'Heart Pop', icon: '💖', loop: true, duration: 0, bpm: 108, price: 500, desc: '머리 위로 큰 하트를 그리고, 손 하트를 좌우로 날린 뒤 손끝 입맞춤을 보낸다', descEn: 'Draws a big heart overhead, pops finger hearts left and right, then blows a kiss' }),
+  Object.freeze({ code: 13, id: 'sitDown', name: '잠깐 휴식', nameEn: 'Take Five', icon: '🧘', loop: true, duration: 0, bpm: 80, price: 700, desc: '바닥에 털썩 앉아 뒤로 기대어 쉬다가, 박자에 맞춰 고개를 끄덕이고 손을 든다', descEn: 'Drops to the floor, leans back to rest, nods to the beat and raises a hand' }),
+  Object.freeze({ code: 14, id: 'airGuitar', name: '에어 기타', nameEn: 'Air Guitar', icon: '🎸', loop: true, duration: 0, bpm: 132, price: 900, desc: '다리를 벌리고 보이지 않는 기타를 긁다가, 머리를 흔들고 팔을 크게 돌려 내리친다', descEn: 'Wide stance, shreds an invisible guitar, bangs the head and windmills the arm' }),
+  Object.freeze({ code: 15, id: 'shuffle', name: '승전 스텝', nameEn: 'Victory Shuffle', icon: '🕺', loop: true, duration: 0, bpm: 124, price: 1200, desc: '옆으로 미끄러지는 발놀림과 어깨 흔들기, 한 바퀴 돌고 두 손을 뻗어 마무리', descEn: 'Sliding side steps and shoulder rolls, a full spin and a two-hand finish' })
 ]);
 export const EMOTE_IDS = Object.freeze(EMOTES.map((e) => e.id));
 

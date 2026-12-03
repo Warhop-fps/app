@@ -129,12 +129,13 @@ describe('예약 번호', () => {
   const TABLE = 'create table if not exists public.fps_schema_migrations (\n  version int primary key\n);\n';
   const mig = (n, name) => ({ file: `${String(n).padStart(4, '0')}_${name}.sql`, text: `${HEAD}${n === 1 ? TABLE : ''}${recordLine(n, name)}\n` });
 
-  test('0004는 다른 브랜치 몫으로 비워 두고 0005가 와도 통과한다. 예약이 아닌 빈 번호는 여전히 막는다', () => {
-    assert.ok(Object.hasOwn(RESERVED, 4));
+  test('예약한 번호는 비어도 통과하고, 예약이 아닌 빈 번호는 막는다', () => {
+    // 0004(대원 꾸미기)가 들어와 지금 예약은 비어 있다. 예약 동작은 인자로 시험한다
+    assert.deepEqual(Object.keys(RESERVED), []);
     const files = [mig(1, 'a'), mig(2, 'b'), mig(3, 'c'), mig(5, 'admin')];
-    assert.deepEqual(checkMigrationFiles(files).errors, []);
-    assert.match(checkMigrationFiles(files, {}).errors.join('\n'), /0004번이 와야/);
-    assert.match(checkMigrationFiles([mig(1, 'a'), mig(2, 'b'), mig(3, 'c'), mig(6, 'x')]).errors.join('\n'), /0005번이 와야/);
+    assert.deepEqual(checkMigrationFiles(files, { 4: 'chars' }).errors, []);
+    assert.match(checkMigrationFiles(files).errors.join('\n'), /0004번이 와야/);
+    assert.match(checkMigrationFiles([mig(1, 'a'), mig(2, 'b'), mig(3, 'c'), mig(6, 'x')], { 4: 'chars' }).errors.join('\n'), /0005번이 와야/);
     assert.deepEqual(checkMigrationFiles([...files.slice(0, 3), mig(4, 'chars'), mig(5, 'admin')]).errors, [], '0004가 들어와도 그대로 통과');
   });
 });

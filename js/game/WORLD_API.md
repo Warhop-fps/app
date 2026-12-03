@@ -39,13 +39,13 @@ const world = await createWorld({ root, ui, settings, ctx });
 | `hurtLocal(amount)` | 피격 효과: 화면이 살짝 흔들리고(트라우마 0.3~0.55) 가장자리가 빨갛게 번쩍인다(`hud.hurt`), 이모트 취소. 체력이 그대로인 피격(좀비 보호막이 다 막음)은 모드가 직접 부른다 |
 | `killLocal(info?)` | 쓰러지는 카메라 → 1.6초 뒤 같은 팀 생존 액터 3인칭 관전(좌클릭으로 대상 바꾸기). `info = { killerId?, dir?:[x,z] }`. `localDeath` 발생 |
 | `addActor({ id, name, team, kind:'remote'\|'bot', avatar? })` / `removeActor(id)` / `clearActors()` | 원격 플레이어·봇 아바타. `avatar` = 캐릭터 id(`core/avatar-defs.js`, 모르는 값은 기본 캐릭터). `setActorState(id, { avatar })`로 바꿔도 된다 |
-| `setActorState(id, state)` | 매 프레임(또는 틱) **보간이 끝난 상태를 그대로** 그린다(World는 다시 보간하지 않는다 → avatars 지연 0). `state = { pos:[x,y,z], yaw, pitch, alive, moving?, walking?, onGround?, hp?, slot?, weaponId? }`. `slot`·`weaponId`는 아바타의 든 무기 표시로 간다(슬롯 3이면 칼 모형). 안 주면 마지막으로 안 값(`actorFire` 포함)을 쓴다. 죽어 있던 액터가 `alive:true`로 오면 그 자리로 순간이동하며 일어선다. 걷는 액터는 3D 발소리가 난다(Shift 걷기는 조용) |
+| `setActorState(id, state)` | 매 프레임(또는 틱) **보간이 끝난 상태를 그대로** 그린다(World는 다시 보간하지 않는다 → avatars 지연 0). `state = { pos:[x,y,z], yaw, pitch, alive, moving?, walking?, onGround?, hp?, maxHp?, slot?, weaponId? }`. `hp`(남은 체력, 0 밑은 0으로)와 `maxHp`(경기 규칙의 체력, 기본 100)는 액터에 기억해 두고 전투 분석 장비의 조준 표시가 읽는다(숫자가 아니면 앞의 값을 둔다. `actorDeath`는 0으로 둔다). `slot`·`weaponId`는 아바타의 든 무기 표시로 간다(슬롯 3이면 칼 모형). 안 주면 마지막으로 안 값(`actorFire` 포함)을 쓴다. 죽어 있던 액터가 `alive:true`로 오면 그 자리로 순간이동하며 일어선다. 걷는 액터는 3D 발소리가 난다(Shift 걷기는 조용) |
 | `correctLocal({ dx, dy, dz } \| { snap:true, pos })` | 서버 판정 방(게임 서버)에서만: 서버가 본 내 위치 쪽으로 내 발 위치를 옮긴다(`game/serverlink.js` `takeCorrection`의 값). snap이면 그 자리로 옮기고 속도를 멈춘다. 맵이 없거나 죽어 있으면 하지 않는다(false) |
 | `actorFire({ id, weaponId, origin, dir, hitPoint?, hitKind?, victimId?, normal?, mat?, kind? })` | 원격 사격 연출: FX 섬광·예광탄·탄착·3D 총성(`def.sound`, `def.fxKind`). `hitKind:'player'`면 피격 퍼프(내가 맞은 경우는 생략). `normal/mat`이 없으면 탄착점에서 월드 레이로 찾는다. 산탄은 예광탄을 몇 줄 더 그린다(연출 전용). 칼은 어떤 칼이든 휘두르는 소리만(`kind:'stab'`이면 `heavySound`) |
 | `actorGrenade({ id, pos, vel, fuse?, t?, grenadeId? })` | 결정론 수류탄(1/120 고정 스텝)을 같은 초기값으로 시뮬레이션하고 바운스 소리·폭발 연출. `t`(ms, `performance.now()` 기준)가 과거면 그만큼 앞당겨 진행. 던진 사람 아바타는 던지는 팔 동작(`throwNade`). `actorFire`도 총이면 반동(`recoil`), 칼이면 휘두르기(`swing`)를 아바타에 건다 |
 | `actorReload({ id, duration? })` | 원격·봇 재장전 연출: 아바타가 탄창을 갈아 끼우는 팔 동작(`duration`초, 기본 2). 소리는 부르는 쪽이 낸다(연습장 봇의 `reloadStart`). 멀티 원격은 재장전 소식이 전송에 없어 아직 부르지 않는다 |
 | `actorDeath(id, info?)` | 아바타 쓰러짐. `info.dir = [x,z]`(총알 방향) |
-| `feedbackDamage({ attackerPos?, amount, head?, kill?, half?, incoming? })` | `attackerPos`가 있거나 `incoming:true`면 **내가 맞음** → 피격 방향 호. 아니면 **내가 맞힘** → `hud.hitmarker(head, kill, { half })`. `half`(match의 `halfShot`, 그 이름으로 줘도 된다)면 `hud.callout('반샷! −50', 'half')`와 소리 `half_shot`(`hit_marker` 대신, 2D). `head`면 `hud.callout('헤드샷!', 'head')`. 킬이면 `kill` 소리 |
+| `feedbackDamage({ attackerPos?, amount, head?, kill?, half?, incoming?, victimId?, hp?, maxHp?, part? })` | `attackerPos`가 있거나 `incoming:true`면 **내가 맞음** → 피격 방향 호. 아니면 **내가 맞힘** → `hud.hitmarker(head, kill, { half })`. `half`(match의 `halfShot`, 그 이름으로 줘도 된다)면 `hud.callout('반샷! −50', 'half')`와 소리 `half_shot`(`hit_marker` 대신, 2D). `head`면 `hud.callout('헤드샷!', 'head')`. 킬이면 `kill` 소리. 맞힌 쪽에 `victimId`와 `hp`(맞은 뒤 남은 체력, match `damage` 이벤트의 `hp`)를 같이 주면 **전투 분석 장비**(아래 6.1절)가 `hud.enemyIntel`로 적 체력과 입힌 피해를 보인다. `maxHp`는 경기 규칙의 체력(없으면 `setActorState`로 받은 값, 그것도 없으면 100), `part`는 받아만 둔다. 이 값들을 안 주는 옛 호출은 그대로 동작한다 |
 | `noteKill({ killer, victim, killerTeam?, victimTeam? })` → 이어진 킬 수 | 경기의 `kill` 이벤트마다 부른다(연습장·멀티 모두). **내가 살아서 적을 처치했을 때만** 연속 킬을 센다(자폭·같은 편·죽은 뒤의 킬은 0). 앞 킬과 5초 안이면 이어지고(`game/multikill.js`, 시계는 World 시뮬레이션 시각), 2킬부터 `hud.multiKill({ id, title, sub })`(그림·글자), 효과음 `multi_kill`(단계마다 `rate` +0.06, 7킬부터 `legend_kill`), 안내 음성 `audio.voice(id)`를 낸다. 내가 죽거나(`killLocal`) 판이 바뀌면(`reset`·`loadMap`·`unloadMap`) 1부터 다시 센다. `multiKillCount`는 마지막 킬까지 이어진 수 |
 | `setRound({ phase, round, score, timeLeftMs, alive, teamSize, roundsToWin?, maxRounds? })` | HUD 타이머·스코어·생존자. 타이머는 다음 호출까지 로컬로 줄인다(`setPaused(true)` 동안만 멈춤 — 멀티는 일시정지 화면이 떠도 흐른다). `phase`가 `loadout`·`matchEnd`면 이동·사격을 막는다 |
 | `setControlsEnabled(bool)` | 이동·사격·무기 교체 허용(시점은 잠금 상태를 따름) |
@@ -118,7 +118,7 @@ await world.loadMap(mapId, { mode, ruleset });
 // 매 프레임: for (const r of remotes) world.setActorState(r.id, interp.sample(now));
 // 원격 이벤트: world.actorFire(msg) · world.actorGrenade(msg) · world.actorDeath(id, { dir })
 // match damage: victim === myId → world.setLocalHp(ev.hp); world.feedbackDamage({ attackerPos, amount: ev.amount })
-//               attacker === myId → world.feedbackDamage({ amount: ev.amount, head: ev.head, half: ev.halfShot, kill: ev.hp === 0 })
+//               attacker === myId → world.feedbackDamage({ amount: ev.amount, head: ev.head, half: ev.halfShot, kill: ev.hp === 0, victimId: ev.victim, hp: ev.hp, maxHp: rules.hp, part: ev.part })
 // match kill: world.noteKill(ev)(연속 킬, 내 킬만 센다); victim === myId → world.killLocal({ killerId: ev.killer }); 그 밖 → world.actorDeath(ev.victim)
 // 화면 exit: world.unloadMap();
 ```
@@ -152,6 +152,18 @@ await world.loadMap(mapId, { mode, ruleset });
 - **부활 대기 로드아웃**: `ui.show('loadout', { compact:true, ... })`는 호출하는 쪽. World의 `loadout:pick` 처리 = `setLocalLoadout`(죽어 있어도 안전) + `auto:false`면 같은 클릭 안에서 포인터 잠금 → 다음 `spawnLocal({ loadout })`이 확정.
 - **앉기(내 것)**: World가 `player.state.crouch`를 arsenal `motion.crouch`로 넘겨 탄퍼짐 ×0.8(크로스헤어 포함), 내 발소리 작게. 키·키 높이·속도·일어서기는 core.
 - 연습장 FFA는 `practice.js`가 같은 API로 연결한다(봇 1~7, match `spawn` 이벤트 → `spawnLocal`/`setActorState({ teleport })`+`setActorProtect`).
+
+### 6.1 전투 분석 장비 (캐릭터 특전, docs/BALANCE.md)
+
+내 캐릭터(`ctx.account.avatar`)가 `core/avatar-defs.js`의 `intel: true`이고 모드가 좀비 물량 막기가 아닐 때만 켜진다(`avatarHasIntel`). 다른 캐릭터에서는 아래 어느 것도 일어나지 않는다. 표시 전용이고 판정에는 닿지 않는다.
+
+| 길 | World가 하는 일 |
+|---|---|
+| 맞힘 | `feedbackDamage({ victimId, hp, maxHp, amount, head, half, kill })` → 적일 때만(개인전은 나 말고 모두, 팀 경기는 다른 팀) `ui.hud.enemyIntel({ key: victimId, hp, maxHp, amount, head, half, kill })`. 같은 편을 맞힌 것과 자기 자신은 보내지 않는다 |
+| 조준 | 프레임마다가 아니라 100 ms마다(초당 10번) 크로스헤어 방향을 사격과 같은 길(`traceShot` + `shotTargets`)로 본다. 살아 있는 적이 60 m 안에서 잡히고 그 사이가 연막(`smoke.blocks`)에 막히지 않았으면 `ui.hud.enemyIntel({ key, hp, maxHp, passive: true })`(체력은 `setActorState`의 `hp`·`maxHp`). 벽 뒤와 아군은 사격처럼 잡히지 않는다. 가리킨 적이 없어지면 `ui.hud.enemyIntel(null)`을 한 번 보낸다. 죽었거나 이모트(3인칭) 중에는 보지 않는다 |
+| 지우기 | `reset`이 `hud.reset()`으로 함께 지운다 |
+
+부르는 쪽이 할 일: 멀티 `session.js`와 연습장 `practice.js`(배틀로얄 연습 포함)가 `feedbackDamage`에 `victimId`·`hp`·`maxHp`·`part`를, `setActorState`에 `hp`·`maxHp`를 넘긴다. 좀비 물량 막기(`horde/client.js`)는 넘기지 않는다.
 
 ## 7. 이모트 (3차 확장, MODES.md 4절)
 

@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: HUD 화면. 체력·탄약·슬롯·크로스헤어·히트마커·피격 방향·타이머·스코어·킬피드·중앙 메시지·속도계·콜아웃·상단 배너·연속 킬과
+ * Purpose: HUD 화면. 체력·탄약·슬롯·크로스헤어·히트마커·피격 방향·타이머·스코어·킬피드·중앙 메시지·속도계·콜아웃·상단 배너·연속 킬·전투 분석 장비(적 체력·입힌 피해)와
  *          개인전 표시(순위, 부활 패널, 보호), 폭파 미션 표시(진영 패널, 구역 표식, 설치·해체 막대, 폭탄 소지), 배틀로얄 표시(구역 패널, 미니맵 봉쇄 격자)를 그린다.
  *          hud.set()은 매 프레임 불러도 되고 값이 바뀐 곳만 DOM에 쓴다.
  */
@@ -10,6 +10,7 @@ import { makeScreen, paintWeaponArt } from './parts.js';
 import { headshotIcon, weaponInfo, uiIcon, weaponGlyph } from './icons.js';
 import { multiKillArt, multiKillPalette, MULTI_KILL_ART } from './multikill.js';
 import { createStatusRow } from './status.js';
+import { intelHit, intelAim, intelPick, intelState, INTEL_SHOW_MS, INTEL_LOW } from './intel.js';
 import { PLAYER, MOVE } from '../core/consts.js';
 import { t as tr, isEnglish } from '../core/i18n.js';
 import { actionKey } from '../core/keybinds.js';
@@ -202,6 +203,8 @@ export function createHud(ctx) {
     bomb: { on: false, side: null, tone: '', timerText: '', urgent: false, carrying: false, prog: false, progKind: '', progRatio: -1 },
     markSeq: 0,
     mkTimer: null, mkId: '',
+    // 전투 분석 장비: 마지막으로 맞힌 값(피해 합계를 잇는 데도 쓴다), 조준만 한 값, 지우기 타이머, 마지막으로 그린 값
+    intelHit: null, intelAim: null, intelTimer: null, intelSig: '',
   };
   let viewH = 0;
 
@@ -219,6 +222,16 @@ export function createHud(ctx) {
     el: h('div', { class: 'sk-callout', dataset: { tone: 'info' } }), anim: null, text: '', tone: 'info', seq: 0, rank: 0,
   }));
   const calloutBox = h('div', { class: 'sk-callouts', 'aria-hidden': 'true' }, calloutRows.map((c) => c.el));
+
+  // 전투 분석 장비(hud.enemyIntel): 크로스헤어 바로 아래 가는 적 체력 막대 + 남은 체력 + 입힌 피해. 적 이름은 적지 않는다(이름표 규칙과 같다)
+  const intelFill = h('i', { class: 'sk-intel-fill' });
+  const intelChip = h('i', { class: 'sk-intel-chip' });
+  const intelHpEl = h('b', { class: 'sk-intel-hp' });
+  const intelHitEl = h('span', { class: 'sk-intel-hit' });
+  const intelTotalEl = h('span', { class: 'sk-intel-total' });
+  const intelEl = h('div', { class: 'sk-intel', 'aria-hidden': 'true' },
+    h('div', { class: 'sk-intel-bar' }, intelFill, intelChip),
+    h('div', { class: 'sk-intel-row' }, intelHpEl, h('span', { class: 'sk-intel-nums' }, intelHitEl, intelTotalEl)));
 
   // 연속 킬: 그림 + "더블 킬!" 같은 글자. PC는 크로스헤어 아래, 휴대폰은 위(css)
   const mkArt = h('div', { class: 'sk-mk-art-box', 'aria-hidden': 'true' });
@@ -377,7 +390,7 @@ export function createHud(ctx) {
 
   // 순서: 설치/해체 막대 → 폭탄 안내 → 이모트 안내. css가 형제 선택자로 겹침을 푼다(안내가 뜨면 이모트 안내를 올리고, 터치 화면은 막대가 뜨면 안내를 가린다)
   const el = h('section', { class: 'sk-screen sk-hud', hidden: true, 'aria-label': 'HUD' },
-    tint, vignette, flash, dmgs, bombMarks, xhair, hit, calloutBox, mkEl, protectEl, bombProg, chanEl, top, bombPanel, royalePanel, bannerEl, minimap, feed, centerEl, respawnEl, specEl,
+    tint, vignette, flash, dmgs, bombMarks, xhair, hit, calloutBox, mkEl, protectEl, bombProg, chanEl, intelEl, top, bombPanel, royalePanel, bannerEl, minimap, feed, centerEl, respawnEl, specEl,
     bombPrompt, emoteEl, swapEl, hintEl, speedEl, hpEl,
     h('div', { class: 'sk-br' }, invEl, slotsEl, ammoEl));
 
@@ -1059,6 +1072,58 @@ export function createHud(ctx) {
     for (const c of calloutRows) if (c.anim) c.anim.cancel();
   }
 
+  /**
+   * enemyIntel(o) — 전투 분석 장비 표시(World가 그 장비를 쓰는 캐릭터일 때만 부른다).
+   *   맞힘: { key, hp, maxHp, amount, head?, half?, kill? } — 체력 막대(방금 깎은 조각이 잠깐 보인다), 남은 체력, '−34'.
+   *         같은 적(key)을 3초 안에 다시 맞히면 합계가 옆에 붙는다. 처치하면 막대가 비고 '처치'가 뜬다. 마지막 타격 2.5초 뒤 사라진다.
+   *   조준: { key, hp, maxHp, passive: true } — 흐린 막대와 남은 체력만. null이면 조준 표시를 지운다(맞힌 표시는 제 시간까지 남는다).
+   * 계산은 ui/intel.js. 값이 같으면 DOM에 쓰지 않으니 조준 표시는 자주 불러도 된다
+   */
+  function enemyIntel(o) {
+    const now = performance.now();
+    if (o && typeof o === 'object' && !o.passive) {
+      st.intelHit = intelHit(st.intelHit, o, now);
+      if (st.intelTimer != null) ctx.cancel(st.intelTimer);
+      st.intelTimer = ctx.later(() => { st.intelTimer = null; drawIntel(false); }, INTEL_SHOW_MS + 20);
+      drawIntel(true);
+      return;
+    }
+    st.intelAim = intelAim(o);
+    drawIntel(false);
+  }
+  function drawIntel(fresh) {
+    const v = intelPick(st.intelHit, st.intelAim, performance.now());
+    const state = intelState(v);
+    if (!v) {
+      if (st.intelSig) { st.intelSig = ''; intelEl.classList.remove('is-on'); }
+      return;
+    }
+    const sig = `${state}|${v.hp}|${v.maxHp}|${v.amount}|${v.total}|${v.hits}|${v.head ? 1 : 0}${v.half ? 1 : 0}`;
+    if (sig === st.intelSig && !fresh) return;
+    st.intelSig = sig;
+    intelEl.dataset.state = state;
+    intelEl.dataset.tone = v.kill ? 'kill' : v.head ? 'head' : v.half ? 'half' : '';
+    intelEl.classList.toggle('is-low', !v.kill && v.ratio <= INTEL_LOW);
+    intelFill.style.transform = `scaleX(${v.ratio.toFixed(4)})`;
+    intelChip.style.left = `${(v.ratio * 100).toFixed(2)}%`;
+    intelChip.style.width = `${(v.chip * 100).toFixed(2)}%`;
+    setText(intelHpEl, v.kill ? tr('hud.intelKill') : v.hpText);
+    setText(intelHitEl, v.hitText);
+    setText(intelTotalEl, v.totalText ? tr('hud.intelTotal', { n: v.totalText }) : '');
+    if (fresh) {
+      intelChip.classList.remove('is-pop');
+      void intelChip.offsetWidth; // 애니메이션 재시작
+      intelChip.classList.add('is-pop');
+    }
+    intelEl.classList.add('is-on');
+  }
+  function clearIntel() {
+    if (st.intelTimer != null) ctx.cancel(st.intelTimer);
+    st.intelTimer = null;
+    st.intelHit = st.intelAim = null;
+    drawIntel(false);
+  }
+
   function nextBanner() {
     st.bannerTimer = null;
     const b = st.bannerQueue.shift();
@@ -1215,6 +1280,7 @@ export function createHud(ctx) {
     clearCallouts();
     clearBanners();
     clearMultiKill();
+    clearIntel();
     applySpeed(0);
     // 다음 판은 규칙이 다를 수 있다. 슬롯과 탄약을 비우고 다음 hud.set을 기다린다
     st.slotSeen.fill(false);
@@ -1233,7 +1299,7 @@ export function createHud(ctx) {
 
   const screen = makeScreen(el, { render: (_props, { patch }) => set(patch) });
   return Object.assign(screen, {
-    set, hitmarker, damageFrom, hurt, center, callout, banner, multiKill, reset, setMinimapMap, setMinimapZone, minimapFrame,
+    set, hitmarker, damageFrom, hurt, center, callout, banner, multiKill, enemyIntel, reset, setMinimapMap, setMinimapZone, minimapFrame,
     killfeed: { push: pushKill, clear: () => feed.replaceChildren() },
   });
 }

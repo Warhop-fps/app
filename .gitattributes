@@ -6,3 +6,5 @@ tools/hooks/* text eol=lf
 # 게임 서버 systemd 유닛도 서버가 그대로 읽는다(infra/aws/game-server/systemd)
 *.service text eol=lf
 *.timer text eol=lf
+# 만든 맵 목록표는 시험이 만든 글(LF)과 그대로 비교한다(tests/map-catalog.test.mjs)
+js/maps/catalog.js text eol=lf

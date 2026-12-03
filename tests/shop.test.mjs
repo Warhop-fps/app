@@ -2,13 +2,15 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 상점 화면 시험. 아주 작은 DOM 대역으로 탭 유지(계정이 바뀌어도 보던 탭·스크롤·버튼이 그대로), 캐릭터 구매·장착, 서버가 캐릭터를 모를 때 구매가 닫히는지 본다.
+ *          캐릭터 카드의 등급 표시·전투 분석 장비 한 줄, 코인 전용 캐릭터 카드(포인트 구매 없음, 코인 값·코인 구매 버튼, 코인을 못 쓸 때의 이유 한 줄)도 본다.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createShop } from '../js/ui/shop.js';
+import { createShop, coinOnlyState } from '../js/ui/shop.js';
+import { avatarPerkText, avatarTierLabel } from '../js/ui/parts.js';
 import { WEAPONS } from '../js/weapons/defs.js';
 import { createAccount } from '../js/account/index.js';
-import { priceTable } from '../js/account/economy.js';
+import { coinPriceOf, priceTable } from '../js/account/economy.js';
 import { AVATARS, DEFAULT_AVATAR } from '../js/core/avatar-defs.js';
 
 class FakeNode {}
@@ -50,6 +52,7 @@ class FakeEl extends FakeNode {
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   addEventListener(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); }
   removeEventListener() {}
+  querySelectorAll(tag) { return this.all((k) => k.tagName === String(tag).toUpperCase()); }
   fire(type, e = {}) { for (const fn of this.handlers[type] || []) fn({ target: this, preventDefault() {}, stopPropagation() {}, ...e }); }
   all(pred, out = []) {
     for (const k of this.children) {
@@ -105,6 +108,7 @@ describe('상점 화면', () => {
       subs: () => find((k) => k.classList.contains('sk-subtab')).map((k) => k.textContent),
       card: (name) => find((k) => k.attrs['aria-label'] === name && k.classList.contains('sk-shop-card'))[0],
       action: (card) => card.all((k) => k.classList.contains('sk-shop-action'))[0],
+      part: (card, cls) => card.all((k) => k.classList.contains(cls))[0],
       note: () => find((k) => k.classList.contains('sk-av-closed'))[0]
     };
   }
@@ -249,6 +253,165 @@ describe('상점 화면', () => {
     s.action(s.card(AVATARS[1].name)).fire('click');   // 꺼진 버튼을 눌러도(대역은 막지 않는다) 계정이 막는다
     assert.equal(account.profile.points, points);
     assert.equal(account.isOwned(AVATARS[1].id), false);
+  });
+
+  /** 코인을 쓸 수 있는 계정 대역: 진짜 계정 위에 account.online(코인 잔액·구매)과 닉네임 등록 상태만 덮는다 */
+  async function coinAccount(t, { coins = 600, coinsEnabled = true, registered = true, features } = {}) {
+    const real = createAccount({ storage: null, target: null, config: CONFIG, fetch: fakeFetch(features === undefined ? undefined : { features }) });
+    t.after(() => real.dispose());
+    await real.ready;
+    const bought = new Set();
+    const state = { status: 'ready', coinsEnabled, coins, busy: null, message: null, orders: [], pay: { enabled: true, test: true, dailyLimit: 3, refundDays: 7, products: [] } };
+    const calls = [];
+    const online = {
+      get state() { return state; },
+      coinPrice: coinPriceOf,
+      refresh() {},
+      async buyWithCoins(id) {
+        calls.push(id);
+        const price = coinPriceOf(id);
+        if (price == null || state.coins < price) return { ok: false, reason: 'short' };
+        state.coins -= price;
+        bought.add(id);
+        return { ok: true, coins: state.coins, spent: price };
+      }
+    };
+    const account = Object.create(real, {
+      online: { value: online },
+      hasNickname: { value: () => registered },
+      nicknamePending: { value: false },
+      isOwned: { value: (id) => bought.has(id) || real.isOwned(id) }
+    });
+    return { account, real, state, calls, bought };
+  }
+
+  test('캐릭터 카드: 등급 표시(정예·특수·코인 전용)와 전투 분석 장비 한 줄', (t) => {
+    const s = makeShop(t, offlineAccount(t));
+    s.shop.show({ tab: 'avatar' });
+    const LABEL = { standard: '', elite: '정예', special: '특수', premium: '코인 전용' };
+    for (const a of AVATARS) {
+      const card = s.card(a.name);
+      assert.equal(card.attrs['data-tier'], a.tier, a.id);
+      const badge = s.part(card, 'sk-av-tier');
+      assert.equal(avatarTierLabel(a), LABEL[a.tier], a.id);
+      if (a.tier === 'standard') assert.equal(badge, undefined, `${a.id}는 기본 등급이라 표시가 없다`);
+      else {
+        assert.equal(badge.textContent, LABEL[a.tier], a.id);
+        assert.equal(badge.dataset.tier, a.tier, a.id);
+      }
+      const perk = s.part(card, 'sk-av-perk');
+      if (a.intel) {
+        assert.equal(perk.textContent, '전투 분석 장비: 맞힌 적의 남은 체력과 입힌 피해를 본다', a.id);
+        assert.equal(avatarPerkText(a), perk.textContent);
+      } else {
+        assert.equal(perk, undefined, `${a.id}는 특전 줄이 없다`);
+        assert.equal(avatarPerkText(a), '');
+      }
+    }
+    // 카드 순서는 AVATARS 그대로다(등급이 낮은 것부터 이어진다)
+    const order = s.grid.all((k) => k.classList.contains('sk-av-card')).map((k) => k.attrs['data-avatar']);
+    assert.deepEqual(order, AVATARS.map((a) => a.id));
+    assert.equal(avatarTierLabel(null), '');
+    assert.equal(avatarTierLabel({ tier: 'nope' }), '');
+  });
+
+  test('coinOnlyState: 코인 전용 캐릭터를 지금 살 수 있는가와 못 사는 이유', () => {
+    const ready = { status: 'ready', coinsEnabled: true };
+    assert.equal(coinOnlyState({ portal: false, online: ready, registered: true, listed: true }), 'ok');
+    assert.equal(coinOnlyState({ portal: true, online: ready, registered: true, listed: true }), 'portal');
+    assert.equal(coinOnlyState({ portal: false, online: null, registered: true, listed: true }), 'off');
+    assert.equal(coinOnlyState({ portal: false, online: { status: 'off', coinsEnabled: false }, registered: true, listed: true }), 'off');
+    assert.equal(coinOnlyState({ portal: false, online: { status: 'checking', coinsEnabled: true }, registered: true, listed: true }), 'off');
+    assert.equal(coinOnlyState({ portal: false, online: { status: 'ready', coinsEnabled: false }, registered: true, listed: true }), 'off');
+    assert.equal(coinOnlyState({ portal: false, online: ready, registered: false, listed: true }), 'nick');
+    assert.equal(coinOnlyState({ portal: false, online: ready, registered: true, listed: false }), 'soon');
+    assert.equal(coinOnlyState(null), 'off');
+  });
+
+  test('코인 전용 캐릭터 카드(오프라인): 포인트 구매 버튼이 없고, 꺼진 버튼 대신 이유 한 줄이 보인다', (t) => {
+    const account = offlineAccount(t, 9000);
+    const s = makeShop(t, account);
+    s.shop.show({ tab: 'avatar' });
+    for (const a of AVATARS.filter((x) => x.coinOnly)) {
+      const card = s.card(a.name);
+      assert.ok(card.classList.contains('is-coinonly'), a.id);
+      const btn = s.action(card);
+      assert.equal(btn.hidden, true, '포인트 구매 버튼이 없다');
+      assert.equal(btn.disabled, true);
+      assert.equal(s.part(card, 'sk-shop-state').textContent, `코인 ${coinPriceOf(a.id)}개`, '값 칸에는 코인 값');
+      assert.ok(!s.part(card, 'sk-shop-state').textContent.includes(' P'), '포인트 값을 적지 않는다');
+      assert.equal(s.part(card, 'sk-shop-need').textContent, '', '포인트가 모자란다는 줄이 없다');
+      assert.equal(s.part(card, 'sk-coin-buy').hidden, true, '코인을 쓸 수 없으면 코인 버튼도 없다');
+      const note = s.part(card, 'sk-av-coinnote');
+      assert.equal(note.hidden, false);
+      assert.match(note.textContent, /코인으로만 살 수 있어요\. 지금은 코인을 쓸 수 없어요/);
+      // 감춘 버튼을 눌러도(대역은 막지 않는다) 계정이 막고 포인트가 그대로다
+      const points = account.profile.points;
+      btn.fire('click');
+      assert.equal(account.profile.points, points);
+      assert.equal(account.isOwned(a.id), false);
+    }
+    // 코인 전용이 아닌 캐릭터는 예전 그대로 포인트로 산다
+    const mech = AVATARS.find((a) => a.id === 'av_mech');
+    assert.equal(s.action(s.card(mech.name)).hidden, false);
+    assert.equal(s.action(s.card(mech.name)).textContent, `구매 ${mech.price.toLocaleString('ko-KR')} P`);
+    assert.equal(s.part(s.card(mech.name), 'sk-av-coinnote'), undefined);
+  });
+
+  test('코인 전용 캐릭터 카드(코인 사용 가능): 코인 구매 버튼이 주 버튼이고, 사면 장착 버튼으로 바뀐다', async (t) => {
+    const { account, real, state, calls } = await coinAccount(t, { coins: 600 });
+    assert.equal(real.canSellForCoins('av_nova'), true);
+    const s = makeShop(t, account);
+    s.shop.show({ tab: 'avatar' });
+    const nova = AVATARS.find((a) => a.id === 'av_nova');
+    const baekho = AVATARS.find((a) => a.id === 'av_baekho');
+    const card = s.card(nova.name);
+    const coinBtn = s.part(card, 'sk-coin-buy');
+    assert.equal(s.action(card).hidden, true, '포인트 구매 버튼이 없다');
+    assert.equal(s.part(card, 'sk-shop-state').textContent, '코인 490개');
+    assert.equal(coinBtn.hidden, false);
+    assert.equal(coinBtn.textContent, '코인 490개로 사기');
+    assert.equal(coinBtn.disabled, false);
+    assert.ok(coinBtn.classList.contains('sk-btn--primary'), '주 버튼으로 강조한다');
+    assert.equal(s.part(card, 'sk-av-coinnote').hidden, true, '살 수 있으면 이유 줄이 없다');
+    assert.equal(s.part(card, 'sk-shop-need').textContent, '');
+
+    // 백호(590)도 600개로는 살 수 있다. 노바를 사고 나면 110개라 모자란다
+    assert.equal(s.part(s.card(baekho.name), 'sk-coin-buy').disabled, false);
+    coinBtn.fire('click');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, ['av_nova']);
+    assert.equal(state.coins, 110);
+    assert.equal(real.profile.points, 500, '포인트는 쓰지 않는다');
+    assert.equal(coinBtn.hidden, true, '산 뒤에는 코인 버튼이 사라진다');
+    assert.equal(s.action(card).hidden, false);
+    assert.equal(s.action(card).textContent, '장착');
+    assert.equal(s.part(card, 'sk-shop-state').textContent, '보유');
+    const short = s.card(baekho.name);
+    assert.equal(s.part(short, 'sk-coin-buy').hidden, false);
+    assert.equal(s.part(short, 'sk-coin-buy').disabled, true, '코인이 모자라면 누를 수 없다');
+    assert.ok(!s.part(short, 'sk-coin-buy').classList.contains('sk-btn--primary'));
+    assert.equal(s.part(short, 'sk-shop-need').textContent, '코인이 480개 모자라요');
+  });
+
+  test('코인 전용 캐릭터 카드: 닉네임 미등록·코인 꺼짐·서버가 아직 모름이면 버튼 대신 그 이유를 적는다', async (t) => {
+    const nova = AVATARS.find((a) => a.id === 'av_nova');
+    const noteOf = async (opts) => {
+      const { account } = await coinAccount(t, opts);
+      const s = makeShop(t, account);
+      s.shop.show({ tab: 'avatar' });
+      const card = s.card(nova.name);
+      assert.equal(s.part(card, 'sk-coin-buy').hidden, true);
+      assert.equal(s.action(card).hidden, true);
+      assert.equal(s.part(card, 'sk-av-coinnote').hidden, false);
+      return s.part(card, 'sk-av-coinnote').textContent;
+    };
+    assert.match(await noteOf({ registered: false }), /닉네임이 서버에 등록된 뒤에/);
+    assert.match(await noteOf({ coinsEnabled: false }), /지금은 코인을 쓸 수 없어요/);
+    // schema.sql을 다시 실행하기 전: 서버 가격표에 새 캐릭터가 없다
+    const old = Object.fromEntries(Object.entries(priceTable()).filter(([id]) => !['av_nova', 'av_baekho'].includes(id)));
+    assert.match(await noteOf({ features: { ok: true, avatars: true, prices: old } }), /서버 업데이트 뒤에 열려요/);
+    assert.match(await noteOf({ features: null }), /서버 업데이트 뒤에 열려요/);
   });
 
   test('서버가 캐릭터를 알면 구매 버튼이 켜지고 안내가 없다', async (t) => {

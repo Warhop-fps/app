@@ -23,8 +23,9 @@ import {
 } from '../js/account/store.js';
 import { DEFAULT_LOADOUT, WEAPON_IDS, getDef } from '../js/weapons/defs.js';
 import { DEFAULT_EMOTE_WHEEL, EMOTES, EMOTE_IDS } from '../js/core/consts.js';
-import { AVATARS, AVATAR_IDS, DEFAULT_AVATAR, avatarById, avatarIdOf, isAvatarId } from '../js/core/avatar-defs.js';
+import { AVATARS, AVATAR_IDS, DEFAULT_AVATAR, avatarById, avatarIdOf, isAvatarId, isCoinOnlyAvatar } from '../js/core/avatar-defs.js';
 import { ITEM_IDS, priceTable } from '../js/account/economy.js';
+import { effectiveSql } from './sql-effective.mjs';
 
 /** 처음 장비: 무기 3칸 + 기본 이모트 휠 + 기본 캐릭터 */
 const DEFAULT_GEAR = Object.freeze({ ...DEFAULT_LOADOUT, emotes: [...DEFAULT_EMOTE_WHEEL], avatar: DEFAULT_AVATAR });
@@ -32,6 +33,8 @@ const FREE_EMOTES = EMOTES.filter((e) => e.price === 0).map((e) => e.id);
 const PAID_EMOTES = EMOTES.filter((e) => e.price > 0).map((e) => e.id);
 const FREE_AVATARS = AVATARS.filter((a) => a.price === 0).map((a) => a.id);
 const PAID_AVATARS = AVATARS.filter((a) => a.price > 0).map((a) => a.id);
+/** 코인으로만 사는 캐릭터(avatar-defs coinOnly). 포인트 구매 길은 클라이언트(buy)와 서버(fps_save_profile)가 모두 막는다 */
+const COIN_ONLY = AVATARS.filter((a) => a.coinOnly).map((a) => a.id);
 /** 좀비 물량 막기 전용 무기(zombieOnly, 증강으로만 얻는다)는 가격이 0이어도 상점 물건이 아니다. 단 shop이 붙은 것(공기총·말뚝건·투척 도끼)은 판다 */
 const ZOMBIE_ONLY = WEAPON_IDS.filter((id) => getDef(id).zombieOnly && !getDef(id).shop);
 const SHOP_WEAPONS = WEAPON_IDS.filter((id) => !getDef(id).zombieOnly || getDef(id).shop);
@@ -264,17 +267,32 @@ describe('economy', () => {
     assert.equal(priceOf(1), null, '번호는 물건 id가 아니다');
   });
 
-  test('캐릭터 목록: 기본 하나는 무료, 상점 캐릭터는 300~2,000 P', () => {
+  test('캐릭터 목록: 기본 하나는 무료, 상점 캐릭터는 300~7,000 P', () => {
     assert.deepEqual(FREE_AVATARS, [DEFAULT_AVATAR], '기본 지급 캐릭터는 하나');
     assert.equal(AVATARS[0].id, DEFAULT_AVATAR, '상점 맨 앞이 기본 캐릭터');
-    assert.ok(PAID_AVATARS.length >= 5 && PAID_AVATARS.length <= 6, `상점 캐릭터 ${PAID_AVATARS.length}종`);
+    assert.equal(PAID_AVATARS.length, 16, `상점 캐릭터 ${PAID_AVATARS.length}종`);
     for (const a of AVATARS) {
       assert.match(a.id, /^av_[a-z]+$/, a.id);
       assert.ok(a.id.length <= 32, '서버 owned 항목 길이 한도(32자)');
       assert.equal(priceOf(a.id), a.price, a.id);
       assert.ok(typeof a.name === 'string' && a.name.length >= 2 && typeof a.desc === 'string' && a.desc.length > 8, a.id);
-      if (a.price) assert.ok(a.price >= 300 && a.price <= 2000 && a.price % 100 === 0, `${a.id} ${a.price}`);
+      if (a.price) assert.ok(a.price >= 300 && a.price <= 7000 && a.price % 100 === 0, `${a.id} ${a.price}`);
+      assert.ok(['standard', 'elite', 'special', 'premium'].includes(a.tier), `${a.id} tier ${a.tier}`);
+      assert.equal(typeof a.intel, 'boolean', a.id);
+      assert.equal(typeof a.coinOnly, 'boolean', a.id);
+      // 전투 분석 장비는 기본 등급에 없고, 그 밖의 등급은 모두 쓴다
+      assert.equal(a.intel, a.tier !== 'standard', `${a.id} intel`);
+      // 코인 전용은 premium 등급뿐이고 premium은 모두 코인 전용이다
+      assert.equal(a.coinOnly, a.tier === 'premium', `${a.id} coinOnly`);
     }
+    assert.deepEqual(COIN_ONLY, ['av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan'], '코인 전용은 다섯(키가 다른 셋 포함)');
+    for (const id of COIN_ONLY) {
+      assert.equal(avatarById(id).tier, 'premium', id);
+      assert.equal(isCoinOnlyAvatar(id), true, id);
+      assert.ok(priceOf(id) > 0, '코인 전용도 표의 값이 있다(코인 가격 ÷10과 서버 장착 검사가 쓴다)');
+    }
+    for (const id of [DEFAULT_AVATAR, 'av_heavy', 'av_mech', 'av_nope', 'ar_std', null]) assert.equal(isCoinOnlyAvatar(id), false, String(id));
+    assert.equal(FREE_AVATARS.every((id) => avatarById(id).tier === 'standard'), true, '기본 지급 캐릭터는 기본 등급');
     const prices = PAID_AVATARS.map((id) => priceOf(id));
     assert.deepEqual(prices, [...prices].sort((x, y) => x - y), '상점 순서는 싼 것부터');
     assert.equal(new Set(AVATAR_IDS).size, AVATAR_IDS.length);
@@ -1064,6 +1082,75 @@ describe('createAccount 상점과 장비', () => {
     assert.deepEqual(account.equipAvatar('av_ranger'), { ok: true });
     assert.equal(account.avatar, 'av_ranger');
     assert.equal(account.profile.points, 100);
+  });
+
+  test('코인 전용 캐릭터는 포인트로 사지 못한다: 포인트가 넉넉해도 buy는 coinOnly', (t) => {
+    const storage = fakeStorage();
+    storage.setItem(PROFILE_KEY, JSON.stringify({ v: PROFILE_VERSION, profile: { points: 9000, createdAt: 5 }, sync: { dirty: false, pendingClaim: null } }));
+    const { account, bus } = makeAccount(t, { storage });
+    assert.equal(account.profile.points, 9000);
+    for (const id of COIN_ONLY) {
+      assert.ok(priceOf(id) <= 9000, '포인트는 모자라지 않다');
+      assert.equal(account.isCoinOnly(id), true, id);
+      assert.equal(account.canSell(id), false, '포인트로 파는 물건이 아니다');
+      assert.deepEqual(account.buy(id), { ok: false, reason: 'coinOnly', points: 9000 }, id);
+      assert.equal(account.isOwned(id), false, id);
+      assert.deepEqual(account.equipAvatar(id), { ok: false, reason: 'unowned' }, id);
+    }
+    assert.equal(account.profile.points, 9000, '포인트가 그대로다');
+    assert.equal(bus.of('account:change').length, 0, '바뀐 것이 없다');
+    assert.equal(account.canSellForCoins('av_nova'), false, '서버 없이는 코인으로도 팔지 않는다(코인 구매는 서버가 한다)');
+    // 코인 전용이 아닌 캐릭터는 그대로 포인트로 산다
+    assert.equal(account.isCoinOnly('av_mech'), false);
+    assert.equal(account.canSell('av_mech'), true);
+    assert.deepEqual(account.buy('av_mech'), { ok: true, points: 9000 - priceOf('av_mech') });
+    for (const id of ['av_nope', 'ar_std', 'selfie', null]) assert.equal(account.isCoinOnly(id), false, String(id));
+  });
+
+  test('코인으로 산 코인 전용 캐릭터(서버 owned)는 받아서 장착하고, 저장해도 남는다', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const server = fakeServer();
+    const { account } = makeAccount(t, { server });
+    await account.ready;
+    await account.setNickname('철수');
+    t.mock.timers.tick(SAVE_DEBOUNCE_MS);
+    await settle();
+    assert.equal(account.canSell('av_nova'), false, '서버가 알아도 포인트로는 팔지 않는다');
+    assert.equal(account.canSellForCoins('av_nova'), true, '서버 가격표에 있으면 코인으로 판다');
+    assert.equal(account.canSellForCoins('av_scout'), true, '다른 값 있는 캐릭터도 코인으로 판다');
+    assert.equal(account.canSellForCoins('pt_magnum'), false, '무기는 코인으로 팔지 않는다');
+    assert.equal(account.canSellForCoins(DEFAULT_AVATAR), false, '기본 캐릭터는 팔 것이 없다');
+    assert.deepEqual(account.buy('av_nova'), { ok: false, reason: 'coinOnly', points: START_POINTS });
+    // 코인 구매(fps_api_buy_with_coins)가 서버 owned에 넣었다: 다음에 읽을 때 따라온다
+    const [token, row] = [...server.rows][0];
+    server.rows.set(token, { ...row, owned: [...row.owned, 'av_nova'] });
+    await account.refreshFromServer({ force: true });
+    assert.equal(account.isOwned('av_nova'), true);
+    assert.equal(account.profile.points, START_POINTS, '포인트는 쓰지 않았다');
+    assert.deepEqual(account.equipAvatar('av_nova'), { ok: true });
+    assert.equal(account.avatar, 'av_nova');
+    t.mock.timers.tick(SAVE_DEBOUNCE_MS);
+    await settle();
+    const saved = [...server.rows.values()][0];
+    assert.equal(saved.loadout.avatar, 'av_nova', '장착이 서버까지 간다');
+    assert.ok(saved.owned.includes('av_nova'));
+    assert.equal(saved.points, START_POINTS);
+    // 저장소를 다시 읽어도(새로고침) 코인 전용 캐릭터와 장착이 남는다
+    assert.equal(normalizeProfile(account.profile).loadout.avatar, 'av_nova');
+    assert.ok(normalizeProfile(account.profile).owned.includes('av_nova'));
+  });
+
+  test('서버 가격표에 아직 없는 코인 전용 캐릭터는 코인으로도 팔지 않는다(schema.sql 다시 실행 전)', async (t) => {
+    const server = fakeServer();
+    server.prices = Object.fromEntries(Object.entries(priceTable()).filter(([id]) => !COIN_ONLY.includes(id)));
+    const { account } = makeAccount(t, { server });
+    await account.ready;
+    for (const id of COIN_ONLY) {
+      assert.equal(account.canSellForCoins(id), false, id);
+      assert.equal(account.canSell(id), false, id);
+      assert.equal(account.buy(id).reason, 'coinOnly', id);
+    }
+    assert.equal(account.canSellForCoins('av_scout'), true);
   });
 
   test('캐릭터 구매와 장착', (t) => {
@@ -2036,7 +2123,8 @@ describe('createRemote', () => {
 
 // ─────────────────────────────── schema.sql 대조 ───────────────────────────────
 describe('supabase/schema.sql', () => {
-  const sql = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+  // 뒤 번호 마이그레이션이 다시 정의한 함수는 마지막 정의만 본다(실서버에 남는 것)
+  const sql = effectiveSql(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
   /** 주석을 뺀 본문. 규칙 대조가 주석 속 글자에 속지 않게 한다 */
   const code = sql.split(/\r?\n/).filter((line) => !line.trimStart().startsWith('--')).join('\n');
   const RPCS = {
@@ -2051,7 +2139,7 @@ describe('supabase/schema.sql', () => {
   };
   const INTERNAL = {
     fps_clean_name: 'text', fps_name_error: 'text', fps_token_hash: 'text', fps_owned_ok: 'jsonb',
-    fps_item_price: 'text', fps_price_table: '', fps_client_key: '', fps_rate_ok: 'text, int, interval',
+    fps_item_price: 'text', fps_price_table: '', fps_coin_only: 'text', fps_client_key: '', fps_rate_ok: 'text, int, interval',
     fps_feedback_clean: 'text', fps_feedback_stamp: ''
   };
 
@@ -2119,6 +2207,35 @@ describe('supabase/schema.sql', () => {
     assert.deepEqual(Object.keys(listed).sort(), [...ITEM_IDS].sort(), '서버 가격표의 물건 = 클라이언트 상점 물건');
     // 좀비 전용 무기는 가격표에 없다: 서버가 모르는 id(null)라 사거나 가진 것으로 저장되지 않는다
     for (const id of ZOMBIE_ONLY) assert.ok(!m[0].includes(`'${id}'`), id);
+  });
+
+  test('코인 전용 캐릭터: fps_coin_only가 avatar-defs의 coinOnly와 같고, 저장은 모르는 물건처럼 버린다', () => {
+    const m = code.match(/function public\.fps_coin_only\(p_id text\) returns boolean\s+language sql immutable set search_path = public, extensions as \$\$\s*select coalesce\(p_id in \(([^)]*)\), false\)\s*\$\$;/);
+    assert.ok(m, 'fps_coin_only 정의');
+    const listed = m[1].split(',').map((item) => item.trim().replace(/^'|'$/g, ''));
+    assert.deepEqual(listed, COIN_ONLY, 'avatar-defs.js의 coinOnly 캐릭터와 순서까지 같다');
+    const save = code.split('function public.fps_save_profile')[1].split('end $$;')[0];
+    assert.ok(save.includes('if v_price is null or public.fps_coin_only(v_item) then v_clamped := true; continue; end if;'), '포인트로 사는 길에서 버리고 clamped로 알린다');
+    // 버리는 검사는 이미 가진 물건을 건너뛴 뒤, 값을 더하기 전에 한다(코인으로 산 것은 남고 포인트는 쓰지 않는다)
+    const own = save.indexOf('if v.owned ? v_item then continue; end if;');
+    const drop = save.indexOf('public.fps_coin_only(v_item)');
+    const add = save.indexOf('v_new := v_new || to_jsonb(v_item);');
+    assert.ok(own >= 0 && own < drop && drop < add, `${own} < ${drop} < ${add}`);
+    // 코인 구매는 그대로다: 코인 값이 있으면 owned에 넣는다(코인 전용을 막지 않는다)
+    const coin = code.split('function public.fps_api_buy_with_coins')[1].split('end $$;')[0];
+    assert.ok(!coin.includes('fps_coin_only'));
+    assert.ok(coin.includes('owned = owned || to_jsonb(p_item)'));
+    // 서버 가격표에는 값이 있다(코인 가격 ÷10, 장착 검사)
+    for (const id of COIN_ONLY) assert.match(code, new RegExp(`"${id}": ${priceOf(id)}[,\\s]`), id);
+  });
+
+  test('가진 물건 목록 상한(64)이 상점 물건 수보다 크다', () => {
+    const m = code.match(/if jsonb_array_length\(p_owned\) > (\d+) then return false; end if;/);
+    assert.ok(m, 'fps_owned_ok의 상한');
+    assert.equal(Number(m[1]), 64);
+    assert.ok(ITEM_IDS.length <= Number(m[1]), `상점 물건 ${ITEM_IDS.length}개`);
+    assert.equal(ITEM_IDS.length, 63, '물건 수가 바뀌면 마이그레이션의 fps_owned_ok 주석(남은 칸)도 고친다');
+    assert.match(sql, /상한 64: 지금 상점 물건\(js\/account\/economy\.js ITEM_IDS\)은 63개라 1개가 남는다/);
   });
 
   test('fps_features는 캐릭터 구매·건의함을 열고 서버 가격표를 알린다(클라이언트가 읽는 모양 { ok:true, avatars:true, feedback:true, prices })', () => {

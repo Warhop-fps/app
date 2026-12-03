@@ -2686,7 +2686,8 @@ export function createSession(options = {}) {
       const from = center || attackerPos(attacker);
       if (!e.self || center) W('feedbackDamage', { attackerPos: from, amount: e.amount, head: !!e.head, half: !!e.halfShot, kill: hp <= 0, incoming: true });
     } else if (attacker === me) {
-      W('feedbackDamage', { amount: e.amount, head: !!e.head, half: !!e.halfShot, back: !!e.back, kill: hp <= 0, incoming: false });
+      // victimId·hp·maxHp: 전투 분석 장비(캐릭터 특전)의 적 체력 표시가 쓴다(World가 내 캐릭터를 보고 켠다)
+      W('feedbackDamage', { amount: e.amount, head: !!e.head, half: !!e.halfShot, back: !!e.back, kill: hp <= 0, incoming: false, victimId: victim, hp, maxHp: (c.view && c.view.rules && c.view.rules.hp) || DEFAULT_RULES.hp, part: e.part });
     }
   }
 
@@ -3376,7 +3377,7 @@ export function createSession(options = {}) {
       st.name = a.name;
       st.team = a.team;
       st.avatar = avatarOf(a.id);
-      if (vp) st.hp = vp.hp;
+      if (vp) { st.hp = vp.hp; st.maxHp = (c.view && c.view.rules && c.view.rules.hp) || DEFAULT_RULES.hp; }
       st.slot = allowedSlot(c.ruleset, st.slot | 0);
       st.weaponId = weaponFor(a.id, st.slot);
       if (ffa) st.protect = !!(vp && vp.protect);

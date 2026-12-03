@@ -62,6 +62,7 @@ export default {
     t.check(await page.eval(`__qa.ctx.account.isOwned('ml_knife') && !__qa.ctx.account.isOwned('ml_katana') && !__qa.ctx.account.isOwned('ml_gurkha') && !__qa.ctx.account.isOwned('ml_tanto')`), '나머지 칼은 사야 한다');
     await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
+    await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
     await page.click('.sk-mypage .sk-my-panelhead .sk-btn--sm');
     await page.waitFor('__qa.ui.isVisible("shop")', 3000, { label: '상점' });
     t.check(new RegExp(`${PREMIUM_PRICE.toLocaleString('en-US')}`).test(await page.eval(`__qa.text('.sk-shop .sk-bar-sub')`)), '상점이 프리미엄 기준을 알려 준다', await page.eval(`__qa.text('.sk-shop .sk-bar-sub')`));

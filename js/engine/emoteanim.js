@@ -18,7 +18,12 @@
  *   leg  [앞으로 차기 +, 비틀기, 옆으로(바깥) 벌리기 +]  knee = 무릎 굽힘(+ = 정강이가 뒤로)
  *   torso·head [rx, ry, rz] (three.js 회전 그대로: rx + = 뒤로 젖힘, ry + = 왼쪽으로 돌기, rz + = 왼쪽으로 기울기)
  *   x, z, rx, ry, rz = 엉덩이 위치·회전, air = 공중 높이(점프). 엉덩이 높이는 발이 바닥에 닿게 자동 계산(plant).
- *   shapeR/shapeL = 손 모양 'fist' | 'L' | 'flat'
+ *   shapeR/shapeL = 손 모양 'fist' | 'L' | 'flat' | 'point'(검지만 편다) | 'peace'(검지·중지) | 'thumb'(엄지 척) | 'horns'(검지·새끼) | 'open'(힘 뺀 손)
+ *
+ * 키프레임 사이 흐름(ease, 도착하는 키에 적는다): 'smooth'(기본, 천천히 출발·도착) · 'linear' · 'out'(빨리 나가 천천히 멈춤) · 'in'(뜸 들였다 빠르게) ·
+ *   'back'(목표를 조금 지나쳤다 돌아옴) · 'snap'(빨리 도착해 잠깐 머묾). 큰 동작 앞에 반대쪽으로 살짝 움츠리는 키를 두고 'out'·'back'으로 터뜨리면 힘이 실린다.
+ * 동작 정의에는 효과(fx: [{ t: 박, kind, at, n }])와 소품(prop: 이름)을 함께 적는다. 효과는 그 박을 지날 때마다 한 번 터지고(emoteEvents),
+ *   소품은 이모트 동안 손에 들린다(engine/operator-model.js가 그린다).
  *
  * 동작은 모두 이 파일에서 직접 설계한 키프레임이다(상용 게임 애니메이션 복제 아님 — MODES.md 4.1 설명대로).
  * 손이 머리·이마에 닿는 자세는 키프레임에 손목 목표 위치(handTo)를 적고 작은 수치 IK로 관절각을 구한다(모듈 로드 시 1번).
@@ -170,6 +175,15 @@ export function solveArm(pose, side, target, pref) {
 /* ---------------- 키프레임 ---------------- */
 
 const smooth = (t) => t * t * (3 - 2 * t);
+/** 키프레임 사이 흐름 곡선(0..1 → 0..1, 'back'은 1을 조금 넘는다) */
+export const EASES = Object.freeze({
+  smooth,
+  linear: (t) => t,
+  out: (t) => 1 - (1 - t) * (1 - t) * (1 - t),
+  in: (t) => t * t * t,
+  back: (t) => { const g = t - 1; return 1 + 2.4 * g * g * g + 1.4 * g * g; },
+  snap: (t) => smooth(Math.min(1, t * 1.7))
+});
 
 /**
  * 키프레임 정의 → 실행용 트랙. keys: [{ t: 박자(beat), p: 포즈 일부, handTo?: { R: [x,y,z], L: [...] }, prefR?, prefL?, ease?: 'linear' }]
@@ -188,7 +202,7 @@ function track(def) {
       }
     }
     p.y = plantY(p);
-    return { t: k.t, p, ease: k.ease || 'smooth' };
+    return { t: k.t, p, ease: EASES[k.ease] ? k.ease : 'smooth' };
   });
   return Object.assign({}, def, { keys });
 }
@@ -225,12 +239,34 @@ const SCOUT_LEGS = { legL: [0.12, 0, 0.06], kneeL: 0.1, legR: [-0.05, 0, 0.06], 
 // 11 깃발 흔들기: 세운 깃대를 두 손으로 앞머리 위에서 쥔다(오른손 위). 흔들 때는 몸통째 기운다
 const POLE = { armR: [2.41, 0, -0.43], foreR: 0.34, armL: [1.65, 0, -0.87], foreL: 0.78, shapeR: 'fist', shapeL: 'fist' };
 
+// 몸통을 옆으로 기울인 키에서 손목 목표도 엉덩이를 축으로 같이 기울인다
+const turnZ = (p, a) => [p[0] * Math.cos(a) - (p[1] - RIG.hipY) * Math.sin(a), RIG.hipY + p[0] * Math.sin(a) + (p[1] - RIG.hipY) * Math.cos(a), p[2]];
+const both = (R, a = 0) => ({ R: turnZ(R, a), L: turnZ([-R[0], R[1], R[2]], a) });
+// 12 하트 날리기: 가슴 앞 작은 하트, 머리 위 큰 하트(팔꿈치를 벌려 두 손끝을 맞댄다), 입가의 손
+const HEART_SMALL = [0.05, 1.32, -0.27], HEART_BIG = [0.035, 1.84, -0.05], KISS = [0.03, 1.56, -0.2];
+const CHEST_PREF = [0.9, 0.3, -0.3, 2.0], OVER_PREF = [0.35, 0, 2.3, 1.5], MOUTH_PREF = [1.2, 0.3, -0.4, 2.3];
+const HIP_L = { armL: [-0.42, 0, -0.07], foreL: 1.12, shapeL: 'fist' }, HIP_R = { armR: [-0.42, 0, -0.07], foreR: 1.12, shapeR: 'fist' };
+// 13 잠깐 휴식: 무릎을 세우고 바닥에 앉아 팔을 무릎에 걸친다(발바닥이 땅에 닿게 엉덩이 높이는 자동)
+const SIT = { rx: 0.34, z: 0.05, legR: [1.78, 0, 0.22], kneeR: 1.52, legL: [1.78, 0, 0.22], kneeL: 1.52, torso: [-0.5, 0, 0] };
+const KNEE_ARMS = { armR: [1.35, 0, 0.12], foreR: 0.3, shapeR: 'open', armL: [1.35, 0, 0.12], foreL: 0.3, shapeL: 'open' };
+// 14 에어 기타: 다리를 벌리고 왼손은 목(넥)을 쥐고 오른손은 배 앞에서 줄을 긁는다
+const ROCK = { ry: 0.3, rx: 0.08, legR: [0.05, 0, 0.36], kneeR: 0.32, legL: [0.05, 0, 0.36], kneeL: 0.32 };
+const NECK_L = { armL: [0.95, 0, 0.85], foreL: 1.15, shapeL: 'fist' };
+const STRUM_HI = [0.1, 1.12, -0.25], STRUM_LO = [0.02, 0.94, -0.2], STRUM_PREF = [0.5, 0.2, 0.1, 1.6];
+// 15 승전 스텝: 옆으로 미끄러질 때의 다리(s = 1이면 오른쪽으로)와 반대로 흔드는 팔
+const SLIDE = (s) => (s > 0
+  ? { x: 0.16, rz: -0.06, legL: [0, 0, 0.42], kneeL: 0.08, legR: [0.12, 0, 0], kneeR: 0.38, armL: [0.7, 0, 0.55], foreL: 1.25, armR: [-0.35, 0, 0.3], foreR: 1.0, torso: [-0.04, -0.28, -0.08], head: [0.04, 0.2, 0.06] }
+  : { x: -0.16, rz: 0.06, legR: [0, 0, 0.42], kneeR: 0.08, legL: [0.12, 0, 0], kneeL: 0.38, armR: [0.7, 0, 0.55], foreR: 1.25, armL: [-0.35, 0, 0.3], foreL: 1.0, torso: [-0.04, 0.28, 0.08], head: [0.04, -0.2, -0.06] });
+const GROOVE = { legR: [0.22, 0, 0.05], kneeR: 0.45, legL: [0.22, 0, 0.05], kneeL: 0.45, armR: [0.25, 0, 0.3], foreR: 1.5, armL: [0.25, 0, 0.3], foreL: 1.5, torso: [-0.08, 0, 0] };
+const TUCK = { legR: [0.1, 0, 0.02], kneeR: 0.2, legL: [0.1, 0, 0.02], kneeL: 0.2, armR: [0.5, 0, 0.2], foreR: 2.1, armL: [0.5, 0, 0.2], foreL: 2.1 };
+
 /** 동작 정의 (박자 = 60/bpm 초). 모두 직접 설계한 오리지널 키프레임 */
 const DEFS = {
   // 1. 작전 성공(4박): 무릎 반동과 함께 주먹을 하늘로 두 번(0.5·1.5박) → 오른 주먹으로 왼 가슴을 치고(2박) →
   //    다리를 벌리고 두 팔을 굽혀 힘을 준다(3박)
   takeL: {
     loop: true, beats: 4,
+    fx: [{ t: 0.5, kind: 'spark', at: 'handR', n: 5 }, { t: 1.5, kind: 'spark', at: 'handR', n: 5 }],
     keys: [
       { t: 0, p: pose(P(BOUNCE, COCK_R, { head: [0, 0, 0] })) },
       { t: 0.5, p: pose(P(PUMP_R, { air: 0.08, legR: [0.15, 0, 0.04], kneeR: 0.25, legL: [0.15, 0, 0.04], kneeL: 0.25, head: [0.25, 0, 0], torso: [0.08, 0, 0.04] })) },
@@ -258,14 +294,14 @@ const DEFS = {
       { t: 1.5, p: pose(P(STAND, { armR: [0.1, 0, 0.15], foreR: 0.35, shapeL: 'flat', head: [0.28, 0.05, 0.12], torso: [-0.04, 0, 0.03] })),
         handTo: { L: EAR_L }, prefL: EAR_PREF },
       { t: 2, p: pose({ z: -0.06, legR: [0.35, 0, 0.03], kneeR: 0.15, legL: [-0.15, 0, 0.03], kneeL: 0.25, armR: [1.5, 0, 0.12], foreR: 0.05,
-        shapeR: 'flat', shapeL: 'flat', torso: [-0.06, -0.15, 0], head: [0, -0.1, 0.05] }),
+        shapeR: 'point', shapeL: 'flat', torso: [-0.06, -0.15, 0], head: [0, -0.1, 0.05] }),
         handTo: { L: turnY(EAR_L, -0.15) }, prefL: EAR_PREF },
       { t: 2.6, p: pose({ z: -0.06, legR: [0.35, 0, 0.03], kneeR: 0.15, legL: [-0.15, 0, 0.03], kneeL: 0.25, armR: [1.52, 0, 0.1], foreR: 0.05,
-        shapeR: 'flat', shapeL: 'flat', torso: [-0.07, -0.15, 0], head: [0, -0.12, 0.05] }),
+        shapeR: 'point', shapeL: 'flat', torso: [-0.07, -0.15, 0], head: [0, -0.12, 0.05] }),
         handTo: { L: turnY(EAR_L, -0.15) }, prefL: EAR_PREF },
-      { t: 3, p: pose(P(STAND, { armR: [0.45, 0, 0.35], foreR: 2.0, shapeR: 'fist', shapeL: 'flat', head: [0.18, 0, 0.08] })),
+      { t: 3, ease: 'back', p: pose(P(STAND, { armR: [0.45, 0, 0.35], foreR: 2.0, shapeR: 'thumb', shapeL: 'flat', head: [0.18, 0, 0.08] })),
         handTo: { L: EAR_L }, prefL: EAR_PREF },
-      { t: 3.6, p: pose(P(STAND, { armR: [0.45, 0, 0.35], foreR: 2.05, shapeR: 'fist', shapeL: 'flat', head: [0.04, 0, 0.1] })),
+      { t: 3.6, p: pose(P(STAND, { armR: [0.45, 0, 0.35], foreR: 2.05, shapeR: 'thumb', shapeL: 'flat', head: [0.04, 0, 0.1] })),
         handTo: { L: EAR_L }, prefL: EAR_PREF }
     ]
   },
@@ -343,6 +379,7 @@ const DEFS = {
   // 8. 환호 박수: 머리 위에서 박수(반 박자마다), 박자마다 깡충
   cheer: {
     loop: true, beats: 2,
+    fx: [{ t: 0, kind: 'confetti', at: 'hands', n: 6 }, { t: 1, kind: 'confetti', at: 'hands', n: 6 }],
     keys: [
       { t: 0, p: pose(Object.assign({}, BOUNCE, { shapeR: 'flat', shapeL: 'flat', head: [0.25, 0, 0] })),
         handTo: { R: [0.06, 1.9, -0.12], L: [-0.06, 1.9, -0.12] }, prefR: [0.6, 0, 2.2, 1.0], prefL: [0.6, 0, 2.2, 1.0] },
@@ -379,7 +416,7 @@ const DEFS = {
   // 10. 쌍안경 정찰(8박): 두 주먹을 눈앞에 대고 왼쪽(0박)에서 천천히 오른쪽(4.5박)까지 훑다가 멈칫(5박) →
   //     오른손으로 그쪽을 가리키고(5.6박) → 쌍안경을 내리고 엄지를 들며 끄덕(6.6박)
   fromYou: {
-    loop: true, beats: 8,
+    loop: true, beats: 8, prop: 'binoculars',
     keys: [
       ...[[0, 0.45, 'smooth'], [1.5, 0.45, 'smooth'], [3, 0, 'linear'], [4.5, -0.45, 'linear']].map(([t, ry, ease]) => ({
         t, ease, p: pose(P(SCOUT_LEGS, { torso: [0, ry, 0], head: [0.02, 0, 0] })),
@@ -387,16 +424,17 @@ const DEFS = {
       })),
       { t: 5, p: pose(P(SCOUT_LEGS, { torso: [-0.08, -0.45, 0], head: [-0.04, 0, 0] })),
         handTo: { R: turnY(BINO_R, -0.45), L: turnY(BINO_L, -0.45) }, prefR: BINO_PREF, prefL: BINO_PREF },
-      { t: 5.6, p: pose(P(SCOUT_LEGS, { torso: [-0.06, -0.35, 0], head: [0, -0.05, 0], armR: [1.5, 0, 0.1], foreR: 0.05, shapeR: 'flat' })),
+      { t: 5.6, p: pose(P(SCOUT_LEGS, { torso: [-0.06, -0.35, 0], head: [0, -0.05, 0], armR: [1.5, 0, 0.1], foreR: 0.05, shapeR: 'point' })),
         handTo: { L: turnY(BINO_L, -0.35) }, prefL: BINO_PREF },
-      { t: 6.6, p: pose(P(SCOUT_LEGS, { torso: [0.02, -0.1, 0], head: [0.16, 0, 0], armR: [0.45, 0, 0.35], foreR: 2.0, armL: [0.1, 0, 0.15], foreL: 0.3 })) },
-      { t: 7.3, p: pose(P(SCOUT_LEGS, { torso: [0.02, -0.1, 0], head: [0.04, 0, 0], armR: [0.45, 0, 0.35], foreR: 2.05, armL: [0.1, 0, 0.15], foreL: 0.3 })) }
+      { t: 6.6, ease: 'back', p: pose(P(SCOUT_LEGS, { torso: [0.02, -0.1, 0], head: [0.16, 0, 0], armR: [0.45, 0, 0.35], foreR: 2.0, shapeR: 'thumb', armL: [0.1, 0, 0.15], foreL: 0.3 })) },
+      { t: 7.3, p: pose(P(SCOUT_LEGS, { torso: [0.02, -0.1, 0], head: [0.04, 0, 0], armR: [0.45, 0, 0.35], foreR: 2.05, shapeR: 'thumb', armL: [0.1, 0, 0.15], foreL: 0.3 })) }
     ]
   },
   // 11. 깃발 흔들기(8박): 두 손으로 세운 깃대를 머리 위에서 박자마다 왼쪽·오른쪽으로 크게 흔든다(1~4박) →
   //     가운데로 들어 올렸다가(5박) 땅에 내리꽂고(5.6박) → 일어나 오른손은 허리에, 왼손은 깃대에(6.6박)
   selfie: {
-    loop: true, beats: 8,
+    loop: true, beats: 8, prop: 'flag',
+    fx: [{ t: 5.6, kind: 'dust', at: 'feet', n: 8 }],
     keys: [
       ...[[0, 0], [1, 0.3], [2, -0.3], [3, 0.3], [4, -0.3], [5, 0]].map(([t, a]) => ({
         t, p: pose(P(POLE, { air: t === 5 ? 0.06 : 0, legR: [0.1, 0, 0.14], kneeR: 0.2, legL: [0.1, 0, 0.14], kneeL: 0.2, torso: [0.02, 0, a], head: [0.18, 0, a * -0.4] }))
@@ -409,6 +447,101 @@ const DEFS = {
         t, p: pose({ legR: [0, 0, 0.1], legL: [0, 0, 0.1], torso: [chest, 0, 0], head: [chest + 0.02, look, 0],
           armR: [-0.42, 0, -0.07], foreR: 1.12, armL: [0.33, 0, -0.21], foreL: 1.62, shapeR: 'fist', shapeL: 'fist' })
       }))
+    ]
+  },
+  // 12. 하트 날리기(8박): 가슴 앞 작은 하트에서 움츠렸다가 머리 위 큰 하트로 톡 뛰어오르고(1박) 좌우로 흔든다(2·3박) →
+  //     오른쪽(4박)·왼쪽(5박)으로 손끝 하트를 하나씩 쏘고 → 손을 입에 모았다가(6박) 한 발을 들며 입맞춤을 날린다(7박)
+  heartPop: {
+    loop: true, beats: 8,
+    fx: [{ t: 1, kind: 'heart', at: 'hands', n: 7 }, { t: 4, kind: 'heart', at: 'handR', n: 4 }, { t: 5, kind: 'heart', at: 'handL', n: 4 }, { t: 7, kind: 'heart', at: 'handR', n: 9 }],
+    keys: [
+      { t: 0, p: pose(P(STAND, { head: [0.05, 0, 0.12], torso: [0, 0, 0.04], shapeR: 'flat', shapeL: 'flat' })), handTo: both(HEART_SMALL), prefR: CHEST_PREF, prefL: CHEST_PREF },
+      { t: 0.6, p: pose(P(BOUNCE, { head: [-0.06, 0, 0.06], shapeR: 'flat', shapeL: 'flat' })), handTo: both([0.05, 1.26, -0.27]), prefR: CHEST_PREF, prefL: CHEST_PREF },
+      { t: 1, ease: 'back', p: pose({ air: 0.07, legR: [0.1, 0, 0.05], kneeR: 0.2, legL: [0.1, 0, 0.05], kneeL: 0.2, head: [0.2, 0, 0], torso: [0.05, 0, 0], shapeR: 'flat', shapeL: 'flat' }),
+        handTo: both(HEART_BIG), prefR: OVER_PREF, prefL: OVER_PREF },
+      ...[[2, 0.15], [3, -0.15]].map(([t, a]) => ({
+        t, p: pose({ rz: a * 0.4, legR: [0, 0, 0.1], legL: [0, 0, 0.1], kneeR: a > 0 ? 0 : 0.25, kneeL: a > 0 ? 0.25 : 0, torso: [0.03, 0, a], head: [0.15, 0, a * 0.6], shapeR: 'flat', shapeL: 'flat' }),
+        handTo: both(HEART_BIG, a * 1.4), prefR: OVER_PREF, prefL: OVER_PREF
+      })),
+      { t: 3.6, p: pose(P(BOUNCE, { torso: [-0.1, 0.2, 0], head: [0, 0.1, 0], armR: [0.5, 0, 0.2], foreR: 2.2, shapeR: 'point', armL: [0.3, 0, 0.25], foreL: 1.4 })) },
+      { t: 4, ease: 'out', p: pose(P({ x: 0.05, rz: -0.07, legR: [0, 0, 0.1], legL: [0, 0, 0.2], kneeL: 0.25, torso: [0.02, -0.28, -0.08], head: [0.06, -0.22, -0.12],
+        armR: [1.3, 0, 0.8], foreR: 0.45, shapeR: 'point' }, HIP_L)) },
+      { t: 4.6, p: pose(P(BOUNCE, { torso: [-0.1, -0.2, 0], head: [0, -0.1, 0], armL: [0.5, 0, 0.2], foreL: 2.2, shapeL: 'point', armR: [0.3, 0, 0.25], foreR: 1.4 })) },
+      { t: 5, ease: 'out', p: pose(P({ x: -0.05, rz: 0.07, legL: [0, 0, 0.1], legR: [0, 0, 0.2], kneeR: 0.25, torso: [0.02, 0.28, 0.08], head: [0.06, 0.22, 0.12],
+        armL: [1.3, 0, 0.8], foreL: 0.45, shapeL: 'point' }, HIP_R)) },
+      { t: 6, p: pose(P(BOUNCE, HIP_L, { torso: [-0.14, 0, 0], head: [-0.08, 0, 0.05], shapeR: 'flat' })), handTo: { R: KISS }, prefR: MOUTH_PREF },
+      { t: 6.6, p: pose(P(BOUNCE, HIP_L, { torso: [-0.16, 0, 0], head: [-0.1, 0, 0.05], shapeR: 'flat' })), handTo: { R: KISS }, prefR: MOUTH_PREF },
+      { t: 7, ease: 'out', p: pose(P(HIP_L, { z: -0.04, legL: [-0.5, 0, 0.05], kneeL: 1.05, legR: [0.12, 0, 0], kneeR: 0.1, torso: [-0.2, 0.1, 0], head: [0.18, 0, 0.08],
+        armR: [1.45, 0, 0.18], foreR: 0.15, handR: [-0.5, 0, 0], shapeR: 'flat' })) },
+      { t: 7.7, p: pose(P(HIP_L, { z: -0.04, legL: [-0.42, 0, 0.05], kneeL: 0.9, legR: [0.12, 0, 0], kneeR: 0.12, torso: [-0.18, 0.1, 0], head: [0.16, 0, 0.08],
+        armR: [1.5, 0, 0.22], foreR: 0.1, handR: [-0.5, 0, 0], shapeR: 'flat' })) }
+    ]
+  },
+  // 13. 잠깐 휴식(8박): 무릎을 세우고 앉아 박자에 고개를 끄덕이다가(0~1.5박) 왼 다리를 뻗고 뒤로 기대어 숨을 돌리고(2~3.5박) →
+  //     다시 무릎을 세우고 오른손으로 브이를 들어 흔든 뒤(4~5.5박) 무릎을 감싸고 좌우로 흔들린다(6~7.5박)
+  sitDown: {
+    loop: true, beats: 8,
+    keys: [
+      ...[[0, 0.02], [0.5, 0.22], [1, 0.02], [1.5, 0.22]].map(([t, nod]) => ({ t, p: pose(P(SIT, KNEE_ARMS, { head: [nod, 0, 0.04] })) })),
+      { t: 2.2, p: pose(P(SIT, { rx: 0.55, torso: [-0.32, 0, 0], legL: [1.5, 0, 0.22], kneeL: 0.2, head: [0.3, 0.1, 0],
+        armR: [1.05, 0, 0.12], foreR: 0.3, shapeR: 'open', armL: [-0.55, 0, 0.3], foreL: 0.25, shapeL: 'flat' })) },
+      { t: 3.5, p: pose(P(SIT, { rx: 0.58, torso: [-0.32, 0, 0], legL: [1.48, 0, 0.24], kneeL: 0.16, head: [0.36, 0.14, 0.04],
+        armR: [1.05, 0, 0.12], foreR: 0.3, shapeR: 'open', armL: [-0.58, 0, 0.3], foreL: 0.22, shapeL: 'flat' })) },
+      { t: 4, ease: 'back', p: pose(P(SIT, { head: [0.1, -0.1, -0.1], torso: [-0.36, 0, -0.04], armR: [0.3, 0, 2.3], foreR: 0.85, shapeR: 'peace',
+        armL: [1.2, 0, 0.1], foreL: 0.35, shapeL: 'open' })) },
+      ...[[4.5, 0.3], [5, -0.2], [5.5, 0.3]].map(([t, w]) => ({ t, p: pose(P(SIT, { head: [0.1, -0.1, -0.1 + w * 0.2], torso: [-0.36, 0, -0.04],
+        armR: [0.3, 0, 2.3 + w * 0.5], foreR: 0.85 - w, handR: [0, 0, w], shapeR: 'peace', armL: [1.2, 0, 0.1], foreL: 0.35, shapeL: 'open' })) })),
+      ...[[6, 0], [6.5, 0.1], [7, -0.1], [7.5, 0.1]].map(([t, a]) => ({ t, p: pose(P(SIT, { rz: a, head: [0.12, 0, a * -0.8],
+        armR: [1.3, 0, -0.25], foreR: 0.75, shapeR: 'fist', armL: [1.3, 0, -0.25], foreL: 0.75, shapeL: 'fist' })) }))
+    ]
+  },
+  // 14. 에어 기타(8박): 다리를 벌리고 박자마다 머리를 흔들며 줄을 긁는다(0~3.5박) → 팔을 크게 두 번 돌려 내리치고(4·5박) →
+  //     한쪽 무릎을 깊이 굽혀 뒤로 젖힌 채 빠르게 긁다가(6~6.75박) 오른손 뿔 모양을 하늘로(7박)
+  airGuitar: {
+    loop: true, beats: 8,
+    fx: [{ t: 4.5, kind: 'note', at: 'handR', n: 3 }, { t: 5.5, kind: 'note', at: 'handR', n: 3 }, { t: 7, kind: 'spark', at: 'handR', n: 8 }],
+    keys: [
+      ...[0, 1, 2, 3].flatMap((b) => [
+        { t: b, ease: 'out', p: pose(P(ROCK, NECK_L, { torso: [-0.1, -0.1, 0], head: [-0.38, 0, 0], kneeR: 0.45, kneeL: 0.45 })), handTo: { R: STRUM_LO }, prefR: STRUM_PREF },
+        { t: b + 0.5, p: pose(P(ROCK, NECK_L, { torso: [0.06, -0.1, 0], head: [0.14, 0, 0] })), handTo: { R: STRUM_HI }, prefR: STRUM_PREF }
+      ]),
+      ...[4, 5].flatMap((b) => [
+        { t: b, p: pose(P(ROCK, NECK_L, { torso: [0.12, -0.2, 0], head: [0.25, -0.1, 0], armR: [-0.1, 0, 3.0], foreR: 0.1, shapeR: 'fist' })) },
+        { t: b + 0.5, ease: 'in', p: pose(P(ROCK, NECK_L, { torso: [-0.14, -0.05, 0], head: [-0.4, 0, 0], kneeR: 0.55, kneeL: 0.55 })), handTo: { R: STRUM_LO }, prefR: STRUM_PREF }
+      ]),
+      ...[6, 6.25, 6.5, 6.75].map((t, i) => ({
+        t, ease: 'linear', p: pose({ ry: 0.3, rx: 0.3, z: -0.05, legR: [0.95, 0, 0.25], kneeR: 1.35, legL: [-0.45, 0, 0.25], kneeL: 0.85, torso: [0.12, -0.1, 0], head: [0.3, 0, 0],
+          armL: [1.25, 0, 0.9], foreL: 1.0, shapeL: 'fist' }), handTo: { R: i % 2 ? STRUM_HI : STRUM_LO }, prefR: STRUM_PREF
+      })),
+      { t: 7, ease: 'back', p: pose({ ry: 0.3, rx: 0.34, z: -0.05, legR: [0.95, 0, 0.25], kneeR: 1.35, legL: [-0.45, 0, 0.25], kneeL: 0.85, torso: [0.16, -0.1, 0], head: [0.4, 0, 0],
+        armL: [1.25, 0, 0.9], foreL: 1.0, shapeL: 'fist', armR: [0.2, 0, 2.85], foreR: 0.15, shapeR: 'horns' }) },
+      { t: 7.6, p: pose({ ry: 0.3, rx: 0.3, z: -0.05, legR: [0.9, 0, 0.25], kneeR: 1.25, legL: [-0.42, 0, 0.25], kneeL: 0.8, torso: [0.14, -0.1, 0], head: [0.36, 0, 0],
+        armL: [1.25, 0, 0.9], foreL: 1.0, shapeL: 'fist', armR: [0.2, 0, 2.8], foreR: 0.2, shapeR: 'horns' }) }
+    ]
+  },
+  // 15. 승전 스텝(8박): 반 박자마다 옆으로 미끄러졌다 모으기를 좌·우·좌·우(0~3.5박) → 팔을 모으고 제자리에서 한 바퀴(4~5.5박) →
+  //     껑충 뛰어 다리를 벌리고 두 손가락을 양옆 하늘로 뻗는다(6.5박)
+  shuffle: {
+    loop: true, beats: 8,
+    fx: [{ t: 6.5, kind: 'spark', at: 'hands', n: 10 }, { t: 6.5, kind: 'dust', at: 'feet', n: 6 }],
+    keys: [
+      ...[0, 1, 2, 3].flatMap((b) => [
+        { t: b, ease: 'out', p: pose(SLIDE(b % 2 ? 1 : -1)) },
+        { t: b + 0.5, p: pose(P(GROOVE, { head: [0.08, 0, b % 2 ? 0.06 : -0.06] })) }
+      ]),
+      // 한 바퀴: 5.5박에 같은 시각의 키 둘(ry 2π → 0)을 둬서 되감기지 않는다
+      { t: 4, ease: 'linear', p: pose(P(TUCK, { ry: 0, torso: [-0.05, 0.3, 0] })) },
+      { t: 4.5, ease: 'linear', p: pose(P(TUCK, { ry: 2.1, air: 0.03 })) },
+      { t: 5, ease: 'linear', p: pose(P(TUCK, { ry: 4.2 })) },
+      { t: 5.5, ease: 'linear', p: pose(P(TUCK, { ry: Math.PI * 2, torso: [-0.05, -0.2, 0] })) },
+      { t: 5.5, p: pose(P(TUCK, { ry: 0, torso: [-0.05, -0.2, 0] })) },
+      { t: 6, p: pose({ legR: [0.4, 0, 0.1], kneeR: 0.85, legL: [0.4, 0, 0.1], kneeL: 0.85, torso: [-0.22, 0, 0], head: [-0.1, 0, 0], armR: [0.6, 0, -0.3], foreR: 1.6, armL: [0.6, 0, -0.3], foreL: 1.6 }) },
+      { t: 6.25, ease: 'out', p: pose({ air: 0.16, legR: [0.1, 0, 0.3], kneeR: 0.3, legL: [0.1, 0, 0.3], kneeL: 0.3, torso: [0.08, 0, 0], head: [0.2, 0, 0],
+        armR: [0.2, 0, 1.6], foreR: 0.6, shapeR: 'point', armL: [0.2, 0, 1.6], foreL: 0.6, shapeL: 'point' }) },
+      { t: 6.5, ease: 'out', p: pose({ legR: [0.08, 0, 0.42], kneeR: 0.3, legL: [0.08, 0, 0.42], kneeL: 0.3, torso: [0.1, 0, 0], head: [0.22, 0, 0],
+        armR: [0.15, 0, 2.35], foreR: 0.12, shapeR: 'point', armL: [0.15, 0, 2.35], foreL: 0.12, shapeL: 'point' }) },
+      ...[[7, 0.42, 0.16], [7.5, 0.3, 0.2]].map(([t, k, hd]) => ({ t, p: pose({ legR: [0.08, 0, 0.42], kneeR: k, legL: [0.08, 0, 0.42], kneeL: k, torso: [0.1, 0, 0], head: [hd, 0, 0],
+        armR: [0.15, 0, 2.3], foreR: 0.15, shapeR: 'point', armL: [0.15, 0, 2.3], foreL: 0.15, shapeL: 'point' }) }))
     ]
   }
 };
@@ -443,9 +576,36 @@ export function sampleEmote(idOrCode, time, out = basePose()) {
   else if (tr.loop) { b = keys[0]; tb = len + keys[0].t; }
   else { return lerpPose(a.p, a.p, 0, out); }
   const span = tb - a.t;
-  let f = span > 0 ? (t - a.t) / span : 0;
-  f = b.ease === 'linear' ? f : smooth(f);
-  return lerpPose(a.p, b.p, f, out);
+  const f = span > 0 ? EASES[b.ease]((t - a.t) / span) : 0;
+  lerpPose(a.p, b.p, f, out);
+  if (out.air < 0) out.air = 0;   // 'back'이 지나쳐도 땅 밑으로 내려가지 않는다
+  return out;
+}
+
+/**
+ * 이모트의 효과 사건: 시간이 t0 → t1(초)로 흐르는 사이에 지나간 fx 목록. 반복형은 주기마다 다시 터진다.
+ * @returns {{ kind:string, at:string, n:number }[]} (없으면 빈 배열)
+ */
+export function emoteEvents(idOrCode, t0, t1) {
+  const e = emoteById(idOrCode);
+  const tr = e && TRACKS[e.id];
+  if (!tr || !tr.fx || !(t1 > t0)) return [];
+  const unit = tr.loop ? 60 / (e.bpm || 120) : 1, len = tr.loop ? tr.beats : Infinity;
+  const a = t0 / unit, b = Math.min(t1 / unit, a + (tr.loop ? len : Infinity));   // 한 번에 한 주기까지만
+  const out = [];
+  for (const f of tr.fx) {
+    if (!tr.loop) { if (f.t >= a && f.t < b) out.push(f); continue; }
+    const k = Math.ceil((a - f.t) / len);            // f.t + k·len ≥ a인 첫 주기
+    if (f.t + k * len < b) out.push(f);
+  }
+  return out;
+}
+
+/** 이모트가 드는 소품 이름(없으면 null) */
+export function emoteProp(idOrCode) {
+  const e = emoteById(idOrCode);
+  const tr = e && TRACKS[e.id];
+  return (tr && tr.prop) || null;
 }
 
 /** 이모트 길이(초): 반복형은 1주기, 한 번형은 전체 */
