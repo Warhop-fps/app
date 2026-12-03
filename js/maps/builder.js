@@ -14,6 +14,7 @@
  *   map.update(dt, t, alpha)  // 장식·발판·포털 애니메이션, 움직이는 지형 메시 자리(alpha = 틱 사이 보간 비율)
  *   map.movers / map.tickMovers(dt) / map.setMoverClock(fn)  // 움직이는 지형(engine/movers.js). tickMovers는 틱마다 몸보다 먼저 부른다
  *   map.setMoverBodies(fn)    // 문이 볼 사람들(살아 있는 사람의 발 위치 목록을 돌려주는 함수). 문이 없는 맵에서는 부르지 않는다
+ *   map.breakables / map.setBroken(numbers) / map.breakableIndexOf(collider)  // 부술 수 있는 물건(solids의 breakable, 좀비 모드 자판기)
  *   map.dispose()
  *
  * 렌더: solids는 재질별로 한 메시에 합친다(드로우콜 ≈ 재질 수). 바닥(y=0)은 플레이 영역을 덮는 슬래브로 만들고,
@@ -24,11 +25,11 @@
  *                  sunIntensity: 태양 세기 배율
  */
 import * as THREE from 'three';
-import { getGroundY as physGroundY, findFloor, raycastWorld, traceShot, sphereSweep, lineOfSight } from '../engine/physics.js';
+import { getGroundY as physGroundY, findFloor, raycastWorld, traceShot, sphereSweep, lineOfSight, disableCollider, enableCollider } from '../engine/physics.js';
 import { GeoBatch } from '../engine/geom.js';
 import { getMaterial, getGroundMaterial, matScale, hasMat, setWaterColor, animateMaterials } from '../engine/materials.js';
 import { buildDecor, buildTriggerVisuals } from '../engine/decor.js';
-import { buildCollision, normalizeTheme, validateMap } from './collision.js';
+import { buildCollision, normalizeTheme, validateMap, breakableList } from './collision.js';
 import { stepMovers } from '../engine/movers.js';
 import { createDress } from '../engine/dress.js';
 import { setSurfaceLevel } from '../engine/surface.js';
@@ -89,8 +90,21 @@ export function buildMap(data, scene, opts = {}) {
   const dress = createDress(opts.dress === false ? null : dressFor(data), col, { id, group, batch, decor: data.decor, low: !!opts.low, warn });
   dress.theme(theme);
   setSurfaceLevel(dress.on && !opts.low && !opts.lite ? 'full' : 'off');
+  // 부술 수 있는 물건(breakable)은 합치지 않고 물건마다 따로 그린다(부서지면 그 물건만 감춘다)
+  const bkBatches = new Map();   // 이름 → Map(재질 → GeoBatch)
   for (const c of col.solidColliders) {
     if (c.mat === 'invisible') continue;   // clip 막이는 그리지 않는다
+    if (c.breakable) {
+      let m = bkBatches.get(c.breakable);
+      if (!m) { m = new Map(); bkBatches.set(c.breakable, m); }
+      const mat = hasMat(c.mat) ? c.mat : 'concrete';
+      let b = m.get(mat);
+      if (!b) { b = new GeoBatch(); b.scale = matScale(mat); m.set(mat, b); }
+      if (c.kind === 'box') b.addBox(c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, b.scale, { skipBottom: c.minY <= 0.001 });
+      else if (c.kind === 'ramp') b.addRamp(c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, c.dir, b.scale, { skipBottom: c.minY <= 0.001 });
+      else b.addCylinder(c.x, c.minY, c.z, c.r, c.maxY - c.minY, b.scale, { skipBottom: c.minY <= 0.001 });
+      continue;
+    }
     const b = batch(c.mat);
     const v0 = b.vcount;
     const skipBottom = c.minY <= 0.001;
@@ -213,6 +227,28 @@ export function buildMap(data, scene, opts = {}) {
     drawCalls++;
   }
 
+  // --- 부술 수 있는 물건: 물건마다 그룹 하나(재질마다 메시 하나). 부서지면 그룹을 감추고 충돌체를 끈다(setBroken) ---
+  const breakables = breakableList(world.colliders).map((b, index) => {
+    const g = new THREE.Group();
+    g.name = 'breakable:' + b.id;
+    for (const [mat, bb] of bkBatches.get(b.id) || []) {
+      if (bb.empty) continue;
+      const geo = bb.build();
+      const mesh = new THREE.Mesh(geo, getMaterial(mat));
+      mesh.castShadow = !NO_SHADOW_MATS.has(mat);
+      mesh.receiveShadow = true;
+      if (mat === 'glass') mesh.renderOrder = 2;
+      g.add(mesh);
+      disposables.push(geo);
+      triangles += geo.index.count / 3;
+      drawCalls++;
+    }
+    group.add(g);
+    return { ...b, index, group: g, broken: false };
+  });
+  const bkIndex = new Map();
+  for (const b of breakables) for (const c of b.colliders) bkIndex.set(c, b.index);
+
   // --- 움직이는 지형(문 포함): 하나마다 메시 하나(원점 기준 상자). 움직이는 것임을 알아보게 위아래에 띠를 두른다 ---
   const moverMeshes = [];
   for (const m of world.movers.list) {
@@ -271,6 +307,20 @@ export function buildMap(data, scene, opts = {}) {
     secrets: listOf(data.secrets),
     props: listOf(data.props),
     movers: world.movers,
+    breakables,
+    /** 이 충돌체가 부술 수 있는 물건의 것이면 그 번호, 아니면 -1 */
+    breakableIndexOf: (c) => (c && bkIndex.has(c) ? bkIndex.get(c) : -1),
+    /** 부서진 물건 번호 목록대로 맞춘다: 목록에 있으면 감추고 충돌체를 끄고, 없으면 다시 보이고 켠다(스냅샷마다 부른다. 새 판·방장 이전도 맞춰진다) */
+    setBroken(list) {
+      const arr = Array.isArray(list) ? list : null;
+      for (const b of breakables) {
+        const broken = !!arr && arr.includes(b.index);
+        if (broken === b.broken) continue;
+        b.broken = broken;
+        b.group.visible = !broken;
+        for (const c of b.colliders) (broken ? disableCollider : enableCollider)(c);
+      }
+    },
     stats: { solids: solids.length, colliders: world.colliders.length, drawCalls: drawCalls + decor.lightCount + triggerFx.drawCalls + dressed.stats.drawCalls, triangles: Math.round(triangles) + dressed.stats.triangles, decor: decor.counts, lights: decor.lightCount, movers: moverMeshes.length, dress: dressed.stats },
     getGroundY: (x, z, fromY) => physGroundY(world, x, z, fromY),
     findFloor: (x, z, o) => findFloor(world, x, z, o),

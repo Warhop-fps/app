@@ -18,7 +18,7 @@ const MAX_HAZ = 40;            // 바닥 장판 수(rules.js HORDE.maxHazards와
 const MAX_LOOT = HORDE.maxLoot + 4;
 const LOOT_BLINK_MS = 5000;     // 사라지기 이만큼 전부터 깜박인다
 // 보급품 몸체는 같은 상자/원통 인스턴스 풀에 부품별로 채운다.
-const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff });
+const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff, shield: 0xffd23a });
 const LOOT_GRAVITY = 12;        // 떨어지는 보급품의 화면 중력(m/s², director.js GRAVITY와 같은 크기)
 const MAX_BARS = 48;            // 한 번에 그리는 체력바(다친 좀비·분신)
 const BAR_RANGE = 40;           // 이 거리 안의 다친 좀비만 체력바를 띄운다
@@ -272,11 +272,14 @@ export function createHordeView(o) {
   const lootTips = new THREE.InstancedMesh(new THREE.ConeGeometry(0.5, 1, 8), lootTipMat, MAX_LOOT * 3);
   const lootBeacon = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.17, 1, 10, 1, true), lootBeaconMat, MAX_LOOT);
   const lootSparkles = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lootSparkMat, MAX_LOOT * 4);
-  const lootMeshes = [lootBoxes, lootRounds, lootTips, lootBeacon, lootSparkles];
+  // 무적의 방패: 방패 둘레를 도는 금빛 반짝임과 번쩍이는 별빛
+  const lootGoldMat = new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending });
+  const lootGold = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lootGoldMat, MAX_LOOT * 10);
+  const lootMeshes = [lootBoxes, lootRounds, lootTips, lootBeacon, lootSparkles, lootGold];
   for (const m of lootMeshes) {
     m.frustumCulled = false; m.count = 0; m.visible = false; m.name = 'horde:loot';
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (m !== lootBeacon && m !== lootSparkles) {
+    if (m !== lootBeacon && m !== lootSparkles && m !== lootGold) {
       m.setColorAt(0, new THREE.Color(0xffffff));
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
       m.castShadow = true;
@@ -504,16 +507,61 @@ export function createHordeView(o) {
     fxAnims.push({ kind: 'ring', pos: [p[0], p[1], p[2]], r: 1.8, at: t, dur: 420, color: 0xbfd6ff });
     play('katana_hit', { pos: chest });
   }
-  /** 튀는 갑옷 조각을 좀비 부위 풀(arm 상자)에 그린다. 바닥에 닿으면 멈추고 끝 0.25초 동안 줄어 사라진다 */
+  // 부서지는 자판기의 몸통 색(맵 재질 이름 → 색). 모르는 재질은 쇠붙이 회색
+  const PROP_HEX = { container_red: 0xb8322a, white: 0xe9ecef, yellow: 0xe8c23a, steel: 0x8a96a3 };
+  const PROP_SHARD_MS = 2600;   // 자판기 조각은 갑옷 조각보다 오래 바닥에 남았다가 사라진다
+  /**
+   * 자판기가 부서지는 순간: 옆판·앞판이 쓰러지듯 튀고, 진열창 유리 조각과 색색 음료 캔이 쏟아진다.
+   * 유리 깨지는 소리·쿵 소리, 불똥, 금빛 고리(무적의 방패가 떨어졌다는 신호). ev = { x, y, z, w, h, d, mat }(바닥 가운데·크기)
+   */
+  function propBreak(ev, t) {
+    const x = +ev.x, y = +ev.y, z = +ev.z, w = Math.max(0.3, +ev.w || 1), h = Math.max(0.3, +ev.h || 1.9), d = Math.max(0.3, +ev.d || 1);
+    if (![x, y, z].every(Number.isFinite)) return;
+    const body = PROP_HEX[ev.mat] || 0x8a8f96;
+    const add = (ox, oy, oz, vx, vy, vz, sw, sh, sd, hex) => {
+      const y0 = y + oy, vY = vy + Math.random() * 1.2;
+      shards.push({
+        x: x + ox, y: y0, z: z + oz, vx: vx + (Math.random() - 0.5) * 1.5, vy: vY, vz: vz + (Math.random() - 0.5) * 1.5,
+        tl: (vY + Math.sqrt(vY * vY - 2 * SHARD_G * Math.max(0, y0 - y))) / -SHARD_G,
+        yaw: Math.random() * Math.PI * 2, sx: (Math.random() - 0.5) * 9, sz: (Math.random() - 0.5) * 9, w: sw, h: sh, d: sd, hex, at: t, floor: y, life: PROP_SHARD_MS
+      });
+    };
+    // 몸통 판 넷(양옆·앞·뒤)은 무겁게 바깥으로 넘어지고, 위판은 높이 튄다
+    add(-w / 2, h * 0.5, 0, -2.2, 1.5, 0, 0.06, h * 0.8, d * 0.9, body);
+    add(w / 2, h * 0.5, 0, 2.2, 1.5, 0, 0.06, h * 0.8, d * 0.9, body);
+    add(0, h * 0.5, -d / 2, 0, 1.5, -2.2, w * 0.9, h * 0.8, 0.06, body);
+    add(0, h * 0.5, d / 2, 0, 1.5, 2.2, w * 0.9, h * 0.8, 0.06, body);
+    add(0, h, 0, 0, 4.5, 0, w * 0.9, 0.08, d * 0.9, 0x2c3138);
+    // 진열창 유리 조각(옅은 하늘색)과 음료 캔(빨강·노랑·분홍·파랑)이 사방으로 쏟아진다
+    const cans = [0xd23a2c, 0xf0c43a, 0xff5ab4, 0x3a8ef0];
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 3;
+      add(0, h * (0.45 + Math.random() * 0.4), 0, Math.cos(a) * sp, 2 + Math.random() * 2, Math.sin(a) * sp, 0.12, 0.16, 0.12, cans[i % cans.length]);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 3;
+      add(0, h * (0.5 + Math.random() * 0.4), 0, Math.cos(a) * sp, 2.5 + Math.random() * 2, Math.sin(a) * sp, 0.16 + Math.random() * 0.1, 0.12, 0.02, 0xbfe8ff);
+    }
+    const mid = [x, y + h * 0.6, z];
+    if (fx && fx.impact) {
+      fx.impact(mid, [1, 0.4, 0], 'glass', { decal: false });
+      fx.impact(mid, [-1, 0.4, 0], 'steel', { decal: false });
+      fx.impact(mid, [0, 0.4, 1], 'steel', { decal: false });
+    }
+    fxAnims.push({ kind: 'ring', pos: [x, y, z], r: 2.2, at: t, dur: 600, color: 0xffd23a });
+    play('ice_crack', { pos: mid });
+    play('ground_slam', { pos: mid });
+  }
+  /** 튀는 갑옷·자판기 조각을 좀비 부위 풀(arm 상자)에 그린다. 바닥에 닿으면 멈추고 끝 0.25초 동안 줄어 사라진다 */
   function drawShards(now) {
     for (let i = shards.length - 1; i >= 0; i--) {
       const a = shards[i];
-      const ms = now - a.at;
-      if (ms >= SHARD_MS) { shards.splice(i, 1); continue; }
+      const ms = now - a.at, life = a.life || SHARD_MS;
+      if (ms >= life) { shards.splice(i, 1); continue; }
       if (ms < 0) continue;
       const k = ms / 1000, kk = Math.min(k, a.tl);
       const y = k < a.tl ? a.y + a.vy * k + 0.5 * SHARD_G * k * k : a.floor + 0.03;
-      const f = Math.min(1, (SHARD_MS - ms) / 250);
+      const f = Math.min(1, (life - ms) / 250);
       SH_P.set(a.x + a.vx * kk, y, a.z + a.vz * kk);
       SH_Q.setFromEuler(SH_E.set(a.sx * kk, a.yaw, a.sz * kk, 'YXZ'));
       SH_S.set((a.w / GEAR_UNIT.arm[0]) * f, (a.h / GEAR_UNIT.arm[1]) * f, (a.d / GEAR_UNIT.arm[2]) * f);
@@ -524,6 +572,7 @@ export function createHordeView(o) {
   /** 방장 이벤트 중 화면 연출이 필요한 것(스킬 예고 소리·성남·보스 등장) */
   function event(ev) {
     if (!active || !ev) return;
+    if (ev.type === 'propBreak') { propBreak(ev, performance.now()); return; }
     if (ev.type === 'yasuo' && Array.isArray(ev.pos)) {
       // 어느 검사의 검: 회오리(앞으로 날아가는 고리 기둥), 공중 연타 시작(큰 고리)·착지(작은 고리)
       if (ev.kind === 'tornado') {
@@ -1347,7 +1396,7 @@ export function createHordeView(o) {
     const dt = Math.min(0.1, Math.max(0, (now - lootDrawAt) / 1000));
     lootDrawAt = now;
     lootRings.begin();
-    let boxes = 0, rounds = 0, tips = 0, beacons = 0, sparks = 0;
+    let boxes = 0, rounds = 0, tips = 0, beacons = 0, sparks = 0, golds = 0;
     let drawn = 0;
     for (const L of loot) {
       if (drawn >= MAX_LOOT) break;
@@ -1384,6 +1433,25 @@ export function createHordeView(o) {
         S.makeScale(1, 6.3, 1);
         P.copy(T).multiply(S);
         lootBeacon.setMatrixAt(beacons++, P);
+      } else if (L.kind === 'shield') {
+        // 무적의 방패: 선 금빛 방패(테두리·앞판·아래로 좁아지는 끝·흰 금빛 십자), 둘레를 도는 금빛 반짝임과 번쩍이는 별빛
+        M.multiply(T.makeTranslation(0, 0.22, 0)).multiply(S.makeScale(1.3, 1.3, 1.3));
+        lootPart(lootBoxes, boxes++, M, 0, 0.04, 0, 0.50, 0.50, 0.05, 0xc8901c);
+        lootPart(lootBoxes, boxes++, M, 0, -0.26, 0, 0.36, 0.10, 0.05, 0xc8901c);
+        lootPart(lootBoxes, boxes++, M, 0, -0.34, 0, 0.18, 0.08, 0.05, 0xc8901c);
+        lootPart(lootBoxes, boxes++, M, 0, 0.05, 0, 0.42, 0.44, 0.07, LOOT_TYPES.shield.color);
+        lootPart(lootBoxes, boxes++, M, 0, -0.24, 0, 0.28, 0.08, 0.07, LOOT_TYPES.shield.color);
+        lootPart(lootBoxes, boxes++, M, 0, 0.02, 0, 0.07, 0.36, 0.09, 0xfff3b8);
+        lootPart(lootBoxes, boxes++, M, 0, 0.08, 0, 0.28, 0.07, 0.09, 0xfff3b8);
+        for (let j = 0; j < 7; j++) {
+          const phase = now / 300 + L.id + j * (Math.PI * 2 / 7);
+          const size = 0.03 + 0.03 * Math.max(0, Math.sin(phase * 2.3));
+          lootPart(lootGold, golds++, M, Math.cos(phase) * 0.42, -0.3 + ((phase * 0.5) % 1.4) * 0.6, Math.sin(phase) * 0.42, size, size, size);
+        }
+        // 별빛: 방패 오른쪽 위에서 커졌다 작아지는 십자 빛
+        const glint = Math.max(0, Math.sin(now / 260 + L.id * 1.3));
+        lootPart(lootGold, golds++, M, 0.17, 0.22, -0.06, 0.03 + 0.22 * glint, 0.025, 0.025);
+        lootPart(lootGold, golds++, M, 0.17, 0.22, -0.06, 0.025, 0.03 + 0.22 * glint, 0.025);
       } else {
         lootPart(lootBoxes, boxes++, M, 0, -0.11, 0, 0.34, 0.18, 0.23, 0x39434a);
         lootPart(lootBoxes, boxes++, M, 0, -0.013, 0, 0.36, 0.035, 0.24, 0x121e27);
@@ -1396,13 +1464,13 @@ export function createHordeView(o) {
       if (r) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 210 + L.id);
         r.position.set(L.pos[0], ly + 0.03, L.pos[2]);
-        r.scale.setScalar(L.kind === 'med' ? 0.39 + 0.16 * pulse : L.kind === 'chest' ? 0.52 : 0.42);
+        r.scale.setScalar(L.kind === 'med' ? 0.39 + 0.16 * pulse : L.kind === 'chest' ? 0.52 : L.kind === 'shield' ? 0.5 + 0.12 * pulse : 0.42);
         r.material.color.setHex(LOOT_RING[L.kind] || LOOT_RING.mag);
         r.material.opacity = 0.42 + 0.32 * pulse;
       }
     }
     lootBoxes.count = boxes; lootRounds.count = rounds; lootTips.count = tips;
-    lootBeacon.count = beacons; lootSparkles.count = sparks;
+    lootBeacon.count = beacons; lootSparkles.count = sparks; lootGold.count = golds;
     for (let i = 0; i < lootMeshes.length; i++) {
       const m = lootMeshes[i];
       m.instanceMatrix.needsUpdate = true;

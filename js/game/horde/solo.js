@@ -126,7 +126,7 @@ export function startHordeSolo(o) {
       queue(director.claimSwordSwing({ attackerId: me.id, weaponId: c.weaponId, kind: c.kind, shotId: c.shotId, aim: c.aim }));
       return;
     }
-    if (!c || String(c.victimId)[0] !== 'z') return;
+    if (!c || (String(c.victimId)[0] !== 'z' && String(c.victimId)[0] !== 'b')) return;   // 좀비('z번호')와 자판기('b번호')만 맞는다
     queue(director.claimHit({ attackerId: me.id, victimId: c.victimId, weaponId: c.weaponId, part: c.part, dist: c.dist, kind: c.kind, count: c.count, shotId: c.shotId }));
   }));
   offs.push(world.on('explosion', (x) => {

@@ -26,7 +26,8 @@
  * 세션의 이벤트는 3초 동안 스냅샷마다 다시 실리기 때문이다(SYNC_API.md 2절).
  * 좀비 전용 맵(o.gates)이면 좀비는 그 좀비 문에서만 나온다.
  */
-import { moveCharacter, lineOfSight, getGroundY, raycastWorld } from '../../engine/physics.js';
+import { moveCharacter, lineOfSight, getGroundY, raycastWorld, disableCollider, enableCollider } from '../../engine/physics.js';
+import { breakableList } from '../../maps/collision.js';
 import { PLAYER } from '../../core/consts.js';
 import { getDef, explosionFalloff } from '../../weapons/defs.js';
 import {
@@ -37,7 +38,7 @@ import { computePerks, perkMaxHp, makeOffer, encodeCards, cardById } from './car
 import { BOSSES, bossById, pickBosses, stageBoss, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { BLAST_MUL, targetDamageMul, nadeDamage, zombieHitDamage } from './damage.js';
 import {
-  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
+  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, propIdOf, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
 } from './wire.js';
 
 const DECOY_PREFIX = '#d';        // 분신 표적 번호(사람 id와 겹치지 않게)
@@ -169,6 +170,10 @@ export function createHorde(o = {}) {
   const shotCounts = new Map();       // 사수 → { shotId, n } (관통 순서)
   const waveCounts = new Map();       // 사수 → Map(검기 shotId → 맞힌 수). 최근 검기 몇 개만 기억한다
   const yasuoTornadoes = [];          // 방장 판정 회오리 { owner, pos, dir, left, hit }
+  // 부술 수 있는 물건(맵 solids의 breakable, 자판기). 번호 = breakableList 차례(화면의 맵과 같다).
+  // 새 판은 모두 성한 채 시작한다(같은 월드를 쓰는 혼자·방장 화면에서 전 판이 끈 충돌체도 되살린다)
+  const props = (world ? breakableList(world.colliders) : []).map((b, i) => ({ i, b, hp: R.propHp, broken: false }));
+  for (const pr of props) for (const c of pr.b.colliders) enableCollider(c);
 
   const revives = new Map();          // 쓰러진 사람 id → { by: 살리는 사람 id, ms: 누른 시간, seen: 마지막 신호 시각 } (멀티)
   let acc = 0;
@@ -1096,7 +1101,7 @@ export function createHorde(o = {}) {
     settleLoot(L);
     loot.set(L.id, L);
     if (loot.size > R.maxLoot) {
-      for (const [id, old] of loot) { if (loot.size <= R.maxLoot) break; if (old.kind !== 'chest') loot.delete(id); }
+      for (const [id, old] of loot) { if (loot.size <= R.maxLoot) break; if (old.kind !== 'chest' && old.kind !== 'shield') loot.delete(id); }
     }
   }
   /** 보급품 아래 바닥을 찾는다. 조금 묻혔으면 바닥 위로 올리고, 떠 있으면 떨어질 바닥(fallY)과 낙하 속도(vy)를 단다 */
@@ -1139,6 +1144,8 @@ export function createHorde(o = {}) {
     const ev = [e];
     // 보물 상자: 주운 사람이 증강 하나를 고른다(모든 장이 영웅 이상). 바로 증강 고르기로 간다
     if (L.kind === 'chest') { P.picks++; P.chestPicks++; maybeCards(ev); }
+    // 무적의 방패(부순 자판기): 주운 사람이 shieldInvulnMs 동안 무적. 이미 무적이면 더 긴 쪽을 남긴다
+    if (L.kind === 'shield') { P.invulnUntil = Math.max(P.invulnUntil, S.clock + R.shieldInvulnMs); e.invulnMs = Math.round(P.invulnUntil - S.clock); }
     return ev;
   }
 
@@ -1328,7 +1335,53 @@ export function createHorde(o = {}) {
     return [{ type: 'yasuo', kind: 'tornado', by: P.id, pos, dir: dir.slice(), ms }];
   }
 
+  /** 카드 전용 무기는 그 증강을 가진 사람만 쓴다 */
+  const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword'));
+  /**
+   * 자판기 같은 부술 수 있는 물건을 맞혔다(victimId 'b번호'). 사람이 총(kind 'shot')이나 칼(베기 'slash'·찌르기 'stab')로 맞힌 것만 센다.
+   * 폭발·검기·어느 검사의 검은 물건에 닿지 않는다. 피해는 좀비와 같은 공식(치명타 없음)이고, 체력(R.propHp)이 다하면 부서진다:
+   * 충돌체를 끄고 'propBreak' 이벤트를 내고, 그 자리에 무적의 방패를 떨어뜨린다
+   */
+  function claimPropHit(c, i) {
+    const pr = props[i];
+    if (!pr || pr.broken) return [{ type: 'reject', reason: 'unknown_prop' }];
+    if (S.phase === 'over' || S.phase === 'warmup') return [{ type: 'reject', reason: 'not_wave' }];
+    const P = players.get(String(c.attackerId));
+    if (!P || !P.connected || !P.alive) return [{ type: 'reject', reason: 'dead_attacker' }];
+    const def = getDef(c.weaponId);
+    if (!def || def.explosion || def.id === 'ml_yasuo' || !cardWeaponOk(P, def) || (def.slot === 1 && P.perks.sideMaster > 0)) return [{ type: 'reject', reason: 'bad_weapon' }];
+    const melee = !!def.melee;
+    if (melee ? c.kind !== 'slash' && c.kind !== 'stab' : c.kind !== 'shot') return [{ type: 'reject', reason: 'bad_kind' }];
+    readPositions();
+    const p = P.pos, b = pr.b;
+    if (!p) return [{ type: 'reject', reason: 'out_of_range' }];
+    // 거리: 사람 발에서 물건 상자까지의 수평 거리(칼은 사거리 + 여유, 총은 최대 사거리)
+    const d = hyp2(Math.max(b.minX - p[0], 0, p[0] - b.maxX), Math.max(b.minZ - p[2], 0, p[2] - b.maxZ));
+    const reach = melee ? Math.max(def.melee.slash.range, def.melee.stab.range) + MELEE_SLACK : def.maxRange * RANGE_SLACK;
+    if (d > reach || p[1] > b.maxY + 3 || p[1] < b.minY - 3) return [{ type: 'reject', reason: 'out_of_range' }];
+    const hit = zombieHitDamage({ ...c, part: 'body', dist: Math.max(0, num(c.dist, d)) }, P.perks, { boss: false, hpFrac: pr.hp / R.propHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: !!P.air });
+    if (!hit) return [{ type: 'reject', reason: 'bad_weapon' }];
+    pr.hp -= hit.dmg;
+    if (pr.hp > 0) return [];
+    return breakProp(pr, P);
+  }
+  /** 물건이 부서진다: 충돌체를 끄고, 깨지는 연출 이벤트를 내고, 물건 자리(바닥)에 무적의 방패를 떨어뜨린다 */
+  function breakProp(pr, P) {
+    const r2 = (v) => Math.round(v * 100) / 100;
+    pr.broken = true;
+    pr.hp = 0;
+    for (const c of pr.b.colliders) disableCollider(c);
+    const b = pr.b;
+    const x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2;
+    const L = { id: S.nextLoot++, kind: 'shield', x, y: b.minY, z, until: S.clock + R.lootMs };
+    settleLoot(L);
+    loot.set(L.id, L);
+    return [{ type: 'propBreak', i: pr.i, by: P ? P.id : null, x: r2(x), y: r2(b.minY), z: r2(z), w: r2(b.maxX - b.minX), h: r2(b.maxY - b.minY), d: r2(b.maxZ - b.minZ), mat: b.mat }];
+  }
+
   function claimHit(c = {}) {
+    const propIdx = propIdOf(c.victimId);
+    if (propIdx >= 0) return claimPropHit(c, propIdx);   // 자판기(부술 수 있는 물건)는 스테이지 사이에도 부술 수 있다
     if (S.phase !== 'wave') return [{ type: 'reject', reason: 'not_wave' }];
     const Z = zombies.get(zombieIdOf(c.victimId));
     const P = players.get(String(c.attackerId));
@@ -1336,7 +1389,7 @@ export function createHorde(o = {}) {
     if (!P || !P.connected || !P.alive) return [{ type: 'reject', reason: 'dead_attacker' }];
     const def = getDef(c.weaponId);
     if (!def || def.explosion) return [{ type: 'reject', reason: 'bad_weapon' }];
-    if (def.cardOnly && !((def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword')))) return [{ type: 'reject', reason: 'bad_weapon' }];
+    if (!cardWeaponOk(P, def)) return [{ type: 'reject', reason: 'bad_weapon' }];
     if (def.slot === 1 && P.perks.sideMaster > 0) return [{ type: 'reject', reason: 'bad_weapon' }];   // 보조무기 마스터: 주무기 봉인
     const dist = Math.max(0, num(c.dist));
     const melee = !!def.melee;
@@ -3007,7 +3060,8 @@ export function createHorde(o = {}) {
       el: S.startedAt == null ? 0 : Math.round((S.endedAt != null ? S.endedAt : now) - S.startedAt),
       sd: seed, left: S.queue.length + alive, tot: S.total, kd: S.killedStage, rb: S.recentBosses.slice(0, 10), fs: S.firstStage,
       p, z, kz: killers, b, pr, hz, fx, lt, af, dc, yt, tn, over: S.over,
-      ...(DIFF_ID !== 'normal' ? { df: DIFF_ID } : {})   // 난이도(노말이면 싣지 않는다)
+      ...(DIFF_ID !== 'normal' ? { df: DIFF_ID } : {}),   // 난이도(노말이면 싣지 않는다)
+      ...(props.some((pr) => pr.broken) ? { bk: props.filter((pr) => pr.broken).map((pr) => pr.i) } : {})   // 부서진 자판기 번호(없으면 싣지 않는다)
     };
   }
 
@@ -3038,7 +3092,8 @@ export function createHorde(o = {}) {
       P.offer = vp.offer.length ? { cards: vp.offer.slice(), roll: 5, round: ++S.offerRound, rerolls: vp.rerolls, count: vp.offer.length, chest: !!vp.chest } : null;
       if (P.offer && P.picks < 1) P.picks = 1;
       P.offerUntil = S.clock + Math.max(5000, vp.offerLeftMs || R.cardMs);
-      P.invulnUntil = vp.invuln ? S.clock + Math.min(R.pickInvulnMs, vp.invulnMs || R.pickInvulnMs) : 0;
+      // 남은 무적(증강을 고른 직후·무적의 방패)은 그 종류의 최대 시간 안에서 잇는다
+      P.invulnUntil = vp.invuln ? S.clock + Math.min(Math.max(R.pickInvulnMs, R.shieldInvulnMs), vp.invulnMs || R.pickInvulnMs) : 0;
       P.hitUntil = 0;
       P.yasuoHits = vp.yasuoHits || 0;
       P.yasuoExpires = S.clock + (vp.yasuoStackMs || 0);
@@ -3059,6 +3114,8 @@ export function createHorde(o = {}) {
       P.burnNext = S.clock + (vp.burnNextMs || 0);
       P.noHealUntil = S.clock + (vp.noHealMs || 0);
     }
+    // 부서진 자판기는 부서진 채로 잇는다(덜 부서진 체력은 싣지 않아 처음부터)
+    for (const i of view.broken || []) if (props[i] && !props[i].broken) { props[i].broken = true; props[i].hp = 0; for (const c of props[i].b.colliders) disableCollider(c); }
     // 바닥 보급품은 번호와 남은 시간을 그대로 잇는다(화면의 보급품이 바뀌지 않게)
     for (const vl of view.loot || []) {
       const L = { id: vl.id, kind: vl.kind, x: vl.pos[0], y: vl.pos[1], z: vl.pos[2], until: S.clock + vl.leftMs };

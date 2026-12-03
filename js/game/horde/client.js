@@ -404,6 +404,8 @@ export function createHordeClient(o) {
         }
         break;
       case 'skill': case 'enrage': case 'bossSpawn': W('hordeEvent', ev); break;
+      // 자판기가 부서졌다: 깨지는 연출은 모두에게, 알림은 부순 사람에게
+      case 'propBreak': W('hordeEvent', ev); if (H && String(ev.by) === meId) H.callout(t('horde.c.propBreak')); break;
       // 전설의 화룡이 체력 절반에서 날아올랐다: 포효와 알림
       case 'bossFlight': W('hordeEvent', ev); if (H) H.callout(t('horde.c.bossFlight', { name: bossName(ev) })); break;
       case 'over': overAt = performance.now(); break;
@@ -454,8 +456,11 @@ export function createHordeClient(o) {
       if (!text) text = t('horde.c.lootMedNoHeal');
     } else if (ev.kind === 'chest') {
       text = t('horde.c.lootChest');
+    } else if (ev.kind === 'shield') {
+      // 무적의 방패: 남은 무적 시간을 알린다(HUD의 무적 표시는 다음 스냅샷이 맞춘다)
+      text = t('horde.c.lootShield', { s: Math.ceil((ev.invulnMs || HORDE.shieldInvulnMs) / 1000) });
     }
-    W('sound', 'loot_pick');
+    W('sound', ev.kind === 'shield' ? 'secret_found' : 'loot_pick');
     if (ui && ui.hud && text) ui.hud.callout(text);
   }
 

@@ -35,6 +35,13 @@ export function zombieIdOf(v) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 export const isZombieId = (v) => zombieIdOf(v) > 0;
+/** 'b2' → 2(부술 수 있는 물건 번호, 자판기), 그 밖은 -1 */
+export function propIdOf(v) {
+  const s = String(v == null ? '' : v);
+  if (s.length < 2 || s.length > 4 || s[0] !== 'b') return -1;
+  const n = Number(s.slice(1));
+  return Number.isInteger(n) && n >= 0 ? n : -1;
+}
 
 /** 스냅샷 → 화면용 뷰. 형식이 틀리면 null(던지지 않는다) */
 export function applyHordeSnapshot(s) {
@@ -132,7 +139,9 @@ export function applyHordeSnapshot(s) {
     difficulty: hordeDifficulty(s.df),
     stageLeftMs: s.sl == null ? null : num(s.sl), xp: { level: Math.max(1, num(xa[0], 1) | 0), xp: num(xa[1]) | 0, need: Math.max(1, num(xa[2], 10) | 0), total: num(xa[3]) | 0 },
     left: num(s.left) | 0, total: num(s.tot) | 0, killedStage: num(s.kd) | 0, recentBosses: Array.isArray(s.rb) ? s.rb.map(String) : [],
-    players, zombies, bosses, projectiles, hazards, fx, loot, fields, decoys, yasuoTornadoes, train, over: s.over && typeof s.over === 'object' ? { ...s.over } : null
+    players, zombies, bosses, projectiles, hazards, fx, loot, fields, decoys, yasuoTornadoes, train, over: s.over && typeof s.over === 'object' ? { ...s.over } : null,
+    // 부서진 자판기(부술 수 있는 물건) 번호. 하나도 없으면 스냅샷에 bk가 없다
+    broken: Array.isArray(s.bk) ? s.bk.map((n) => num(n, -1) | 0).filter((n) => n >= 0) : []
   };
 }
 

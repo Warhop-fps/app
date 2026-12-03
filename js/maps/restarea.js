@@ -396,9 +396,10 @@ function picnic(cx, cz, canopy) {
 
 /**
  * 자판기(폭 x0~x1, 앞면은 남쪽 z −3.4). 몸통 위에 진열창(유리 뒤로 색색 음료 줄 셋), 오른쪽 동전·버튼 판,
- * 아래 꺼내는 칸, 위 빛나는 이름판, 밑받침. 몸통 크기(높이 1.9)는 예전과 같다
+ * 아래 꺼내는 칸, 위 빛나는 이름판, 밑받침. 몸통 크기(높이 1.9)는 예전과 같다.
+ * 좀비 모드에서는 총·칼로 부술 수 있다(breakable = id, 부서지면 무적의 방패가 떨어진다)
  */
-function vending(x0, x1, body, sign) {
+function vending(x0, x1, body, sign, id) {
   const zb = -4.6, zf = -3.4;
   const out = [
     rect(x0 - 0.03, zb - 0.03, x1 + 0.03, zf + 0.03, 0, 0.08, 'metal_dark'),   // 밑받침
@@ -413,7 +414,7 @@ function vending(x0, x1, body, sign) {
   // 진열창 안 음료 줄 셋(색이 다른 캔)
   const rows = [['container_red', 1.5], ['yellow', 1.25], ['neon_pink', 1.0]];
   for (const [m, y] of rows) out.push(rect(x0 + 0.1, zf + 0.02, x1 - 0.29, zf + 0.04, y, y + 0.14, m));
-  return out;
+  return out.map((s) => ({ ...s, breakable: id }));
 }
 
 const front = [
@@ -421,9 +422,9 @@ const front = [
   ...picnic(-6.9, 1.6, 'container_red'),
   ...picnic(6.9, 1.6, 'yellow'),
   // 자판기 셋(차양 기둥 옆)
-  ...vending(-14.5, -13.6, 'container_red', 'neon_pink'),
-  ...vending(-13.4, -12.5, 'white', 'neon_cyan'),
-  ...vending(12.5, 13.4, 'container_red', 'neon_pink')
+  ...vending(-14.5, -13.6, 'container_red', 'neon_pink', 'vendW1'),
+  ...vending(-13.4, -12.5, 'white', 'neon_cyan', 'vendW2'),
+  ...vending(12.5, 13.4, 'container_red', 'neon_pink', 'vendE')
 ];
 // 생울타리: 폭 0.7 m의 곧은 직사각형 세 토막(틈 x −22.5~−19.5 · 19.5~22.5). 러너가 뛰어오르는 높이(1.3 m 위부터)와
 // 좀비 길찾기의 뛰어오르기(1.2 m까지)보다 높아 좀비는 위로 올라오지 않는다. 사람은 턱 오르기로 오른다

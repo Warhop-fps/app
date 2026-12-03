@@ -45,6 +45,7 @@ import { avatarIdOf } from '../core/avatar-defs.js';
 import { BOMB_REASON_LABELS } from './mission.js';
 import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf } from './horde/director.js';
+import { propIdOf } from './horde/wire.js';
 import { createHordeClient, hordeScoreboard } from './horde/client.js';
 import { cardRows } from './horde/solo.js';
 import { HORDE, hordeDifficulty } from './horde/rules.js';
@@ -1674,7 +1675,7 @@ export function createSession(options = {}) {
         publishReal(hm.m.claimSwordSwing({ attackerId: from, weaponId: e.weaponId, kind: e.kind, shotId: e.shotId, aim: e.aim }));
         return;
       }
-      if (!zombieIdOf(e.victimId)) return;   // 이 모드에는 사람끼리 주는 피해가 없다
+      if (!zombieIdOf(e.victimId) && propIdOf(e.victimId) < 0) return;   // 이 모드에는 사람끼리 주는 피해가 없다(좀비와 자판기만 맞는다)
       publishReal(hm.m.claimHit({ attackerId: from, victimId: e.victimId, weaponId: e.weaponId, part: e.part, dist: e.dist, kind: e.kind, count: e.count, shotId: e.shotId }));
       return;
     }

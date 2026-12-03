@@ -44,7 +44,9 @@ export const HORDE = Object.freeze({
   gameOverMs: 6000,       // 전멸 뒤 결과 화면까지
   lootMs: 300000,         // 바닥의 보급품(탄창·구급 상자)이 사라지기까지 5분(요청 2026-11-20: 30초의 10배. 보물 상자는 chestMs)
   chestMs: 90000,         // 보스의 보물 상자가 사라지기까지
-  maxLoot: 24,            // 한 번에 바닥에 있는 보급품 상한(넘으면 가장 오래된 것부터 치운다. 보물 상자는 치우지 않는다)
+  maxLoot: 24,            // 한 번에 바닥에 있는 보급품 상한(넘으면 가장 오래된 것부터 치운다. 보물 상자·무적의 방패는 치우지 않는다)
+  propHp: 300,            // 부술 수 있는 자판기의 체력(총·칼로만 깎인다. 폭발은 닿지 않는다)
+  shieldInvulnMs: 10000,  // 자판기에서 나온 무적의 방패를 주우면 무적인 시간
   lootPickM: 2.6,         // 방장이 받아 주는 줍기 거리(지연 여유 포함). 화면은 LOOT_TOUCH_M 안에 들어가면 줍는다
   lootTouchM: 1.15,       // 화면에서 줍는 거리(몸 중심과 보급품의 수평 거리)
   medChance: 0.05,        // 좀비가 구급 상자를 떨어뜨릴 확률(증강으로 오른다)
@@ -107,13 +109,15 @@ export const difficultyOf = (v) => HORDE_DIFFICULTY[hordeDifficulty(v)];
 
 /**
  * 좀비가 쓰러지며 떨어뜨리는 보급품. 걸어서 닿으면 줍는다(방장이 확인한다).
- * mag = 탄창(든 총의 장전 1회분 예비 탄), med = 구급 상자(체력 HORDE.medHeal), chest = 보스의 보물 상자(주운 사람이 증강 하나를 고른다)
+ * mag = 탄창(든 총의 장전 1회분 예비 탄), med = 구급 상자(체력 HORDE.medHeal), chest = 보스의 보물 상자(주운 사람이 증강 하나를 고른다),
+ * shield = 무적의 방패(부순 자판기에서 나온다. 주운 사람이 HORDE.shieldInvulnMs 동안 무적)
  * 코드 2·3은 예전 탄약 상자·수류탄 자리라 비워 둔다.
  */
 export const LOOT_TYPES = Object.freeze({
   mag: Object.freeze({ id: 'mag', code: 1, name: t('horde.loot.mag'), icon: '🧷', color: 0xd8b24a }),
   med: Object.freeze({ id: 'med', code: 4, name: t('horde.loot.med'), icon: '➕', color: 0x20bd63 }),
-  chest: Object.freeze({ id: 'chest', code: 5, name: t('horde.loot.chest'), icon: '🎁', color: 0xe0a428 })
+  chest: Object.freeze({ id: 'chest', code: 5, name: t('horde.loot.chest'), icon: '🎁', color: 0xe0a428 }),
+  shield: Object.freeze({ id: 'shield', code: 6, name: t('horde.loot.shield'), icon: '🛡', color: 0xffd23a })
 });
 const LOOT_BY_CODE = new Map(Object.values(LOOT_TYPES).map((l) => [l.code, l]));
 export const lootByCode = (code) => LOOT_BY_CODE.get(code | 0) || null;
