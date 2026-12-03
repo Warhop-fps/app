@@ -308,7 +308,7 @@ export function createHorde(o = {}) {
   function buildQueue(stage) {
     const q = [];
     // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나(이지는 사신이 없어 보통 스테이지). 난이도에 고정된 보스는 그 스테이지에 나온다:
-    // 홀로 나오는 보스(하드 36스테이지 암흑 군주)는 일반 보스 대신, extra 보스(하드 15스테이지 핵심 연구원)는 일반 보스와 함께
+    // 홀로 나오는 보스(하드 36스테이지 암흑 군주·70스테이지 전설의 용)는 일반 보스 대신, extra 보스(하드 15스테이지 핵심 연구원)는 일반 보스와 함께
     const final = FINAL_BOSS && !DIF.noFinal && isFinalStage(stage, R);
     const fixed = final ? null : stageBoss(stage, DIFF_ID);
     const nb = final || (fixed && !fixed.extra) ? 0 : bossCount(stage, R);
@@ -345,7 +345,7 @@ export function createHorde(o = {}) {
       if (P.yasuoUlt) landYasuo(P, ev);
       P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
     }
-    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final, ...(b.veil ? { veil: b.veil } : {}) }; });
+    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final, ...(b.veil ? { veil: b.veil } : {}), ...(b.epic ? { epic: true } : {}) }; });
     setPhase('wave', 0, ev, { count: S.total, bosses, stageMs: R.stageMs });
     if (bosses.length) ev.push({ type: 'boss', stage: S.stage, bosses });
   }
@@ -776,6 +776,11 @@ export function createHorde(o = {}) {
       ev.push({ type: 'burn', id: P.id, ms: BOSS_BURN_MS });
     }
     if (S.stage >= 50) stunPlayer(P, { ms: BOSS_STUN_MS, up: BOSS_STUN_UP }, ev);
+  }
+  /** 화상만(기절 없이): 전설의 용 화염 숨결. 새로 불붙을 때만 알린다 */
+  function burnPlayer(P, ev) {
+    if (P.burnUntil <= S.clock) { P.burnNext = S.clock + BOSS_BURN_TICK_MS; ev.push({ type: 'burn', id: P.id, ms: BOSS_BURN_MS }); }
+    P.burnUntil = Math.max(P.burnUntil, S.clock + BOSS_BURN_MS);
   }
   /**
    * 사람이 맞음. from = 좀비(없으면 장판 등). opt = { melee, area: 광역(회피 불가), boss: 보스 투사체·장판, at, knock, zombie }.
@@ -1993,7 +1998,8 @@ export function createHorde(o = {}) {
   }
   function addHazard(kind, x, y, z, h, boss = false) {
     if (hazards.length >= R.maxHazards) hazards.shift();
-    hazards.push({ id: S.nextHaz++, kind: HAZARD_KINDS[kind] || 1, kindName: kind, x, y, z, r: h.r, until: S.clock + h.ms, ms: h.ms, dps: (h.dps || 0) * dmgMul(S.stage), slow: h.slow || 0, boss, afflicted: boss ? new Set() : null, tick: 0 });
+    // fixed: 피해에 스테이지 배율을 곱하지 않는다(전설의 용의 불길처럼 정해진 피해)
+    hazards.push({ id: S.nextHaz++, kind: HAZARD_KINDS[kind] || 1, kindName: kind, x, y, z, r: h.r, until: S.clock + h.ms, ms: h.ms, dps: (h.dps || 0) * (h.fixed ? 1 : dmgMul(S.stage)), slow: h.slow || 0, boss, afflicted: boss ? new Set() : null, tick: 0 });
   }
   /**
    * 독가스 좀비(하드): 일어난 뒤 움직이는 동안 every ms마다, 지난 가스에서 step m 넘게 옮겨 왔으면 발밑에 독가스 장판을 남긴다.
@@ -2091,7 +2097,7 @@ export function createHorde(o = {}) {
         const nx = chainBolt(pr, hitPlayer);
         if (nx) bounced.push(nx);
       }
-      if (pr.blast) explodeAt(at, pr.blast.r, pr.blast.dmg * dmgMul(S.stage), null, ev, 'barrel', pr.boss);
+      if (pr.blast) explodeAt(at, pr.blast.r, pr.blast.dmg * (pr.blast.fixed ? 1 : dmgMul(S.stage)), null, ev, 'barrel', pr.boss);
       if (pr.pool) {
         const gy = world ? getGroundY(world, at[0], at[2], at[1] + 0.5) : 0;
         addHazard(pr.pool.kind, at[0], gy, at[2], pr.pool, pr.boss);
@@ -2190,9 +2196,10 @@ export function createHorde(o = {}) {
                     : s.kind === 'scream' ? d < s.radius
                       : s.kind === 'reap' ? d < s.radius * 0.85 && Math.abs(T.pos[1] - p[1]) < 3
                         : s.kind === 'disc' ? d > 4 && d < s.range
-                          : true;
+                          : s.kind === 'breath' ? d < s.range * 0.85 && Math.abs(T.pos[1] - p[1]) < 3.5
+                            : true;
       if (!ok) continue;
-      if ((s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage' || s.kind === 'disc') && world &&
+      if ((s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage' || s.kind === 'disc' || s.kind === 'breath') && world &&
         !lineOfSight(world, [p[0], p[1] + 2, p[2]], [T.pos[0], T.pos[1] + 1.2, T.pos[2]])) continue;
       // 순간이동은 예고를 시작할 때 갈 자리를 정한다(화면은 그 자리에 움직이지 않는 빨간 원). 내려설 곳이 없으면 쓰지 않는다
       const blinkTo = s.kind === 'blink' ? aimBlink(Z, T, s) : null;
@@ -2277,7 +2284,7 @@ export function createHorde(o = {}) {
     // fixed: 사신의 낫 칼날·회전 베기처럼 정해진 피해(스테이지·성남 배율 없음)
     const dmgK = s.fixed ? 1 : dmgMul(S.stage) * (rage ? rage.dmg : 1);
     if (k.phase === 'wind') {
-      if (s.kind === 'charge' || s.kind === 'leap' || s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage' || s.kind === 'disc') {
+      if (s.kind === 'charge' || s.kind === 'leap' || s.kind === 'volley' || s.kind === 'chain' || s.kind === 'pool' || s.kind === 'barrage' || s.kind === 'disc' || s.kind === 'breath') {
         // 예고 동안은 목표를 따라 돈다(마지막 0.3초는 고정 → 피할 틈). 도약은 처음 정한 예상 착지점을 바꾸지 않는다
         if (s.kind !== 'leap' && T && T.pos && k.until - S.clock > 300) { k.tx = T.pos[0]; k.ty = T.pos[1]; k.tz = T.pos[2]; }
         faceTo(Z, k.tx, k.tz, dt, 6);
@@ -2347,7 +2354,7 @@ export function createHorde(o = {}) {
             const c = Math.cos(off), sn = Math.sin(off);
             const aim = [from[0] + dx * c - dz * sn, to[1], from[2] + dx * sn + dz * c];
             addProjectile(PROJECTILE_KINDS[s.proj] || 1, from, aimVelocity(from, aim, s.speed, !!s.arc), {
-              arc: !!s.arc, dmg: (s.dmg || 0) * dmgK, blast: s.blast || null, pool: s.pool || null, slow: s.slow || null, boss: true, life: 4000, r: s.r, lift: s.lift || null
+              arc: !!s.arc, dmg: (s.dmg || 0) * dmgK, blast: s.blast ? (s.fixed ? { ...s.blast, fixed: true } : s.blast) : null, pool: s.pool || null, slow: s.slow || null, boss: true, life: 4000, r: s.r, lift: s.lift || null
             });
           }
           Z.skill = null;
@@ -2430,6 +2437,14 @@ export function createHorde(o = {}) {
           addFx('summon', p, 2);
           Z.skill = null;
           return;
+        }
+        case 'breath': {
+          // 화염 숨결 시작: 예고 끝에 겨눈 쪽부터 뿜는다(act에서 노리는 사람 쪽으로 천천히 돈다)
+          k.ang = Math.atan2(k.tx - p[0], k.tz - p[2]);
+          k.until = S.clock + s.ms;
+          k.next = S.clock;
+          k.poolNext = S.clock + s.poolEvery;
+          break;
         }
         default: Z.skill = null; return;
       }
@@ -2523,6 +2538,43 @@ export function createHorde(o = {}) {
         }
         Z.skill = null;
         Z.attackReady = S.clock + 400;
+        return;
+      }
+      case 'breath': {
+        // 화염 숨결: 제자리에서 앞쪽 부채꼴에 불을 뿜으며 노리는 사람 쪽으로 turn rad/s씩 돈다.
+        // every마다 부채꼴 안(높이 차 3.5 m 안, 입에서 보이는)의 사람에게 정해진 피해 + 화상(기절은 없다), poolEvery마다 부채꼴 안 무작위 거리에 불길 장판
+        holdStill(Z, dt, T);
+        if (T && T.pos) {
+          let da = Math.atan2(T.pos[0] - p[0], T.pos[2] - p[2]) - k.ang;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          k.ang += clamp(da, -s.turn * dt, s.turn * dt);
+        }
+        const fx = Math.sin(k.ang), fz = Math.cos(k.ang);
+        k.tx = p[0] + fx * s.range; k.ty = p[1]; k.tz = p[2] + fz * s.range;   // 스냅샷의 겨눈 자리 = 불길 끝(화면이 불을 그린다)
+        faceTo(Z, k.tx, k.tz, dt, 12);
+        if (S.clock >= k.next) {
+          k.next += s.every;
+          const mouth = [p[0] + fx * 0.6 * Z.scale, p[1] + 1.5 * Z.scale, p[2] + fz * 0.6 * Z.scale];
+          const cos = Math.cos(s.cone);
+          for (const P of aliveList()) {
+            if (!P.pos) continue;
+            const dx = P.pos[0] - p[0], dz = P.pos[2] - p[2], d = hyp2(dx, dz);
+            if (d > s.range || Math.abs(P.pos[1] - p[1]) > 3.5) continue;
+            if (d > 1 && (dx * fx + dz * fz) / d < cos) continue;
+            if (world && !lineOfSight(world, mouth, [P.pos[0], P.pos[1] + 1, P.pos[2]])) continue;
+            const before = P.hitUntil;
+            hurtPlayer(P, s.dmg * dmgK, null, ev, { area: true, at: mouth });
+            if (P.alive && P.hitUntil !== before) burnPlayer(P, ev);
+          }
+        }
+        if (s.pool && S.clock >= k.poolNext) {
+          k.poolNext += s.poolEvery;
+          const dd = s.range * (0.35 + rng() * 0.6);
+          const x = p[0] + fx * dd, z = p[2] + fz * dd;
+          addHazard(s.pool.kind, x, world ? getGroundY(world, x, z, p[1] + 2) : p[1], z, s.pool);
+        }
+        if (S.clock >= k.until) { Z.skill = null; Z.attackReady = S.clock + 600; }
         return;
       }
       case 'reap': {

@@ -344,17 +344,19 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🪽', title: t('horde.c.second'), sub: t('horde.c.secondSub') });
         break;
       case 'boss':
-        // 최종 보스(사신)와 안개를 부르는 하드 고정 보스(암흑 군주 = 검은 안개, 핵심 연구원 = 초록 독안개) 스테이지는 따로 크게 알린다
+        // 최종 보스(사신), 전설의 보스(하드 70스테이지 화룡)와 안개를 부르는 하드 고정 보스(암흑 군주 = 검은 안개, 핵심 연구원 = 초록 독안개) 스테이지는 따로 크게 알린다
         if (H) {
           const list = ev.bosses || [];
           const fin = list.find((b) => b.final);
+          const epic = list.find((b) => b.epic);
           const dark = list.find((b) => b.veil === 'dark');
           const tox = list.find((b) => b.veil === 'poison');
           const names = list.map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ');
           H.banner(fin ? { icon: fin.icon || '☠️', title: t('horde.c.finalBoss'), sub: t('horde.c.finalBossSub', { name: bossName(fin) }), ms: 4500 }
-            : dark ? { icon: dark.icon || '🌘', title: t('horde.c.darkBoss'), sub: t('horde.c.darkBossSub', { name: bossName(dark) }), ms: 4500 }
-              : tox ? { icon: tox.icon || '🧪', title: t('horde.c.poisonBoss'), sub: t('horde.c.poisonBossSub', { list: names }), ms: 4500 }
-                : { icon: '👑', title: t('horde.c.boss'), sub: names });
+            : epic ? { icon: epic.icon || '🐉', title: t('horde.c.epicBoss'), sub: t('horde.c.epicBossSub', { name: bossName(epic) }), ms: 4500 }
+              : dark ? { icon: dark.icon || '🌘', title: t('horde.c.darkBoss'), sub: t('horde.c.darkBossSub', { name: bossName(dark) }), ms: 4500 }
+                : tox ? { icon: tox.icon || '🧪', title: t('horde.c.poisonBoss'), sub: t('horde.c.poisonBossSub', { list: names }), ms: 4500 }
+                  : { icon: '👑', title: t('horde.c.boss'), sub: names });
         }
         break;
       case 'bossDown': {
