@@ -29,6 +29,19 @@ def key_mask(rgb, key=None):
     return ~((d < 90) | magenta)
 
 
+# 그림 도구가 오른쪽 아래 구석에 찍는 표시(반짝이 모양) 자리. js/engine/operator-paint.js PAINT_SHEET.reserveRightPx와 같은 값.
+# 기준 사진의 칸은 이 띠를 쓰지 않는다(tools/check-operator-paint.mjs가 검사)
+MARK_STRIP_PX = 180
+
+
+def strip_mark(rgb, layout=None):
+    """오른쪽 표시 띠 전체를 바탕 자홍으로 덮는다. 표시가 몸 윤곽에 붙거나 무늬 칸으로 옮겨지는 일이 없게 굽기 전에 늘 지운다"""
+    a = np.array(rgb, copy=True)
+    strip = (layout or {}).get('reserveRightPx', MARK_STRIP_PX)
+    a[:, a.shape[1] - strip:] = (255, 0, 255)
+    return a
+
+
 def largest_blob(mask, min_frac=0.02):
     """작은 조각(워터마크·티끌)을 뺀다: 가장 큰 덩어리 크기의 min_frac보다 작은 덩어리를 지운다"""
     lab, n = ndimage.label(mask)
@@ -68,7 +81,7 @@ def main(argv):
     gen_img = Image.open(gen_path).convert('RGB')
     if gen_img.size != (W, H):
         gen_img = gen_img.resize((W, H), Image.LANCZOS)
-    gen = np.asarray(gen_img)
+    gen = strip_mark(np.asarray(gen_img), layout)
     ref_mask = key_mask(ref, key=(255, 0, 255))
     gen_mask = largest_blob(key_mask(gen))
     # 윤곽 가장자리 몇 픽셀은 바탕 자홍이 섞인 색이라 깎아 내고 안쪽 색으로 채운다
