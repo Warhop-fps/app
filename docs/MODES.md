@@ -491,7 +491,7 @@
 | 1번 관통 → 무제한 관통 | `pierce1` 한 장(영웅, 1번)만 남기고 값 99. 뚫을 때마다 70%, 최소 30% | `cards.js`, `director.js PIERCE_MIN` |
 | 기본 무기 변경 증강 삭제 | 무기 교체권(`rearm`)을 제안에서 뺐다(주무기를 바꾸는 증강). 보조무기를 바꾸는 유탄 발사기·바주카포는 그대로 | `cards.js retired` |
 | 머리 피해 증강 2배 | 정밀 사격 +24/40/64/100%. 완벽주의자는 이후 밸런스 변경으로 머리 총 피해 +300%·몸과 팔다리 총 피해 −90%가 됐다 | `cards.js`, `director.js zombieHitDamage` |
-| 재장전 시간 −50%, 최대 2번, 100%면 재장전 없이 계속 쏨 | `hands1`(빠른 손)만 남김. 한 번 재장전 시간 절반, 두 번이면 재장전이 거의 즉시. 이후 조정으로 탄은 그대로 줄어 가진 탄만큼만 쏜다(탄을 아끼는 것은 탄약 절약 증강뿐) | `cards.js`, `client.js modsFromPerks`, `logic.js` |
+| 재장전 시간 단축 | `hands1`(빠른 손)은 한 번 고르면 재장전 시간 −45%, 두 번 고르면 −90%다. 탄 소모는 그대로다 | `cards.js`, `client.js modsFromPerks`, `logic.js` |
 | 20라운드부터 원거리 좀비 (당시 요청) | 산성 좀비 `from` 8 → 20. 이후 10라운드 이후부터 서서히 나오도록 `from` 11로 조정 | `rules.js` |
 | 칼 → 방패(앞 피해 감소) | 방패 칼 증강(`shieldKnife`). 칼(슬롯 3)을 들었을 때 바라보는 앞 70° 안의 공격만 −45%. 왼손에 방패 모형 | `director.js guarded`, `viewmodel.js setShield` |
 | 특이점포 보조무기 | 특이점포 증강(`sideGravity`) → GV-1(`gv_gun`). 쏘면 발사체가 닿은 곳에 반경 7 m 중력 구멍이 생겨 좀비가 한 점으로 끌려와 뭉친다(피해 없음, 보스는 짧게) | `defs.js`, `grenade.js` 'gravity', `director.js pullZombie` |

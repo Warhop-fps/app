@@ -196,7 +196,7 @@ export default {
   'horde.cardDesc.blade': ['칼 피해 +{pct}', 'Melee damage +{pct}'],
   'horde.cardDesc.demo': ['수류탄 피해 +{pct} · {nadeUp}', 'Grenade damage +{pct} · {nadeUp}'],
   'horde.cardDesc.trigger': ['연사 속도 +{pct}', 'Fire rate +{pct}'],
-  'horde.cardDesc.hands': ['재장전 시간 −50% (최대 2번 · 두 번 고르면 재장전이 거의 즉시, 탄은 그대로 줄어든다)', 'Reload time −50% (max 2 · pick twice for near-instant reloads; ammo still drains)'],
+  'horde.cardDesc.hands': ['재장전 시간 −45% (최대 2번 · 두 번 고르면 −90%, 탄 소모는 그대로예요)', 'Reload time −45% (max 2 · −90% with two picks; ammo use is unchanged)'],
   'horde.cardDesc.mag': ['최대 탄창 +{pct}', 'Max magazine +{pct}'],
   'horde.cardDesc.steady': ['탄퍼짐 −{pct}', 'Spread −{pct}'],
   'horde.cardDesc.grip': ['반동 −{pct}', 'Recoil −{pct}'],
