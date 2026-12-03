@@ -380,30 +380,31 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
   });
 });
 
-describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
-  test('수류탄 증강은 모두 최대 수류탄 +2와 가득 채움, 수류탄 주머니는 5·6·8·10, 상한 없음', () => {
+describe('수류탄 증강 · 수류탄 주머니 · C4', () => {
+  test('수류탄 증강은 수류탄 수를 늘리지 않고, 수류탄 주머니(한 장 +10, 가득 채움, 상한 없음)로만 는다', () => {
     const nade = CARDS.filter((c) => c.nade);
     assert.ok(nade.length >= 14, `수류탄 증강 ${nade.length}장`);
     for (const c of nade) {
-      assert.equal(c.fx.nades, 2, c.id);
-      assert.equal(c.instant && c.instant.nades, true, c.id);
-      assert.match(c.desc, /최대 수류탄 \+2 \(가득 채움\)/, c.id);
+      assert.ok(!c.fx.nades, c.id);
+      assert.ok(!(c.instant && c.instant.nades), c.id);
     }
     for (const id of ['fireNade', 'iceNade', 'decoyNade', 'multiNade', 'react', 'demo1', 'blast4', 'c4']) assert.ok(cardById(id).nade, id);
-    const pouch = ['pouch1', 'pouch2', 'pouch3', 'pouch4'].map(cardById);
-    assert.deepEqual(pouch.map((c) => c.fx.nades), [5, 6, 8, 10]);
-    assert.ok(pouch.every((c) => c.instant.nades));
-    assert.equal(computePerks(Array(10).fill('pouch4')).nades, 100, '최대 수류탄은 상한이 없다');
-    assert.ok(cardAvailable(cardById('pouch1'), Array(10).fill('pouch4')), '여러 장 골라도 주머니는 계속 나온다');
-    // 무기: 기본 1개에 증강만큼
+    assert.deepEqual(CARDS.filter((c) => c.fx.nades > 0 && !c.retired).map((c) => c.id), ['pouch1'], '수류탄 수를 늘리는 증강은 주머니 하나');
+    const pouch = cardById('pouch1');
+    assert.equal(pouch.fx.nades, 10);
+    assert.ok(pouch.instant.nades);
+    assert.ok(['pouch2', 'pouch3', 'pouch4'].every((id) => cardById(id).retired), '예전 II~IV는 제안에 나오지 않는다');
+    assert.equal(computePerks(Array(10).fill('pouch1')).nades, 100, '최대 수류탄은 상한이 없다');
+    assert.ok(cardAvailable(pouch, Array(10).fill('pouch1')), '여러 장 골라도 주머니는 계속 나온다');
+    // 무기: 기본 1개에 주머니만큼
     const a = createArsenal({ primary: 'ar_std' });
-    a.setMods(modsFromPerks(computePerks(['fireNade'])));
-    assert.equal(a.refillGrenades(), 3);
+    a.setMods(modsFromPerks(computePerks(['fireNade', 'c4'])));
+    assert.equal(a.refillGrenades(), 1);
     a.setMods(modsFromPerks(computePerks(['fireNade', 'pouch1', 'c4'])));
-    assert.equal(a.refillGrenades(), 10);
+    assert.equal(a.refillGrenades(), 11);
   });
 
-  test('C4 폭발은 손으로 던진 수류탄과 같다(배율 10 · 빙결 같은 수류탄 증강이 붙는다)', () => {
+  test('C4 폭발은 손으로 던진 수류탄과 같다(같은 배율 · 빙결 같은 수류탄 증강이 붙는다)', () => {
     assert.equal(nadeDamage(50, {}, false, 'c4'), nadeDamage(50, {}, false));
     const { d, pos, P } = makeFlat();
     runUntil(d, () => alive(d).length >= 2, 8000);
@@ -415,7 +416,7 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
     p.perks = computePerks(p.cards);
     const center = { x: pos.p1[0] + 5, y: 0, z: pos.p1[2] };
     d.claimExplosion({ attackerId: 'p1', center, kind: 'c4', victims: [{ id: 'z' + a.id, dmg: 50 }] });
-    assert.equal(a.hp, 10000 - Math.round(50 * 10));   // 폭심 100 → 1000(QA 요청: 수류탄 기본 피해 1000)
+    assert.equal(a.hp, 10000 - Math.round(50 * 4));   // 폭심 100 → 400(2026-12-03 수류탄 피해 60% 너프, 예전 1000)
     assert.ok(a.frozenUntil > d.internals.S.clock, 'C4에도 빙결이 붙는다');
     d.claimExplosion({ attackerId: 'p1', center, kind: 'gl', victims: [{ id: 'z' + b.id, dmg: 50 }] });
     assert.ok(!(b.frozenUntil > d.internals.S.clock), '유탄에는 수류탄 증강이 붙지 않는다');
