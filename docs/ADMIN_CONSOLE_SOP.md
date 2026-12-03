@@ -68,6 +68,7 @@ Purpose: 운영 콘솔(admin/) 켜기 절차. 용어 풀이 → 값 지도 → �
 
 | 보이는 것 | 까닭 | 할 일 |
 |---|---|---|
+| 1단계에서 `relation "public.fps_schema_migrations" does not exist` | DB를 `schema.sql`로 만들어 번호 기록 표가 없음(12-03 warhop에서 겪음) | `0001_baseline.sql`의 `create table if not exists public.fps_schema_migrations …` 세 문장을 먼저 실행하고 0005를 다시 Run |
 | "서버에 콘솔 기능이 아직 없어요" | 0005를 실행하지 않음 | 1단계 |
 | 코드까지 넣었는데 "이 계정으로는 들어갈 수 없어요" | `fps_admins`에 UID가 없음 | 2단계의 insert(UID 확인) |
 | "공지 서명 서버가 아직 준비되지 않았어요" | `NOTICE_PRIVATE_KEY` 없음·잘못된 값 | 4단계 다시. 열쇠 파일의 마지막 줄만 넣는다 |
