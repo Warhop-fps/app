@@ -85,6 +85,31 @@ function skyOk(s) {
 }
 
 /**
+ * 부술 수 있는 물건(solids의 breakable 이름, 좀비 모드 자판기): 충돌체 목록에서 이름마다 한 덩어리로 모은다. 처음 나온 차례가 번호다(방장과 화면이 같은 맵이면 같은 번호).
+ * → [{ id, colliders, minX, minY, minZ, maxX, maxY, maxZ, mat }] (mat = 가장 큰 충돌체의 재질, 꺼진 충돌체는 원래 높이로 잰다)
+ */
+export function breakableList(colliders) {
+  const by = new Map(), out = [];
+  for (const c of Array.isArray(colliders) ? colliders : []) {
+    if (!c || !c.breakable) continue;
+    let b = by.get(c.breakable);
+    if (!b) {
+      b = { id: c.breakable, colliders: [], minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity, mat: c.mat, vol: 0 };
+      by.set(c.breakable, b);
+      out.push(b);
+    }
+    const y0 = c.disabled ? c.disabled.minY : c.minY, y1 = c.disabled ? c.disabled.maxY : c.maxY;
+    b.colliders.push(c);
+    b.minX = Math.min(b.minX, c.minX); b.maxX = Math.max(b.maxX, c.maxX);
+    b.minZ = Math.min(b.minZ, c.minZ); b.maxZ = Math.max(b.maxZ, c.maxZ);
+    b.minY = Math.min(b.minY, y0); b.maxY = Math.max(b.maxY, y1);
+    const vol = (c.maxX - c.minX) * (y1 - y0) * (c.maxZ - c.minZ);
+    if (vol > b.vol) { b.vol = vol; b.mat = c.mat; }
+  }
+  return out;
+}
+
+/**
  * 배틀로얄 칸(docs/MAP_GUIDE.md 13절) 규칙. 격자는 GRID×GRID 칸(A~H × 1~8)이고, 전리품 자리와 시작 자리는 이보다 적으면 안 된다
  */
 export const BR_RULES = Object.freeze({ GRID: 8, MIN_LOOT: 100, MIN_SPAWNS: 24, TIERS: Object.freeze(['common', 'rare']) });

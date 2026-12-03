@@ -1619,6 +1619,14 @@ function buildWorld(ctx, opts) {
           v.count++;
           if (PART_RANK[hit.part] < PART_RANK[v.hit.part]) v.hit = hit;
         }
+      } else if (zombieMode && hit.kind === 'world') {
+        // 부술 수 있는 물건(자판기)을 맞힌 펠릿은 그 물건에 주장한다(victimId 'b번호', 방장이 체력을 깎는다)
+        const bi = map.breakableIndexOf(hit.collider);
+        if (bi >= 0) {
+          const v = byVictim.get('b' + bi);
+          if (v) v.count++;
+          else byVictim.set('b' + bi, { hit: { ...hit, part: 'body' }, count: 1, d });
+        }
       }
     }
     if (fxKind === 'flame') fx.flameSpray(muzzle, shown.hit.point);
@@ -1643,7 +1651,7 @@ function buildWorld(ctx, opts) {
     // 관통한 좀비는 가까운 순서로 주장한다(방장이 순서대로 70%씩 줄인다)
     const claims = [...byVictim].sort((a, b) => a[1].hit.dist - b[1].hit.dist);
     for (const [victimId, v] of claims) {
-      if (zombieMode) horde.noteHit(victimId);
+      if (zombieMode && victimId[0] === 'z') horde.noteHit(victimId);
       // 백샷: 맞은 사람이 보던 방향(화면의 보간된 자세)과 쏜 방향이 60° 안으로 같으면. 헤드샷 부위처럼 주장에 싣고 방장이 기록한다
       const back = !zombieMode && backshotAt(list, victimId, v.d);
       emit('hitClaim', {
@@ -1683,6 +1691,17 @@ function buildWorld(ctx, opts) {
       emit('hitClaim', {
         victimId: hit.id, part: hit.part, weaponId: ev.weaponId, dist: hit.dist, kind: ev.kind === 'stab' ? 'stab' : 'slash',
         t: performance.now(), point: hit.point, origin: r3(eye), count: 1, shotId, ...(behind ? { back: true } : null)
+      });
+    }
+    // 좀비 모드: 칼끝(사거리 안의 정면)에 닿은 자판기(부술 수 있는 물건)도 벤다. 어느 검사의 검은 좀비만 벤다
+    const prop = zombie && !yasuo ? map.raycastWorld(eye, fwd, range) : null;
+    const propIdx = prop ? map.breakableIndexOf(prop.collider) : -1;
+    if (propIdx >= 0) {
+      if (!hits.length && def) play(def.hitSound);
+      fx.slashSpark(prop.point, back);
+      emit('hitClaim', {
+        victimId: 'b' + propIdx, part: 'body', weaponId: ev.weaponId, dist: round2(prop.dist), kind: ev.kind === 'stab' ? 'stab' : 'slash',
+        t: performance.now(), point: r3(prop.point), origin: r3(eye), count: 1, shotId
       });
     }
     // 좀비 물량 막기 '검기': 우클릭 찌르기에만 검기가 나간다. 좌클릭 베기는 칼 타격만 한다. 칼에 이미 맞은 좀비는 검기가 건너뛴다
@@ -2699,6 +2718,7 @@ function buildWorld(ctx, opts) {
      */
     hordePush: (view, t) => {
       horde.push(view, t, local.id);
+      map.setBroken(view && view.broken);   // 부서진 자판기는 감추고 충돌체를 끈다(새 판이면 되살린다)
       const nextHook = local.spawned && local.alive && view?.projectiles?.find((p) => p.target === local.id);
       if (hookPull && !nextHook && local.alive && view?.phase === 'wave' && !simPaused) followHook(t);
       if (hookPull || nextHook) {

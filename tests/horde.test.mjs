@@ -1397,7 +1397,7 @@ describe('좀비 문 · 바닥 보급품', () => {
     assert.equal(d.internals.gates.length, gates.length);
   });
 
-  test('보급품 굴림: 구급 상자 5% → 탄창 10% 순서, 증강으로 오른 확률, 종류는 탄창·구급 상자·보물 상자', () => {
+  test('보급품 굴림: 구급 상자 5% → 탄창 10% 순서, 증강으로 오른 확률, 종류는 탄창·구급 상자·보물 상자·무적의 방패', () => {
     assert.equal(HORDE.medChance, 0.05);
     assert.equal(HORDE.magChance, 0.1);
     assert.equal(rollDrop(() => 0), 'med', '앞에서부터 처음 맞은 하나');
@@ -1408,7 +1408,7 @@ describe('좀비 문 · 바닥 보급품', () => {
     assert.equal(rollDrop(() => 0.99), null, '굴림이 크면 아무것도 없다');
     assert.equal(rollDrop(() => 0.3, 0.1, 0.25), 'mag', '증강으로 오른 확률');
     assert.equal(rollDrop(() => 0.08, 0.1, 0.25), 'med');
-    assert.deepEqual(Object.keys(LOOT_TYPES).sort(), ['chest', 'mag', 'med']);
+    assert.deepEqual(Object.keys(LOOT_TYPES).sort(), ['chest', 'mag', 'med', 'shield']);
     for (const L of Object.values(LOOT_TYPES)) assert.equal(lootByCode(L.code), L);
     assert.equal(lootByCode(2), null, '예전 탄약 상자 자리는 비어 있다');
     assert.equal(lootByCode(3), null, '예전 수류탄 자리는 비어 있다');

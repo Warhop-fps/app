@@ -73,27 +73,42 @@ export function makeBox(minX, minY, minZ, maxX, maxY, maxZ, mat = 'concrete', ex
   return Object.assign({ kind: 'box', minX, minY, minZ, maxX, maxY, maxZ, mat }, extra || null);
 }
 
-/** 맵 solids 항목 1개 → collider (잘못된 항목이면 null) */
+/** 맵 solids 항목 1개 → collider (잘못된 항목이면 null). breakable(문자열)이 있으면 부술 수 있는 물건의 이름으로 그대로 싣는다(좀비 모드 자판기) */
 export function solidToCollider(s, index = -1) {
   if (!s || typeof s !== 'object') return null;
   const mat = typeof s.mat === 'string' ? s.mat : 'concrete';
   const x = num(s.x), y = num(s.y), z = num(s.z);
+  let c = null;
   if (s.type === 'box' || s.type === 'ramp') {
     const w = num(s.w), h = num(s.h), d = num(s.d);
     if (!(w > 0 && h > 0 && d > 0)) return null;
-    const c = { kind: s.type, minX: x - w / 2, minY: y, minZ: z - d / 2, maxX: x + w / 2, maxY: y + h, maxZ: z + d / 2, mat, index };
+    c = { kind: s.type, minX: x - w / 2, minY: y, minZ: z - d / 2, maxX: x + w / 2, maxY: y + h, maxZ: z + d / 2, mat, index };
     if (s.type === 'ramp') {
       c.dir = RAMP_DIRS.includes(s.dir) ? s.dir : '+x';
       c.planes = rampPlanes(c);
     }
-    return c;
-  }
-  if (s.type === 'cyl') {
+  } else if (s.type === 'cyl') {
     const r = num(s.r), h = num(s.h);
     if (!(r > 0 && h > 0)) return null;
-    return { kind: 'cyl', x, z, r, minX: x - r, minY: y, minZ: z - r, maxX: x + r, maxY: y + h, maxZ: z + r, mat, index };
+    c = { kind: 'cyl', x, z, r, minX: x - r, minY: y, minZ: z - r, maxX: x + r, maxY: y + h, maxZ: z + r, mat, index };
   }
-  return null;
+  if (c && typeof s.breakable === 'string' && s.breakable) c.breakable = s.breakable;
+  return c;
+}
+
+/**
+ * 충돌체를 끈다(부서진 물건): 높이를 아주 아래 한 점으로 접어 몸·총알·시야·바닥 찾기가 모두 지나가게 한다. 원래 높이는 남겨 두었다가 enableCollider로 되돌린다
+ */
+export function disableCollider(c) {
+  if (!c || c.disabled) return;
+  c.disabled = { minY: c.minY, maxY: c.maxY };
+  c.minY = c.maxY = -1e6;
+}
+/** disableCollider로 끈 충돌체를 원래 높이로 되돌린다 */
+export function enableCollider(c) {
+  if (!c || !c.disabled) return;
+  c.minY = c.disabled.minY; c.maxY = c.disabled.maxY;
+  c.disabled = null;
 }
 
 /** 직사각형 a − b (XZ) → 남는 직사각형 목록. rect = {minX,minZ,maxX,maxZ} */
