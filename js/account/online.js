@@ -5,11 +5,13 @@
  *          로그인: 인가 화면 → 돌아온 code를 서버가 검증 → 로그인 표 → (연결된 계정이 없으면) 이 기기의 닉네임에 잇기 /
  *                  (있으면) 이 기기에 그 계정으로 로그인: 새 토큰을 만들어 서버에 더하고 기기 토큰을 바꾼다. 다른 닉네임이 있는 기기는 먼저 묻는다.
  *          코인: 충전은 주문을 만들고 결제 페이지(Worker)로 떠난다. 돌아오면 #skala-pay=… 결과를 알린다. 환불·코인으로 사기는 서버가 정한 값을 따른다.
+ *          noPay(포털 제출본: CrazyGames·itch.io)면 결제·환불·코인 요청을 서버에 보내지 않고 코인 기능을 끈 채로 보인다.
  *          게임 화면은 state(읽기 전용 스냅샷)를 그리고, 결과 알림은 bus 'account:notice'와 takeNotice()로 받는다.
  */
 import { createApi } from './api.js';
 import { t, fmtNum } from '../core/i18n.js';
 import { coinPriceOf } from './economy.js';
+import { currentNoPay } from '../platform/detect.js';
 import {
   OAUTH_MAX_AGE_MS, authorizeUrl, cleanedUrl, createPendingStore, pkceChallenge, randomB64url, readCallback, readPayResult, redirectUriOf
 } from './oauth.js';
@@ -78,12 +80,13 @@ function readOrders(list) {
 }
 
 /**
- * opts: { fetch?, config?: { url }, session?, location?, history?, hooks }
+ * opts: { fetch?, config?: { url }, session?, location?, history?, hooks, noPay? }
+ * noPay(기본: 포털 제출본이면 true, platform/detect.js): 결제·환불·코인 사기를 막고 서버의 결제 설정을 무시한다
  * hooks(계정이 넘긴다): token(), registered(), nickname(), fetchProfile(token) → Promise<{ ok, profile }>, freshToken(),
  *                       switchToken(token, serverProfile?) → Promise, adoptOwned(list), flush() → Promise, announce(), emit(event, payload),
  *                       ready(Promise: 시작 동기화)
  */
-export function createOnline({ fetch: fetchImpl, config, session, location, history, hooks }) {
+export function createOnline({ fetch: fetchImpl, config, session, location, history, hooks, noPay = currentNoPay() }) {
   const api = createApi({ fetch: fetchImpl, config });
   const pendingStore = createPendingStore(session);
   const loc = location || globalThis.location;
@@ -149,6 +152,7 @@ export function createOnline({ fetch: fetchImpl, config, session, location, hist
           .map((p) => ({ id: p.id, name: p.name, coins: p.coins, amount: p.amount }))
       };
       coinsEnabled = !!(r.coins && r.coins.enabled === true);
+      if (noPay) { pay = { ...pay, enabled: false, products: [] }; coinsEnabled = false; }
       status = 'ready';
     } else {
       status = 'error';
@@ -383,12 +387,14 @@ export function createOnline({ fetch: fetchImpl, config, session, location, hist
 
   // ───────────── 코인 · 테스트 결제 ─────────────
   function canPay() {
+    if (noPay) return ERRORS.PAY_OFF;
     if (status !== 'ready' || !pay.enabled) return ERRORS.PAY_OFF;
     if (!hooks.registered()) return t('account.payNeedName');
     return '';
   }
 
   async function buyCoins(productId) {
+    if (noPay) return { ok: false, reason: 'off' };   // 포털: 결제 서버에 주문을 만들지 않는다
     if (busy) return { ok: false, reason: 'busy' };
     const why = canPay();
     const product = pay.products.find((p) => p.id === productId);
@@ -433,6 +439,7 @@ export function createOnline({ fetch: fetchImpl, config, session, location, hist
   }
 
   async function refund(orderId) {
+    if (noPay) return { ok: false, reason: 'off' };
     if (busy) return { ok: false, reason: 'busy' };
     if (status !== 'ready' || !hooks.registered()) return { ok: false, reason: 'off' };
     busy = 'refund';
@@ -447,6 +454,7 @@ export function createOnline({ fetch: fetchImpl, config, session, location, hist
   }
 
   async function buyWithCoins(itemId) {
+    if (noPay) return { ok: false, reason: 'off' };
     if (busy) return { ok: false, reason: 'busy' };
     const price = coinPriceOf(itemId);
     if (price == null || status !== 'ready' || !coinsEnabled || !hooks.registered()) {
@@ -477,7 +485,7 @@ export function createOnline({ fetch: fetchImpl, config, session, location, hist
     await Promise.all([loadFeatures(), Promise.resolve(hooks.ready).catch(() => null)]);
     if (disposed || status !== 'ready') return;
     if (cb) await handleCallback(cb);
-    if (payRes) handlePayResult(payRes);
+    if (payRes && !noPay) handlePayResult(payRes);
     if (hooks.registered()) await refresh();
   }
 
@@ -488,8 +496,8 @@ export function createOnline({ fetch: fetchImpl, config, session, location, hist
         providers: providers.map((p) => ({ id: p.id, name: p.name })),
         linked: me ? [...me.providers] : [],
         name: me ? me.name : null,
-        coins: me ? me.coins : null,
-        orders: me ? me.orders.map((o) => ({ ...o })) : [],
+        coins: me && !noPay ? me.coins : null,
+        orders: me && !noPay ? me.orders.map((o) => ({ ...o })) : [],
         pay: { ...pay, products: pay.products.map((p) => ({ ...p })) },
         coinsEnabled,
         busy,
@@ -517,7 +525,8 @@ export function createOnline({ fetch: fetchImpl, config, session, location, hist
       buyCoins,
       refund,
       buyWithCoins,
-      coinPrice: coinPriceOf,
+      coinPrice: (id) => (noPay ? null : coinPriceOf(id)),
+      noPay,
       /** 아직 보여 주지 않은 결과 알림(결제·로그인을 마치고 돌아왔을 때). 한 번 가져가면 비운다 */
       takeNotice() {
         const n = notice;

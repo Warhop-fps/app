@@ -28,6 +28,8 @@ infra/aws/terraform.tfvars
 tools/models/node_modules/
 dist-crazygames/
 dist-crazygames.zip
+dist-itch/
+dist-itch.zip
 
 # Blender 모형 스크립트가 남기는 파이썬 캐시
 __pycache__/

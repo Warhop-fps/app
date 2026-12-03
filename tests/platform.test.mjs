@@ -154,7 +154,7 @@ describe('CrazyGames 제출본 만들기(tools/build-site.mjs --portal crazygame
     const cfg = addPortalConfig(readFileSync(new URL('../js/config.js', import.meta.url), 'utf8'), true);
     const win = {};
     new Function('window', cfg)(win);
-    assert.deepEqual(win.SKALA_CONFIG.portal, { id: 'crazygames', ads: 'on' });
+    assert.deepEqual(win.SKALA_CONFIG.portal, { id: 'crazygames', ads: 'on', noPay: true });
     assert.equal(detectPortal({ hostname: 'example.io', config: win.SKALA_CONFIG }), 'crazygames');
     assert.throws(() => addPortalConfig(cfg, false), /이미/);
     for (const banned of ['_headers', '.nojekyll', 'docs', 'tests', 'tools', 'server', 'dev']) assert.ok(!PORTAL_SHIPPED.includes(banned), banned);

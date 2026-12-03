@@ -1,13 +1,14 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 게임이 쓰는 플랫폼 창구 하나. 우리 도메인이면 아무것도 하지 않는 기본 구현(web.js), CrazyGames 안이면 SDK 구현(crazygames.js)을 고른다.
+ * Purpose: 게임이 쓰는 플랫폼 창구 하나. 우리 도메인이면 아무것도 하지 않는 기본 구현(web.js), CrazyGames 안이면 SDK 구현(crazygames.js), itch.io 제출본이면 SDK 없는 포털 구현(itch.js)을 고른다.
  *          로딩·게임플레이 신호의 중복을 거르고, 광고를 판 사이에만 보여 주며(3분 간격), 광고 중에는 화면을 막고 소리·입력을 멈춘다.
  */
 /**
  * 사용법(docs/PORTAL.md)
  *   import { platform } from '../platform/index.js';
- *   platform.isPortal            CrazyGames 안인가(페이지를 열 때 정해진다)
+ *   platform.isPortal            포털(CrazyGames·itch.io) 안인가(페이지를 열 때 정해진다)
+ *   platform.noPay               결제·코인·유료 상품을 숨기는 판인가(포털 제출본은 언제나 true)
  *   platform.chatAllowed         채팅을 보여 줘도 되는가(SDK 설정 disableChat)
  *   platform.muted               SDK가 소리를 끄라고 했는가(muteAudio). 게임 볼륨 설정보다 앞선다
  *   await platform.init()        SDK를 불러와 초기화한다. 실패해도 false로 끝난다(예외 없음)
@@ -28,10 +29,11 @@
  */
 import { createWebPlatform } from './web.js';
 import { createCrazyGamesPlatform } from './crazygames.js';
-import { detectPortal } from './detect.js';
+import { createItchPlatform } from './itch.js';
+import { detectPortal, noPayWanted } from './detect.js';
 import { t } from '../core/i18n.js';
 
-export { detectPortal };
+export { detectPortal, noPayWanted };
 
 /** 중간 광고 최소 간격(ms). SDK도 3분 간격을 지키지만 화면을 막는 깜빡임을 줄이려고 여기서도 거른다 */
 export const MIDGAME_GAP_MS = 180000;
@@ -109,6 +111,8 @@ export function createPlatform(impl, opt = {}) {
   const api = {
     get id() { return impl.id; },
     get isPortal() { return impl.isPortal; },
+    /** 결제·코인을 숨기는가. 포털 구현이거나 구현이 noPay를 켰을 때 */
+    get noPay() { return !!impl.isPortal || !!impl.noPay; },
     get ready() { return impl.ready; },
     get chatAllowed() { return impl.chatAllowed; },
     get muted() { return impl.muted; },
@@ -182,7 +186,11 @@ export function createPlatform(impl, opt = {}) {
 function pickImpl() {
   if (typeof window === 'undefined' || typeof location === 'undefined') return createWebPlatform();
   const where = { hostname: location.hostname, search: location.search, config: window.SKALA_CONFIG || null };
-  return detectPortal(where) === 'crazygames' ? createCrazyGamesPlatform({ adsEnabled: adsWanted(where) }) : createWebPlatform();
+  const portal = detectPortal(where);
+  if (portal === 'crazygames') return createCrazyGamesPlatform({ adsEnabled: adsWanted(where) });
+  if (portal === 'itch') return createItchPlatform();
+  // 포털이 아니어도 빌드 설정이 결제를 끄라고 하면 따른다
+  return noPayWanted(where) ? Object.assign(createWebPlatform(), { noPay: true }) : createWebPlatform();
 }
 
 /** 게임 전체가 쓰는 하나뿐인 플랫폼 */
@@ -192,6 +200,7 @@ export const platform = createPlatform(pickImpl());
  * @typedef {object} PlatformImpl
  * @property {string} id
  * @property {boolean} isPortal
+ * @property {boolean} [noPay]
  * @property {() => Promise<boolean>} init
  * @property {boolean} ready
  * @property {boolean} chatAllowed

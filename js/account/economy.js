@@ -199,6 +199,24 @@ export function coinPriceOf(id) {
   return price > 0 ? Math.ceil(price / COIN_DIVISOR) : null;
 }
 
+/**
+ * 코인(돈으로 충전한 화폐)으로만 얻는 물건인가. 무기·이모트·캐릭터 정의에 coinOnly: true를 붙인 것.
+ * 포털 제출본(CrazyGames·itch.io, noPay)에서는 결제가 없으므로 이런 물건을 팔지 않는다.
+ */
+export function isCoinOnly(item) {
+  return !!item && item.coinOnly === true;
+}
+
+/**
+ * 상점·무기고·미리 보기·장비 고르기에 보여 줄 물건인가. noPay 판에서 코인 전용 물건은 이미 가진 것만 보인다
+ * (예전 계정이 가진 물건은 장착을 깨지 않게 남기고, 사는 자리에는 내놓지 않는다).
+ * @param {object} item 정의(coinOnly?)
+ * @param {{ noPay?: boolean, owned?: boolean }} [opt]
+ */
+export function shownInShop(item, { noPay = false, owned = false } = {}) {
+  return !(noPay && isCoinOnly(item) && !owned);
+}
+
 /** 기본 지급 무기·이모트·캐릭터(price === 0) */
 export function defaultOwned() {
   return ITEM_IDS.filter((id) => priceOf(id) === 0);
