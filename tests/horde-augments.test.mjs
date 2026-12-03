@@ -291,9 +291,9 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     const hit = (id, kind) => d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ml_yasuo', part: 'body', dist: 1.5, kind, count: 1, shotId: id });
     assert.deepEqual(swing(1), []);
     assert.equal(hit(1, 'slash').some((e) => e.type === 'reject'), false, '좌클릭도 칼 판정');
-    assert.equal(swing(2)[0]?.type, 'reject', '0.7초 전에는 다시 휘두를 수 없다');
-    step(d, Math.ceil(700 / STEP));
-    swing(2);
+    assert.deepEqual(swing(2), [], '휘두르기 간격은 방장이 보지 않는다(연사 증강·탄약 폭주가 칼도 빠르게 한다)');
+    assert.equal(swing(2)[0]?.type, 'reject', '같은 순서 번호는 다시 받지 않는다');
+    step(d, Math.ceil(300 / STEP));
     assert.equal(hit(2, 'stab').some((e) => e.type === 'reject'), false, '우클릭도 같은 칼 판정');
     assert.equal(p.yasuoHits, 2);
     step(d, Math.ceil(700 / STEP));

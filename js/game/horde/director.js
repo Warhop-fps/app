@@ -180,6 +180,7 @@ export function createHorde(o = {}) {
       knockSeq: 0, knockAt: -Infinity, knockV: null,   // 좀비에게 맞아 밀려남: 번호, 시각, 속도 [x, y, z](m/s). 스냅샷에 knockKeepMs 동안 싣는다
       downPos: null, downAt: 0,       // 쓰러진 자리 [x, y, z]와 시각(멀티에서 동료가 여기서 살린다)
       yasuoHits: 0, yasuoExpires: 0, yasuoSwing: null, yasuoLastAt: -Infinity, yasuoLastShot: 0, yasuoUlt: null, yasuoUltReadyAt: 0,
+      rushUntil: 0,                   // 탄약 폭주(증강): 이 시각까지 탄이 줄지 않고 연사 2배(화면이 스냅샷의 남은 ms로 건다)
       joinedStage: S.stage
     };
     return P;
@@ -212,6 +213,9 @@ export function createHorde(o = {}) {
     }
     const before = P.hp;
     P.hp = Math.min(P.maxHp, P.hp + amount);
+    // 넘치는 치유(증강): 체력을 넘친 회복량의 overShield만큼 보호막으로(상한 없음)
+    const over = amount - (P.hp - before);
+    if (over > 0 && P.perks.overShield > 0) P.shield += over * P.perks.overShield;
     return P.hp - before;
   }
 
@@ -987,7 +991,7 @@ export function createHorde(o = {}) {
     }
     // 팀 경험치: 일반 좀비 1, 강한 특수 좀비일수록 더, 보스 HORDE.bossXp, 보스가 불러낸 좀비 1
     addXp(Z.boss ? R.bossXp : Z.summoned ? 1 : zombieXp(Z.t ? Z.t.id : ''), ev);
-    dropLoot(Z, P);
+    dropLoot(Z);
     const pos = Z.body.pos;
     // 폭발 좀비는 쓰러질 때도 터진다(가까이에서 쏘면 위험하다)
     if (Z.t && Z.t.explode && !Z.exploded) explodeAt(pos, Z.t.explode.radius, Z.dmg + Z.t.explode.dmg * dmgMul(S.stage), Z, ev, 'bomber');
@@ -1003,14 +1007,13 @@ export function createHorde(o = {}) {
 
   /* ------------------------------------------------------------------ 바닥 보급품 */
   /**
-   * 쓰러진 좀비가 보급품을 떨어뜨린다: 일반 좀비는 구급 상자 5%·탄창 5%(잡은 사람의 증강만큼 더), 보스는 보물 상자 하나, 보스가 불러낸 좀비는 없음.
+   * 쓰러진 좀비가 보급품을 떨어뜨린다: 일반 좀비는 구급 상자·탄창(R.medChance·R.magChance), 보스는 보물 상자 하나, 보스가 불러낸 좀비는 없음.
    * 공중에서 쓰러지면(비행 좀비·보스) 그 자리에서 떨어져 아래 바닥에 닿으면 멈춘다(fallLoot).
    * 상한을 넘으면 가장 오래된 것부터 치운다(보물 상자는 치우지 않는다)
    */
-  function dropLoot(Z, P) {
+  function dropLoot(Z) {
     if (Z.summoned) return;
-    const k = P ? P.perks : null;
-    const kind = Z.boss ? 'chest' : rollDrop(rng, R.medChance + (k ? k.medDrop : 0), R.magChance + (k ? k.ammoDrop : 0));
+    const kind = Z.boss ? 'chest' : rollDrop(rng, R.medChance, R.magChance);
     if (!kind) return;
     const p = Z.body.pos;
     const L = { id: S.nextLoot++, kind, x: p[0], y: p[1], z: p[2], until: S.clock + (kind === 'chest' ? R.chestMs : R.lootMs) };
@@ -1055,6 +1058,8 @@ export function createHorde(o = {}) {
     loot.delete(L.id);
     const e = { type: 'loot', id: L.id, kind: L.kind, by: P.id };
     if (L.kind === 'med') e.heal = Math.round(healPlayer(P, R.medHeal + (P.perks.medHeal || 0)));
+    // 탄약 폭주(증강): 탄창 보급품마다 남은 시간에 ammoRush초를 더한다
+    if (L.kind === 'mag' && P.perks.ammoRush > 0) { P.rushUntil = Math.max(P.rushUntil, S.clock) + P.perks.ammoRush * 1000; e.rushMs = Math.round(P.rushUntil - S.clock); }
     const ev = [e];
     // 보물 상자: 주운 사람이 증강 하나를 고른다(모든 장이 영웅 이상). 바로 증강 고르기로 간다
     if (L.kind === 'chest') { P.picks++; P.chestPicks++; maybeCards(ev); }
@@ -1228,8 +1233,7 @@ export function createHorde(o = {}) {
     if (!Number.isSafeInteger(shot) || shot <= P.yasuoLastShot) return [{ type: 'reject', reason: 'bad_shot' }];
     readPositions();
     if (!P.pos || !Number.isFinite(P.yaw) || (P.slot != null && P.slot !== 3)) return [{ type: 'reject', reason: 'bad_position' }];
-    const cooldown = Math.max(def.melee.slash.cooldown, def.melee.stab.cooldown) * 1000;
-    if (S.clock - P.yasuoLastAt < cooldown - 50) return [{ type: 'reject', reason: 'fire_rate' }];
+    // 휘두르기 간격은 보지 않는다(연사 증강·광란·탄약 폭주가 칼도 빠르게 한다, 요청 2026-12-03). 순서 번호만 본다
     if (S.clock >= P.yasuoExpires) P.yasuoHits = 0;
     const finisher = P.yasuoHits === 2;
     const dir = [-Math.sin(P.yaw), 0, -Math.cos(P.yaw)];
@@ -2505,7 +2509,8 @@ export function createHorde(o = {}) {
         [P.yasuoHits, Math.max(0, Math.round(P.yasuoExpires - now)), P.yasuoLastShot, P.yasuoLastShot ? Math.max(0, Math.round(now - P.yasuoLastAt)) : 0],
         // 공중 연타: [보스 번호, 남은 ms, 자리 x·y·z(cm), 다음 타격 번호, 한 번 피해, 한 번 칼날 폭풍 피해](없으면 0)
         P.yasuoUlt ? [P.yasuoUlt.z, Math.max(0, Math.round(P.yasuoUlt.until - now)), ...P.yasuoUlt.pos.map(cm), P.yasuoUlt.next, P.yasuoUlt.damage, P.yasuoUlt.aoe] : 0,
-        Math.max(0, Math.round(P.yasuoUltReadyAt - now))   // 공중 연타 재사용까지 ms
+        Math.max(0, Math.round(P.yasuoUltReadyAt - now)),   // 공중 연타 재사용까지 ms
+        Math.max(0, Math.round(P.rushUntil - now))          // 탄약 폭주 남은 ms
       ]);
     }
     const z = [];
@@ -2601,6 +2606,7 @@ export function createHorde(o = {}) {
         P.invulnUntil = Math.max(P.invulnUntil, P.yasuoUlt.until);
       }
       P.yasuoUltReadyAt = S.clock + (vp.yasuoUltCdMs || 0);
+      P.rushUntil = S.clock + (vp.rushMs || 0);
       // 쓰러진 자리는 잇는다(동료가 그 자리에서 살린다. 하던 살리기는 처음부터). 아직 화면에 실리는 밀려남은 같은 번호로 이어 싣는다
       P.downPos = !P.alive && P.connected && vp.down ? vp.down.pos.slice() : null;
       if (vp.knock && vp.knock.ago < R.knockKeepMs) { P.knockSeq = vp.knock.seq | 0; P.knockV = vp.knock.v.slice(); P.knockAt = S.clock - vp.knock.ago; }

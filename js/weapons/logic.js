@@ -1013,6 +1013,7 @@ export function createArsenal(opts = {}) {
         if (k === 'magAdd' || k === 'nades') mods[k] = Math.max(0, Math.round(v));
         else if (k === 'thrift') mods[k] = v >= 1 ? 1 : clamp(v, 0, 0.9);   // 1 = 탄이 절대 줄지 않는다(재장전 시간 −100% 증강)
         else if (k === 'finiteMags') mods[k] = Math.max(0, v);
+        else if (k === 'fire' || k === 'sideFire') mods[k] = Math.max(0.05, pos(v, MOD_BASE[k]));   // 연사 배율은 위 한도가 없다(요청 2026-12-03)
         else mods[k] = clamp(pos(v, MOD_BASE[k]), 0.05, 20);
       }
     }
