@@ -1650,8 +1650,12 @@ export function createHorde(o = {}) {
       if (fly) Z.los = !(S.clock < (Z.flyNavUntil || 0));
       else if (d < 9 && S.clock >= Z.losAt) {
         Z.losAt = S.clock + LOS_MS;
-        Z.los = !world || (Math.abs(T.pos[1] - p[1]) < 1.2 && lineOfSight(world, [p[0], p[1] + 1.2, p[2]], [T.pos[0], T.pos[1] + 1.0, T.pos[2]]));
+        // 강시는 높이 뛰어다녀 공중·지붕 위에서도 보이면 곧장 다가간다(흐름장은 바닥 칸이라 지붕 위에서 헤맨다)
+        Z.los = !world || (Math.abs(T.pos[1] - p[1]) < (Z.t && Z.t.pogo ? 6 : 1.2) && lineOfSight(world, [p[0], p[1] + 1.2, p[2]], [T.pos[0], T.pos[1] + 1.0, T.pos[2]]));
       } else if (d >= 9) Z.los = false;
+      // 강시가 곧장 가다 막혀(탁자·기둥) 다가가지 못하면 잠깐 흐름장(바닥 길찾기)을 따른다
+      const pogo = !!(Z.t && Z.t.pogo);
+      if (pogo && S.clock < (Z.pogoNavUntil || 0)) Z.los = false;
       let step = null;
       if (!Z.los && S.flowOk) {
         const g = fly && world ? getGroundY(world, p[0], p[2], p[1] + 0.5) : NaN;
@@ -1662,10 +1666,11 @@ export function createHorde(o = {}) {
         const tx = step.next.x - p[0], tz = step.next.z - p[2];
         const l = hyp2(tx, tz) || 1;
         dirX = tx / l; dirZ = tz / l;
-        if (step.next.jump && Z.body.onGround && S.clock >= Z.jumpAt) { wish.jump = true; Z.jumpAt = S.clock + JUMP_GAP_MS; }
+        if (step.next.jump && !pogo && Z.body.onGround && S.clock >= Z.jumpAt) { wish.jump = true; Z.jumpAt = S.clock + JUMP_GAP_MS; }
       } else if (d > 0.01) { dirX = dx / d; dirZ = dz / d; }
       // 다가가고 있는지(막혀서 제자리면 점프해 보고, 오래 막히면 다시 나온다)
       if (d < Z.bestDist - 0.5) { Z.bestDist = d; Z.progressAt = S.clock; }
+      if (pogo && Z.los && S.clock - Z.progressAt > 1500) { Z.pogoNavUntil = S.clock + 2500; Z.progressAt = S.clock; Z.bestDist = d; }
     }
     // 서로 밀어내기
     let sx = 0, sz = 0;
@@ -1681,16 +1686,43 @@ export function createHorde(o = {}) {
     if (l > 1) { dirX /= l; dirZ /= l; }
     const sp = Z.speed * speedK;
     wish.x = dirX * sp; wish.z = dirZ * sp;
+    // 강시: 땅에 닿아 restMs가 지나면 곧바로 다시 높이 뛴다(걷지 않는다). 뛸 때 정한 방향으로 날아가 공중에서는 방향을 틀지 않는다.
+    // 머리 위가 막혔거나(지붕 아래) 날아갈 길에 지붕·차처럼 1.5 m 넘게 높은 곳이 있으면 낮게 뛴다(lowV): 지붕 위로 올라가 헤매지 않게.
+    // 탁자처럼 낮은 것은 높이 뛰어 넘는다. 노리는 사람이 높은 곳에 있으면 그대로 높이 뛰어 따라 올라간다
+    const pg = Z.t && Z.t.pogo;
+    let pogoV = pg ? pg.jumpV : 0;
+    if (pg && Z.body.onGround && S.clock >= Z.jumpAt) {
+      wish.jump = true;
+      Z.pogoWish = [wish.x, wish.z];
+      if (world && !(T && T.pos && T.pos[1] - p[1] > 0.6)) {
+        const t = (2 * pg.jumpV) / -PLAYER_GRAVITY;
+        let low = !!raycastWorld(world, [p[0], p[1] + 1.8, p[2]], [0, 1, 0], 3);
+        for (let k = 1; k <= 4 && !low; k++) {
+          const g = getGroundY(world, p[0] + wish.x * t * k / 4, p[2] + wish.z * t * k / 4, p[1] + 4.5, Z.radius);
+          if (Number.isFinite(g) && g > p[1] + 1.5) low = true;
+        }
+        if (low) pogoV = pg.lowV;
+      }
+    } else if (pg && !Z.body.onGround && Z.pogoWish) { wish.x = Z.pogoWish[0]; wish.z = Z.pogoWish[1]; }
     if (Z.fly) flyMove(Z, wish.x, wish.z, dt, T);
     else if (world) {
       const before = hyp2(Z.body.vel[0], Z.body.vel[2]);
-      moveCharacter(world, Z.body, wish, dt, { radius: Z.radius, height: Math.min(2.4, 1.8 * Math.min(1.3, Z.scale)), jumpV: Z_JUMP_V });
+      moveCharacter(world, Z.body, wish, dt, { radius: Z.radius, height: Math.min(2.4, 1.8 * Math.min(1.3, Z.scale)), jumpV: pg ? pogoV : Z_JUMP_V });
       const after = hyp2(Z.body.vel[0], Z.body.vel[2]);
       if (sp > 0.5 && after < sp * 0.25 && before < sp * 0.4) Z.stuck += dt * 1000; else Z.stuck = Math.max(0, Z.stuck - dt * 2000);
-      if (Z.stuck > 500 && Z.body.onGround && S.clock >= Z.jumpAt) { wish.jump = true; Z.jumpAt = S.clock + JUMP_GAP_MS; moveCharacter(world, Z.body, { x: wish.x, z: wish.z, jump: true }, 0.0001, { radius: Z.radius, jumpV: Z_JUMP_V }); Z.stuck = 0; }
+      if (!pg && Z.stuck > 500 && Z.body.onGround && S.clock >= Z.jumpAt) { wish.jump = true; Z.jumpAt = S.clock + JUMP_GAP_MS; moveCharacter(world, Z.body, { x: wish.x, z: wish.z, jump: true }, 0.0001, { radius: Z.radius, jumpV: Z_JUMP_V }); Z.stuck = 0; }
     } else {
       p[0] += wish.x * dt; p[2] += wish.z * dt;
       Z.body.vel[0] = wish.x; Z.body.vel[2] = wish.z;
+      // 벽 없는 시험장: 강시의 뜀만 위아래로 따로 셈한다(뛴 높이로 다시 내려앉는다)
+      if (pg) {
+        if (Z.body.onGround && wish.jump) { Z.body.onGround = false; Z.body.vel[1] = pg.jumpV; Z.pogoFloor = p[1]; }
+        if (!Z.body.onGround) {
+          Z.body.vel[1] += PLAYER_GRAVITY * dt;
+          p[1] += Z.body.vel[1] * dt;
+          if (p[1] <= Z.pogoFloor) { p[1] = Z.pogoFloor; Z.body.vel[1] = 0; Z.body.onGround = true; }
+        }
+      }
     }
     wish.jump = false;
     if (Math.abs(wish.x) + Math.abs(wish.z) > 0.05) faceTo(Z, p[0] + wish.x, p[2] + wish.z, dt, 8);
@@ -1811,15 +1843,42 @@ export function createHorde(o = {}) {
         return;
       }
     }
-    if (d <= reach && Math.abs(dy) < 1.6) {
+    if (d <= reach && Math.abs(dy) < 1.6 && !(Z.t && Z.t.pogo)) {   // 강시는 휘두르지 않고 뛰어 밟는다(pogoLand)
       faceTo(Z, T.pos[0], T.pos[2], dt, 12);
       if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius });
       if (now >= Z.attackReady) { Z.state = 'wind'; Z.until = now + Z.windupMs; Z.windRanged = false; Z.windGrab = false; }
       return;
     }
     if (rg && now < Z.roamUntil) { roam(Z, T, dt, speedK); return; }
+    const air0 = !Z.body.onGround;
     moveZombie(Z, T, dt, speedK);
+    if (Z.t && Z.t.pogo && air0 && Z.body.onGround) pogoLand(Z, ev);
     if (!Z.boss && now - Z.progressAt > STUCK_RECYCLE_MS && d > 12) recycle(Z);
+  }
+
+  /**
+   * 강시가 내려앉았다: 반경 r(× 크기) 안, 발 높이 차이 1.6 m 안의 사람은 밟혀 피해(평타 피해·성남 배율)를 받고 내려앉은 자리에서 멀리 높이 날아간다
+   * (push·up m/s, 부동자세면 줄어든다). 분신도 밟힌다. 사람이 가까이 있으면 바닥에 내려찍는 고리를 남긴다. restMs 뒤에 다시 뛴다
+   */
+  function pogoLand(Z, ev) {
+    const pg = Z.t.pogo, p = Z.body.pos;
+    Z.jumpAt = S.clock + pg.restMs;
+    const r = pg.r * Z.scale + PLAYER_R;
+    const rage = Z.enraged && Z.boss ? Z.boss.enrage.dmg : 1;
+    let near = false;
+    for (const P of aliveList()) {
+      if (!P.pos) continue;
+      const dh = hyp2(P.pos[0] - p[0], P.pos[2] - p[2]);
+      if (dh < 10) near = true;
+      if (dh > r || Math.abs(P.pos[1] - p[1]) > 1.6) continue;
+      const before = P.hitUntil;
+      hurtTarget(P, Z.dmg * rage, Z, ev, { melee: true });
+      if (P.alive && P.hitUntil !== before) launchPlayer(P, p, Z.body.vel, pg.push, pg.up);
+    }
+    for (const D of decoys.values()) {
+      if (D.alive && hyp2(D.pos[0] - p[0], D.pos[2] - p[2]) <= r && Math.abs(D.pos[1] - p[1]) <= 1.6) hurtTarget(D, Z.dmg * rage, Z, ev, { melee: true });
+    }
+    if (near) addFx('slam', p, pg.r * Z.scale + 0.4);
   }
 
   /**

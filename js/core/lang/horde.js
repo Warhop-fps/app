@@ -461,5 +461,6 @@ export default {
   'horde.zombie.witch': ['마녀', 'Witch'],
   'horde.zombie.bird': ['자폭 새', 'Kamikaze Bird'],
   'horde.zombie.skull': ['해골 유도탄', 'Homing Skull'],
-  'horde.zombie.stinker': ['썩은내 독가스 좀비', 'Stench Gasser']
+  'horde.zombie.stinker': ['썩은내 독가스 좀비', 'Stench Gasser'],
+  'horde.zombie.jiangshi': ['강시', 'Jiangshi']
 };

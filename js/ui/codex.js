@@ -74,6 +74,7 @@ function zombieDetail(e, rec) {
   if (z.stun) traits.push(t('codex.trait.stun', { sec: sec(z.stun.ms) }));
   if (z.kamikaze) traits.push(t('codex.trait.kamikaze', { r: fx(z.kamikaze.radius), dmg: dmg(z.kamikaze.dmg, z.kamikaze.fixed) }));
   if (z.gas) traits.push(t('codex.trait.gas', { r: fx(z.gas.r), sec: sec(z.gas.ms), dps: dmg(z.gas.dps) }));
+  if (z.pogo) traits.push(t('codex.trait.pogo', { r: fx(z.pogo.r * z.scale) }));
   if (z.flying) traits.push(t('codex.trait.flying'));
   if (z.low) traits.push(t('codex.trait.low'));
   const hp = fmtNum(Math.round(z.fixedHp ? z.hp : z.hp * hpMul(stage)));
