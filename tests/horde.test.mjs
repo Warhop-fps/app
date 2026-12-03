@@ -1032,7 +1032,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.deepEqual(shown('p1'), [], '다른 사람 화면에는 띄우지 않는다');
   });
 
-  test('노말 사신 처치 배너는 첫 해금 때 하드와 무한 모드를 함께 알린다', () => {
+  test('노말 사신 처치 배너는 첫 해금 때 하드와 무한 모드를 함께 알리고, 하드는 전설의 화룡 처치 때 클리어와 무한 모드를 알린다', () => {
     const notice = (difficulty, unlocked, boss = 'reaper') => {
       const { d } = makeFlat({ rules: { difficulty } });
       const banners = [];
@@ -1054,10 +1054,13 @@ describe('보스 · 스테이지 규칙', () => {
     assert.equal(first.subs[0], '하드 모드가 열렸습니다. 무한 모드로 전환합니다.');
     assert.doesNotMatch(first.subs[1], /하드 모드|무한 모드/);
     assert.equal(notice('normal', true).subs[0], '무한 모드로 전환합니다.');
-    for (const [difficulty, boss] of [['easy', 'reaper'], ['hard', 'reaper'], ['normal', 'butcher']]) {
+    for (const [difficulty, boss] of [['easy', 'reaper'], ['hard', 'reaper'], ['normal', 'butcher'], ['normal', 'dragon']]) {
       assert.doesNotMatch(notice(difficulty, false, boss).subs[0], /무한 모드/);
     }
     assert.equal(notice('easy', false).hard, false);
+    const dragon = notice('hard', true, 'dragon');
+    assert.equal(dragon.subs[0], '하드 모드 클리어! 무한 모드로 전환합니다.');
+    assert.doesNotMatch(dragon.subs[1], /클리어|무한 모드/, '한 번만 알린다');
   });
 
   test('ESC 능력치 자료는 획득한 증강·회피·피해·무적 시간·현재 보호막·방패 조건을 반영한다', () => {
