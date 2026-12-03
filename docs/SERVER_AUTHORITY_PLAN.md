@@ -102,7 +102,7 @@ ASCII로 같은 그림:
 | 글자 | 브랜치 | 들어온 것 | main과의 거리(통합 전) | 결과 |
 |---|---|---|---|---|
 | A | `feature/ops-foundation` | PR 검사 CI, 번호 마이그레이션 0001·0002, 사용 기록 API | 67 뒤 / 6 앞 | 합침. `schema.sql` 충돌: main의 이름 바꿈(SKALA→Warhop)을 0001에 반영하고 사본을 다시 만듦 |
-| B | `feature/aws-static-hosting` | 사이트를 CloudFront+S3로 | 67 뒤 / 2 앞 | **합치지 않음.** 사이트는 Cloudflare Pages로 정해져 있고 서버 판정과 상관이 없다. 필요하면 따로 PR |
+| B | `feature/aws-static-hosting` | 사이트를 CloudFront+S3로 | 67 뒤 / 2 앞 | **접음(2026-12-03).** 사이트는 Cloudflare Pages 유지. 한때 PR #58로 들어왔다가 지웠다 |
 | F | `feature/signed-results` | 서명한 경기 결과 API, 마이그레이션 0003 | 67 뒤 / 10 앞 | 합침(충돌 없음) |
 | C | `feature/game-server` | Node 게임 서버, 개인전 판정, 부하 도구 | 67 뒤 / 7 앞 | 합침. `config.js`·`package.json`·`.gitignore` 충돌을 새 도메인 값으로 풂 |
 | D | `feature/server-rollout` | 게임 화면 ↔ 서버 연결, 비율·끄는 스위치 | 67 뒤 / 28 앞 | 합침(충돌 없음, 세션 끝에서 끝 시험 통과) |
@@ -138,7 +138,7 @@ ASCII로 같은 그림:
 | 4 | 움직이는 지형(movers) 시계 | 서버와 중계 방장의 시계가 달라 발판 위치가 조금 다를 수 있다 | 1일 |
 | 5 | 포인트 적립 RPC 닫기 | 서버 판정이 100%가 되고 옛 빌드(CrazyGames)가 바뀐 뒤에야 닫을 수 있다(DB 일, 소유자) | SQL 1개 |
 | 6 | 대신하기(fallback) 비율 지표 | 브라우저가 서버에 못 붙어 방장 판정으로 바꾼 횟수를 사용 기록(`/v1/events`)으로 보내지 않는다. 지금은 채팅 안내뿐 | 반나절 |
-| 7 | 사이트 CloudFront 이전(B) | 서버 판정과 무관, Cloudflare Pages 유지 결정 | 소유자 결정 |
+| 7 | 사이트 CloudFront 이전(B) | 서버 판정과 무관, Cloudflare Pages 유지 | 소유자 확정(12-03) |
 
 ## 4. 스택 결정
 
@@ -294,7 +294,7 @@ ASCII로 같은 그림:
 
 ## 10. 소유자가 정할 것
 
-1. **B(사이트 CloudFront 이전)를 버릴지**: 서버 판정에는 필요 없다. Cloudflare Pages를 계속 쓰면 브랜치를 닫는다.
+1. ~~B(사이트 CloudFront 이전)를 버릴지~~ → 12-03 버림. 사이트는 Cloudflare Pages.
 2. **서버 주소 이름**: `warhop-game.minkyulabs.com`(SOP 기본값)으로 갈지.
 3. **P4(포인트 잠그기) 시점**: CrazyGames 새 빌드를 언제 낼지와 묶인다.
 4. **다음 서버 판정 모드 순서**: 좀비(화면 연결만 남음) 먼저를 권한다.

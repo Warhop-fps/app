@@ -178,7 +178,7 @@ variable "github_repository" {
 variable "github_oidc_provider_arn" {
   type        = string
   default     = ""
-  description = "계정에 GitHub OIDC 공급자가 이미 있으면(예: infra/aws/static을 먼저 apply) 그 ARN. 비우면 새로 만든다"
+  description = "계정에 GitHub OIDC 공급자가 이미 있으면 그 ARN. 비우면 새로 만든다"
   validation {
     condition     = var.github_oidc_provider_arn == "" || can(regex("^arn:aws:iam::[0-9]{12}:oidc-provider/token\\.actions\\.githubusercontent\\.com$", var.github_oidc_provider_arn))
     error_message = "GitHub OIDC 공급자 ARN이어야 합니다."

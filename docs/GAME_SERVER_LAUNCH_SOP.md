@@ -166,7 +166,7 @@ aws sts get-caller-identity
 | 좀비 화면 없이 돌리기, 게임 서버 좀비 방 | `feature/horde-headless`, `feature/horde-server` |
 | CrazyGames 출처 허용, 치트 시험, 가짜 판정 프레임 막기 | 이 브랜치에서 더함 |
 
-`feature/aws-static-hosting`(사이트 CloudFront 이전)은 **넣지 않았다**. 사이트는 Cloudflare Pages를 그대로 쓴다.
+사이트는 Cloudflare Pages를 그대로 쓴다(2026-12-03 확정). CloudFront 이전 코드는 한때 main에 들어왔다가 지웠다(`docs/PRODUCT_PLAN.md` 6절).
 
 1. ⚙: `feature/server-authority-ready`를 올리고 PR을 연다.
 2. ☐: GitHub → `Warhop-fps/app` → **Pull requests** → 그 PR → **Files changed**를 훑고 → **Checks**가 모두 초록인지 → **Merge pull request** → **Confirm merge**.

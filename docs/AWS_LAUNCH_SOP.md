@@ -1,7 +1,7 @@
 <!--
   Date: 06NOV2026
   Author: Minkyu Jung
-  Purpose: Warhop 빠른 출시 순서(SOP). CrazyGames 기본 출시와 우리 도메인의 AWS(CloudFront+S3) 이전을 먼저 하고, 3-tier 마이그레이션은 출시 뒤 단계별로 한다. 단계마다 시간, 클릭·명령, 성공 확인, 실패 표, 되돌리기.
+  Purpose: Warhop 빠른 출시 순서(SOP). CrazyGames 기본 출시와 GitHub 조직 보안을 먼저 하고(사이트는 Cloudflare Pages 유지, 게임 서버만 AWS), 3-tier 마이그레이션은 출시 뒤 단계별로 한다. 단계마다 시간, 클릭·명령, 성공 확인, 실패 표, 되돌리기.
 -->
 # Warhop 빠른 출시 → 단계별 마이그레이션 (SOP)
 
@@ -27,11 +27,11 @@
 | 4 | 표지 3장, 영상 2개, 영어 설명 | ☐ (⚙ 스크린샷 후보) | 반나절~하루 |
 | 5 | 기본 출시(Basic Launch) 제출 | ☐ | 10분 |
 | 6 | GitHub 조직 보안 | ☐ | 10분 |
-| 7 | PR 머지: `feature/ops-foundation` → `feature/aws-static-hosting` | ⚙ PR / ☐ 머지 | 40분 |
-| 8 | 우리 도메인을 CloudFront + S3로 | ☐ | 1.5~2시간 |
+| 7 | ~~사이트 CloudFront 이전~~ → 접음(12-03): 사이트는 Cloudflare Pages 그대로 | — | — |
+| 8 | 게임 서버(서버 판정) AWS EC2 | ☐ | `docs/GAME_SERVER_LAUNCH_SOP.md` |
 | 9 | 3-tier 마이그레이션 M0~M6 (출시 뒤) | 함께 | 2~4주, 단계마다 따로 |
 
-3~5(CrazyGames)와 6~8(AWS)은 서로 상관없다. 어느 쪽을 먼저 해도 된다. CrazyGames는 우리 파일을 **자기 CDN에 올려** 서비스하므로 AWS가 필요 없다.
+3~5(CrazyGames)와 6·8(GitHub 보안·게임 서버)은 서로 상관없다. 어느 쪽을 먼저 해도 된다. CrazyGames는 우리 파일을 **자기 CDN에 올려** 서비스하므로 AWS가 필요 없다.
 
 ## 2. 매번 터미널을 열면 (1분)
 
@@ -157,7 +157,7 @@ npm run build:crazygames
 
 ---
 
-## 8. 우리 도메인을 AWS로 (6~8단계)
+## 8. GitHub 보안과 AWS (6~8단계)
 
 ### 8.1 ☐ GitHub 조직 보안 (10분)
 
@@ -166,128 +166,20 @@ npm run build:crazygames
 1. **먼저 내 계정 2단계 인증**: 프로필 → Settings → Password and authentication → Two-factor authentication 켜짐 확인. **안 켜고 2번을 하면 조직에서 빠진다.**
 2. **Authentication security** → "Require two-factor authentication" → Save.
 3. **Member privileges** → Base permissions **Read**.
-4. 저장소 app → **Settings → Rules → Rulesets → New ruleset → New branch ruleset** → 이름 `main 보호`, Enforcement **Active**, Target **Include default branch**, "Require a pull request before merging"(승인 수 0), "Block force pushes" → **Create**.
+4. 저장소 app → **Settings → Rules → Rulesets → New ruleset → New branch ruleset** → 이름 `main 보호`, Enforcement **Active**, Target **Include default branch**, "Restrict deletions", "Require a pull request before merging"(승인 수 0), "Require status checks to pass"(**Add checks** → GitHub Actions의 `check`), "Block force pushes" → **Create**. 켜지 말 것: linear history(Merge 버튼이 막힘), signed commits(지금 커밋에 서명 없음), 자동 코드 리뷰 요청.
 5. 저장소 app → **Settings → Actions → General** → Workflow permissions **Read repository contents and packages permissions** → Save.
 
-### 8.2 ⚙☐ PR 두 개 머지 (40분)
+### 8.2 사이트는 Cloudflare Pages 그대로 (12-03 확정)
 
-4절과 같은 방법으로 `feature/ops-foundation` → `feature/aws-static-hosting`. ⚙는 올리기 전에 terraform의 저장소 기본값을 `Warhop-fps/app`으로 고친다(안 고치면 자동 배포가 AWS에서 거절된다).
+2026-12-03 결정: 사이트(정적 파일)는 **Cloudflare Pages에 그대로** 두고, AWS는 **서버 판정 게임 서버(EC2 서울)만** 쓴다. 11-22의 CloudFront + S3 계획은 접었다. 그 코드(`infra/aws/static`, `deploy-aws-static.yml`, `tools/aws-static.mjs`, `docs/AWS_STATIC_SOP.md`)는 지웠고 git 기록(커밋 `f7a9544`)에 남아 있다. 시험 삼아 만든 AWS 자원도 12-03에 모두 지웠다.
 
-12-03: `feature/ops-foundation`은 이미 main에 있다. `feature/aws-static-hosting`은 ⚙가 최신 main에 합쳐 `feature/aws-static-hosting-v2` PR 하나로 올렸다(저장소 `Warhop-fps/app`, 이름 앞부분 `warhop`, Pages와 같은 묶음 빌드). 그 PR만 머지한다. 머지해도 사이트는 그대로다(AWS 변수가 없어 AWS 배포는 건너뛴다).
+- 까닭: 사이트는 파일을 나눠 주기만 하므로 AWS로 옮겨도 빨라지거나 안전해지지 않는다. 옮기면 인증서·DNS 전환·배포 경로가 늘고, 전환하는 동안 main 머지가 사이트에 안 올라간다. AWS가 꼭 필요한 것은 판정을 맡을 게임 서버뿐이다.
+- 12-03에 8.3까지 해 봤다(S3·CloudFront·배포 역할·GitHub OIDC 공급자 15개). 사이트 전환(8.4·8.5) 전에 접고 `terraform destroy`로 모두 지웠다. 그래서 계정에 GitHub OIDC 공급자가 없다 → 게임 서버 D단계 `terraform.tfvars`의 `github_oidc_provider_arn`은 빈 따옴표 `""`(게임 서버 terraform이 새로 만든다).
+- 이 PC에 남은 `infra\aws\static\` 폴더(지운 자원의 state·plan)는 지워도 된다. git이 무시하는 파일이라 저장소에는 없다.
 
-### 8.3 ☐ 사이트 만들기 (40분)
+### 8.3 ☐ 게임 서버 (서버 판정)
 
-2절로 로그인한 터미널에서:
-
-```powershell
-git switch main
-```
-
-```powershell
-git pull
-```
-
-```powershell
-terraform -chdir=infra/aws/static init
-```
-
-성공: `Terraform has been successfully initialized!`
-
-```powershell
-terraform -chdir=infra/aws/static plan "-out=static.tfplan"
-```
-
-성공: 끝 줄 `Plan: 15 to add, 0 to change, 0 to destroy.` 숫자가 조금 달라도 **destroy 0**이면 된다.
-
-```powershell
-terraform -chdir=infra/aws/static apply static.tfplan
-```
-
-성공: `Apply complete!`(5~10분). 의미: 비공개 S3(파일 창고), CloudFront(배달), 보안 헤더, GitHub가 비밀 키 없이 배포하는 역할이 생겼다.
-
-```powershell
-terraform -chdir=infra/aws/static output github_variables
-```
-
-4줄을 메모장에 복사(비밀 아님). `infra/aws/static/terraform.tfstate`는 개인 백업 폴더에 복사한다(저장소에 올리지 않는다).
-
-이 apply가 GitHub OIDC 공급자(GitHub가 비밀 키 없이 AWS에 들어오는 입구)도 만든다. 계정에 하나만 만들 수 있으므로, 나중에 게임 서버(`docs/GAME_SERVER_LAUNCH_SOP.md` D-2)의 `github_oidc_provider_arn`에는 이 ARN을 넣는다:
-
-```powershell
-aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[].Arn" --output text
-```
-
-### 8.4 ☐ GitHub 변수와 첫 배포 (15분)
-
-1. `https://github.com/Warhop-fps/app/settings/variables/actions` → **Variables** 탭 → **New repository variable**로 넷: `AWS_STATIC_BUCKET`, `AWS_STATIC_DISTRIBUTION_ID`, `AWS_DEPLOY_ROLE_ARN`, `AWS_STATIC_REGION`(값은 8.3 출력 그대로).
-2. 같은 화면에 `CLOUDFLARE_PAGES_PROJECT`가 있으면 지운다(둘 다 있으면 두 배포가 일부러 실패한다).
-3. `https://github.com/Warhop-fps/app/actions` → **Deploy AWS static site** → **Run workflow**(브랜치 `main`).
-4. 성공: 모든 단계 초록. 확인:
-
-```powershell
-terraform -chdir=infra/aws/static output site_url
-```
-
-나온 `https://dxxxx.cloudfront.net/`을 시크릿 창으로 열어 메뉴가 뜨면 성공(이 주소에서는 구글 로그인이 안 되는 게 정상).
-
-### 8.5 ☐ `warhop.minkyulabs.com`을 CloudFront로 (30분 + 인증서 대기)
-
-**A. 인증서 신청**: 메모장으로 `infra/aws/static/terraform.tfvars`를 만들고 저장
-
-```hcl
-site_domain = "warhop.minkyulabs.com"
-```
-
-```powershell
-terraform -chdir=infra/aws/static plan "-out=static.tfplan"
-```
-
-```powershell
-terraform -chdir=infra/aws/static apply static.tfplan
-```
-
-```powershell
-terraform -chdir=infra/aws/static output certificate_validation_records
-```
-
-**B. Cloudflare에 확인용 기록**: `https://dash.cloudflare.com/` → **minkyulabs.com → DNS → Records → Add record** → Type `CNAME`, Name = 출력의 `name`, Target = `content`, **DNS only(회색 구름)** → Save. 5~30분 뒤:
-
-```powershell
-aws acm list-certificates --region us-east-1 --query "CertificateSummaryList[].[DomainName,Status]" --output table
-```
-
-`ISSUED`면 다음.
-
-**C. CloudFront에 주소 붙이기**: `terraform.tfvars`를 두 줄로
-
-```hcl
-site_domain        = "warhop.minkyulabs.com"
-attach_site_domain = true
-```
-
-```powershell
-terraform -chdir=infra/aws/static plan "-out=static.tfplan"
-```
-
-```powershell
-terraform -chdir=infra/aws/static apply static.tfplan
-```
-
-**D. 주소 돌리기 (사람 적은 시간에, 몇 분 끊길 수 있음)**
-
-1. Cloudflare **Workers & Pages → warhop(Pages) → Custom domains** → `warhop.minkyulabs.com` **⋯ → Remove**.
-2. **minkyulabs.com → DNS → Records**: `warhop` 기록을 **Edit**(없으면 Add) → Type `CNAME`, Name `warhop`, Target `dxxxx.cloudfront.net`, **DNS only** → Save.
-3. 5분 뒤:
-
-```powershell
-curl.exe -sI https://warhop.minkyulabs.com/
-```
-
-성공: `200`, 그리고 `via:`·`x-cache:` 줄에 **cloudfront**. `server: cloudflare`면 조금 더 기다린다.
-
-4. 시크릿 창에서 구글 로그인 → 상점 → 한 판. 주소가 같아서 구글·카카오·토스 설정은 그대로다.
-
-**8절 끝.** 이후 main 머지마다 GitHub Actions가 AWS로 자동 배포한다.
+`docs/GAME_SERVER_LAUNCH_SOP.md`를 따른다(12-03: B 마이그레이션·C 서명 비밀까지 끝, 다음은 D EC2 만들기).
 
 ---
 
@@ -296,7 +188,7 @@ curl.exe -sI https://warhop.minkyulabs.com/
 목표 구조:
 
 ```
-[프론트] CloudFront + S3 (게임)
+[프론트] Cloudflare Pages (게임 정적 파일)
    │ HTTPS                    │ WebSocket
 [API 서버] 새로 ◀── 경기 결과(서명) ── [게임 서버] Node
    │ (DB에 쓰는 것은 API 서버뿐)
@@ -338,25 +230,20 @@ curl.exe -sI https://warhop.minkyulabs.com/
 | plan에 `to destroy` 1 이상 | 폴더·tfvars 오타 | **apply하지 않고** 묻는다 |
 | `EntityAlreadyExists ... token.actions.githubusercontent.com` | OIDC 공급자가 이미 있음 | IAM → 자격 증명 공급자의 ARN을 `terraform.tfvars`에 `github_oidc_provider_arn = "arn:..."`로 넣고 다시 plan |
 | Actions `Not authorized to perform sts:AssumeRoleWithWebIdentity` | 저장소 이름 / main 아닌 브랜치 | plan 출력의 저장소가 `Warhop-fps/app`인지, Run workflow 브랜치가 `main`인지 |
-| 인증서 계속 `PENDING_VALIDATION` | 검증 CNAME 없음·주황 구름 | 8.5 B 다시, **회색 구름** |
-| 새 주소 `ERR_SSL`·`421` | C 단계 전이거나 주황 구름 | C의 apply 확인, 회색 구름 |
 
 ## 11. 되돌리기
 
 | 상황 | 방법 | 시간 |
 |---|---|---|
-| 8.5 D 뒤 사이트 이상 | DNS `warhop` CNAME 삭제 → Pages **warhop → Custom domains**에 `warhop.minkyulabs.com` 다시 추가 | 5~10분 |
 | 잘못된 배포 | main에서 그 커밋을 되돌리는 PR 머지 → 자동 재배포 | 10분 |
 | CrazyGames 빌드 문제 | 포털에서 이전 버전으로 되돌리거나 고친 zip 재업로드 | 10분 |
-| AWS 사이트 접기 | `docs/AWS_STATIC_SOP.md` 10절 | 20분 |
 
 ## 12. 기록 (소유자)
 
 | 항목 | 값 |
 |---|---|
 | 크레딧 금액 / 만료일 | |
-| 크레딧 적용 서비스 (EC2·CloudFront·S3) | |
+| 크레딧 적용 서비스 (EC2) | |
 | CrazyGames 게임 페이지 주소 | |
 | 기본 출시 제출일 | |
-| CloudFront 주소 | |
-| 도메인 전환 날짜·시각 | |
+| 게임 서버 주소·켠 날짜 | |

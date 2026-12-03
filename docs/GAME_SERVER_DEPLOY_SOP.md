@@ -5,7 +5,7 @@
 -->
 # 게임 서버 배포 절차 (SOP)
 
-서울 EC2 한 대에서 게임 서버(Node)를 돌리고, `game-server-v*` 태그를 올리면 GitHub Actions가 끊김 없이 새 버전으로 바꾸는 절차다. 정적 사이트(CloudFront+S3, `infra/aws/static/`)와 로그인·결제 API(Cloudflare Worker)는 이 문서와 따로 간다. 서버를 만드는 기본 준비(도메인, AWS 계정, 예산 알림)는 [infra/aws/README.md](../infra/aws/README.md)에 있다.
+서울 EC2 한 대에서 게임 서버(Node)를 돌리고, `game-server-v*` 태그를 올리면 GitHub Actions가 끊김 없이 새 버전으로 바꾸는 절차다. 정적 사이트(Cloudflare Pages)와 로그인·결제 API(Cloudflare Worker)는 이 문서와 따로 간다. 서버를 만드는 기본 준비(도메인, AWS 계정, 예산 알림)는 [infra/aws/README.md](../infra/aws/README.md)에 있다.
 
 | 항목 | 내용 |
 |---|---|
@@ -58,7 +58,7 @@
 | 비밀 경로·이름 | `infra/aws/variables.tf`의 `secret_parameter_path`·`secret_names` | 바꿀 일이 없으면 그대로 | 아님 |
 | `repo_ref` | 4.2에서 만드는 첫 태그(예 `game-server-v1.0.0`) | `terraform plan -var` | 아님 |
 | `domain`·`budget_email` | 산 도메인, 받을 메일 | `terraform plan -var` | 아님 |
-| `github_oidc_provider_arn` | `infra/aws/static`을 먼저 apply했다면 거기서 만든 OIDC 공급자 ARN. 아니면 비운다 | `terraform plan -var` | 아님 |
+| `github_oidc_provider_arn` | 계정에 GitHub OIDC 공급자가 이미 있으면 그 ARN. 없으면 비운다(지금 warhop 계정은 없음, 12-03) | `terraform plan -var` | 아님 |
 | `public_ip` | `terraform output public_ip` | DNS `game.<도메인>` A 레코드 | 아님 |
 | `deploy_role_arn` | `terraform output deploy_role_arn` | GitHub 변수 `AWS_GAME_DEPLOY_ROLE_ARN` | 아님 |
 | `instance_id` | `terraform output instance_id` | GitHub 변수 `GAME_SERVER_INSTANCE_ID` | 아님 |
@@ -127,7 +127,7 @@ terraform -chdir=infra/aws apply launch.tfplan
 terraform -chdir=infra/aws output
 ```
 
-- `infra/aws/static`을 먼저 apply했다면 plan에 `"-var=github_oidc_provider_arn=<그 OIDC 공급자 ARN>"`을 더한다(계정에 하나만 만들 수 있다).
+- 계정에 GitHub OIDC 공급자가 이미 있으면 plan에 `"-var=github_oidc_provider_arn=<그 ARN>"`을 더한다(계정에 하나만 만들 수 있다).
 - plan 결과에서 `aws_instance.game`, `aws_iam_role.game_deploy`, `aws_ssm_document.deploy`, 경보 `tick_p95`·`healthz`가 만들어지는지 본다.
 - 성공하면 `Apply complete!`와 함께 `public_ip`, `instance_id`, `deploy_role_arn`, `deploy_document_name`, `game_server_url`이 나온다. 메모해 둔다(비밀 아님).
 - 이미 서버가 있는 상태에서 apply하면 user-data가 바뀌어 **서버가 새로 만들어진다**(`instance_id`가 바뀐다. 4.5의 변수도 고친다). 사람이 없는 시간에 한다.

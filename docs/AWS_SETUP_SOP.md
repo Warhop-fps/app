@@ -5,7 +5,7 @@
 -->
 # AWS 준비: 도구 설치 → 로그인 → 지원금 확인 (SOP)
 
-이 문서를 끝내면 다음 문서(`infra/aws/README.md` 게임 서버, `docs/AWS_STATIC_SOP.md` 정적 사이트)를 바로 시작할 수 있다. 약 40분.
+이 문서를 끝내면 다음 문서(`docs/GAME_SERVER_LAUNCH_SOP.md` 게임 서버)를 바로 시작할 수 있다. 사이트는 Cloudflare Pages에 그대로 둔다(2026-12-03 확정). 약 40분.
 
 ## 0. 용어
 
@@ -127,7 +127,7 @@ $env:AWS_PROFILE = 'minkyu'
 ## 5. 지원금·예산 확인 (브라우저, 5분)
 
 1. 콘솔 오른쪽 위 계정 이름 → **결제 및 비용 관리**(Billing and Cost Management) → 왼쪽 **크레딧**(Credits).
-   금액, **만료일**, **적용 서비스**(EC2·CloudFront·S3가 들어가는지)를 적어 둔다.
+   금액, **만료일**, **적용 서비스**(EC2가 들어가는지)를 적어 둔다.
 2. 왼쪽 **예산**(Budgets)은 아직 만들지 않는다. 게임 서버 terraform이 월 $40 경보를 같이 만든다(두 번 만들면 메일이 두 번 온다).
 3. 왼쪽 **결제 기본 설정**(Billing preferences) → **무료 티어 사용 알림**·**PDF 인보이스 이메일** 켜기.
 

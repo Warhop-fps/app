@@ -2,7 +2,7 @@
 # Author: Minkyu Jung
 # Purpose: GitHub Actions가 비밀 키 없이(OIDC) 이 저장소의 game-server-v* 태그에서만 게임 서버 배포 문서 하나를 이 서버에 실행하게 한다.
 
-# 계정마다 GitHub OIDC 공급자는 하나만 만들 수 있다. infra/aws/static에서 이미 만들었으면 github_oidc_provider_arn에 그 ARN을 넣는다.
+# 계정마다 GitHub OIDC 공급자는 하나만 만들 수 있다. 이미 있으면 github_oidc_provider_arn에 그 ARN을 넣는다.
 resource "aws_iam_openid_connect_provider" "github" {
   count          = var.github_oidc_provider_arn == "" ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
