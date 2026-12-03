@@ -86,7 +86,7 @@
 | CrazyGames 출처 | 한 단어 `crazygames` → 서버가 `https://*.game-files.crazygames.com`, `https://www.crazygames.com`, `https://crazygames.com`으로 펼친다 | terraform `allowed_origins` | 아님 |
 | AWS 프로필 | `minkyu` (`docs/AWS_SETUP_SOP.md`에서 만든 것) | 모든 `aws`·`terraform` 명령 앞 `$env:AWS_PROFILE` | 아님 |
 | AWS 리전 | `ap-northeast-2` (서울) | 명령의 `--region` | 아님 |
-| 서명 비밀 🔒 | C단계에서 이 PC가 무작위로 만든다(64글자) | SSM `/skala-fps/game/GAME_RESULT_SECRET` + API Worker secret | **비밀** |
+| 서명 비밀 🔒 | C단계에서 이 PC가 무작위로 만든다(64글자) | SSM `/warhop/game/GAME_RESULT_SECRET` + API Worker secret | **비밀** |
 | 경보 메일 | 소유자 메일 주소 | terraform `budget_email` | 저장소에 쓰지 않는다 |
 | 첫 배포 태그 | `game-server-v1.0.0` (D-1에서 만든다) | terraform `repo_ref` | 아님 |
 | OIDC 공급자 ARN | AWS 콘솔 → IAM → 자격 증명 공급자 → `token.actions.githubusercontent.com` 줄의 ARN. **없으면 빈 칸 `""`**(terraform이 만든다) | terraform `github_oidc_provider_arn` | 아님 |
@@ -193,18 +193,42 @@ git switch main
 git pull --ff-only
 ```
 
-2. Supabase 대시보드 → 게임 프로젝트 → 왼쪽 **SQL Editor** → **New query**.
-3. `supabase\migrations\0001_baseline.sql`을 메모장으로 열어 **전체** 복사 → 붙여 넣기 → **Run**. (지금 DB에 이미 있는 내용이라 데이터는 바뀌지 않고 "1번까지 했다"는 기록만 남는다.)
-4. **New query**로 `0002_events.sql` 전체 → **Run**.
-5. **New query**로 `0003_match_results.sql` 전체 → **Run**.
+2. Supabase 대시보드 → 게임 프로젝트(warhop, 주소 `zqlsrkxxibfnsfahkogn`) → 왼쪽 **SQL Editor** → **New query**.
+3. 먼저 **무엇이 이미 들어 있는지** 본다(읽기만 한다):
 
-**확인**: 셋 다 `Success. No rows returned`. 이어서:
+```sql
+select
+  (select string_agg(version::text, ',' order by version) from public.fps_schema_migrations) as "기록된 번호",
+  to_regclass('public.fps_players') is not null        as "0001 기준선",
+  to_regclass('public.fps_events') is not null         as "0002 사용기록",
+  to_regclass('public.fps_match_results') is not null  as "0003 경기결과",
+  to_regclass('public.fps_admins') is not null         as "0005 관리콘솔";
+```
+
+| 결과 | 뜻 | 할 일 |
+|---|---|---|
+| `fps_schema_migrations` 표가 없다는 오류 | DB를 번호 체계 이전 `schema.sql`로 만들었다 | `0001_baseline.sql`의 `create table if not exists public.fps_schema_migrations …` 세 문장만 먼저 실행하고 3을 다시 |
+| "0001 기준선" `true`인데 기록에 1이 없다 | 내용은 있고 기록만 빠졌다(warhop이 이 경우, 12-03) | 4-가 |
+| "0001 기준선" `false` | 빈 DB | 4-나 |
+
+4-가. **0001 파일 전체는 실행하지 않는다.** 0001은 포인트 저장·가격표 함수를 11-23 버전으로 다시 쓰므로, 뒤에 바뀐 함수(예: 0004 대원)가 있으면 되돌아간다. 기록 한 줄만 넣는다:
+
+```sql
+insert into public.fps_schema_migrations (version, name) values (1, 'baseline') on conflict (version) do nothing;
+```
+
+4-나. `supabase\migrations\0001_baseline.sql`을 메모장으로 열어 **전체** 복사 → 붙여 넣기 → **Run**.
+
+5. **New query**로 `0002_events.sql` 전체 → **Run**. (기록에 2가 이미 있으면 건너뛴다.)
+6. **New query**로 `0003_match_results.sql` 전체 → **Run**. (기록에 3이 이미 있으면 건너뛴다.)
+
+**확인**: 모두 `Success. No rows returned`. 이어서:
 
 ```sql
 select version, name from public.fps_schema_migrations order by version;
 ```
 
-`1 baseline`, `2 events`, `3 match_results` 세 줄이면 성공.
+`1 baseline`, `2 events`, `3 match_results`가 있으면 성공. `5 admin_console`이 함께 있어도 정상이고, 4는 비어 있어도 된다(대원 꾸미기 브랜치가 머지될 때 그 파일만 실행). warhop은 12-03에 1·2·3·5 네 줄로 끝냈다.
 
 ```sql
 select count(*) from public.fps_match_results;
@@ -227,7 +251,7 @@ $secret = node -e "console.log(require('crypto').randomBytes(32).toString('hex')
 2. AWS 보관함에 넣기:
 
 ```powershell
-aws ssm put-parameter --region ap-northeast-2 --name /skala-fps/game/GAME_RESULT_SECRET --type SecureString --value $secret
+aws ssm put-parameter --region ap-northeast-2 --name /warhop/game/GAME_RESULT_SECRET --type SecureString --value $secret
 ```
 
 **확인**: `"Version": 1`이 보인다.
@@ -330,7 +354,13 @@ terraform -chdir=infra/aws plan -out=launch.tfplan
 
 **확인**: 끝 줄 `Plan: N to add, 0 to change, 0 to destroy.` → **destroy가 0인지 꼭 본다.** 목록에 `aws_instance.game`, `aws_eip.game`, `aws_budgets_budget.monthly`, 경보들이 보인다. destroy가 1 이상이면 **멈추고** ⚙에게.
 
-4. 실행:
+4. 실행 바로 전에 **손으로 만든 예산 지우기**: terraform이 같은 이름 `warhop-monthly`(이름 앞부분 `project` = `warhop`)로 $40 예산을 만든다. 이름이 겹치면 apply가 `DuplicateRecordException`으로 멈추므로, `docs/AWS_LAUNCH_SOP.md`에서 손으로 만든 `warhop-monthly`가 있으면 AWS 콘솔 → **결제 및 비용 관리** → **예산** → `warhop-monthly` → **삭제**. 몇 분 뒤 terraform이 같은 경보를 다시 만든다.
+
+```powershell
+aws budgets describe-budgets --account-id (aws sts get-caller-identity --query Account --output text) --query "Budgets[].BudgetName" --output text
+```
+
+**확인**: 아무것도 안 나오면 지워진 것이다. 이어서 실행:
 
 ```powershell
 terraform -chdir=infra/aws apply launch.tfplan
@@ -344,7 +374,7 @@ terraform -chdir=infra/aws output
 
 **확인**: `public_ip`, `instance_id`, `deploy_role_arn`, `deploy_document_name`, `game_server_url`이 찍힌다. 메모장에 적는다(비밀 아님). `infra\aws\terraform.tfstate` 파일은 개인 백업 폴더(예: `E:\backup\warhop\`)에 복사한다.
 
-5. `docs/AWS_LAUNCH_SOP.md`에서 손으로 만든 임시 예산(`warhop-monthly`)이 있으면: AWS 콘솔 → 결제 → 예산 → `warhop-monthly` → 삭제(terraform이 같은 $40 경보를 만들었다).
+5. 예산 다시 확인: 4의 `aws budgets describe-budgets` 명령을 한 번 더 → `warhop-monthly`가 보이면 terraform이 만든 예산이다. 같은 이름의 메일 구독 확인은 E단계에서 한다.
 
 ## E. ☐ DNS와 메일 (10분)
 
@@ -527,8 +557,8 @@ echo '{"ratio":0,"accepting":false}' | sudo tee /etc/fps/rollout.json
 
 | 무엇 | 어디 |
 |---|---|
-| 방 수·접속자·틱 p95·건강 | AWS 콘솔 → CloudWatch → 지표 → `SkalaFps/GameServer` |
-| 경보 상태 | CloudWatch → 경보 (`skala-fps-game-healthz`, `-tick-p95`, CPU, 상태 검사) |
+| 방 수·접속자·틱 p95·건강 | AWS 콘솔 → CloudWatch → 지표 → `Warhop/GameServer` |
+| 경보 상태 | CloudWatch → 경보 (`warhop-game-healthz`, `-tick-p95`, CPU, 상태 검사) |
 | 결과 전송 수 | `curl.exe -s https://warhop-game.minkyulabs.com/healthz`의 `results`(posted·retry·rejected·gaveUp) |
 | 나가는 트래픽(비용) | CloudWatch → EC2 지표 `NetworkOut`, 결제 → 비용 탐색기 |
 | API 호출 수 | Cloudflare 대시보드 → Workers → `skala-api` → Metrics |
@@ -551,12 +581,13 @@ echo '{"ratio":0,"accepting":false}' | sudo tee /etc/fps/rollout.json
 | C-3 `Not logged in` | wrangler 로그인 풀림 | `npx wrangler login` → 다시 |
 | C 확인에서 `not_found` | Worker 재배포(C-5) 안 됨 | C-5 다시 |
 | plan에 `destroy` 1 이상 | 폴더·값 오타 / 예전 state | **apply하지 않고** 화면 전체를 ⚙에게 |
+| apply 중 `DuplicateRecordException` … `warhop-monthly` | 손으로 만든 예산이 남아 있다 | D-4의 예산 삭제 → `terraform -chdir=infra/aws plan -out=launch.tfplan` → apply 다시(이미 만든 것은 이어서 만든다) |
 | `EntityAlreadyExists ... oidc-provider` | OIDC 공급자가 이미 있음 | ARN을 `terraform.tfvars`의 `github_oidc_provider_arn`에 넣고 D-3 다시 |
 | `allowed_origins는 쉼표로 구분한 주소 목록` 오류 | tfvars의 출처 값에 공백·`*` 한 글자 | D-2의 값을 그대로 복사 |
 | apply 중 오류(권한·이름·AMI 등) | 첫 실행 | 오류 전체를 복사해 ⚙에게. 이미 만들어진 것은 다시 apply하면 이어서 만든다 |
 | `start-session`에서 `TargetNotConnected` | 서버가 막 켜짐 | 5분 뒤 다시 |
 | cloud-init이 `error` | 첫 부팅 스크립트 실패 | 서버 안 `sudo tail -n 80 /var/log/cloud-init-output.log`를 ⚙에게 |
-| 서버 로그에 `비밀 값을 읽지 못했습니다` | C-2 안 함·이름 오타 | C-2 다시, 이름 `/skala-fps/game/GAME_RESULT_SECRET` 확인 → 서버 안 `sudo systemctl restart fps-secrets 'fps-game@*'` |
+| 서버 로그에 `비밀 값을 읽지 못했습니다` | C-2 안 함·이름 오타 | C-2 다시, 이름 `/warhop/game/GAME_RESULT_SECRET` 확인 → 서버 안 `sudo systemctl restart fps-secrets 'fps-game@*'` |
 | 서버가 시작하자마자 꺼짐, 로그 `허용 Origin:` | 출처 값이 너무 넓거나 형식 오류 | tfvars `allowed_origins` 확인(D-2) → plan/apply |
 | 바깥 `/healthz`만 실패 | DNS 미전파·주황 구름·인증서 대기 | E 다시 확인, 서버 안 `sudo systemctl restart caddy` |
 | `?server=1`인데 방장 판정 안내가 뜸 | I가 사이트에 아직 안 올라감 / 서버 `accepting:false` / CSP | 사이트 `js/config.js`에 서버 주소가 있는지, `/rollout` 값, 브라우저 콘솔(F12)의 빨간 줄을 ⚙에게 |
