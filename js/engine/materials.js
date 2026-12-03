@@ -13,6 +13,7 @@
  * mat 이름: concrete, asphalt, steel, rust, deck, tank, pipe, wood, glass, container_red, grass, water, white, yellow,
  *           stone, brick, plaster, tile, sand, moss, wood_dark, bamboo, paper, metal_dark, neon_cyan, neon_pink
  * neon_*는 조명과 그림자의 영향을 받지 않는다. paper는 뒤에서 빛이 비치는 듯 살짝 발광한다.
+ * 자동차(좀비 모드 휴게소): paint_red·paint_white·paint_silver(광택 도장), rubber(타이어·몰딩), char(불탄 잿더미 차체)
  */
 import * as THREE from 'three';
 import { patchSurface, setSurfaceLevel } from './surface.js';
@@ -47,6 +48,11 @@ export const MAT_INFO = Object.freeze({
   metal_dark:    { scale: 2,   size: 256, color: 0x343940, kind: 'phong', shininess: 34, specular: 0x3c4249 },
   neon_cyan:     { scale: 1,   size: 128, color: 0x35e0ff, kind: 'neon' },
   neon_pink:     { scale: 1,   size: 128, color: 0xff4d8d, kind: 'neon' },
+  paint_red:     { scale: 3,   size: 256, color: 0xb3202a, kind: 'phong', shininess: 90, specular: 0x6a5a5a },
+  paint_white:   { scale: 3,   size: 256, color: 0xe9ebec, kind: 'phong', shininess: 90, specular: 0x5a5e62 },
+  paint_silver:  { scale: 3,   size: 256, color: 0x9aa3ab, kind: 'phong', shininess: 110, specular: 0x8a9096 },
+  rubber:        { scale: 1,   size: 128, color: 0x1b1c1e, kind: 'lambert' },
+  char:          { scale: 2,   size: 256, color: 0x1d1a18, kind: 'lambert' },
   // 꾸밈 전용(맵 데이터의 mat로는 쓰지 않는다. maps/dress의 skin이 벽면에만 입힌다)
   sandstone:     { scale: 6,   size: 512, color: 0xc9a06a, kind: 'lambert' }
 });
@@ -242,6 +248,19 @@ function paintNeon(ctx, S, rgb) {
     const p = (i * S) / 4;
     hline(ctx, S, p, 1, rgba(dark, 0.3));
     vline(ctx, S, p, 1, rgba(dark, 0.3));
+  }
+}
+
+/** 자동차 도장: 거의 고른 색(빛 반사는 phong 광택이 맡는다)에 옅은 먼지 얼룩과 위에서 흘러내린 물자국 */
+function carPaint(ctx, S, R, rgb) {
+  paintBase(ctx, S, R, rgb, 0.04, [[2, 0.6], [6, 0.4]], 3);
+  blotches(ctx, S, R, 8, 20, 70, mixRgb(rgb, [120, 112, 98], 0.5), 0.04, 0.1);
+  for (let i = 0; i < 14; i++) {
+    const x = R() * S, y = R() * S, h = 16 + R() * 50;
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(90,84,74,0.12)'); g.addColorStop(1, 'rgba(90,84,74,0)');
+    ctx.fillStyle = g;
+    tiled(S, x, y + h / 2, h, (px, py) => ctx.fillRect(px, py - h / 2, 1 + R() * 2, h));
   }
 }
 
@@ -596,6 +615,24 @@ const PAINT = {
       ctx.fillStyle = 'rgba(120,128,138,0.85)';
       ctx.beginPath(); ctx.arc(x - 0.3, y - 0.3, 1.5, 0, Math.PI * 2); ctx.fill();
     }
+  },
+  // 자동차 도장: 거의 고른 광택 면에 아주 옅은 먼지·물자국(면을 나누는 선은 긋지 않는다. 텍스처가 반복돼도 격자로 보이지 않게)
+  paint_red(ctx, S, R) { carPaint(ctx, S, R, [179, 32, 42]); },
+  paint_white(ctx, S, R) { carPaint(ctx, S, R, [233, 235, 236]); },
+  paint_silver(ctx, S, R) { carPaint(ctx, S, R, [154, 163, 171]); },
+  rubber(ctx, S, R) {
+    paintBase(ctx, S, R, [27, 28, 30], 0.1, [[4, 0.5], [16, 0.5]], 8);
+    for (let i = 0; i < 16; i++) hline(ctx, S, (i * S) / 16, 2, 'rgba(0,0,0,0.35)');   // 타이어 홈
+    dots(ctx, S, R, 120, 1, [90, 86, 80], 0.15, 0.35);                                // 마른 흙
+  },
+  char(ctx, S, R) {
+    // 불탄 차체: 검은 그을음 위에 잿빛 얼룩, 벗겨진 녹, 군데군데 남은 붉은 숯 점
+    paintBase(ctx, S, R, [29, 26, 24], 0.35, [[3, 0.4], [9, 0.3], [26, 0.2], [64, 0.1]], 14,
+      { tint: { octaves: [[5, 0.6], [14, 0.4]], lo: 0.45, hi: 0.75, rgb: [92, 88, 84], mix: 0.55 } });
+    blotches(ctx, S, R, 26, 6, 30, [110, 56, 26], 0.12, 0.3);
+    blotches(ctx, S, R, 30, 4, 18, [8, 7, 6], 0.3, 0.6);
+    dots(ctx, S, R, 260, 2, [150, 146, 140], 0.15, 0.4);
+    dots(ctx, S, R, 40, 2, [200, 70, 20], 0.25, 0.55);
   },
   sandstone(ctx, S, R) {
     // 사암 벼랑: 두께가 제각각인 가로 지층이 물결치며 이어지고, 군데군데 세로로 갈라졌다

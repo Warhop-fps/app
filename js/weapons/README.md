@@ -260,6 +260,7 @@ const arsenal = createArsenal({
 | `getRecoilKick()` | `{ yaw, pitch }`. **누적 오프셋**이다. 카메라 = 내 각도 + kick. 내 각도에 더해 넣지 말 것 |
 | `getAmmo(id?)` | `{ weaponId, kind:'mag'\|'count'\|'none', mag, magSize, reserve, infinite, reloading }`. 슬롯 4가 금지된 규칙에서 수류탄은 `mag: 0`이다 |
 | `isPrimaryEmpty()` | 주무기 탄창과 예비가 모두 비었는가. 주무기 슬롯이 막힌 규칙이면 `false` |
+| `setInfiniteAmmo(on)` / `getInfiniteAmmo()` | 탄약 무제한(연습장 설정). 켜면 든 무기의 탄창·수량을 채우고, 그 뒤로 쏘아도 탄창이·던져도 투척 수량이 줄지 않는다. `setMods`와 따로라 좀비 모드 증강이 배율을 바꿔도 그대로다 |
 | `takePrimary(id, { mag, reserve })` | 바닥에서 주운 총을 슬롯 1에 넣고 바로 꺼낸다. 탄약은 정의의 최대까지만 받는다. 다음 목숨은 `resetRound`가 자기 장비로 되돌린다 |
 | `getWeapon()` | `{ id, slot, name, nameEn, short, def, state, progress(0~1), elapsed, duration, previous }`. `previous`는 없으면 `null`이다 |
 | `getSlots()` | `[{ slot, id, name, short, icon, empty, active, allowed }] × 4`. 금지된 슬롯은 `id`·`name`·`short`·`icon`이 `null`이고 `allowed: false`다 |

@@ -58,7 +58,7 @@ import { startJumpRun } from './jump/solo.js';
 import { normalizeCourse, bestOf, fmtRunTime, JUMP } from './jump/course.js';
 import { HORDE_DIFFICULTY_IDS, hordeDifficulty } from './horde/rules.js';
 
-export const PRACTICE_DEFAULTS = Object.freeze({ mapId: 'alley', mode: 'ffa', ruleset: 'classic', size: 2, ffaBots: 5, brBots: BR.defaultBots, difficulty: 'normal', hordeDifficulty: 'normal', timeScale: 1 });
+export const PRACTICE_DEFAULTS = Object.freeze({ mapId: 'alley', mode: 'ffa', ruleset: 'classic', size: 2, ffaBots: 5, brBots: BR.defaultBots, difficulty: 'normal', hordeDifficulty: 'normal', infiniteAmmo: false, timeScale: 1 });
 /** 규칙을 고르면 먼저 선택되는 맵 */
 const RULESET_MAP = Object.freeze({ classic: 'alley', knife: 'rooftop', sniper: 'longshot' });
 /** 폭파 미션을 고르면 먼저 선택되는 맵(미션 칸이 있는 맵) */
@@ -124,11 +124,12 @@ export function loadPrefs() {
   o.brBots = clamp(Math.round(num(o.brBots, PRACTICE_DEFAULTS.brBots)), BR.minBots, BR.maxBots);
   if (!DIFFS.includes(o.difficulty)) o.difficulty = PRACTICE_DEFAULTS.difficulty;
   o.hordeDifficulty = hordeDifficulty(o.hordeDifficulty);
+  o.infiniteAmmo = o.infiniteAmmo === true;
   return o;
 }
 function savePrefs(p) {
   try {
-    localStorage.setItem(PREF_KEY, JSON.stringify({ mapId: p.mapId, mode: p.mode, ruleset: p.ruleset, size: p.size, ffaBots: p.ffaBots, brBots: p.brBots, difficulty: p.difficulty, hordeDifficulty: p.hordeDifficulty }));
+    localStorage.setItem(PREF_KEY, JSON.stringify({ mapId: p.mapId, mode: p.mode, ruleset: p.ruleset, size: p.size, ffaBots: p.ffaBots, brBots: p.brBots, difficulty: p.difficulty, hordeDifficulty: p.hordeDifficulty, infiniteAmmo: p.infiniteAmmo === true }));
   } catch (e) { /* ignore */ }
 }
 
@@ -216,7 +217,9 @@ export function practiceOptions(params = {}, maps = null) {
   const hordeRules = prepSec > 0 ? { prepMs: clamp(prepSec, 0.2, 60) * 1000 } : null;
   // 좀비 물량 막기 난이도(easy·normal·hard). 시험용 &zdiff=hard. 하드가 잠겨 있으면 horde/solo.js가 노말로 연다
   const hordeDiff = hordeDifficulty(params.hordeDifficulty || q.get('zdiff') || prefs.hordeDifficulty);
-  return { mapId, mode, ruleset, size, ffaBots, brBots, difficulty, timeScale, killTarget, botWeapon, botEmote, bombCarrier, bombSite, loadoutSec, startStage, seed, hordeRules, hordeDifficulty: hordeDiff };
+  // 탄약 무제한(연습장 설정, 시험용 &ammo=inf)
+  const infiniteAmmo = typeof params.infiniteAmmo === 'boolean' ? params.infiniteAmmo : q.get('ammo') === 'inf' || prefs.infiniteAmmo;
+  return { mapId, mode, ruleset, size, ffaBots, brBots, difficulty, timeScale, killTarget, botWeapon, botEmote, bombCarrier, bombSite, loadoutSec, startStage, seed, hordeRules, hordeDifficulty: hordeDiff, infiniteAmmo };
 }
 
 export function createPractice({ ctx, world, ui }) {
@@ -267,6 +270,7 @@ export function createPractice({ ctx, world, ui }) {
   /* ============================================================ 한 판 */
   function startRun(optsIn, info) {
     const map = info.map;
+    world.setInfiniteAmmo(!!optsIn.infiniteAmmo);
     // 점프맵은 봇이 없어 내비 그리드를 만들지 않는다(jump 칸이 없어 개인전으로 도는 경우만 만든다)
     const nav = optsIn.mode === 'jump' && normalizeCourse(info.data) ? null : navFor(info.data);
     // 좀비 물량 막기(혼자): 봇·match.js 대신 좀비 시뮬레이션(horde/solo.js)
@@ -1457,6 +1461,9 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
     };
     drawZdiff();
     const zdiff = field(t('game.brief.zombieDifficulty'), zdiffBox);
+    // 탄약 무제한(연습장에서만): 점프맵은 총이 없어 숨긴다
+    const ammo = field(t('game.brief.infiniteAmmo'), seg(() => [[false, t('game.brief.ammoOff')], [true, t('game.brief.ammoOn')]], 'infiniteAmmo', t('game.brief.infiniteAmmo')));
+    const ammoHint = h('p', { class: 'sk-field-hint', text: t('game.brief.ammoHint') });
     const drawMode = () => {
       count.lab.textContent = sel.mode === 'ffa' ? t('game.brief.countFfa') : sel.mode === 'br' ? t('game.brief.countBr') : t('game.brief.countTeam');
       hint.textContent = HINTS[sel.mode] || HINTS.team;
@@ -1465,6 +1472,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       zdiff.el.hidden = zdiffHint.hidden = !zombie;
       // 좀비 물량 막기와 점프맵에는 봇이 없다
       count.el.hidden = diff.el.hidden = zombie || sel.mode === 'jump';
+      ammo.el.hidden = ammoHint.hidden = sel.mode === 'jump';
       drawCount();
       drawIntel();
       if (sel.mode !== shownMode) {
@@ -1489,7 +1497,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       // 폭파 미션·좀비는 클래식으로(점프맵은 칼전으로) 출격하지만, 저장하는 규칙은 그 전 규칙이다(다음에 다른 모드로 바꾸면 그 규칙이 돌아온다)
       savePrefs(fixed(sel.mode) ? { ...sel, ruleset: normalizeRuleset(ruleBeforeBomb) } : sel);
       modal.close();
-      onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty, hordeDifficulty: sel.hordeDifficulty });
+      onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty, hordeDifficulty: sel.hordeDifficulty, infiniteAmmo: sel.infiniteAmmo === true });
     }, 'sk-btn--primary', { 'data-autofocus': '' });
     return sheet({
       title: t('game.brief.title'),
@@ -1505,6 +1513,8 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
           field(t('game.brief.map'), mapBox).el,
           count.el,
           diff.el,
+          ammo.el,
+          ammoHint,
           hint)),
       foot: [btn(t('game.brief.cancel'), () => modal.close(), 'sk-btn--ghost'), start],
       onClose: () => modal.close()

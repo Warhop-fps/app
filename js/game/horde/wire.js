@@ -140,8 +140,12 @@ export function applyHordeSnapshot(s) {
     stageLeftMs: s.sl == null ? null : num(s.sl), xp: { level: Math.max(1, num(xa[0], 1) | 0), xp: num(xa[1]) | 0, need: Math.max(1, num(xa[2], 10) | 0), total: num(xa[3]) | 0 },
     left: num(s.left) | 0, total: num(s.tot) | 0, killedStage: num(s.kd) | 0, recentBosses: Array.isArray(s.rb) ? s.rb.map(String) : [],
     players, zombies, bosses, projectiles, hazards, fx, loot, fields, decoys, yasuoTornadoes, train, over: s.over && typeof s.over === 'object' ? { ...s.over } : null,
-    // 부서진 자판기(부술 수 있는 물건) 번호. 하나도 없으면 스냅샷에 bk가 없다
-    broken: Array.isArray(s.bk) ? s.bk.map((n) => num(n, -1) | 0).filter((n) => n >= 0) : []
+    // 부서진 물건(자판기·유리, 자동차는 불탄 잿더미) 번호. 하나도 없으면 스냅샷에 bk가 없다
+    broken: Array.isArray(s.bk) ? s.bk.map((n) => num(n, -1) | 0).filter((n) => n >= 0) : [],
+    // 금 간 물건 [번호, 단계 1~3](유리). 하나도 없으면 스냅샷에 bc가 없다
+    cracked: Array.isArray(s.bc) ? s.bc.filter(Array.isArray).map((r) => [num(r[0], -1) | 0, clamp(num(r[1]) | 0, 1, 3)]).filter((r) => r[0] >= 0) : [],
+    // 불붙은 자동차 [번호, 터지기까지 ms]. 하나도 없으면 스냅샷에 bf가 없다
+    burning: Array.isArray(s.bf) ? s.bf.filter(Array.isArray).map((r) => [num(r[0], -1) | 0, Math.max(0, num(r[1]))]).filter((r) => r[0] >= 0) : []
   };
 }
 

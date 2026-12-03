@@ -9,7 +9,7 @@
  *          방장이 잰 밀려남(좀비에게 맞음)을 내 몸에 한 번 걸고, 멀티에서는 쓰러진 동료 옆에서 F(E·휴대폰 살리기 버튼)를 누르는 동안 방장에게 살리기를 청한다.
  */
 import { computePerks, perkSummary, cardById, TIERS } from './cards.js';
-import { HORDE, fmtClock, hordeAmmo } from './rules.js';
+import { HORDE, fmtClock, hordeAmmo, autoRevives } from './rules.js';
 import { zombieHitDamage, nadeDamage } from './damage.js';
 import { WEAPONS } from '../../weapons/defs.js';
 import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
@@ -60,8 +60,8 @@ const FIELD_STATUS = Object.freeze({
   gas: ['☁️', t('horde.field.gas'), true]
 });
 
-/** 이 스테이지에 쓰러지면 다음 스테이지에 자동 부활하지 않는가(director nextStage: 다음 스테이지가 HORDE.noAutoReviveStage 이상) */
-export const noAutoRevive = (stage) => (Number(stage) || 0) + 1 >= HORDE.noAutoReviveStage;
+/** 이 스테이지에 쓰러지면 다음 스테이지에 자동 부활하지 않는가(director nextStage와 같은 rules.js autoRevives: 이지 늘 부활, 노말 HORDE.noAutoReviveStage부터 안 함, 하드 늘 안 함) */
+export const noAutoRevive = (stage, difficulty) => !autoRevives((Number(stage) || 0) + 1, difficulty);
 
 /**
  * 내 버프·디버프 목록. HUD 체력 칸 위 줄(ui.hud.set({ status }))과 ESC 일시정지의 '버프·디버프'(details.status)가 같이 쓴다.
@@ -69,6 +69,7 @@ export const noAutoRevive = (stage) => (Number(stage) || 0) + 1 >= HORDE.noAutoR
  * @param {object} o
  * @param {object} o.me        스냅샷의 내 행(applyHordeSnapshot): alive·invuln·invulnMs·offer·shield·hp·maxHp·burnMs·noHealMs
  * @param {number} [o.stage]   지금 스테이지(자동 부활 없음)
+ * @param {string} [o.difficulty] 난이도(자동 부활 없음: 이지는 없고, 하드는 처음부터)
  * @param {boolean} [o.solo]   혼자 하기(쓰러지면 바로 끝이라 '자동 부활 없음'을 보이지 않는다)
  * @param {number} [o.since]   그 스냅샷 뒤 흐른 ms(남은 시간을 줄인다)
  * @param {object} [o.perks]   내 능력치(computePerks): frenzy·lastStand·secondChance
@@ -86,9 +87,11 @@ export function hordeStatusList(o) {
   const me = o && o.me;
   if (!me) return [];
   const out = [];
-  const noRevive = !o.solo && noAutoRevive(o.stage) ? {
+  const noRevive = !o.solo && noAutoRevive(o.stage, o.difficulty) ? {
     id: 'noRevive', kind: 'debuff', icon: '⚰️', name: t('horde.st.noRevive'),
-    desc: t('horde.st.noReviveDesc', { stage: HORDE.noAutoReviveStage, secs: Math.round(HORDE.reviveHoldMs / 1000) })
+    desc: o.difficulty === 'hard'
+      ? t('horde.st.noReviveDescHard', { secs: Math.round(HORDE.reviveHoldMs / 1000) })
+      : t('horde.st.noReviveDesc', { stage: HORDE.noAutoReviveStage, secs: Math.round(HORDE.reviveHoldMs / 1000) })
   } : null;
   if (!me.alive) return noRevive ? [noRevive] : out;
   const since = Math.max(0, Number(o.since) || 0);
@@ -309,10 +312,11 @@ export function createHordeClient(o) {
         break;
       case 'down':
         if (String(ev.id) === meId) {
-          if (myAlive) { myAlive = false; W('killLocal', {}); }
-          // 30스테이지에 도달한 뒤에는 라운드가 넘어가도 자동 부활하지 않는다.
+          // 멀티는 쓰러져도 기어 다닐 수 있다(동료에게 가서 살려 달라고). 혼자 하기는 쓰러지면 끝이다
+          if (myAlive) { myAlive = false; W('killLocal', { crawl: canRevive }); }
+          // 자동 부활은 난이도를 따른다(이지 늘, 노말 30스테이지 전까지, 하드 안 함)
           const mine = last && last.players.find((p) => p.id === meId);
-          const mustRevive = noAutoRevive(ev.stage | 0);
+          const mustRevive = noAutoRevive(ev.stage | 0, last && last.difficulty);
           const sub = canRevive && mine && mine.down
             ? mustRevive ? t('horde.c.downMust', { secs: Math.round(HORDE.reviveHoldMs / 1000) })
               : t('horde.c.downCan', { secs: Math.round(HORDE.reviveHoldMs / 1000) })
@@ -404,8 +408,11 @@ export function createHordeClient(o) {
         }
         break;
       case 'skill': case 'enrage': case 'bossSpawn': W('hordeEvent', ev); break;
-      // 자판기가 부서졌다: 깨지는 연출은 모두에게, 알림은 부순 사람에게
-      case 'propBreak': W('hordeEvent', ev); if (H && String(ev.by) === meId) H.callout(t('horde.c.propBreak')); break;
+      // 물건이 부서졌다: 깨지는 연출은 모두에게, 알림(자판기의 무적의 방패)은 부순 사람에게. 유리는 금이 갈 때도 소리를 낸다
+      case 'propBreak': W('hordeEvent', ev); if (H && String(ev.by) === meId && ev.mat !== 'glass') H.callout(t('horde.c.propBreak')); break;
+      case 'propCrack': W('hordeEvent', ev); break;
+      // 탈것(승용차·버스): 불이 붙으면 모두에게 '곧 터진다' 경고(불길·소리는 화면이 스냅샷 bf로), 터지는 연출은 스냅샷 fx 'car'
+      case 'carFire': W('hordeEvent', ev); if (H) H.callout(t('horde.c.carFire', { name: t(ev.kind === 'bus' ? 'horde.vehicle.bus' : 'horde.vehicle.car'), secs: Math.round(HORDE.vehicleFuseMs / 1000) })); break;
       // 전설의 화룡이 체력 절반에서 날아올랐다: 포효와 알림
       case 'bossFlight': W('hordeEvent', ev); if (H) H.callout(t('horde.c.bossFlight', { name: bossName(ev) })); break;
       case 'over': overAt = performance.now(); break;
@@ -633,9 +640,9 @@ export function createHordeClient(o) {
     return v.players.filter((p) => p.connected).map((p) => ({
       id: p.id, name: p.name, hp: p.hp, maxHp: p.maxHp, alive: p.alive, me: p.id === meId, picking: p.offer.length > 0, invuln: p.invuln, shield: p.shield,
       // 쓰러진 사람: 누가 살리는 중인지와 진행(0..1). 멀티에서 방장이 쓰러진 자리를 알려 준 사람만 동료가 살릴 수 있다
-      // 처음 합류해 아직 나오지 않은 사람만 다음 스테이지에 스폰된다. 30스테이지부터는 쓰러진 사람이 자동 부활하지 않는다.
+      // 처음 합류해 아직 나오지 않은 사람만 다음 스테이지에 스폰된다. 쓰러진 사람의 자동 부활은 난이도를 따른다(noAutoRevive).
       down: !p.alive && p.down ? { by: p.down.by || null, progress: p.down.progress || 0 } : null, canRevive: canRevive && !p.alive && !!p.down,
-      noAutoRevive: noAutoRevive(v.stage) && !!p.spawned
+      noAutoRevive: noAutoRevive(v.stage, v.difficulty) && !!p.spawned
     }));
   }
   /** 가운데 살리기 막대: 내가 동료를 살리는 중이거나, 쓰러진 나를 동료가 살리는 중이면 { text, frac } */
@@ -676,7 +683,7 @@ export function createHordeClient(o) {
     // 혼자 하기의 증강 고르기(phase 'cards')는 방장 시계가 멈춰 있다
     const since = v.phase !== 'cards' ? Math.max(0, now - timeAt) : 0;
     return hordeStatusList({
-      me: alive ? me : { ...me, alive: false }, stage: v.stage, solo: !!o.solo, since, perks, frenzy, now, local: L, rushMs: rushEnd - now,
+      me: alive ? me : { ...me, alive: false }, stage: v.stage, difficulty: v.difficulty, solo: !!o.solo, since, perks, frenzy, now, local: L, rushMs: rushEnd - now,
       grabStun: !!(L && L.stunMs > 0 && Math.abs(stunAt - grabbedAt) < 100),
       secondReady: secondUsedStage !== v.stage,
       field: alive && fieldHaz ? { kind: HAZARD_LABEL[fieldHaz.kind], leftMs: fieldHaz.leftMs - since } : null,
@@ -787,7 +794,7 @@ export function createHordeClient(o) {
       }
       // 살아남/쓰러짐 보정(이벤트를 놓쳤을 때)
       const localAlive = !!world.localAlive;
-      if (!me.alive && localAlive && spawnedOnce) { myAlive = false; W('killLocal', {}); }
+      if (!me.alive && localAlive && spawnedOnce) { myAlive = false; W('killLocal', { crawl: canRevive }); }
       myAlive = !!me.alive;
       // 밀려남(좀비에게 맞음): 방장이 정한 속도를 내 몸에 한 번만 건다. 늦게 온 것(knockKeepMs보다 오래된 것)은 버린다
       if (me.knock && me.knock.seq !== lastKnockSeq) {
