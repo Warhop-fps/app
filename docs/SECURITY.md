@@ -28,7 +28,7 @@ Warhop에는 게임 서버가 없다. 정적 사이트(GitHub Pages)와 Supabase
 - **전적 한도**: 킬은 1초에 1번(최대 300), 승리는 30초에 1번(최대 10)씩 차는 통으로 제한한다. 순위표가 킬·승리 순이라 순위 조작을 막는다.
 - **서버 값 우선**: 저장 결과로 서버가 받아들인 포인트·무기·전적을 돌려주고, 클라이언트는 그 값을 따른다(`js/account/index.js` `adoptSaved`).
 - **가입 속도 제한**: 닉네임 등록은 같은 IP에서 한 시간에 60번까지다. IP 원문은 저장하지 않고 해시만 센다(`fps_rate`). 교실처럼 여러 명이 한 IP를 써도 넉넉한 값이다.
-- **건의함 소유자 화면(`dev/inbox.html`)**: 플레이어(`anon`)의 권한은 늘리지 않았다. Supabase Auth로 로그인한(`authenticated`) 사용자 가운데 **관리자 표(`fps_admins`)에 소유자가 직접 등록한 계정**만 건의를 읽고 `reply`·`status` 두 칸만 고친다. 정책(`fps_feedback_owner_select`·`fps_feedback_owner_update`)이 `fps_is_admin()`(SECURITY DEFINER)으로 거르므로 새 가입을 꺼 두지 않아도 낯선 계정은 0행이고, 열 단위 권한이라 정책을 통과해도 본문·이름 수정, 넣기, 지우기는 권한 오류다. 소유자 uid는 `schema.sql`에 적지 않는다. `require_mfa`를 켜면 인증 앱 코드로 로그인한 토큰(`aal2`)만 통과한다. 화면은 이 사이트의 스크립트와 Supabase 프로젝트로만 접속하는 CSP를 쓰고, 토큰은 메모리와 sessionStorage에만 두며, 글은 `textContent`로만 그린다. 남는 위험은 소유자 비밀번호다(Supabase의 로그인 속도 제한뿐이라 긴 비밀번호와 선택 2단계 인증을 권한다). 설계는 FEEDBACK.md 6절, 켜는 순서는 FEEDBACK_INBOX_SOP.md, 시험은 `tests/inbox.test.mjs`와 `npm run qa -- --only inbox`다.
+- **운영 콘솔(`admin/`, 2026-12-03)**: 게임과 다른 Pages 프로젝트(`warhop-admin`)로 따로 배포하고 게임 빌드(`dist/`·CrazyGames)에는 들어가지 않는다. 로그인은 Supabase Auth 이메일·비밀번호 + **필수** 인증 앱 코드(`aal2`)이고, 데이터는 `fps_admin_*` security definer 함수로만 읽고 쓴다. 함수는 모두 `fps_admin_guard()`(관리자 표 `fps_admins` + `aal2`)를 먼저 확인하며 `anon`에게는 닫혀 있고, 표에는 정책·직접 권한이 없다. 한 일은 넣기만 되는 `fps_admin_audit`에 남는다(고치기·지우기는 트리거가 막음). 가입 화면이 없고 실패 문구는 하나이며, 30분 동안 쓰지 않으면 로그아웃한다. 화면은 `_headers`의 엄격한 CSP(`script-src 'self'`, `frame-ancestors 'none'`, Trusted Types), `X-Robots-Tag: noindex`, HTML `no-store`를 쓰고 글은 `textContent`로만 그린다. 앞에 Cloudflare Access를 두기를 권한다(첫 로그인의 인증 앱 등록을 비밀번호만 아는 사람이 가로채지 못하게). 시험은 `tests/admin-console.test.mjs`·`tests/admin-sql.test.mjs`, 절차는 `docs/ADMIN_CONSOLE_SOP.md`.
 
 ## 2. 경기 (방장 브라우저, `js/game/anticheat.js`, `js/game/session.js`)
 
@@ -53,8 +53,8 @@ Warhop에는 게임 서버가 없다. 정적 사이트(GitHub Pages)와 Supabase
 - **움직이는 지형**: 방장의 벽 가림 검사는 움직이는 지형을 빼고 본다. 쏜 순간과 확인하는 순간 사이에 자리가 바뀌어 정상 사격이 위반으로 잡히지 않게 한 것이다. 고정 벽 뒤 사격은 그대로 거절한다.
 - **문**: 가까이 오면 열리는 문도 움직이는 지형이라 방장의 벽 가림 검사에서 빠진다. 문은 화면마다 자기가 보는 사람 위치로 여닫으므로(원격 위치는 약 0.1초 늦다) 쏜 사람 화면에서는 열려 있고 방장 화면에서는 아직 닫혀 있을 수 있기 때문이다.
 - **전체 공지**: 로비 허브의 presence는 누구나 올릴 수 있으므로 공지는 운영자의 서명(ECDSA P-256)으로 확인한다. 공개 열쇠는 `js/config.js`에 있고 비밀 열쇠는 운영자만 가진다. 서명이 틀린 줄, 내용을 고친 줄, 유효 시간이 지난 줄은 받는 화면이 버린다. 맞는 줄을 그대로 베껴 다시 올리는 것은 막지 못하지만, 운영자가 정한 시간 안에서만 통하고 내용을 바꿀 수 없다(NOTICE.md).
-- **운영자 패널**(`dev/notice.html`): 이 사이트의 스크립트만 쓰고 중계 서버로만 접속한다. 비밀 열쇠는 꺼낼 수 없는 CryptoKey로 바꿔 IndexedDB에 두므로 저장된 값에서 열쇠 글자를 되돌릴 수 없다.
-- `tests/web-security.test.mjs`가 CSP 해시와 importmap, 무결성 해시, 인라인 스크립트 0개, 운영자 패널의 CSP, 설정에 비밀 열쇠가 없는지를 확인한다. QA 서버는 가짜 Supabase(127.0.0.1)를 쓸 때만 로컬 주소를 더한다.
+- **공지 서명**: 비밀 열쇠는 API Worker의 secret `NOTICE_PRIVATE_KEY`에만 있다(브라우저·저장소에 없음). `POST /admin/notice`는 콘솔 주소(`ADMIN_ORIGINS`)에서 온 요청만 받고, 토큰이 `aal2`인지 먼저 보고, 사용자 토큰으로 `fps_admin_audit_add`를 불러 관리자 확인과 기록을 한 번에 한 뒤에만 서명한다(Supabase secret key를 쓰지 않는다).
+- `tests/web-security.test.mjs`가 CSP 해시와 importmap, 무결성 해시, 인라인 스크립트 0개, 설정에 비밀 열쇠가 없는지를 확인한다. QA 서버는 가짜 Supabase(127.0.0.1)를 쓸 때만 로컬 주소를 더한다.
 
 ## 5. 로그인 연결과 테스트 결제 (API Worker, `server/api`, 2026-11-16)
 

@@ -96,71 +96,14 @@ update public.fps_feedback set reply = '고쳤어요. 다음 배포에 들어가
 - 저장하지 않음: 이메일·전화번호(입력칸이 없고, 시트가 "개인정보는 적지 마세요"라고 안내한다), IP 원문(한도는 `fps_rate`의 해시로만 센다), 기기 토큰 원문.
 - 보낸 사람은 `fps_my_feedback`으로 **자기 글과 답만** 최근 10개 본다. 다른 사람의 글·진단 정보·이름은 내보내지 않는다.
 
-## 6. 받은편지함: 소유자 전용 웹 화면
+## 6. 받은편지함: 운영 콘솔의 건의함
 
-SQL이나 Table Editor 없이 **웹 페이지에서 건의를 읽고 답과 상태를 저장**한다. 문의에 답할 때마다 SQL을 쓰지 않는 현업 방식에 맞춘 화면이다.
-화면은 `dev/inbox.html`(<https://jungmk0720.github.io/skala-fps/dev/inbox.html>, 게임을 불러오지 않는 가벼운 페이지라 휴대폰으로도 된다)이고,
-코드는 `js/admin/inbox.js`(서버 호출·규칙), `js/admin/inbox-view.js`(그리기), `js/admin/inbox-panel.js`(화면 연결), 서버 쪽은 `supabase/schema.sql`의 "건의함 받은편지함" 절이다.
-시험은 `tests/inbox.test.mjs`와 `npm run qa -- --only inbox`다.
-처음 켜는 순서(소유자 계정 만들기, 새 가입 끄기, `schema.sql` 실행, 관리자 등록, 첫 로그인 시험, 선택 2단계 인증)는 용어 풀이부터 [FEEDBACK_INBOX_SOP.md](FEEDBACK_INBOX_SOP.md)에 있다. 켜기 전에는 건의함이 2절 그대로 동작한다.
+SQL이나 Table Editor 없이 **운영 콘솔(`admin/`, 따로 배포하는 관리자 전용 사이트)의 건의함 쪽에서** 건의를 읽고(종류·상태·검색으로 거르기) 답(500자)과 상태(확인함·반영·보류)를 저장한다.
+답을 저장하면 보낸 사람의 건의하기 시트에 "운영자 답"으로 보이고(`fps_my_feedback`, 그대로), 접수 상태의 글은 확인함으로 바뀐다. 글 지우기·본문 고치기·차단은 일부러 뺐다.
 
-### 6.1 화면이 하는 일
-
-| 화면 | 동작 |
-|---|---|
-| 로그인 | 이메일·비밀번호(Supabase Auth). 인증 앱을 등록했다면 6자리 코드가 더 필요하다 |
-| 목록 | 새 글이 위, 100건씩(**더 보기**), 상태 칩(전체·접수·확인함·반영·보류와 개수)과 종류 거르기 |
-| 내용 | 본문, 보낸 사람(닉네임·플레이어 번호), 받은 시각과 답한 시각(한국 시간), 진단 정보 |
-| 답 | 500자까지. 저장하면 보낸 사람의 건의하기 시트에 "운영자 답"으로 보인다(`fps_my_feedback`, 지금과 같은 칸). 칸을 비우고 저장하면 답을 지운다. 저장하지 않은 답은 다른 글로 옮겨도 남는다 |
-| 상태 단추 | 확인함(`read`) · 반영(`done`) · 보류(`hold`). 답만 달아도 새 글(`new`)은 트리거가 확인함으로 바꾼다 |
-| 로그아웃 | 이 기기의 로그인을 끝내고 토큰을 지운다 |
-
-일부러 뺀 것: 글 지우기, 본문·보낸 사람 고치기, 플레이어 차단(`feedback_blocked`). 위험한 일은 2절의 대시보드로 한다.
-
-### 6.2 누가 무엇을 하나 (권한 설계)
-
-```
-브라우저 dev/inbox.html ── 이메일·비밀번호(+코드) ──▶ Supabase Auth ── 토큰(JWT: uid, aal1·aal2)
-   │  Authorization: Bearer 토큰, apikey: Publishable key
-   ▼
-PostgREST ──▶ 신분 authenticated ──▶ ① 열 단위 권한 ──▶ ② RLS 정책 fps_is_admin() ──▶ fps_feedback
-```
-
-| 층 | 내용 | 막는 것 |
-|---|---|---|
-| `anon`(플레이어) | 이 표의 권한이 없다(`revoke all` 그대로). 쓰기는 `fps_send_feedback`, 읽기는 `fps_my_feedback`뿐이다. 이번에 `anon`의 권한은 늘리지 않았다 | 플레이어가 남의 건의를 읽는 것 |
-| 새 가입 끄기 | Auth 설정에서 "Allow new users to sign up"을 끈다 | 아무나 `authenticated`가 되는 것(첫 자물쇠). 끄지 않아도 아래가 거른다 |
-| 관리자 표 `fps_admins` + `fps_is_admin()` | 소유자 계정의 uid를 소유자가 SQL Editor에서 넣는다(`schema.sql`에 uid를 적지 않는다). 표는 API로 읽지도 쓰지도 못하고, 이 함수(SECURITY DEFINER)만 본다 | 로그인한 낯선 계정(관리자 표에 없으면 정책이 0행을 준다) |
-| 열 단위 권한 | `authenticated`는 건의 표의 열 10개를 읽고 `reply`·`status` 두 칸만 고친다 | 정책을 통과한 계정도 본문·이름·종류·진단 정보·`replied_at` 수정, 넣기, 지우기를 못 한다(권한 오류) |
-| 정책 `fps_feedback_owner_select`·`fps_feedback_owner_update` | 읽기·수정 모두 `fps_is_admin()`이 참일 때만(수정은 `with check`도) | 위 두 층 사이로 빠져나가는 요청 |
-| `require_mfa`(선택) | 관리자 표의 칸. 켜면 인증 앱 코드로 로그인한 토큰(`aal2`)만 통과한다 | 비밀번호만 새었을 때 |
-| 토큰 보관 | 메모리와 sessionStorage에만(탭을 닫으면 사라진다). 주소·localStorage·콘솔에 쓰지 않는다 | 토큰이 남는 것 |
-| 화면 | 글은 `textContent`로만 그린다. CSP는 이 사이트의 스크립트와 Supabase 프로젝트(`connect-src`)만 허용한다. 로그인 칸에는 `name`이 없고(스크립트가 못 떠도 비밀번호가 주소에 실리지 않는다), 다른 페이지의 iframe 안에서는 열리지 않는다. `noindex` | 플레이어가 쓴 글로 화면이 오염되는 것(XSS), 비밀번호가 주소에 남는 것, 클릭재킹 |
-
-- 답을 저장하면 트리거 `fps_feedback_stamp`가 답한 시각을 찍고 새 글을 확인함으로 바꾼다. 트리거는 호출한 계정(`authenticated`)의 권한으로 돌지만 새 값만 만지므로 별도 권한이 필요 없고, 열 권한 밖인 `replied_at`도 트리거가 찍는다.
-- `fps_is_admin()`은 `authenticated`만 부를 수 있다. 화면은 로그인 직후 이 함수로 "관리자인가"를 물어, 아니면 목록 대신 안내를 보여 준다.
-- 2단계 인증을 켜는 순서는 정해져 있다: 먼저 화면에서 인증 앱을 등록하고(Supabase Auth의 TOTP), 그다음 SQL로 `require_mfa`를 켠다. 순서를 바꿔 못 열게 돼도 화면의 안내 칸에서 등록하고 **다시 확인**을 누르면 된다.
-
-### 6.3 왜 이 방법인가
-
-| 방법 | 장점 | 이 게임에서 문제 |
-|---|---|---|
-| **Supabase Auth + RLS + 정적 화면 (고른 것)** | 비밀이 브라우저에 없고(Publishable key와 로그인 토큰뿐) 권한을 DB가 직접 정한다. 새 서버·새 비밀·Worker 재배포가 없다 | 소유자가 계정 만들기와 SQL 실행을 한 번 해야 한다(SOP) |
-| 서비스 키(`service_role`)를 화면에 두기 | 정책을 안 짜도 된다 | 키가 브라우저에 있으면 누구나 꺼내 전체 권한을 가진다 |
-| Cloudflare Worker에 소유자 API | 서버 코드로 검사한다 | 저장소·비밀이 더 늘고, Worker를 다시 배포하면 열려 있는 방(Durable Object) 연결이 끊긴다 |
-| 대시보드(SQL·Table Editor)만 쓰기 | 만들 것이 없다 | 답할 때마다 SQL을 쓰는 것은 현업 방식이 아니고 실수하기 쉽다 |
-
-- **uid를 파일에 박지 않고 관리자 표에 둔다:** 계정을 바꾸거나 관리자를 늘려도 `schema.sql`과 배포를 건드리지 않는다. 소유자가 SQL Editor에서 한 줄이면 된다.
-- **정책이 거르므로 새 가입을 끄지 않아도 안전하다.** 가입을 끄는 것은 낯선 계정이 늘어나는 것을 막는 두 번째 자물쇠다. 같은 프로젝트를 쓰는 다른 앱이 Auth 가입을 받고 있으면 끄지 않아도 된다.
-- **2단계 인증을 정책이 아니라 관리자 줄의 스위치로 둔다:** Supabase 문서의 "인증 앱을 등록한 사람에게만 `aal2`를 요구" 방식은 정책이 `auth.mfa_factors`를 읽어야 한다. 여기서는 소유자가 직접 켜는 `require_mfa`로 두어 `auth` 안쪽 표를 정책이 건드리지 않게 하고, 인증 앱을 등록만 해 두고 아직 서버에서 강제하지 않는 단계도 둔다.
-- **포트폴리오로 설명할 거리:** `anon`/`authenticated` 분리, RLS와 열 단위 권한을 함께 쓰는 법, SECURITY DEFINER 함수로 관리자 표를 숨기는 법, JWT의 `aal`로 2단계 인증을 DB가 확인하는 법, `supabase-js` 없이 Auth REST를 부르는 법, 같은 규칙을 JS·SQL·문서에서 시험으로 맞추는 법.
-
-### 6.4 한계와 확인한 범위
-
-- 화면 파일은 공개돼 있어 누구나 열어 볼 수 있다. 로그인하지 않으면 아무것도 읽지 못한다.
-- 비밀번호 추측은 Supabase의 로그인 속도 제한과 긴 비밀번호가 늦춰 준다. 더 막으려면 2단계 인증을 켠다.
-- 새 건의가 와도 이 화면은 알려 주지 않는다(**새로고침**으로 본다). 알림은 따로 붙인다(Database Webhook → Edge Function, 비밀은 Edge Function에만).
-- **확인한 범위:** DB 규칙(열 단위 권한, 정책, 트리거, `aal2`, 다시 실행해도 같은 결과)은 `schema.sql`을 실제 Postgres에서 `anon`·`authenticated` 역할로 바꿔 가며 확인했다. 화면은 `tests/inbox.test.mjs`(가짜 서버·가짜 DOM)와 `npm run qa -- --only inbox`(가짜 Supabase, 헤드리스 브라우저)로 시험했다. **진짜 Supabase Auth·PostgREST와 이어서 도는 것은 SOP 6절의 첫 로그인 시험이 처음이다.**
+권한: 표에 정책을 두지 않고, 콘솔은 `security definer` 함수 `fps_admin_feedback_list`·`fps_admin_feedback_reply`·`fps_admin_feedback_status`만 부른다(`supabase/migrations/0005_admin_console.sql`).
+함수는 모두 `fps_admin_guard()`로 **관리자 표(`fps_admins`) + 2단계 인증(`aal2`)**을 먼저 확인하고, 답·상태를 바꿀 때마다 관리 기록(`fps_admin_audit`)에 한 줄을 남긴다. 플레이어(`anon`) 권한은 늘리지 않았다.
+옛 화면 `dev/inbox.html`과 표 정책 방식(`require_mfa` 선택)은 없앴다. 이제 2단계 인증은 선택이 아니라 필수다. 켜는 순서는 [ADMIN_CONSOLE_SOP.md](ADMIN_CONSOLE_SOP.md), 시험은 `tests/admin-console.test.mjs`·`tests/admin-sql.test.mjs`와 `npm run qa -- --only admin`이다.
 
 ## 7. 새 건의를 이메일로 받기 (선택)
 

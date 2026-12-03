@@ -105,9 +105,9 @@ npm run serve
 
 **로그인 연결·테스트 결제**: [server/api](server/api/README.md)의 Cloudflare Worker(무료 플랜)가 구글·카카오 로그인(OAuth 2.0 인가 코드 + PKCE, ID 토큰 검증)으로 다른 기기에서도 같은 닉네임을 쓰게 하고, 토스페이먼츠 **테스트 결제**로 코인을 충전해 꾸미기를 사게 합니다(실제로 돈이 나가지 않고 사업자등록이 필요 없습니다). `js/config.js`의 `api.url`이 비어 있으면 꺼져 있습니다.
 
-**전체 공지**: 운영자가 운영자 패널(`dev/notice.html`)에서 보낸 공지가 게임 화면을 열어 둔 모든 사람의 화면 맨 위에 뜹니다. 받는 화면이 서명을 확인하므로 운영자 열쇠가 없으면 보낼 수 없습니다. 사용법과 열쇠 관리는 [docs/NOTICE.md](docs/NOTICE.md)에 있습니다.
+**전체 공지**: 운영자가 운영 콘솔(`admin/`)에서 보낸 공지가 게임 화면을 열어 둔 모든 사람의 화면 맨 위에 뜹니다. 서명은 API Worker가 하고(비밀 열쇠는 Worker secret), 받는 화면이 서명을 확인하므로 남이 가짜 공지를 띄울 수 없습니다([docs/NOTICE.md](docs/NOTICE.md)).
 
-**건의 받은편지함**: 소유자가 운영자 화면(`dev/inbox.html`)에 로그인해 플레이어 건의를 읽고 답과 상태를 저장합니다. Supabase Auth 로그인과 RLS(관리자 표에 등록한 계정만, `reply`·`status` 두 칸만 수정)로 지키고, 플레이어(`anon`)의 권한은 늘리지 않습니다. 켜는 순서는 [docs/FEEDBACK_INBOX_SOP.md](docs/FEEDBACK_INBOX_SOP.md)에 있습니다.
+**운영 콘솔**: 게임과 따로 배포하는 관리자 전용 사이트(`admin/`, `npm run build:admin`)입니다. 이메일·비밀번호 + 필수 2단계 인증으로 들어가 개요(KPI·가입 그래프·최근 활동), 건의함(답·상태), 공지, 회원(읽기만), 관리 기록을 봅니다. 데이터는 관리자 확인을 거치는 DB 함수로만 오가고 한 일은 모두 기록됩니다([docs/ADMIN_CONSOLE_SOP.md](docs/ADMIN_CONSOLE_SOP.md)).
 
 ## 개발
 
@@ -143,7 +143,7 @@ npm run test:server
 | [docs/AUGMENTS.md](docs/AUGMENTS.md) | 좀비 물량 막기 레벨·경험치와 증강 카드 전체 표(등급·단계 수치·상한) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/CORE_API.md](docs/CORE_API.md) | 엔진 구조와 API |
 | [docs/ASSETS.md](docs/ASSETS.md) | 자산 장부: 소리·그림·음성 등 모든 자산의 출처·라이선스와 새 자산을 넣는 규칙 |
-| [docs/FEEDBACK_INBOX_SOP.md](docs/FEEDBACK_INBOX_SOP.md) | 건의 받은편지함 켜기: 용어, 소유자 계정·새 가입 끄기·`schema.sql`·관리자 등록, 첫 로그인 시험, 2단계 인증, 문제 해결 |
+| [docs/ADMIN_CONSOLE_SOP.md](docs/ADMIN_CONSOLE_SOP.md) | 운영 콘솔 켜기: 용어, 마이그레이션 0005, 관리자 계정·인증 앱, Worker 서명 열쇠, Pages 배포, Cloudflare Access, 되돌리기 |
 
 ## 저작권
 
