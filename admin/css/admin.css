@@ -64,8 +64,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .content:focus-visible, .auth-title:focus-visible { outline: none; }
 
-.skip-link { position: absolute; left: var(--s-4); top: -60px; z-index: 100; padding: var(--s-2) var(--s-4); background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-lg); }
-.skip-link:focus { top: var(--s-4); }
+.skip-link { position: absolute; left: var(--s-4); top: var(--s-4); z-index: 100; padding: var(--s-2) var(--s-4); background: var(--surface); border-radius: var(--radius); transform: translateY(-200%); opacity: 0; }
+.skip-link:focus { transform: none; opacity: 1; box-shadow: var(--shadow-lg); }
 
 /* ------------------------------------------------------------------ 시작 화면 */
 .boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; gap: var(--s-3); color: var(--muted); }

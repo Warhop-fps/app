@@ -128,6 +128,9 @@ export function toast(message, tone = 'info', { action = null, timeoutMs = null 
     action ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', on: { click: () => { action.run(); close(); } } }, action.label) : null,
     h('button', { type: 'button', class: 'icon-btn', attrs: { 'aria-label': '알림 닫기' }, on: { click: close } }, icon('x', { size: 16 })));
   toastRegion.append(el);
+  // 한 번에 셋까지만 보인다(오래된 것부터 닫는다). 화면을 덮지 않게 한다
+  const shown = [...toastRegion.querySelectorAll('.toast:not(.is-out)')];
+  for (const old of shown.slice(0, Math.max(0, shown.length - 3))) old.querySelector('.icon-btn').click();
   const ms = timeoutMs ?? (tone === 'error' ? 8000 : 5000);
   if (ms > 0) setTimeout(close, ms);
   return close;

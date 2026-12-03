@@ -73,7 +73,7 @@ export default {
           const on = p.id === st.selected;
           return h('tr', { class: on ? 'is-current' : '', data: { id: p.id } },
             h('td', { class: 'num muted', text: `#${p.id}` }),
-            h('td', {}, h('button', { type: 'button', class: 'link-btn', text: p.name, attrs: { 'aria-current': on ? 'true' : null }, on: { click: () => open(p.id) } })),
+            h('td', { class: 'nowrap' }, h('button', { type: 'button', class: 'link-btn', text: p.name, attrs: { 'aria-current': on ? 'true' : null }, on: { click: () => open(p.id) } })),
             h('td', { class: 'num', text: formatNumber(p.points) }),
             h('td', { class: 'num', text: formatNumber(p.coins) }),
             h('td', { class: 'num nowrap muted', text: formatKst(toMs(p.createdAt), { date: true }) }));
