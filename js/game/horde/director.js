@@ -312,7 +312,7 @@ export function createHorde(o = {}) {
     const final = FINAL_BOSS && isFinalStage(stage, R);
     const fixed = final ? null : stageBoss(stage, DIFF_ID);
     const nb = final || (fixed && !fixed.extra) ? 0 : bossCount(stage, R);
-    const mix = zombieMix(stage);
+    const mix = zombieMix(stage, DIFF_ID);
     // 좀비 수·체력은 인원과 상관없이 혼자 할 때와 같다(요청 2026-12-02)
     let n = zombieCount(stage);
     if (final || fixed || nb) n = Math.round(n * 0.5);
@@ -1936,6 +1936,18 @@ export function createHorde(o = {}) {
     hazards.push({ id: S.nextHaz++, kind: HAZARD_KINDS[kind] || 1, kindName: kind, x, y, z, r: h.r, until: S.clock + h.ms, ms: h.ms, dps: (h.dps || 0) * dmgMul(S.stage), slow: h.slow || 0, boss, afflicted: boss ? new Set() : null, tick: 0 });
   }
   /**
+   * 독가스 좀비(하드): 일어난 뒤 움직이는 동안 every ms마다, 지난 가스에서 step m 넘게 옮겨 왔으면 발밑에 독가스 장판을 남긴다.
+   * 쓰러지면 더 남기지 않는다(이미 남긴 가스는 시간이 다할 때까지 남는다)
+   */
+  function gasTrail(Z) {
+    if (Z.state === 'dead' || Z.state === 'rise' || S.clock < (Z.gasAt || 0)) return;
+    const g = Z.t.gas, p = Z.body.pos;
+    if (Z.gasFrom && hyp2(p[0] - Z.gasFrom[0], p[2] - Z.gasFrom[1]) < g.step) return;
+    Z.gasAt = S.clock + g.every;
+    Z.gasFrom = [p[0], p[2]];
+    addHazard('gas', p[0], p[1], p[2], g);
+  }
+  /**
    * 연쇄 번개 구체가 사람에게 닿으면: 그 사람에게서 hop m 안의 보이는 다른 사람 중 가장 가까운 쪽으로 새 구체가 날아간다.
    * 이미 맞은 사람·무적인 사람은 건너뛰고, 튈 때마다 피해는 80%
    */
@@ -2042,6 +2054,8 @@ export function createHorde(o = {}) {
         if (!P.pos) continue;
         const inside = hyp2(P.pos[0] - h.x, P.pos[2] - h.z) <= h.r && Math.abs(P.pos[1] - h.y) < 1.2;
         if (!inside) { if (h.afflicted) h.afflicted.delete(P.id); continue; }
+        // 독가스는 여러 겹 겹쳐 서 있어도 0.5초에 한 번만 닳는다(좀비가 지나간 줄을 따라 가스가 촘촘히 남는다)
+        if (h.kind === HAZARD_KINDS.gas) { if (S.clock - (P.gasHitAt ?? -Infinity) < 400) continue; P.gasHitAt = S.clock; }
         if (!invulnerable(P)) {
           applyHpLoss(P, h.dps * k, ev); // 장판은 방어·방패·회피·피격 무적·회복과 관계없이 고정 피해
           P.hurtAt = S.clock; P.hurtFrom = [h.x, h.y + 0.5, h.z];
@@ -2519,6 +2533,7 @@ export function createHorde(o = {}) {
     for (const Z of zombies.values()) {
       if (S.phase !== 'wave') break;
       stepZombie(Z, dt, ev);
+      if (Z.t && Z.t.gas) gasTrail(Z);
     }
     if (S.phase !== 'wave') return;
     stepProjectiles(dt, ev);
@@ -2756,7 +2771,7 @@ export function createHorde(o = {}) {
       }
       // 이번 스테이지에 아직 나오지 않은 자폭 새 시각(스테이지가 시작한 시각 기준)
       S.birdAt = birdTimes(S.stage, R).map((ms) => S.stageEnd - R.stageMs + ms).filter((t) => t > S.clock);
-      const mix = zombieMix(S.stage);
+      const mix = zombieMix(S.stage, DIFF_ID);
       // 공중 연타 중인 보스는 남은 시간만큼 묶어 두고, 날아가던 회오리는 이어서 간다
       for (const P of players.values()) if (P.yasuoUlt) {
         const Z = zombies.get(P.yasuoUlt.z);

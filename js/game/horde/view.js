@@ -14,7 +14,7 @@ import { waveHitT, waveHitPoint, losReach } from './contact.js';
 
 const MAX_Z = 96;               // 한 번에 그리는 좀비 상한(보스 포함)
 const MAX_PROJ = 48;
-const MAX_HAZ = 16;
+const MAX_HAZ = 40;            // 바닥 장판 수(rules.js HORDE.maxHazards와 같다: 보스 장판 + 독가스 좀비의 가스)
 const MAX_LOOT = HORDE.maxLoot + 4;
 const LOOT_BLINK_MS = 5000;     // 사라지기 이만큼 전부터 깜박인다
 // 보급품 몸체는 같은 상자/원통 인스턴스 풀에 부품별로 채운다.
@@ -55,7 +55,7 @@ const FALL_MS = 520;
 const HIT_FLASH_MS = 90;
 const GROAN_MIN = 3500, GROAN_SPREAD = 6000;
 const SKILL_CODE = Object.freeze(Object.fromEntries(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k])));
-const HAZ_COLOR = Object.freeze({ [HAZARD_KINDS.acid]: 0x7dff3a, [HAZARD_KINDS.fire]: 0xff7a1a, [HAZARD_KINDS.web]: 0xe8e2d0, [HAZARD_KINDS.frost]: 0x8fdcff, [HAZARD_KINDS.shock]: 0x6ff0ff });
+const HAZ_COLOR = Object.freeze({ [HAZARD_KINDS.acid]: 0x7dff3a, [HAZARD_KINDS.fire]: 0xff7a1a, [HAZARD_KINDS.web]: 0xe8e2d0, [HAZARD_KINDS.frost]: 0x8fdcff, [HAZARD_KINDS.shock]: 0x6ff0ff, [HAZARD_KINDS.gas]: 0xb4e06a });
 const PROJ_COLOR = Object.freeze({ [PROJECTILE_KINDS.spit]: 0x9dff4a, [PROJECTILE_KINDS.acid]: 0x6dff2a, [PROJECTILE_KINDS.barrel]: 0x8a4b1c, [PROJECTILE_KINDS.web]: 0xf2ecdc, [PROJECTILE_KINDS.shard]: 0xbfeaff, [PROJECTILE_KINDS.hook]: 0xffd34a, [PROJECTILE_KINDS.curse]: 0xb04cff, [PROJECTILE_KINDS.ice]: 0x8fdcff, [PROJECTILE_KINDS.bolt]: 0x9ff8ff, [PROJECTILE_KINDS.orb]: 0x8fa8ff, [PROJECTILE_KINDS.missile]: 0xff7a2a });
 const PROJ_SIZE = Object.freeze({ [PROJECTILE_KINDS.barrel]: 0.34, [PROJECTILE_KINDS.shard]: 0.14, [PROJECTILE_KINDS.hook]: 0.3, [PROJECTILE_KINDS.curse]: 0.24, [PROJECTILE_KINDS.ice]: 0.36, [PROJECTILE_KINDS.bolt]: 0.3, [PROJECTILE_KINDS.orb]: 0.4, [PROJECTILE_KINDS.missile]: 0.3 });
 
@@ -602,6 +602,18 @@ export function createHordeView(o) {
       gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
     }
     switch (id) {
+      case 'stinker': {  // 썩은내 독가스 좀비: 부풀어 오른 연두빛 배, 등에 멘 녹슨 가스통과 새는 관, 머리 둘레로 피어오르는 연두 독기 셋
+        gear('arm', TM, 0, -0.12, -0.2, 0.15, 0, 0, 0.46, 0.4, 0.14, 0x8fa64a);
+        gear('rod', TM, 0, 0.05, 0.27, 0, 0, 0, 0.26, 0.5, 0.26, 0x6b5a3a);
+        gear('rod', TM, 0.12, 0.33, 0.24, 0.6, 0, 0, 0.05, 0.3, 0.05, 0x4a4a42);
+        if (lit) {
+          for (let i = 0; i < 3; i++) {
+            const k = ((now * 0.0006 + i / 3) % 1);
+            gear('eye', HM, Math.sin(i * 2.1 + now * 0.002) * 0.22, 0.15 + k * 0.5, Math.cos(i * 2.1) * 0.12, 0, 0, 0, 0.09 + k * 0.12, 0.09 + k * 0.12, 0.09 + k * 0.12, 0xb4e06a);
+          }
+        }
+        break;
+      }
       case 'runner': {   // 빨간 땀띠(뒤로 날리는 끈)·트랙 재킷 옆줄·흰 운동화
         gear('arm', HM, 0, 0.09, 0, 0, 0, 0, 0.35, 0.06, 0.35, 0xd8342c);
         gear('arm', HM, 0.05, 0.07, 0.26, 0.45 + Math.sin(now * 0.025 + e.walk) * 0.25, 0, 0, 0.07, 0.03, 0.2, 0xd8342c);
@@ -1472,7 +1484,7 @@ export function createHordeView(o) {
         ring.material.color.setHex(color);
         ring.material.opacity = Math.min(1, left / 600) * (0.5 + 0.15 * Math.sin(now / 180 + h.id));
       }
-      drawWisps(h, now, color, h.kind === HAZARD_KINDS.fire ? 1.4 : 0.9);
+      drawWisps(h, now, color, h.kind === HAZARD_KINDS.fire ? 1.4 : h.kind === HAZARD_KINDS.gas ? 1.7 : 0.9);
     }
     hazDiscs.end(); hazRings.end();
   }

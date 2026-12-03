@@ -35,7 +35,7 @@ const CODEX_FLUSH_MS = 5000;     // 도감에 모은 것을 이 간격으로 보
 const bossName = (b) => { const d = b && bossById(b.id || b.boss); return d ? d.name : (b && b.name) || t('horde.bossFallback'); };
 const HAZARD_LABEL = Object.freeze({
   [HAZARD_KINDS.acid]: 'acid', [HAZARD_KINDS.fire]: 'fire', [HAZARD_KINDS.web]: 'web',
-  [HAZARD_KINDS.frost]: 'frost', [HAZARD_KINDS.shock]: 'shock'
+  [HAZARD_KINDS.frost]: 'frost', [HAZARD_KINDS.shock]: 'shock', [HAZARD_KINDS.gas]: 'gas'
 });
 
 /** 카드 능력치 → 무기 배율(arsenal.setMods). rush = 탄약 폭주 중(탄이 줄지 않고 연사 2배) */
@@ -56,7 +56,8 @@ export function modsFromPerks(k, frenzyStacks = 0, rush = false) {
 
 /** 발밑 장판 → [아이콘, 이름, 피해가 있는가]. 장판 안에서는 회복이 절반이 되고, 피해가 있는 장판은 0.5초마다 피해를 준다(director healPlayer·stepHazards, bosses.js의 dps) */
 const FIELD_STATUS = Object.freeze({
-  acid: ['☣️', t('horde.field.acid'), true], fire: ['🌋', t('horde.field.fire'), true], web: ['🕸️', t('horde.field.web'), false], frost: ['🧊', t('horde.field.frost'), true], shock: ['⚡', t('horde.field.shock'), true]
+  acid: ['☣️', t('horde.field.acid'), true], fire: ['🌋', t('horde.field.fire'), true], web: ['🕸️', t('horde.field.web'), false], frost: ['🧊', t('horde.field.frost'), true], shock: ['⚡', t('horde.field.shock'), true],
+  gas: ['☁️', t('horde.field.gas'), true]
 });
 
 /** 이 스테이지에 쓰러지면 다음 스테이지에 자동 부활하지 않는가(director nextStage: 다음 스테이지가 HORDE.noAutoReviveStage 이상) */
