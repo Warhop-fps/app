@@ -50,7 +50,7 @@ export function zombieHitDamage(c = {}, k = {}, z = {}, o = {}) {
   const count = clamp(num(c.count, 1) | 0, 1, Math.max(1, def.pellets || 1));
   const stab = c.kind === 'stab' || c.kind === 'waveStab';
   const base = computeDamage(def.id, part, dist, stab ? 'stab' : 'slash', count) + Math.max(0, num(o.baseBonus));
-  let mul = 1 + (k.dmg || 0);
+  let mul = (1 + (k.dmg || 0)) * (def.zombieMul > 0 ? def.zombieMul : 1);   // 산탄총의 좀비 피해 배율(defs.js ZOMBIE_SHOTGUN_MUL)
   const head = part === 'head' && !melee;
   if (head) mul *= 1 + (k.head || 0);
   else if (!melee && k.bodyPenalty > 0) mul *= 1 - Math.min(1, k.bodyPenalty);

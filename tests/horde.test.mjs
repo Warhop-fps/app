@@ -2280,6 +2280,25 @@ describe('좀비 전용 맵', () => {
     assert.ok(low && !inHole(low.body.pos) && low.body.pos[1] < 3, '모두 1층이면 좀비 문에서');
   });
 
+  test('지하철 엘리베이터: 2층 문으로 뛰어내리면 어디로 떨어져도 칸 바닥에 서고 1층 문으로 나온다(유리 승강로에 갇히지 않는다, 건의 2026-12-03)', async () => {
+    const { default: map } = await import('../js/maps/subway.js');
+    const world = buildCollision(map).world;
+    const opt = { radius: 0.35, height: 1.8 };
+    for (const x of [-0.25, 0, 0.25]) for (const run of [1.5, 3, 5.2, 8]) for (const side of [-4, 0, 4]) {
+      const b = { pos: [x, 5.9, -1.8], vel: [0, 0, 0], onGround: true };
+      // 2층 문으로 들어가 승강로에 떨어지는 동안 옆으로 비튼다
+      for (let i = 0; i < 120; i++) moveCharacter(world, b, i < 30 ? { x: 0, z: run } : { x: side, z: run }, 1 / 60, opt);
+      assert.ok(b.pos[1] < 0.1, `칸 바닥에 선다(${x}, ${run}, ${side}): ${b.pos.map((v) => v.toFixed(2))}`);
+      // 문 쪽으로 걸어 나간다(가운데로 맞춘 뒤 북쪽)
+      for (let i = 0; i < 180; i++) moveCharacter(world, b, { x: -b.pos[0] * 6, z: -5 }, 1 / 60, opt);
+      assert.ok(b.pos[2] < -2.5 && b.pos[1] < 0.1, `1층 승강장으로 나왔다: ${b.pos.map((v) => v.toFixed(2))}`);
+    }
+    // 칸 안에서 뛰어도 칸 벽 위로 올라서지 못한다
+    const j = { pos: [0.7, 0, 0.7], vel: [0, 0, 0], onGround: true };
+    for (let i = 0; i < 120; i++) moveCharacter(world, j, { x: 3, z: 3, jump: true }, 1 / 60, opt);
+    assert.ok(j.pos[1] < 1.5 && Math.abs(j.pos[0]) < 0.8 && Math.abs(j.pos[2]) < 0.8, `칸 안에 머문다: ${j.pos.map((v) => v.toFixed(2))}`);
+  });
+
   test('휴게소 버스 사다리를 오르고 화장실 사다리에서는 옆으로 밀려도 떨어지지 않는다', async () => {
     const { default: map } = await import('../js/maps/restarea.js');
     const world = buildCollision(map).world;
