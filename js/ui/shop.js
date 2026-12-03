@@ -1,7 +1,8 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 상점 = 무기고(ARMORY). 큰 탭에 선 아이콘을 붙인다. 무기는 큰 탭(주무기·보조무기·근접무기·투척무기) 아래 def.category로 나눈 작은 탭으로 보여 주고, 무기 카드(모형 옆모습 그림·이름·가격·막대·스탯·구매/장착), 이모트 탭(휠 8칸 장착·구매·미리 듣기)을 보여 준다.
+ * Purpose: 상점 = 무기고(ARMORY). 큰 탭은 무기 거치대 칸(무기 묶음은 장착한 무기 그림·칸 번호·보유 수, 나머지는 큰 아이콘)이고,
+ *          무기 묶음을 열면 위에 지금 장착한 무기를 크게 보여 주는 진열대(sk-shop-hero)가 붙는다. 무기는 큰 탭(주무기·보조무기·근접무기·투척무기) 아래 def.category로 나눈 작은 탭으로 보여 주고, 무기 카드(모형 옆모습 그림·이름·가격·막대·스탯·구매/장착), 이모트 탭(휠 8칸 장착·구매·미리 듣기)을 보여 준다.
  *          포인트는 계정이 바뀔 때마다 바로 갱신한다. 이벤트: shop:back, shop:preview { id }, ui:sound { name:'purchase' }.
  *          카드는 다시 만들지 않고 고쳐서 키보드 포커스를 잃지 않는다.
  *          캐릭터 탭: 초상(ui.setAvatarArt로 받은 그림, 없으면 아이콘)·구매·장착. 초상은 탭을 처음 열 때 그린다.
@@ -65,6 +66,12 @@ const COIN_ONLY_NOTE = Object.freeze({ portal: t('shop.av.coinPortal'), off: t('
 const SLOT_KEYS = { 1: 'primary', 2: 'secondary', 3: 'melee', 4: 'grenade' };
 /** 큰 탭 → 선 아이콘 이름 */
 const TAB_GLYPH = Object.freeze({ primary: 'rifle', secondary: 'pistol', melee: 'knife', throw: 'grenade', emote: 'emote', avatar: 'helmet', coins: 'coin' });
+/** 큰 탭 → 계정 장비 칸(무기 묶음만). 거치대 칸 그림과 진열대가 이 칸의 장착 무기를 보여 준다 */
+const GROUP_SLOT = Object.freeze({ primary: 'primary', secondary: 'secondary', melee: 'melee', throw: 'grenade' });
+/** 카드 그림 뒤에 크게 깔리는 종류 글자(장식, 읽히지 않는다) */
+const CAT_CODE = Object.freeze({ rifle: 'RIFLE', sniper: 'SNIPER', smg: 'SMG', pistol: 'PISTOL', shotgun: 'SHOTGUN', lmg: 'LMG', melee: 'MELEE', grenade: 'GRENADE', launcher: 'HEAVY' });
+/** 무기 등급: 기본 지급(0 P) · 정예 · 프리미엄(PREMIUM_PRICE 이상) */
+const tierOf = (w) => (w.premium ? 'premium' : (w.price || 0) <= 0 ? 'std' : 'pro');
 const groupOf = (d) => (d.slot === 4 ? 'throw' : SLOT_KEYS[d.slot]);
 
 export function createShop(ctx) {
@@ -80,10 +87,20 @@ export function createShop(ctx) {
   let slot = 0;               // 이모트 탭에서 고른 휠 칸(0 = 12시)
 
   const points = pointsBadge('sk-points--big');
-  const tabsEl = h('div', { class: 'sk-tabs', role: 'tablist', 'aria-label': t('shop.aria.tabs') });
+  const tabsEl = h('div', { class: 'sk-tabs sk-bays', role: 'tablist', 'aria-label': t('shop.aria.tabs') });
   const subTabsEl = h('div', { class: 'sk-tabs sk-subtabs', role: 'tablist', 'aria-label': t('shop.aria.subtabs'), hidden: true });
   const subBreak = h('span', { class: 'sk-shop-break', 'aria-hidden': 'true', hidden: true });
   const grid = h('div', { class: 'sk-shop-grid', role: 'tabpanel', 'aria-label': t('shop.aria.grid') });
+  // 진열대: 무기 묶음 탭에서 지금 장착한 무기를 크게 보여 준다(그림이 있는 무기만). 장식이라 읽기 순서에서는 이름 한 줄만 남긴다
+  const heroImg = h('img', { class: 'sk-shop-hero-img', alt: '', decoding: 'async', draggable: 'false' });
+  const heroKicker = h('span', { class: 'sk-shop-hero-kicker' });
+  const heroName = h('span', { class: 'sk-shop-hero-name sk-stencil' });
+  const heroTag = h('span', { class: 'sk-shop-hero-tag' });
+  const heroBars = h('div', { class: 'sk-shop-hero-bars' });
+  const hero = h('section', { class: 'sk-shop-hero', hidden: true, 'aria-label': t('shop.hero.aria') },
+    h('div', { class: 'sk-shop-hero-stage', 'aria-hidden': 'true' }, heroImg),
+    h('div', { class: 'sk-shop-hero-copy' }, heroKicker, heroName, heroTag, heroBars));
+  let heroKey = '';
   const note = h('p', { class: 'sk-shop-note', role: 'status' });
   const backBtn = btn([uiIcon('back'), h('span', { text: t('shop.back') })], () => ctx.emit('shop:back', {}), 'sk-btn--ghost');
 
@@ -97,6 +114,7 @@ export function createShop(ctx) {
         points.el),
       // 작은 탭 줄은 큰 탭 아래 새 줄(sk-shop-break)에 둔다. 같은 sk-shop-bar 안이라 휴대폰에서도 함께 위에 붙어 있다
       h('div', { class: 'sk-shop-bar' }, tabsEl, note, subBreak, subTabsEl),
+      hero,
       grid));
 
   ctx.listen(window, 'keydown', (e) => {
@@ -236,8 +254,10 @@ export function createShop(ctx) {
     const action = h('button', { type: 'button', class: 'sk-btn sk-shop-action', onclick: () => act(card) });
     // 무기 그림: Blender 모형의 옆모습(weapon-art-manifest의 thumb). 그림이 없는 무기는 선 아이콘만 보인다
     const thumb = weaponThumbUrl(w.id);
-    const articleEl = h('article', { class: 'sk-shop-card sk-steel' + (thumb ? ' has-art' : ''), 'aria-label': w.name },
-      thumb ? h('div', { class: 'sk-shop-art', 'aria-hidden': 'true' },
+    const tier = tierOf(w);
+    const articleEl = h('article', { class: `sk-shop-card sk-steel tier-${tier}` + (thumb ? ' has-art' : ''), 'aria-label': w.name },
+      thumb ? h('div', { class: 'sk-shop-art', 'aria-hidden': 'true', 'data-cat': CAT_CODE[def.category] || '' },
+        h('span', { class: 'sk-shop-tier', text: t(`shop.tier.${tier}`) }),
         h('img', { class: 'sk-shop-art-img', src: thumb, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' })) : null,
       h('header', { class: 'sk-shop-head' },
         h('span', { class: 'sk-lo-ico', 'aria-hidden': 'true' }, uiIcon(weaponGlyph(w.id, w.slot))),
@@ -592,6 +612,48 @@ export function createShop(ctx) {
     for (const card of emoCards.values()) paintEmoteCard(card, wheel);
     paintAvatars();
     paintCoins();
+    paintBays();
+  }
+
+  /** 거치대 칸(무기 묶음 탭): 장착한 무기 그림과 보유 수. 진열대도 함께 고친다 */
+  function equippedIn(group) {
+    const a = ctx.account;
+    const key = GROUP_SLOT[group];
+    if (!a || !key) return null;
+    const id = (a.loadout && a.loadout[key]) || DEFAULT_LOADOUT[key];
+    return cards.get(id) || cards.get(DEFAULT_LOADOUT[key]) || null;
+  }
+  function paintBays() {
+    const a = ctx.account;
+    if (!a) return;
+    for (const tab of tabs) {
+      if (!tab.art) continue;
+      const list = [...cards.values()].filter((c) => c.group === tab.id && !c.el.hidden);
+      const owned = list.filter((c) => c.issued || a.isOwned(c.id)).length;
+      tab.el.setAttribute('data-count', t('shop.bay.owned', { n: fmtNum(owned), m: fmtNum(list.length) }));
+      const eq = equippedIn(tab.id);
+      const src = eq ? weaponThumbUrl(eq.id) : null;
+      if (src && tab.art.getAttribute('src') !== src) tab.art.setAttribute('src', src);
+      tab.art.hidden = !src;
+      tab.el.classList.toggle('has-art', !!src);
+    }
+    paintHero();
+  }
+  function paintHero() {
+    const eq = GROUP_SLOT[tabId] ? equippedIn(tabId) : null;
+    const src = eq ? weaponThumbUrl(eq.id) : null;
+    hero.hidden = !src;
+    if (!src) { heroKey = ''; return; }
+    const key = `${tabId}:${eq.id}`;
+    if (key === heroKey) return;
+    heroKey = key;
+    heroImg.setAttribute('src', src);
+    hero.setAttribute('data-cat', CAT_CODE[eq.category] || '');
+    hero.className = `sk-shop-hero tier-${tierOf(eq.w)}`;
+    setText(heroKicker, t('shop.hero.kicker', { slot: GROUPS.find(([g]) => g === tabId)[1] }));
+    setText(heroName, eq.w.name);
+    setText(heroTag, eq.w.tagline || '');
+    heroBars.replaceChildren(eq.w.bars.length ? barMeters(eq.w.bars, 'sk-shop-hero-meters') : '');
   }
 
   // ---------- 탭 ----------
@@ -613,9 +675,12 @@ export function createShop(ctx) {
       subTabsEl.replaceChildren(...subTabs.map((t) => t.el));
       subTabsEl.hidden = subBreak.hidden = subTabs.length < 2;   // 종류가 하나뿐이면(근접) 작은 탭 줄을 숨긴다
       const want = [sub, subOf.get(id)].find((c) => c && cats.includes(c)) || cats[0];
+      paintHero();
       showSub(want);
       return;
     }
+    hero.hidden = true;
+    heroKey = '';
     subTabs = [];
     subTabsEl.hidden = subBreak.hidden = true;
     subTabsEl.replaceChildren();
@@ -683,12 +748,15 @@ export function createShop(ctx) {
     const label = Object.fromEntries([...groups, [EMOTE_TAB, t('shop.tab.emote')], [AVATAR_TAB, t('shop.tab.avatar')], [COIN_TAB, t('shop.tab.coins')]]);
     // 포털 제출본은 코인 탭을 만들지 않는다(결제가 없다)
     tabs = [...groups.map(([g]) => g), EMOTE_TAB, AVATAR_TAB, ...(platform.noPay ? [] : [COIN_TAB])].map((id) => {
-      const tabEl = h('button', { type: 'button', class: 'sk-tab', role: 'tab', 'data-tab': id, onclick: () => showTab(id) },
-        TAB_GLYPH[id] ? uiIcon(TAB_GLYPH[id], 'sk-tab-ico') : null, label[id]);
-      return { id, el: tabEl };
+      // 거치대 칸: 칸 번호(data-kicker)·보유 수(data-count)는 CSS로만 그려 탭 이름(textContent)은 그대로 둔다
+      const art = GROUP_SLOT[id] ? h('img', { class: 'sk-bay-art', alt: '', decoding: 'async', draggable: 'false', 'aria-hidden': 'true', hidden: true }) : null;
+      const tabEl = h('button', { type: 'button', class: 'sk-tab sk-bay' + (art ? ' sk-bay--weapon' : ''), role: 'tab', 'aria-label': label[id], 'data-tab': id, 'data-kicker': t(`shop.bay.${id}`), onclick: () => showTab(id) },
+        art, TAB_GLYPH[id] ? uiIcon(TAB_GLYPH[id], 'sk-tab-ico') : null, h('span', { class: 'sk-bay-label', text: label[id] }));
+      return { id, el: tabEl, art };
     });
     tabsEl.replaceChildren(...tabs.map((t) => t.el));
     builtFor = ctx.weapons.size;
+    heroKey = '';
     tabId = null;
     subOf.clear();
   }
