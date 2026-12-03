@@ -54,10 +54,10 @@ function swing(d, Z, at) {
 }
 
 describe('QA 요청 증강 묶음', () => {
-  test('수류탄 폭심 기본 피해는 1000(손 수류탄·C4), 유탄 발사기·바주카포는 그대로', () => {
-    assert.equal(nadeDamage(100, {}), 1000);
-    assert.equal(nadeDamage(100, {}, false, 'c4'), 1000);
-    assert.equal(nadeDamage(50, {}), 500, '반경 안쪽은 거리 감쇠 그대로');
+  test('수류탄 폭심 기본 피해는 400(손 수류탄·C4, 2026-12-03 1000에서 60% 너프), 유탄 발사기·바주카포는 그대로', () => {
+    assert.equal(nadeDamage(100, {}), 400);
+    assert.equal(nadeDamage(100, {}, false, 'c4'), 400);
+    assert.equal(nadeDamage(50, {}), 200, '반경 안쪽은 거리 감쇠 그대로');
     assert.equal(nadeDamage(100, {}, false, 'gl'), 120);
     assert.equal(nadeDamage(100, {}, false, 'rocket'), 260);
   });
@@ -477,7 +477,7 @@ describe('거인 학살자', () => {
     };
     const base = burn([]);
     assert.ok(base > 0);
-    assert.equal(burn(['giant']), Math.round(base * 0.5));
+    assert.ok(Math.abs(burn(['giant']) - base * 0.5) <= 1, `${burn(['giant'])} ≈ ${base} × 0.5`);   // 0.5초마다 반올림
   });
 });
 
@@ -641,7 +641,7 @@ describe('여덟 번째 요청 증강', () => {
     assert.equal(off.lost(off.near), 0);
     const on = run(['thorn4']);
     assert.equal(on.blasts, 1, '맞으면 한 번 터진다');
-    assert.ok(on.lost(on.near) >= 500, `3 m 안 좀비는 수류탄 피해: ${on.lost(on.near)}`);
+    assert.ok(on.lost(on.near) >= 200, `3 m 안 좀비는 수류탄 피해: ${on.lost(on.near)}`);
     assert.equal(on.lost(on.far), 0, '6 m 밖은 맞지 않는다');
     const wide = run(['thorn4', 'blast4']);
     assert.ok(wide.lost(wide.far) > 0, '폭발 반경 증강이 붙는다');

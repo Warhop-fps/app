@@ -14,10 +14,10 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const num = (v, d = 0) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : d);
 
 /**
- * 폭발 종류별 배율: 손으로 던진 수류탄 10(폭심 기본 피해 1000), 유탄 발사기 1.2(여러 발), 바주카포 2.6(한 발씩), 말뚝건 4.5(반경 1.2 m 안 450),
+ * 폭발 종류별 배율: 손으로 던진 수류탄 4(폭심 기본 피해 400, 2026-12-03 10에서 60% 너프), 유탄 발사기 1.2(여러 발), 바주카포 2.6(한 발씩), 말뚝건 4.5(반경 1.2 m 안 450),
  * 투척 도끼 7(뚫고 지나가며 닿은 좀비마다 700), 제우스의 번개 1.5(맞은 좀비와 튄 다섯 마리 모두 150)
  */
-export const BLAST_MUL = Object.freeze({ nade: 10, gl: 1.2, rocket: 2.6, stake: 4.5, axe: 7, bolt: 1.5 });
+export const BLAST_MUL = Object.freeze({ nade: 4, gl: 1.2, rocket: 2.6, stake: 4.5, axe: 7, bolt: 1.5 });
 
 /** 대상별 피해 배율: 보스 피해 증가와 일반 좀비 피해 감소를 같은 경로로 적용한다. */
 export function targetDamageMul(k, boss) {

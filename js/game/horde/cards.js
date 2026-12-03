@@ -107,7 +107,7 @@ const FAMILIES = [
   { key: 'head', name: t('horde.card.head'), icon: '🎯', stat: 'head', vals: [0.24, 0.4, 0.64, 1], text: (v) => t('horde.cardDesc.head', { pct: pc(v) }) },
   { key: 'boss', name: t('horde.card.boss'), icon: '👑', stat: 'boss', vals: [0.1, 0.18, 0.28, 0.42], text: (v) => t('horde.cardDesc.boss', { pct: pc(v) }) },
   { key: 'blade', name: t('horde.card.blade'), icon: '🔪', stat: 'melee', vals: [0.2, 0.35, 0.55, 0.9], text: (v) => t('horde.cardDesc.blade', { pct: pc(v) }) },
-  { key: 'demo', name: t('horde.card.demo'), icon: '🧨', stat: 'nade', vals: [0.18, 0.3, 0.48, 0.75], text: (v) => t('horde.cardDesc.demo', { pct: pc(v), nadeUp: NADE_UP }), nade: true },
+  { key: 'demo', name: t('horde.card.demo'), icon: '🧨', stat: 'nade', vals: [0.18, 0.3, 0.48, 0.75], text: (v) => t('horde.cardDesc.demo', { pct: pc(v) }), nade: true },
   { key: 'trigger', name: t('horde.card.trigger'), icon: '⚡', stat: 'fireRate', vals: [0.06, 0.1, 0.15, 0.22], text: (v) => t('horde.cardDesc.trigger', { pct: pc(v) }) },
   // 최대 두 장까지 적용한다. 기존 전송 번호를 유지하기 위해 II~IV는 제안에서만 제외한다.
   { key: 'hands', name: t('horde.card.hands'), icon: '🔄', stat: 'reloadCut', vals: [0.45, 0.45, 0.45, 0.45], text: () => t('horde.cardDesc.hands'), minTier: 2, only: 1, max: 2, retire: [1, 2, 3] },
@@ -124,7 +124,8 @@ const FAMILIES = [
   // 걷는 속도(move)와 버니합 상한(maxSpeed)이 같은 비율로 함께 오른다
   { key: 'limit', name: t('horde.card.limit'), icon: '🚀', stat: 'maxSpeed', also: 'move', vals: [0.08, 0.14, 0.22, 0.35], text: (v) => t('horde.cardDesc.limit', { pct: pc(v) }) },
   { key: 'leap', name: t('horde.card.leap'), icon: '🦘', stat: 'jump', vals: [0.09, 0.14, 0.21, 0.3], text: (v) => t('horde.cardDesc.leap', { pct: pc(v) }) },
-  { key: 'pouch', name: t('horde.card.pouch'), icon: '💣', stat: 'nades', vals: [5, 6, 8, 10], text: (v) => t('horde.cardDesc.pouch', { v: v }), instant: () => ({ nades: true }) },
+  // 수류탄 수는 이 증강으로만 는다(한 장마다 최대 수류탄 +10, 가득 채움, 여러 번 고를 수 있다). 예전 II~IV는 제안에 나오지 않는다(요청 2026-12-03)
+  { key: 'pouch', name: t('horde.card.pouch'), icon: '💣', stat: 'nades', vals: [10, 10, 10, 10], text: (v) => t('horde.cardDesc.pouch', { v: v }), instant: () => ({ nades: true }), only: 1, retire: [1, 2, 3] },
   // 넘치는 치유는 구급 상자의 기본 효과로 옮겼다. 예전 기록·전송 번호만 유지한다.
   { key: 'medic', name: t('horde.card.medic'), icon: '🩹', vals: [0, 0, 0, 0], text: () => t('horde.cardDesc.medic'), minTier: 1, only: 1, retire: [0, 1, 2, 3] },
   { key: 'kit', name: t('horde.card.kit'), icon: '🧪', stat: 'medHeal', vals: [5, 8, 12, 18], text: (v) => t('horde.cardDesc.kit', { v: v }) },
@@ -132,7 +133,7 @@ const FAMILIES = [
   { key: 'supply', name: t('horde.card.supply'), icon: '🎒', stat: 'ammoRush', vals: [10, 10, 10, 10], text: (v) => t('horde.cardDesc.supply', { v }), minTier: 2, only: 1, max: 1, retire: [1, 2, 3] },
   // 탄창을 주우면 모든 총이 가득 차므로 더 받을 것이 없어 네 단계 모두 제안에서 뺀다(전송 번호는 그대로)
   { key: 'belt', name: t('horde.card.belt'), icon: '🎗️', stat: 'ammoMags', vals: [1, 1.5, 2, 3], text: (v) => t('horde.cardDesc.belt', { v: fx(v) }), retire: [1, 2, 3, 4] },
-  { key: 'blast', name: t('horde.card.blast'), icon: '🌋', stat: 'nadeRadius', vals: [0.3, 0.45, 0.63, 0.88], text: (v) => t('horde.cardDesc.blast', { pct: pc(v), nadeUp: NADE_UP }), nade: true },
+  { key: 'blast', name: t('horde.card.blast'), icon: '🌋', stat: 'nadeRadius', vals: [0.3, 0.45, 0.63, 0.88], text: (v) => t('horde.cardDesc.blast', { pct: pc(v) }), nade: true },
   // 무제한 관통(한 장). 예전 I~IV 중 I 자리를 이 카드로 바꾸고 II~IV는 제안에서만 뺀다
   { key: 'pierce', name: t('horde.card.pierce'), icon: '🗡️', stat: 'pierce', vals: [99, 99, 99, 99], text: () => t('horde.cardDesc.pierce'), minTier: 2, only: 1, max: 1, retire: [1, 2, 3] },
   { key: 'scav', name: t('horde.card.scav'), icon: '♻️', stat: 'killAmmo', vals: [1, 1, 2, 3], text: (v) => t('horde.cardDesc.scav', { v: v }) },
@@ -150,14 +151,11 @@ const FAMILIES = [
   { key: 'frenzy', name: t('horde.card.frenzy'), icon: '🌀', stat: 'frenzy', vals: [0.004, 0.005, 0.0075, 0.01], text: (v) => t('horde.cardDesc.frenzy', { pct: +(v * 100).toFixed(2) }) }
 ];
 
-/** 수류탄을 키우는 증강에 붙는 말(최대 수류탄 +2, 가득 채움) */
-const NADE_UP = t('horde.cardNadeUp');
-/** 수류탄 증강 하나가 늘리는 최대 수류탄 수 */
-const NADE_UP_N = 2;
+/** nade: true = 수류탄 증강(수류탄을 키운다). 수류탄 수는 늘리지 않는다: 수류탄 수는 수류탄 주머니(pouch)로만 는다(요청 2026-12-03) */
 
 /**
  * 한 장뿐인 특수 카드. fx = 능력치 변화(여러 개 가능), instant = 고른 순간 한 번만 일어나는 일, max = 고를 수 있는 횟수(없으면 무제한).
- * nade: true면 수류탄 증강이라 최대 수류탄 +2와 가득 채움이 붙는다.
+ * nade: true면 수류탄 증강이다(수류탄 수는 늘리지 않는다).
  */
 const SPECIALS = [
   { key: 'second', name: t('horde.card.second'), icon: '🪽', tier: 'legend', max: 1, fx: { secondChance: 1 }, desc: t('horde.cardDesc.second'), minStage: 3 },
@@ -243,7 +241,7 @@ function familyCards(f) {
     // 더는 제안에 나오지 않는 자리(번호는 그대로라 예전 기록·전송은 읽힌다)
     if (Array.isArray(f.retire) && f.retire.includes(lv)) card.retired = true;
     if (f.instant) card.instant = f.instant(v);
-    if (f.nade) nadeUp(card);
+    if (f.nade) card.nade = true;
     out.push(card);
   }
   return out;
@@ -256,7 +254,7 @@ function specialCard(s) {
     max: s.max || null, minStage: s.minStage || 1, instant: s.instant || null, special: true, w: s.w || 1
   };
   if (s.retired) card.retired = true;
-  if (s.nade) { nadeUp(card); card.desc = t('horde.cardDescNade', { desc: s.desc, nadeUp: NADE_UP }); }
+  if (s.nade) card.nade = true;
   return card;
 }
 
@@ -267,13 +265,6 @@ function build() {
   // 나중에 더한 카드는 맨 뒤(이미 있는 카드의 번호를 그대로 둔다)
   for (const a of ADDED) { if (a.vals) out.push(...familyCards(a)); else out.push(specialCard(a)); }
   return out.map((c, idx) => deepFreeze({ ...c, idx, instant: c.instant || null }));
-}
-
-/** 수류탄 증강: 최대 수류탄 +2와 고른 순간 가득 채우기를 붙인다 */
-function nadeUp(card) {
-  card.fx = { ...card.fx, nades: (card.fx.nades || 0) + NADE_UP_N };
-  card.instant = { ...(card.instant || {}), nades: true };
-  card.nade = true;
 }
 
 function deepFreeze(o) {

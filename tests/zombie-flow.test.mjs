@@ -500,7 +500,7 @@ describe('input: E 누르고 있기(살리기)', () => {
 });
 
 describe('검토 뒤 고친 것', () => {
-  test('수류탄 증강을 고르면 늘어난 최대까지 가득 찬다(진짜 무기 모듈, 고른 순서와 상관없이)', async (t) => {
+  test('수류탄 주머니를 고르면 늘어난 최대까지 가득 차고, 다른 수류탄 증강은 수류탄 수를 바꾸지 않는다(진짜 무기 모듈)', async (t) => {
     const { createArsenal } = await import('../js/weapons/logic.js');
     mockNow(t);
     const a = createArsenal({ primary: 'ar_std', secondary: 'pt_std', melee: 'ml_knife' });
@@ -516,9 +516,9 @@ describe('검토 뒤 고친 것', () => {
     client.apply(view([player('me')]), [], 0);
     assert.equal(nade().magSize, 1);
     client.apply(view([player('me', { cards: ['pouch1'] })]), [], 0);
-    assert.deepEqual([nade().mag, nade().magSize], [6, 6], '주머니 I: 최대 +5, 가득');
+    assert.deepEqual([nade().mag, nade().magSize], [11, 11], '주머니: 최대 +10, 가득');
     client.apply(view([player('me', { cards: ['pouch1', 'c4'] })]), [], 0);
-    assert.deepEqual([nade().mag, nade().magSize], [8, 8], 'C4도 수류탄 증강: 최대 +2, 가득');
+    assert.deepEqual([nade().mag, nade().magSize], [11, 11], 'C4는 수류탄 수를 늘리지 않는다');
     client.dispose();
   });
 
