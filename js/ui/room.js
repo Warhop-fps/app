@@ -237,6 +237,7 @@ export function createRoom(ctx) {
   function toggleReady() {
     const me = normPlayers(p).find((x) => x.me);
     if (!me || me.host) return;
+    if (!me.ready && readyBtn.disabled) return;   // 경기 준비물을 다 받기 전에는 준비할 수 없다
     const ready = !me.ready;
     screen.update({ players: (p.players || []).map((x) => (isMeRaw(x) ? { ...x, ready } : x)) });
     ctx.emit('room:ready', { ready });
@@ -530,6 +531,16 @@ export function createRoom(ctx) {
     if (chatOn) renderChat(p.chat);
     paintGear();
 
+    // 경기 준비물(맵 데이터·대원·팔·내 장비 무기 모형, game/prep.js). 다 받기 전에는 준비·출격을 누를 수 없고 버튼에 진행률을 보인다
+    const prep = ctx.prep ? ctx.prep.need({ mapId: p.mapId, weapons: ctx.account ? gearSlots.map(equippedId).filter(Boolean) : [] }) : null;
+    const prepping = !!(prep && !prep.ready);
+    if (ctx.prep && !prepOff) prepOff = ctx.prep.onChange(() => { if (screen && screen.visible) screen.update(); });
+    const prepLabel = prepping ? t('room.prepBtn', { pct: prep.pct }) : '';
+    for (const b of [readyBtn, startBtn]) {
+      b.classList.toggle('is-prep', prepping);
+      if (prepping) b.style.setProperty('--sk-prep', prep.pct + '%');
+    }
+
     // 시작 조건(방장은 자동 준비)
     //   팀전·폭파 미션: 양 팀 1명 이상 + 팀 미배정 없음 + 방장 외 전원 준비
     //   개인전: 2명 이상 + 방장 외 전원 준비
@@ -542,26 +553,33 @@ export function createRoom(ctx) {
     } else if (byTeam.owner.length < 1 || byTeam.charterer.length < 1) reason = t('room.needBothTeams');
     else if (unassigned.length) reason = t('room.unassignedCount', { n: unassigned.length });
     if (!reason && notReady.length) reason = t('room.notReadyList', { n: notReady.length, names: notReady.map((x) => x.name).join(', ') });
+    if (!reason && isHost && prepping) reason = t('room.prepHintHost');
 
     startBtn.hidden = !isHost;
     readyBtn.hidden = isHost || !me;
     startBtn.disabled = !isHost || !!reason || !!p.starting;
-    setText(startBtn, p.starting ? t('room.deploying') : t('room.deployStart'));
+    setText(startBtn, p.starting ? t('room.deploying') : isHost && prepping ? prepLabel : t('room.deployStart'));
     if (me && !isHost) {
-      setText(readyBtn, me.ready ? t('room.readyCancel') : t('room.readyUp'));
+      setText(readyBtn, me.ready ? t('room.readyCancel') : prepping ? prepLabel : t('room.readyUp'));
+      readyBtn.disabled = prepping && !me.ready;   // 준비 취소는 언제나 된다
       readyBtn.classList.toggle('is-on', me.ready);
       readyBtn.setAttribute('aria-pressed', me.ready ? 'true' : 'false');
     }
     let msg;
     if (isHost) msg = reason || t('room.allReady');
     else if (!me) msg = t('room.waitingInfo');
-    else if (!me.ready) msg = t('room.readyHint');
+    else if (!me.ready) msg = prepping ? t('room.prepHint') : t('room.readyHint');
     else msg = reason ? t('room.waitHostReason', { reason }) : t('room.waitHost');
     setText(status, msg);
     status.classList.toggle('is-ok', isHost && !reason);
   }
 
+  let prepOff = null;
   screen = makeScreen(el, { render, onHide: () => modal.close() });
   screen.onAccount = () => paintGear();
+  // 맵 데이터가 도착하면(maps/store.js) 맵 카드에 미니맵 약도를 채운다
+  screen.onMaps = () => { mapSig = ''; screen.update(); };
+  const dispose = screen.dispose;
+  screen.dispose = () => { if (prepOff) prepOff(); prepOff = null; dispose(); };
   return screen;
 }

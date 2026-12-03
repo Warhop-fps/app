@@ -313,7 +313,7 @@ export function createHordeView(o) {
   /* ---------- 상태 ---------- */
   const ents = new Map();            // 좀비 번호 → { hist: [{t, pos, yaw, f, hp}], ... }
   let lastPushAt = 0, interval = 100, delay = 120;
-  let bosses = [], projectiles = [], projAt = 0, hazards = [], hazAt = 0, loot = [], lootAt = 0, fields = [], fieldAt = 0, decoys = [], decoyAt = 0;
+  let bosses = [], bossAt = 0, projectiles = [], projAt = 0, hazards = [], hazAt = 0, loot = [], lootAt = 0, fields = [], fieldAt = 0, decoys = [], decoyAt = 0;
   const lootFall = new Map();   // 보급품 번호 → 화면에 그리는 높이와 낙하 속도 { y, vy }
   let lootDrawAt = 0;
   let wispCount = 0;
@@ -389,7 +389,7 @@ export function createHordeView(o) {
       if (e.hist.length > 6) e.hist.shift();
     }
     for (const [id, e] of ents) if (!seen.has(id)) { if (!e.goneAt) e.goneAt = t; }
-    bosses = view.bosses || [];
+    bosses = view.bosses || []; bossAt = t;
     if (trainCfg) { trainLast = view.train || null; trainAt = t; }
     projectiles = view.projectiles || []; projAt = t;
     hazards = view.hazards || []; hazAt = t;
@@ -1276,10 +1276,20 @@ export function createHordeView(o) {
       // 바닥 예고의 높이: 나는 보스(사신)는 발이 바닥 위 약 1.25 m에 떠 있다
       const foot = b.def.flying ? bp[1] - 1.25 : bp[1];
       if (b.skillPhase === 1) {
-        if (kind === 'leap' || kind === 'pool' || kind === 'volley' || kind === 'barrage') {
+        if (kind === 'leap' || kind === 'blink') {
+          // 도약 착지점·순간이동 자리: 처음 정한 자리에 움직이지 않는 빨간 원(바깥 고리 = 다 찬 크기). 도약은 작게 시작해 예고 동안 점점 커지고, 다 차면 뛴다
+          const d = teleDiscs.take();
+          const r = teleRings.take();
+          const full = kind === 'leap' ? sk.radius || 4 : Math.max(1.2, (b.def.radius || 0.5) * (b.def.scale || 1) * 1.4);
+          const wind = Math.max(1, sk.windup || 1000);
+          const grow = kind === 'leap' ? clamp(1 - (b.skillLeftMs - (now - bossAt)) / wind, 0, 1) : 1;
+          const y = groundNear(bp[1]) + 0.05;
+          if (d) { d.position.set(tx, y, tz); d.scale.setScalar(full * (0.15 + 0.85 * grow)); d.material.opacity = 0.2 + 0.18 * blink + 0.15 * grow; }
+          if (r) { r.position.set(tx, y + 0.01, tz); r.scale.setScalar(full); r.material.color.setHex(0xff2a2a); r.material.opacity = 0.35 + 0.3 * blink; }
+        } else if (kind === 'pool' || kind === 'volley' || kind === 'barrage') {
           const d = teleDiscs.take();
           if (d) {
-            const r = kind === 'leap' ? sk.radius || 4 : kind === 'pool' ? (sk.hazard && sk.hazard.r) || 3 : (sk.pool && sk.pool.r) || (sk.blast && sk.blast.r) || 1.8;
+            const r = kind === 'pool' ? (sk.hazard && sk.hazard.r) || 3 : (sk.pool && sk.pool.r) || (sk.blast && sk.blast.r) || 1.8;
             d.position.set(tx, groundNear(bp[1]) + 0.05, tz);
             d.scale.setScalar(r);
             d.material.opacity = 0.18 + 0.2 * blink;
@@ -1349,7 +1359,7 @@ export function createHordeView(o) {
     let nd = 0, nt = 0;
     for (const p of projectiles) {
       if (n >= MAX_PROJ) break;
-      const t = Math.min(dt, 0.6);
+      const t = Math.max(0, Math.min(dt, p.returnMs == null ? 0.6 : p.returnMs / 1000));
       const x = p.pos[0] + p.vel[0] * t, z = p.pos[2] + p.vel[2] * t;
       const y = p.pos[1] + p.vel[1] * t + (p.arc ? 0.5 * -12 * t * t : 0);
       if (p.kind === PROJECTILE_KINDS.disc) {
@@ -1373,7 +1383,7 @@ export function createHordeView(o) {
       n++;
       // 그랩 갈고리: 던진 사슬꾼의 오른손에서 갈고리까지 사슬
       const o = p.owner ? ents.get(p.owner) : null;
-      if (o && o.prev && !o.deadAt) {
+      if (o && o.prev && (!o.deadAt || p.target)) {
         const cy = Math.cos(o.prevYaw), sy = Math.sin(o.prevYaw);
         CH_A.set(o.prev[0] + (0.34 * cy + 0.6 * sy) * o.s, o.prev[1] + 1.43 * o.s, o.prev[2] + (-0.34 * sy - 0.6 * cy) * o.s);
         CH_B.set(x, y, z);

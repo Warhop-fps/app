@@ -14,8 +14,8 @@ export const SKILL_KINDS = Object.freeze({
   charge: 1,   // 예고 뒤 직선으로 돌진. 부딪히면 피해 + 밀려남
   slam: 2,     // 제자리에서 내려찍기. 반경 안 피해
   nova: 3,     // 퍼져 나가는 고리. 고리가 지나갈 때 땅에 있으면 맞는다(점프로 피한다)
-  leap: 4,     // 예고+체공 뒤 사람이 있을 자리를 예상해 그곳으로 뛰어올라 떨어진다. 예고 동안 자리를 따라가지 않는다
-  blink: 5,    // 사람 뒤로 순간이동
+  leap: 4,     // 사람이 달리는 쪽으로 살짝 앞선 자리를 처음에 정하고(바닥에 점점 커지는 빨간 원), 예고 뒤 그곳으로 뛰어올라 떨어진다. 예고 동안 자리를 따라가지 않는다
+  blink: 5,    // 사람 뒤 자리를 처음에 정하고(바닥에 움직이지 않는 빨간 원), 예고 1초 뒤 그곳으로 순간이동
   summon: 6,   // 좀비를 불러낸다
   volley: 7,   // 투사체 여러 발(산·통·가시). 떨어진 자리에 장판을 남길 수 있다
   pool: 8,     // 장판 덩어리를 포물선으로 던진다. 떨어진 자리에 장판(피해·느려짐)
@@ -80,7 +80,7 @@ const BOSS_TABLE = [
     id: 'stalker', code: 4, name: t('horde.boss.stalker'), title: t('horde.bossTitle.stalker'), icon: '🌑',
     color: 0x2a2433, accent: 0xb36bff, hp: 2400, speed: 4.6, scale: 1.7, radius: 0.45, damage: 26, attackMs: 900, windupMs: 320, range: 2.0,
     skills: [
-      { kind: 'blink', cd: 6000, windup: 500, behind: 2.6 },
+      { kind: 'blink', cd: 6000, windup: 1000, behind: 2.6 },
       { kind: 'charge', cd: 8000, windup: 600, speed: 19, maxMs: 650, dmg: 28, width: 1.3, knock: 7 }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.65 }
@@ -108,7 +108,7 @@ const BOSS_TABLE = [
     color: 0x9fb4c8, accent: 0xdff4ff, hp: 2300, speed: 3.4, scale: 1.8, radius: 0.45, damage: 22, attackMs: 1000, windupMs: 380, range: 2.0,
     skills: [
       { kind: 'scream', cd: 9000, windup: 900, radius: 18, slow: 0.45, ms: 3000, haste: 0.35, hasteMs: 4000 },
-      { kind: 'blink', cd: 7000, windup: 450, behind: 3 }
+      { kind: 'blink', cd: 7000, windup: 1000, behind: 3 }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   },
@@ -116,7 +116,7 @@ const BOSS_TABLE = [
     id: 'brood', code: 8, name: t('horde.boss.brood'), title: t('horde.bossTitle.brood'), icon: '🕷️',
     color: 0x4a3a2a, accent: 0xff8a4c, hp: 2700, speed: 3.6, scale: 2.0, radius: 0.55, damage: 26, attackMs: 1100, windupMs: 400, range: 2.3,
     skills: [
-      { kind: 'leap', cd: 7000, windup: 700, flightMs: 950, radius: 4.5, dmg: 32 },
+      { kind: 'leap', cd: 7000, windup: 1000, flightMs: 950, radius: 4.5, dmg: 32 },
       { kind: 'volley', cd: 8000, windup: 600, count: 3, fan: 0.4, speed: 14, dmg: 6, proj: 'web', arc: true, pool: { kind: 'web', r: 3, ms: 5000, dps: 0, slow: 0.5 } },
       { kind: 'summon', cd: 12000, windup: 1000, type: 'crawler', n: 5, radius: 3 }
     ],

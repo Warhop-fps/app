@@ -26,7 +26,7 @@ const CDN = 'https://cdn.jsdelivr.net/npm/';
  * 부팅 때 언제나 동적 import로 받는 모듈(main.js의 플러그인 PLUGIN_NAMES와 맵 목록). 진입처럼 미리 받게 해 계단식 받기를 없앤다.
  * 원본 index.html이 js/game/index.js를 modulepreload하던 것과 같은 이유다
  */
-export const BOOT_ENTRIES = Object.freeze(['js/ui/index.js', 'js/net/index.js', 'js/game/index.js', 'js/maps/index.js']);
+export const BOOT_ENTRIES = Object.freeze(['js/ui/index.js', 'js/net/index.js', 'js/game/index.js', 'js/maps/store.js']);
 /** importmap 주소 → node_modules 안 경로 */
 const NPM_PATH = (url) => url.slice(CDN.length).replace(/^(three|cannon-es)@[^/]+\//, (m, name) => `node_modules/${name}/`);
 

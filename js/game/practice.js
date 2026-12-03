@@ -145,10 +145,10 @@ function mapsFor(maps, ruleset, mode) {
     if (maps && typeof maps.mapsForMode === 'function') return maps.mapsForMode('zombie', 'classic');
     return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && m.zombie);
   }
-  // 배틀로얄: 맵 데이터의 br 칸(격자·보급 지점·출발 지점)을 엔진이 직접 읽어 고른다(br/rules.js brMapData)
+  // 배틀로얄: 맵 데이터의 br 칸(격자·보급 지점·출발 지점)을 엔진이 직접 읽어 고른다(br/rules.js brMapData). 아직 받지 않은 맵은 목록표의 br 표시로 고른다
   if (mode === 'br') {
     const get = (id) => (maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null);
-    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && !!brMapData(get(m.id)));
+    return ((maps && maps.MAP_LIST) || []).filter((m) => open(m) && (get(m.id) ? !!brMapData(get(m.id)) : !!m.br));
   }
   // 점프맵은 점프맵 전용 맵에서만 한다(maps/index.js mapsForMode). 다른 모드의 목록에는 점프맵 전용 맵이 없다
   if (mode === 'jump') {
@@ -1320,6 +1320,12 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
   const modal = createModal();
   ui.el.append(modal.el);
   let sel = loadPrefs();
+  let offMaps = null;
+  /** 브리핑이 열려 있는 동안 맵 데이터가 도착하면 평면도·약도를 다시 그린다(maps/store.js onMapLoaded). 시트를 닫으면 끊는다 */
+  function watchMaps(redraw) {
+    if (offMaps) offMaps();
+    offMaps = maps && typeof maps.onMapLoaded === 'function' ? maps.onMapLoaded(redraw) : null;
+  }
 
   function field(label, control) {
     const lab = h('span', { class: 'sk-field-label', text: label });
@@ -1358,8 +1364,12 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
     const intel = h('aside', { class: 'sk-brief-intel', 'aria-label': t('game.brief.summary') },
       intelMap, h('div', { class: 'sk-brief-mapline' }, intelName, intelEn), intelRows);
     let intelMapId = null;
-    // 맵 원본 데이터: 브리핑 평면도와 맵 카드의 미니맵 약도에 쓴다(없으면 아이콘)
-    const dataOf = (id) => (maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null);
+    // 맵 원본 데이터: 브리핑 평면도와 맵 카드의 미니맵 약도에 쓴다. 아직 없으면 아이콘을 그리고 받기 시작한다(받으면 watchMaps가 다시 그린다)
+    const dataOf = (id) => {
+      const data = maps && typeof maps.getMap === 'function' ? maps.getMap(id) : null;
+      if (!data && maps && typeof maps.ensureMap === 'function') maps.ensureMap(id);
+      return data;
+    };
     const drawIntel = () => {
       const m = mapsFor(maps, sel.ruleset, sel.mode).find((x) => x.id === sel.mapId);
       if (intelMapId !== sel.mapId) {
@@ -1374,9 +1384,10 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       const course = jump && maps && typeof maps.getMap === 'function' ? normalizeCourse(maps.getMap(sel.mapId)) : null;
       const crew = zombie || jump ? t('game.brief.solo') : sel.mode === 'ffa' ? t('game.brief.meBots', { n: sel.ffaBots }) : sel.mode === 'br' ? t('game.brief.meBotsBr', { n: sel.brBots, total: sel.brBots + 1 }) : `${sel.size} vs ${sel.size}`;
       const threat = zombie ? (sel.hordeDifficulty === 'easy' ? 'mid' : 'high') : jump ? JUMP_THREAT[course ? course.difficulty : 'easy'] : BRIEF_THREAT[sel.difficulty] || 'mid';
-      // 점프맵: 규칙 줄 대신 이 기기의 최고 기록을 보인다
+      // 마지막 줄에는 좀비 난이도, 점프맵 최고 기록, 또는 경기 규칙을 표시한다.
       const best = jump ? bestOf(sel.mapId) : 0;
-      const last = jump ? ['best', best > 0 ? fmtRunTime(best) : t('game.jump.none')] : ['rule', loc(rulesetOf(sel.ruleset), 'name')];
+      const last = zombie ? ['difficulty', t(`horde.diff.${sel.hordeDifficulty}`)]
+        : jump ? ['best', best > 0 ? fmtRunTime(best) : t('game.jump.none')] : ['rule', loc(rulesetOf(sel.ruleset), 'name')];
       intelRows.replaceChildren(...[['goal', BRIEF_GOAL[sel.mode] || BRIEF_GOAL.team], ['threat', THREAT_LABEL[threat]], ['crew', crew], last]
         .map(([k, v]) => h('div', { class: 'sk-brief-row' + (k === 'threat' ? ` is-${threat}` : '') }, h('dt', { text: t(`game.brief.${k}`) }), h('dd', { text: v }))));
     };
@@ -1387,6 +1398,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
     };
     sel.mapId = validMapFor(maps, sel.ruleset, sel.mapId, sel.mode);
     drawMaps();
+    watchMaps(() => { intelMapId = null; drawMaps(); });
     // 규칙을 바꾸면 그 규칙의 대표 맵으로 옮긴다
     const ruleHint = h('p', { class: 'sk-field-hint' });
     const drawRuleHint = () => { ruleHint.textContent = sel.mode === 'jump' ? t('game.brief.jumpRule') : fixed(sel.mode) ? t('game.brief.classicOnly', { mode: MODE_NAME[sel.mode] }) : loc(rulesetOf(sel.ruleset), 'desc'); };
@@ -1397,6 +1409,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       drawRuleHint();
     };
     const ruleBox = seg(() => (fixed(sel.mode) ? [fixedRuleset(sel.mode)] : RULESET_IDS).map((id) => [id, loc(RULESETS[id], 'name')]), 'ruleset', t('game.brief.rule'), onRuleChange);
+    const rule = field(t('game.brief.rule'), ruleBox);
     // 인원: 팀전 = 팀당 1~4명, 개인전 = 봇 1~7명(나까지 최대 8명), 배틀로얄 = 봇 3~15명(나까지 최대 16명)
     const countKey = () => (sel.mode === 'ffa' ? 'ffaBots' : sel.mode === 'br' ? 'brBots' : 'size');
     const countItems = () => (sel.mode === 'ffa'
@@ -1446,10 +1459,11 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
     const drawMode = () => {
       count.lab.textContent = sel.mode === 'ffa' ? t('game.brief.countFfa') : sel.mode === 'br' ? t('game.brief.countBr') : t('game.brief.countTeam');
       hint.textContent = HINTS[sel.mode] || HINTS.team;
+      const zombie = sel.mode === 'zombie';
+      rule.el.hidden = ruleHint.hidden = zombie;
+      zdiff.el.hidden = zdiffHint.hidden = !zombie;
       // 좀비 물량 막기와 점프맵에는 봇이 없다
-      count.el.hidden = sel.mode === 'zombie' || sel.mode === 'jump';
-      diff.el.hidden = sel.mode === 'zombie' || sel.mode === 'jump';
-      zdiff.el.hidden = zdiffHint.hidden = sel.mode !== 'zombie';
+      count.el.hidden = diff.el.hidden = zombie || sel.mode === 'jump';
       drawCount();
       drawIntel();
       if (sel.mode !== shownMode) {
@@ -1482,14 +1496,14 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       body: h('div', { class: 'sk-brief' },
         intel,
         h('div', { class: 'sk-brief-form' },
-          field(t('game.brief.rule'), ruleBox).el,
+          rule.el,
           ruleHint,
+          zdiff.el,
+          zdiffHint,
           field(t('game.brief.mode'), modeBox).el,
           field(t('game.brief.map'), mapBox).el,
           count.el,
           diff.el,
-          zdiff.el,
-          zdiffHint,
           hint)),
       foot: [btn(t('game.brief.cancel'), () => modal.close(), 'sk-btn--ghost'), start],
       onClose: () => modal.close()
@@ -1509,7 +1523,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
         sel.mode = 'jump';
         sel.mapId = JUMP_MAP;
       }
-      modal.open(build());
+      modal.open(build(), () => { if (offMaps) offMaps(); offMaps = null; });
     },
     close() { modal.close(); },
     get isOpen() { return modal.isOpen; },

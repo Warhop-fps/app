@@ -24,7 +24,7 @@ import { WEAPONS } from './weapons/defs.js';  // { sr_bolt: { name, short, icon,
 const ui = createUI(document.getElementById('app'), {
   settings: ctx.settings,   // core의 createSettings(bus) 저장소
   account: ctx.account,     // js/account의 createAccount 결과
-  maps: ctx.maps,           // js/maps/index.js 모듈(MAP_LIST·MAPS) 또는 맵 목록 배열
+  maps: ctx.maps,           // js/maps/store.js 모듈(브라우저: 목록은 바로, MAPS는 받는 대로 채워진다) · js/maps/index.js 모듈 · 맵 목록 배열
 });
 ui.setWeapons(WEAPONS);     // 한 번만 등록하면 이후에는 id만 넘겨도 된다
 bus.on('account:change', () => ui.refreshAccount());
@@ -73,7 +73,8 @@ ui.account                        // createUI에 넘긴 계정(없으면 null)
 ui.refreshAccount()               // 계정이 바뀌었을 때 부른다(bus 'account:change')
 ui.nicknameNeeded() → bool        // 닉네임이 없거나 서버가 닉네임을 거절했는가(게이트를 열어야 하는가)
 ui.setWeapons(defs)               // 배열 또는 { id: def }
-ui.setMaps(source)                // js/maps/index.js 모듈 또는 맵 목록 배열
+ui.setMaps(source)                // js/maps/store.js·index.js 모듈 또는 맵 목록 배열. store.js면 맵 데이터가 도착할 때마다 떠 있는 화면(onMaps)을 다시 그린다
+ui.setPrep(prep)                  // 경기 준비물 받기(game/prep.js need·onChange). 대기실 준비·출격 버튼은 다 받기 전까지 잠기고 진행률을 보인다
 ui.setAvatarArt(fn)               // 캐릭터 초상: fn(id, team) → 그림 주소 | null. game/index.js가 createAvatarPortraits로 연결한다
 ui.needsCursor() → bool           // 커서가 필요한 화면이 떠 있는가
 ui.isTyping() → bool              // UI 입력칸에 포커스가 있는가

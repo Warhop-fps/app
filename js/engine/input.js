@@ -75,7 +75,7 @@ const SLOT_ACTIONS = { slot1: 1, slot2: 2, slot3: 3, slot4: 4, slot5: 5 };
  * (W 탭 닫기 · T 새 탭 · N 새 창 · Tab 탭 전환 · 숫자 탭 이동)를 모두 넣는다. Esc와 F11도 잡아서 게임이 직접 다룬다
  */
 export const LOCK_KEYS = Object.freeze(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyR', 'KeyE', 'KeyF', 'KeyG', 'KeyB', 'KeyN', 'KeyT', 'KeyQ', 'KeyV',
-  'Space', 'Tab', 'Enter', 'Escape', 'F11',
+  'Space', 'Tab', 'Enter', 'Escape', 'F10', 'F11',
   'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
   'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 

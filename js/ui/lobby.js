@@ -406,5 +406,8 @@ export function createLobby(ctx) {
     }
   }
 
-  return makeScreen(el, { render, onHide: () => modal.close() });
+  const screen = makeScreen(el, { render, onHide: () => modal.close() });
+  // 맵 데이터가 도착하면(maps/store.js) 열린 방 만들기 시트의 카드에 미니맵 약도를 채운다
+  screen.onMaps = () => { if (modal.isOpen && createSheet.isConnected) renderMapCards(); };
+  return screen;
 }

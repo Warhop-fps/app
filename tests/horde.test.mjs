@@ -583,7 +583,7 @@ describe('보스 · 스테이지 규칙', () => {
     fallOf(bossAt(d, 'butcher', [6.5, 7, 0], 'slam'), 'chest');
   });
 
-  test('30스테이지 사슬꾼: 가끔 섞이고, 그랩에 맞으면 사슬꾼 앞으로 끌려가고(20초 쿨타임), 평타에 맞으면 기절하며 뜬다', () => {
+  test('30스테이지 사슬꾼: 적중한 갈고리는 플레이어와 함께 직선으로 돌아오고 평타는 띄우지 않는다', () => {
     assert.ok(!zombieMix(29).some((m) => m.type.id === 'grabber'));
     const g30 = zombieMix(30).find((m) => m.type.id === 'grabber');
     const walker30 = zombieMix(30).find((m) => m.type.id === 'walker');
@@ -605,21 +605,33 @@ describe('보스 · 스테이지 규칙', () => {
     for (let i = 0; i < 60 && !ev.some((e) => e.type === 'grabbed'); i++) ev = ev.concat(step(d));
     assert.ok(ev.some((e) => e.type === 'grabbed' && e.id === 'p1'), '그랩에 맞았다');
     assert.ok(ev.some((e) => e.type === 'stun' && e.id === 'p1' && e.ms === 2000), '그랩에 끌리면 2초 동안 기절한다');
-    assert.ok(p.knockV[0] > 5 && p.knockV[1] > 11, `사슬꾼 쪽(+x)으로 높게 끌려간다 ${p.knockV}`);
-    const flight = (2 * p.knockV[1]) / 16;
-    const landX = pos.p1[0] + p.knockV[0] * flight;
-    assert.ok(Math.abs(landX - (Z.body.pos[0] - 1.4)) < 1.5, `사슬꾼 바로 앞에 떨어진다: ${landX} vs ${Z.body.pos[0]}`);
-    assert.ok(near(p.knockV[1] ** 2 / (2 * 16), 5 * (5 ** 2 / (2 * 16)), 0.02), '그랩의 최고 높이는 예전의 5배');
+    const getHook = () => applyHordeSnapshot(d.snapshot()).projectiles.find((q) => q.target === 'p1');
+    const hook = getHook();
+    assert.ok(hook && hook.owner === Z.id && hook.returnMs > 0, '회수 중인 갈고리와 피격자를 화면에 전한다');
+    assert.ok(near(hook.vel[0], Z.t.grab.returnSpeed, 0.01));
+    const endX = Z.body.pos[0] - 1.4;
+    let previousX = p.pos[0], ticks = 0;
+    while (getHook()) {
+      assert.ok(++ticks < 30, '1초 안에 직선 회수가 끝난다');
+      step(d);
+      const moving = getHook();
+      assert.ok(p.pos[0] > previousX && p.pos[0] <= endX + 0.01, '플레이어가 매 틱 사슬꾼 앞으로 다가간다');
+      assert.deepEqual(p.pos.slice(1), [0, 0], '지면에서 이탈하지 않는다');
+      if (moving) assert.ok(near(moving.pos[0], p.pos[0], 0.01) && moving.pos[1] === p.pos[1] + 1, '갈고리가 피격자의 몸에 붙어 있다');
+      previousX = p.pos[0];
+    }
+    assert.ok(ticks > 1 && near(p.pos[0], endX, 0.01), '사슬꾼 1.4m 앞에서 멈춘다');
+    assert.equal(p.knockV, null, '그랩은 공중으로 튀어 오르는 충격을 주지 않는다');
     assert.ok(Z.grabAt - S.clock > 18000, '그랩 쿨타임 20초');
-    // 평타: 기절 + 띄우기
+    // 평타는 기절만 적용한다.
     p.hitUntil = 0;
-    Z.body.pos[0] = pos.p1[0] + 1; Z.body.pos[2] = 0;
+    pos.p1[0] = endX;
+    Z.body.pos[0] = endX + 1; Z.body.pos[2] = 0; Z.grabRecoverUntil = 0;
     Z.state = 'wind'; Z.until = S.clock; Z.windRanged = false; Z.windGrab = false;
     const hit = step(d);
     const stun = hit.find((e) => e.type === 'stun' && e.id === 'p1');
     assert.ok(stun && stun.ms === ZOMBIE_TYPES.grabber.stun.ms, '평타에 맞으면 기절');
-    assert.equal(p.knockV[1], ZOMBIE_TYPES.grabber.stun.up, '공중에 뜬다');
-    assert.ok(near(p.knockV[1] ** 2 / (2 * 16), 5 * (7 ** 2 / (2 * 16)), 0.15), '사슬꾼 평타의 최고 높이도 예전의 약 5배');
+    assert.equal(p.knockV, null, '평타에 맞아도 공중으로 뜨지 않는다');
   });
 
   test('사슬꾼은 그랩 예고 때 겨눈 방향을 고정하고, 옆으로 비키면 갈고리가 빗나간다', () => {
@@ -646,6 +658,52 @@ describe('보스 · 스테이지 규칙', () => {
     assert.equal(grabbed, false, '옆으로 비키면 갈고리에 맞지 않는다');
     assert.equal(P('p1').knockV, null, '빗나가면 끌리지도 기절하지도 않는다');
     assert.equal(P('p1').hp, P('p1').maxHp, '빗나간 갈고리는 피해를 주지 않는다');
+  });
+
+  test('사슬꾼은 이동 속도로 예측 거리를 무작위로 정하고, 예고 뒤 방향을 바꿔도 다시 겨누지 않는다', () => {
+    const offsets = [7, 29].map((seed) => {
+      const { d, pos, P } = makeFlat({ startStage: 30, seed });
+      const { S, projectiles } = d.internals;
+      S.queue.length = 0; S.queue.push({ type: 'grabber' }); S.spawnAt = 0;
+      step(d);
+      const Z = alive(d).find((z) => z.t?.id === 'grabber');
+      Z.state = 'move'; Z.body.pos[0] = 12; Z.body.pos[2] = 0; Z.grabAt = Infinity;
+      S.spawnAt = Infinity;
+      for (let i = 0; i < 8; i++) { pos.p1[2] += 0.15; step(d); }
+      Z.grabAt = 0;
+      pos.p1[2] += 0.15;
+      step(d);
+      assert.ok(Z.windGrab);
+      const [ax, , az] = Z.grabAim, yaw = Z.yaw;
+      const [zx, , zz] = Z.body.pos;
+      const offset = az - pos.p1[2];
+      const maxLead = Z.t.grab.windupMs / 1000 + Math.hypot(zx - pos.p1[0], zz - pos.p1[2]) / Z.t.grab.speed;
+      assert.ok(ax === pos.p1[0] && offset > 0 && offset < P('p1').vel[2] * maxLead, '현재 이동 방향과 속도로 앞을 겨눈다');
+      assert.ok(near(yaw, Math.atan2(zx - ax, zz - az), 0.001), '예측한 방향으로 예고선을 표시한다');
+      for (let i = 0; i < 30 && !projectiles.length; i++) { pos.p1[2] -= 0.2; step(d); }
+      const hook = projectiles.find((p) => p.pull === Z.id);
+      assert.ok(hook && near(Math.atan2(-hook.vel[0], -hook.vel[2]), yaw, 0.001), '방향을 꺾어도 처음 예고한 방향으로 발사한다');
+      return offset;
+    });
+    assert.ok(Math.abs(offsets[0] - offsets[1]) > 0.01, '같은 움직임에도 예측 거리가 달라진다');
+  });
+
+  test('사슬꾼의 갈고리가 낮은 장벽을 넘어 적중해도 플레이어는 장벽 앞에서 멈춘다', () => {
+    const { world } = buildCollision({ ...ARENA, solids: [{ type: 'box', x: 4, y: 0, z: 0, w: 1, h: 0.6, d: 8, mat: 'concrete' }] });
+    const { d, P } = makeFlat({ startStage: 30, world });
+    const { S } = d.internals;
+    S.queue.length = 0; S.queue.push({ type: 'grabber' }); S.spawnAt = 0;
+    step(d);
+    const Z = alive(d).find((z) => z.t?.id === 'grabber');
+    Z.state = 'move'; Z.body.pos[0] = 10; Z.body.pos[2] = 0; Z.grabAt = 0;
+    S.spawnAt = Infinity;
+    const ev = runUntil(d, (events) => events.some((e) => e.type === 'grabbed'), 2000);
+    assert.ok(ev.some((e) => e.type === 'grabbed'), '장벽 위를 지난 갈고리가 플레이어에게 닿는다');
+    const { projectiles } = d.internals;
+    for (let i = 0; i < 20 && projectiles.some((p) => p.target); i++) step(d);
+    assert.ok(!projectiles.some((p) => p.target), '회수가 끝난다');
+    const [x, y] = P('p1').pos;
+    assert.ok(x > 2.5 && x < 3.5 && y === 0, `플레이어가 장벽을 통과하거나 올라타지 않는다: ${x}, ${y}`);
   });
 
   test('40스테이지 마녀: 저주 물약을 던지고, 맞으면 10초 동안 어떤 회복도 받지 않는다', () => {
@@ -881,7 +939,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(h && h.kindName === 'frost' && Math.hypot(h.x, h.z) < 1, '서 있던 자리에 냉각 장판');
   });
 
-  test('도약: 달리는 사람의 예고+체공 뒤 자리를 처음에 정하고, 예고 동안 따라가지 않는다', () => {
+  test('도약: 달리는 쪽으로 살짝(0.5초 거리) 앞선 자리를 처음에 정하고, 예고 동안 따라가지 않아 계속 달리면 피한다', () => {
     const { d, pos } = makeFlat();
     const v = 5, dx = v * STEP / 1000;
     const Z = bossAt(d, 'brood', [0, 0, 15], 'leap');
@@ -895,7 +953,7 @@ describe('보스 · 스테이지 규칙', () => {
     let x0 = null;
     for (let i = 0; i < 5 && !Z.skill; i++) { x0 = pos.p1[0] + dx; run(); }
     assert.ok(Z.skill && Z.skill.s.kind === 'leap', '도약 시작');
-    const want = x0 + v * (sk.windup + sk.flightMs) / 1000;
+    const want = x0 + v * 0.5;
     const tx = Z.skill.tx;
     assert.ok(Math.abs(tx - want) < 0.3, `예상 착지점 ${tx.toFixed(2)} ≈ ${want.toFixed(2)}`);
     while (Z.skill && Z.skill.phase === 'wind') {
@@ -904,7 +962,32 @@ describe('보스 · 스테이지 규칙', () => {
     }
     for (let i = 0; i < 60 && Z.skill; i++) run();
     assert.ok(Math.abs(Z.body.pos[0] - tx) < 0.01 && Math.abs(Z.body.pos[2]) < 0.01, '정한 자리에 내려앉는다');
-    assert.ok(Math.abs(pos.p1[0] - tx) < 1, '계속 달린 사람 자리에 떨어졌다');
+    assert.ok(pos.p1[0] - tx > sk.radius, '계속 달린 사람은 떨어지는 원 밖으로 빠져나갔다');
+  });
+
+  test('순간이동: 사람 뒤 자리를 처음에 정해 두고(예고 1초 동안 보스는 제자리), 사람이 움직여도 그 자리로 옮긴다', () => {
+    const nav = { flowField: () => true, flowStep: () => null, randomPoint: () => null, nearestWalkable: (q) => ({ x: q.x, y: q.y, z: q.z }) };
+    const { d, pos } = makeFlat({ nav });
+    const Z = bossAt(d, 'stalker', [0, 0, 15], 'blink');
+    d.internals.S.queue.length = 0; d.internals.S.spawnAt = Infinity;
+    const sk = Z.boss.skills.find((s) => s.kind === 'blink');
+    for (let i = 0; i < 5 && !Z.skill; i++) step(d);
+    assert.ok(Z.skill && Z.skill.s.kind === 'blink', '순간이동 예고 시작');
+    assert.equal(sk.windup, 1000);
+    const to = Z.skill.to.slice();
+    assert.ok(Math.abs(to[0]) < 1e-6 && Math.abs(to[2] + sk.behind) < 1e-6, `사람 뒤 ${sk.behind} m: ${to}`);
+    const snap = d.snapshot().b.find((r) => r[0] === Z.id);
+    assert.deepEqual([snap[6], snap[7]], [Math.round(to[0] * 100), Math.round(to[2] * 100)], '화면에 그 자리를 보낸다');
+    const start = Z.body.pos.slice();
+    pos.p1 = [6, 0, 0];
+    let n = 0;
+    while (Z.skill && n++ < 200) {
+      step(d);
+      if (Z.skill) assert.deepEqual([Z.skill.tx, Z.skill.tz], [to[0], to[2]], '자리가 움직이지 않는다');
+      if (Z.skill) assert.ok(Math.hypot(Z.body.pos[0] - start[0], Z.body.pos[2] - start[2]) < 0.01, '예고 동안 보스는 제자리');
+    }
+    assert.ok(Math.abs(n * STEP - sk.windup) <= STEP * 2, `약 1초 뒤 옮긴다(${n * STEP} ms)`);
+    assert.ok(Math.abs(Z.body.pos[0] - to[0]) < 1e-6 && Math.abs(Z.body.pos[2] - to[2]) < 1e-6, '정한 자리로 순간이동');
   });
 
   test('치명타: 손님이 쏴도 방장이 손님 증강으로 굴리고, 쏜 사람 화면에만 큰 치명타 숫자가 뜬다', () => {
@@ -2367,8 +2450,8 @@ describe('최종 보스 사신', () => {
     ...[...d.internals.zombies.values()].filter((z) => z.boss).map((z) => z.boss.id)
   ];
   /** 사신 하나만 남긴 시험장: 다른 좀비는 안 나오고, 사람은 죽지 않을 만큼 체력이 많다 */
-  function reaperArena(ids, at, skill, hpFrac = 1) {
-    const { d, pos, P } = makeFlat({ ids, startStage: 50 });
+  function reaperArena(ids, at, skill, hpFrac = 1, difficulty = 'normal') {
+    const { d, pos, P } = makeFlat({ ids, startStage: 50, rules: { difficulty } });
     const S = d.internals.S;
     for (const Z of d.internals.zombies.values()) Z.state = 'dead';
     S.queue.length = 0;
@@ -2418,9 +2501,11 @@ describe('최종 보스 사신', () => {
     });
   }
 
-  for (const [frac, want] of [[1, 3], [0.01, 10]]) {
-    test(`해골 유도탄: 체력 ${frac * 100}%면 ${want}개, 체력 50(쏘면 부서짐), 닿으면 피해 70`, () => {
-      const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 20], 'skulls', frac);
+  for (const [difficulty, frac, want] of [
+    ['normal', 1, 2], ['normal', 0.6, 3], ['normal', 0.01, 5], ['easy', 1, 3], ['hard', 0.01, 10]
+  ]) {
+    test(`해골 유도탄: ${difficulty} 체력 ${frac * 100}%면 ${want}개, 체력 50(쏘면 부서짐), 닿으면 피해 70`, () => {
+      const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 20], 'skulls', frac, difficulty);
       pos.p1 = [0, 0, 0]; pos.p2 = [4, 0, 0];
       const skulls = () => [...d.internals.zombies.values()].filter((z) => z.t && z.t.id === 'skull');
       for (let i = 0; i < Math.ceil(3000 / STEP) && !skulls().length; i++) step(d);
@@ -2431,9 +2516,10 @@ describe('최종 보스 사신', () => {
       // 쏘면 부서진다
       d.claimHit({ attackerId: 'p1', victimId: 'z' + list[0].id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 1 });
       assert.equal(list[0].state, 'dead');
-      // 남은 해골이 닿으면 70
-      for (let i = 0; i < Math.ceil(8000 / STEP) && P('p1').hp === 1e6; i++) step(d);
-      assert.equal(1e6 - P('p1').hp, 70);
+      // 쏘지 않은 해골의 표적은 맞으면 70 피해를 받는다.
+      const target = P(list[1].prey);
+      for (let i = 0; i < Math.ceil(8000 / STEP) && target.hp === 1e6; i++) step(d);
+      assert.equal(1e6 - target.hp, 70);
     });
   }
 

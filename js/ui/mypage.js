@@ -124,10 +124,11 @@ export function createMyPage(ctx) {
   const secretsTitle = h('h2', { class: 'sk-panel-title' });
   const secretsBox = h('div', { class: 'sk-my-secrets' });
 
-  /** 맵 데이터에 적힌 비밀 스팟 수. 모르면 null. 이스터 에그(egg: true)는 기록되지 않으므로 세지 않는다(game/world.js) */
+  /** 맵 데이터에 적힌 비밀 스팟 수(맵 데이터를 아직 받지 않았으면 목록표의 수). 모르면 null. 이스터 에그(egg: true)는 기록되지 않으므로 세지 않는다(game/world.js) */
   function secretTotal(mapId) {
-    const data = ctx.mapData && ctx.mapData[mapId];
-    return data && Array.isArray(data.secrets) ? data.secrets.filter((s) => !(s && s.egg)).length : null;
+    const data = ctx.mapData && Object.prototype.hasOwnProperty.call(ctx.mapData, mapId) ? ctx.mapData[mapId] : null;
+    if (data && Array.isArray(data.secrets)) return data.secrets.filter((s) => !(s && s.egg)).length;
+    return ctx.secretCounts && Object.prototype.hasOwnProperty.call(ctx.secretCounts, mapId) ? ctx.secretCounts[mapId] : null;
   }
 
   function secretRow(mapId, found) {

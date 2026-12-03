@@ -21,6 +21,10 @@ import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
 import { wirePlatform } from '../platform/wire.js';
 import { t } from '../core/i18n.js';
+import { createPrep } from './prep.js';
+import { afterBoot } from '../core/boot-gate.js';
+import { loadOperators } from '../engine/operator-model.js';
+import { ARMS_MODEL, WEAPON_MODELS, hasWeaponModel, loadArmsModel, loadWeaponModel } from '../weapons/models.js';
 
 const SCREEN_LABEL = { lobby: t('common.screenLobby'), room: t('common.screenRoom'), match: t('common.screenMatch'), results: t('common.screenResults') };
 
@@ -199,6 +203,24 @@ export async function install(ctx) {
     }));
   }
   const world = await createWorld({ ctx, ui });
+  // 경기 준비물(맵 데이터·대원·팔·내 장비 무기 모형): 첫 화면 뒤에 받고, 대기실 준비 버튼은 다 받은 뒤에 누를 수 있다(game/prep.js, ui/room.js)
+  const prep = createPrep({
+    maps: ctx.maps,
+    loaders: {
+      operators: loadOperators,
+      arms: loadArmsModel,
+      armsBytes: (ARMS_MODEL && ARMS_MODEL.bytes) || 1,
+      weapon: loadWeaponModel,
+      hasWeapon: hasWeaponModel,
+      weaponBytes: (id) => (WEAPON_MODELS[id] && WEAPON_MODELS[id].bytes) || 1,
+    },
+  });
+  ui.setPrep(prep);
+  const equipped = () => {
+    const lo = account && account.loadout;
+    return lo ? ['primary', 'secondary', 'melee', 'grenade'].map((k) => lo[k]).filter((id) => typeof id === 'string') : [];
+  };
+  afterBoot(() => { prep.background({ weapons: equipped() }).catch((err) => console.warn('[prep]', err)); });
   const practice = createPractice({ ctx, world, ui });
   // 시험용(&debug=1에서만): window.__skalafps.practice.run 으로 연습장 판 상태(배틀로얄 royale 등)를 읽는다
   if (ctx.flags && ctx.flags.debug) ctx.practice = practice;
@@ -209,6 +231,7 @@ export async function install(ctx) {
   const offs = [...registerSessionScreens(ctx)];
   // 포털: 실제 조작 중일 때만 gameplayStart, 광고 중 소리·입력 정지, SDK 음소거 우선(platform/wire.js)
   offs.push(wirePlatform({ ctx, ui, world }));
+  offs.push(() => prep.dispose());
 
   /* ---------- 연습장 ---------- */
   offs.push(ctx.registerScreen('sandbox', {
