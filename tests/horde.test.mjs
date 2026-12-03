@@ -2534,7 +2534,7 @@ describe('난이도(이지·노말·하드)', () => {
     assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s, hard)), [1, 1, 1, 1, 2]);
     assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s)), [0, 0, 1, 0, 0]);
   });
-  test('하드 갑옷: 체력보다 먼저 깎이고, 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
+  test('하드 갑옷: 체력보다 먼저 깎이고(깨지는 한 방의 넘친 피해는 버린다), 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
     const { d, pos } = makeFlat({ startStage: 4, rules: { difficulty: 'hard' } });
     let Z = null;
     for (let i = 0; i < 80 && !Z; i++) { const z = spawnOne(d, { type: 'walker' }); if (z.plate > 0) Z = z; }
@@ -2553,6 +2553,12 @@ describe('난이도(이지·노말·하드)', () => {
     assert.equal(restored.rules.difficulty, 'hard', '방장 이전 뒤에도 하드');
     const again = restored.internals.zombies.get(Z.id);
     assert.ok(near(again.plate / again.plateMax, seen.plate, 0.02), '갑옷 남은 비율을 잇는다');
+    // 갑옷이 1만 남아도 큰 한 방은 갑옷만 깨고 체력은 그대로다. 그다음 한 방부터 체력이 준다
+    Z.plate = 1;
+    d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'sr_heavy', part: 'head', dist: 5, kind: 'shot', count: 1, shotId: 7002 });
+    assert.deepEqual([Z.plate, Z.hp, Z.state !== 'dead'], [0, Z.maxHp, true], '넘친 피해는 버린다');
+    d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 5, kind: 'shot', count: 1, shotId: 7003 });
+    assert.ok(Z.hp < Z.maxHp, '갑옷이 깨진 뒤에는 체력이 준다');
   });
   test('노말 스냅샷에는 난이도·갑옷 칸이 없다(예전 모양 그대로)', () => {
     const { d } = makeFlat({ startStage: 4 });

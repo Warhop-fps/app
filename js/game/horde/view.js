@@ -319,6 +319,7 @@ export function createHordeView(o) {
   let wispCount = 0;
   const seenFx = new Set();
   const fxAnims = [];                // { kind, pos, r, at, color }
+  const shards = [];                 // 깨져 튀는 갑옷 조각 { x, y, z, vx, vy, vz, tl, yaw, sx, sz, w, h, d, hex, at, floor }
   const rendered = [];               // 이번 프레임에 그린 좀비(사격 판정용)
   let myHits = new Map();            // 좀비 번호 → 마지막 피격 시각(번쩍임)
   let downs = [], downAt = 0;        // 쓰러진 동료 { id, name, pos, progress, by } (마지막으로 받은 뷰, 나는 빼고)
@@ -381,6 +382,8 @@ export function createHordeView(o) {
       if (z.hpFrac < e.hp - 1e-3 || (z.plate || 0) < e.plate - 1e-3) e.flashAt = t;
       e.hp = z.hpFrac;
       e.plate = z.plate || 0;
+      // 갑옷(하드)이 깨졌다: 깃발이 막 꺼졌으면 조각이 튀는 효과(쓰러지며 꺼진 것은 빼고)
+      if ((e.lastF & ZF.plate) && !(f & ZF.plate) && !(f & ZF.dead)) armorBreak(e, z, t);
       e.lastF = f;
       e.hist.push({ t, pos: z.pos, yaw: z.yaw, f });
       if (e.hist.length > 6) e.hist.shift();
@@ -429,6 +432,56 @@ export function createHordeView(o) {
       case 'decoy': fxAnims.push({ kind: 'ring', pos: p, r: 2.2, at: performance.now(), dur: 600, color: 0x5ee8ff }); break;
       case 'decoyEnd': fxAnims.push({ kind: 'ring', pos: p, r: 1.8, at: performance.now(), dur: 500, color: 0x9ff4ff }); break;
       default: break;
+    }
+  }
+
+  /* ---------- 갑옷 깨짐(하드) ---------- */
+  const SHARD_MS = 1100;   // 조각이 보이는 시간
+  const SHARD_G = -14;     // 조각이 떨어지는 중력(m/s²)
+  const SH_M = new THREE.Matrix4(), SH_Q = new THREE.Quaternion(), SH_E = new THREE.Euler(), SH_P = new THREE.Vector3(), SH_S = new THREE.Vector3();
+  /** 갑옷이 깨지는 순간: 가슴판·등판·투구·챙과 작은 강철 조각이 사방으로 튀어 떨어지고, 쇳소리·불똥·강철빛 고리 */
+  function armorBreak(e, z, t) {
+    const s = e.s, p = z.pos, yaw = z.yaw;
+    const fx0 = -Math.sin(yaw), fz0 = -Math.cos(yaw);   // 좀비가 바라보는 쪽(모형의 앞 = -z)
+    const add = (fwd, up, vx, vy, vz, w, h, d, hex) => {
+      const y0 = p[1] + up * s;
+      const vY = vy + Math.random() * 1.5;
+      shards.push({
+        x: p[0] + fx0 * fwd * s, y: y0, z: p[2] + fz0 * fwd * s, vx: vx + (Math.random() - 0.5) * 2, vy: vY, vz: vz + (Math.random() - 0.5) * 2,
+        tl: (vY + Math.sqrt(vY * vY - 2 * SHARD_G * (y0 - p[1]))) / -SHARD_G,   // 바닥(발 높이)에 닿는 시각(s)
+        yaw, sx: (Math.random() - 0.5) * 16, sz: (Math.random() - 0.5) * 16, w: w * s, h: h * s, d: d * s, hex, at: t, floor: p[1]
+      });
+    };
+    add(0.18, 1.2, fx0 * 3.2, 3, fz0 * 3.2, 0.6, 0.56, 0.06, 0x8a96a3);     // 가슴판은 앞으로
+    add(-0.18, 1.2, -fx0 * 3.2, 3, -fz0 * 3.2, 0.6, 0.56, 0.06, 0x8a96a3);  // 등판은 뒤로
+    add(0, 1.81, 0, 5.5, 0, 0.37, 0.1, 0.37, 0xa7b2bd);                      // 투구는 위로
+    add(0.27, 1.77, fx0 * 2, 4, fz0 * 2, 0.37, 0.04, 0.08, 0xa7b2bd);         // 챙
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      add(0, 1.1 + Math.random() * 0.5, Math.cos(a) * 4, 2.5, Math.sin(a) * 4, 0.14, 0.1, 0.03, 0x9aa6b2);
+    }
+    const chest = [p[0], p[1] + 1.3 * s, p[2]];
+    if (fx && fx.impact) {
+      fx.impact(chest, [fx0, 0.4, fz0], 'steel', { decal: false });
+      fx.impact(chest, [-fx0, 0.4, -fz0], 'steel', { decal: false });
+    }
+    fxAnims.push({ kind: 'ring', pos: [p[0], p[1], p[2]], r: 1.8, at: t, dur: 420, color: 0xbfd6ff });
+    play('katana_hit', { pos: chest });
+  }
+  /** 튀는 갑옷 조각을 좀비 부위 풀(arm 상자)에 그린다. 바닥에 닿으면 멈추고 끝 0.25초 동안 줄어 사라진다 */
+  function drawShards(now) {
+    for (let i = shards.length - 1; i >= 0; i--) {
+      const a = shards[i];
+      const ms = now - a.at;
+      if (ms >= SHARD_MS) { shards.splice(i, 1); continue; }
+      if (ms < 0) continue;
+      const k = ms / 1000, kk = Math.min(k, a.tl);
+      const y = k < a.tl ? a.y + a.vy * k + 0.5 * SHARD_G * k * k : a.floor + 0.03;
+      const f = Math.min(1, (SHARD_MS - ms) / 250);
+      SH_P.set(a.x + a.vx * kk, y, a.z + a.vz * kk);
+      SH_Q.setFromEuler(SH_E.set(a.sx * kk, a.yaw, a.sz * kk, 'YXZ'));
+      SH_S.set((a.w / GEAR_UNIT.arm[0]) * f, (a.h / GEAR_UNIT.arm[1]) * f, (a.d / GEAR_UNIT.arm[2]) * f);
+      put('arm', SH_M.compose(SH_P, SH_Q, SH_S), C.setHex(a.hex));
     }
   }
 
@@ -956,6 +1009,7 @@ export function createHordeView(o) {
         }
       }
     }
+    drawShards(now);
     bossRings.end();
     for (const [k, m] of Object.entries(parts)) {
       m.count = Math.min(ni[k], m.instanceMatrix.count);
@@ -2052,6 +2106,7 @@ export function createHordeView(o) {
     for (const L of reviveLabels) L.sp.visible = false;
     barBg.count = barFg.count = 0;
     fxAnims.length = 0;
+    shards.length = 0;
     seenFx.clear();
     lastPushAt = 0;
     for (const m of Object.values(parts)) { m.count = 0; m.instanceMatrix.needsUpdate = true; }
