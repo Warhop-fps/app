@@ -155,7 +155,8 @@ export function hordeStatusList(o) {
  * @param {(id) => void} [o.onActorDown]
  * @param {(line) => void} [o.onFeed]     카드·보스 소식(채팅 줄)
  * @param {boolean} [o.solo]
- * @param {(delta) => void} [o.onCodex]   도감에 더할 것 { z|b|c: { [id]: 더할 수 } }(account.noteCodex). 몇 초마다 모아서, 판이 끝날 때와 닫을 때 한 번 더
+ * @param {(delta) => void} [o.onCodex]   도감에 더할 것 { z|b|c|u: { [id]: 더할 수 } }(account.noteCodex). 몇 초마다 모아서, 판이 끝날 때와 닫을 때 한 번 더
+ * @param {() => boolean} [o.hardUnlocked]   이 기기에 하드 난이도가 이미 열렸는지(사신을 잡았을 때 처음 열리는 것만 알린다)
  */
 export function createHordeClient(o) {
   const { world, ui } = o;
@@ -347,6 +348,13 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🏆', title: t('horde.c.bossDown', { name: bossName(ev) }), sub: ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '' });
         W('sound', 'boss_down');
         if (o.onFeed) o.onFeed(ev.by ? t('horde.c.bossFeedBy', { name: bossName(ev), by: nameOf(String(ev.by)) }) : t('horde.c.bossFeed', { name: bossName(ev) }));
+        // 노말 이상에서 최종 보스 사신을 잡으면(누가 잡았든 함께 있던 사람 모두) 이 기기에 하드 난이도가 열린다(도감 u.hard)
+        if (ev.boss === 'reaper' && last && last.difficulty !== 'easy' && typeof o.onCodex === 'function') {
+          const fresh = typeof o.hardUnlocked === 'function' && !o.hardUnlocked();
+          codexAdd('u', 'hard');
+          codexFlush(true);
+          if (fresh && H) H.callout(t('horde.c.hardUnlocked'));
+        }
         break;
       case 'card': {
         const c = cardById(ev.card);
@@ -786,7 +794,7 @@ export function createHordeClient(o) {
     const key = kind + ':' + id;
     if (!n && codexSeen.has(key)) return;
     codexSeen.add(key);
-    if (!codexDelta) codexDelta = { z: {}, b: {}, c: {} };
+    if (!codexDelta) codexDelta = { z: {}, b: {}, c: {}, u: {} };
     codexDelta[kind][id] = (codexDelta[kind][id] || 0) + n;
   }
   /** 스냅샷 하나: 맵 위의 좀비·보스, 나에게 온 증강 제안, 새로 고른 증강(내 카드 수가 는 만큼). 몇 초마다 모아 보낸다 */

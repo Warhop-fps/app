@@ -895,6 +895,8 @@ export function createAccount({
     get codex() { return codex.get(); },
     /** 판에서 만난 좀비·보스·증강과 잡은 수·고른 수를 더한다(horde/client.js). 바뀌면 'account:codex' */
     noteCodex(delta) { if (codex.note(delta)) emit('account:codex', {}); },
+    /** 좀비 물량 막기 하드 난이도가 열렸는지(노말 이상에서 최종 보스 사신을 잡으면 도감 u.hard로 남는다) */
+    get hordeHard() { return !!codex.get().u.hard; },
     resetLocal,
     syncFromRemote,
     flush: () => flush(),

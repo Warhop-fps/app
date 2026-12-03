@@ -2272,7 +2272,12 @@ describe('도감(account.codex)', () => {
     assert.deepEqual([account.codex.z.walker.n, account.codex.z.brute.n], [6, 1]);
     await new Promise((r) => setTimeout(r, SAVE_DEBOUNCE_MS + 50));
     assert.equal(server.count('fps_save_profile'), saves, '도감은 서버 프로필에 싣지 않는다');
+    // 하드 난이도 열림(u.hard)도 이 기기의 도감에 남고, 데이터 초기화로 다시 잠긴다
+    assert.equal(account.hordeHard, false);
+    account.noteCodex({ u: { hard: 0 } });
+    assert.equal(account.hordeHard, true);
     account.resetLocal();
-    assert.deepEqual(account.codex, { z: {}, b: {}, c: {} });
+    assert.deepEqual(account.codex, { z: {}, b: {}, c: {}, u: {} });
+    assert.equal(account.hordeHard, false);
   });
 });

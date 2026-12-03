@@ -206,6 +206,7 @@ export default {
   'room.ruleHostOnly': ['{desc} · 규칙은 방장만 바꿀 수 있어요.', '{desc} · Only the host can change rules.'],
   'room.killDescHost': ['먼저 {k}킬을 채우면 우승해요. {min}~{max}킬 중에서 고를 수 있어요.', 'First to {k} kills wins. Choose {min}–{max} kills.'],
   'room.killDesc': ['먼저 {k}킬을 채우면 우승해요 · 목표 킬은 방장만 바꿀 수 있어요.', 'First to {k} kills wins · Only the host can change the target.'],
+  'room.zdiffHostOnly': ['{desc} 난이도는 방장만 바꿀 수 있어요.', '{desc} Only the host can change the difficulty.'],
   'room.mapUnset': ['맵이 아직 정해지지 않았어요.', 'No map selected yet.'],
   'room.mapHostOnly': ['맵은 방장만 바꿀 수 있어요.', 'Only the host can change the map.'],
   'room.mapHostHint': ['방장: 카드를 눌러 맵을 바꿀 수 있어요.', 'Host: tap a card to change the map.'],
