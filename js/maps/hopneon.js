@@ -147,7 +147,7 @@ const route = [
 const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 const SIGN_EN = {
   '출발': 'START', '도착': 'FINISH', '체크포인트 1': 'CHECKPOINT 1', '체크포인트 2': 'CHECKPOINT 2', '체크포인트 3': 'CHECKPOINT 3', '체크포인트 4': 'CHECKPOINT 4',
-  '네온 옥상 점프 코스 · 어려움': 'NEON ROOFTOP HOP · HARD', '별빛 국수': 'STARLIGHT NOODLES', '24시 오락실': '24H ARCADE', '달무리 사진관': 'MOON HALO PHOTO',
+  '네온 옥상 점프 코스 | 어려움': 'NEON ROOFTOP HOP | HARD', '별빛 국수': 'STARLIGHT NOODLES', '24시 오락실': '24H ARCADE', '달무리 사진관': 'MOON HALO PHOTO',
   '새벽 세탁소': 'DAWN LAUNDRY', '옥상 정원 카페': 'ROOF GARDEN CAFE', '점프 발판': 'JUMP PAD', '끝까지 달려서 뛰기': 'Run to the very edge, then jump'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#0b1026', fg = '#ffffff') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
@@ -160,7 +160,7 @@ const decor = [
   { type: 'light', x: 17.3, y: 24.6, z: -11, color: '#ffc4e0', intensity: 1.3, dist: 15 },
   { type: 'light', x: 16.5, y: 23, z: 16.5, color: '#9fd8ff', intensity: 1.3, dist: 15 },
   { type: 'light', x: -19.5, y: 29.6, z: 15.5, color: '#ffc4e0', intensity: 1.4, dist: 16 },
-  sign(-35.75, 22, -12, '+x', 5.6, 0.9, '네온 옥상 점프 코스 · 어려움', '#0b1026', CYAN),
+  sign(-35.75, 22, -12, '+x', 5.6, 0.9, '네온 옥상 점프 코스 | 어려움', '#0b1026', CYAN),
   pipe([-35.75, 21.1, -14], [-35.75, 21.55, -14], 0.05), pipe([-35.75, 21.1, -10], [-35.75, 21.55, -10], 0.05),
   sign(-31, 20.55, -15.75, '+z', 2.2, 0.7, '출발', '#ffd21f', '#111418'),
   sign(-32.7, 21.6, -14.4, '+x', 2.2, 0.5, '끝까지 달려서 뛰기', '#18232d', '#e8f1f7'),
@@ -201,7 +201,7 @@ export default {
   name: '네온 옥상 점프 코스',
   nameEn: 'Neon Rooftop Hop',
   desc: '밤의 번화가 옥상을 건너는 어려운 점프 코스. 실외기와 간판 머리, 폭 0.7 m 배관을 밟고 30 m 높이까지 올라 전파탑 옥상에 닿는다.', descEn: 'A hard jump course across downtown rooftops at night: AC units, sign tops and 0.7 m pipes, climbing to 30 m and the radio mast roof.',
-  tag: '점프맵 · 어려움', tagEn: 'Jump Map · Hard',
+  tag: '점프맵 | 어려움', tagEn: 'Jump Map | Hard',
   size: { x: 80, z: 52 },
   rulesets: ['knife'],
   modes: ['jump'],

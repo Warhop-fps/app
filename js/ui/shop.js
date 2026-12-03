@@ -158,7 +158,7 @@ export function createShop(ctx) {
   const coinNote = h('p', { class: 'sk-nick-status sk-coin-note', role: 'status', hidden: true });
   const coinBox = h('section', { class: 'sk-av-box sk-steel sk-coin-box', 'aria-label': t('shop.coin.mine') },
     h('div', { class: 'sk-av-boxtext' },
-      h('h3', { class: 'sk-shop-name' }, t('shop.coin.mine') + ' · ', coinBalance, ' ', coinTest),
+      h('h3', { class: 'sk-shop-name' }, t('shop.coin.mine') + ': ', coinBalance, ' ', coinTest),
       coinDesc, coinNote));
   const ordersList = h('div', { class: 'sk-coin-orders' });
   const ordersBox = h('section', { class: 'sk-av-box sk-steel sk-coin-ordersbox', 'aria-label': t('shop.coin.orders') },
@@ -457,7 +457,7 @@ export function createShop(ctx) {
   const shopNote = h('p', { class: 'sk-av-closed', role: 'status', hidden: true });
   const avBox = h('section', { class: 'sk-av-box sk-steel', 'aria-label': t('shop.av.mine') },
     h('div', { class: 'sk-av-boxtext' },
-      h('h3', { class: 'sk-shop-name' }, t('shop.av.now') + ' · ', nowName),
+      h('h3', { class: 'sk-shop-name' }, t('shop.av.now') + ': ', nowName),
       h('p', { class: 'sk-lo-tagline', text: t('shop.av.tip') }),
       shopNote),
     h('div', { class: 'sk-seg sk-av-teams', role: 'radiogroup', 'aria-label': t('shop.av.teamColor') }, ...teamBtns.map((b) => b.el)));

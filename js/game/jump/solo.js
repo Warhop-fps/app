@@ -29,7 +29,7 @@ export function startJumpRun(o) {
   const offs = [];
   const run = createCourseRun(course);
   const hud = ui && ui.el ? createJumpHud({ root: ui.el }) : null;
-  const mapTitle = `${loc(info.data, 'name')} · ${t(`game.jump.diff.${course.difficulty}`)}`;
+  const mapTitle = `${loc(info.data, 'name')} | ${t(`game.jump.diff.${course.difficulty}`)}`;
   const touch = () => !!(ctx.input && ctx.input.touchMode);
   let disposed = false, paused = false;
   let bestMs = bestOf(course.mapId);

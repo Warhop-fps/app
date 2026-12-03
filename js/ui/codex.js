@@ -124,7 +124,7 @@ function bossDetail(e, rec) {
       row(t('codex.firstMet'), day(rec.at))),
     h('div', { class: 'sk-codex-traits' },
       h('b', { text: t('codex.skills') }),
-      h('p', { text: b.skills.map((s) => t(`horde.skill.${s.kind}`)).join(' · ') }),
+      h('p', { text: b.skills.map((s) => t(`horde.skill.${s.kind}`)).join(', ') }),
       traits.length ? h('ul', {}, traits.map((x) => h('li', { text: x }))) : null),
     h('p', { class: 'sk-set-hint', text: t('codex.statsNote') })
   ];
@@ -205,7 +205,7 @@ export function createCodexPanel() {
     const head = h('div', { class: 'sk-codex-dhead' }, h('span', { class: 'sk-codex-ico', text: rec.seen ? e.icon : '?' }), h('b', { text: rec.seen ? e.name : t('codex.unknown') }));
     if (!rec.seen) { detail.replaceChildren(head, h('p', { class: 'sk-set-hint', text: t(e.kind === 'c' ? 'codex.unknownPerk' : 'codex.unknownZombie') })); return; }
     const body = e.kind === 'z' ? zombieDetail(e, rec) : e.kind === 'b' ? bossDetail(e, rec) : perkDetail(e, codex);
-    if (e.kind === 'c') body.push(h('p', { class: 'sk-set-hint', text: `${t('codex.firstSeen')} · ${day(rec.at)}` }));
+    if (e.kind === 'c') body.push(h('p', { class: 'sk-set-hint', text: `${t('codex.firstSeen')}: ${day(rec.at)}` }));
     detail.replaceChildren(head, ...body.filter(Boolean));
   }
 

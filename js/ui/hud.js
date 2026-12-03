@@ -89,7 +89,7 @@ export function swapPromptSpec(swap, touch = false) {
     ? (touch ? tr('hud.swapPick') : tr('hud.swapPickClose'))
     : (touch ? tr('hud.swapTap') : tr('hud.swapKey'));
   const note = swap.note == null ? '' : String(swap.note).trim();
-  const sub = [name ? tr('hud.swapNow', { name }) : '', secs > 0 ? tr('hud.swapIn', { n: secs }) : '', note].filter(Boolean).join(' · ');
+  const sub = [name ? tr('hud.swapNow', { name }) : '', secs > 0 ? tr('hud.swapIn', { n: secs }) : '', note].filter(Boolean).join(' | ');
   return { key: touch || swap.open ? '' : actionKey('swap'), main, sub };
 }
 
@@ -632,11 +632,11 @@ export function createHud(ctx) {
       if (!g) continue;
       rows.push(h('div', { class: 'sk-inv-gun' + (g.active ? ' is-active' : '') },
         h('kbd', { text: String(g.key) }), h('span', { class: 'sk-inv-name', text: g.name }),
-        h('span', { class: 'sk-inv-att', text: g.att.length ? g.att.join(' · ') : tr('hud.invNoAtt') })));
+        h('span', { class: 'sk-inv-att', text: g.att.length ? g.att.join(', ') : tr('hud.invNoAtt') })));
     }
-    const ammo = (inv.ammo || []).map((a) => `${a.name} ${a.n}/${a.cap}`).join(' · ');
+    const ammo = (inv.ammo || []).map((a) => `${a.name} ${a.n}/${a.cap}`).join(' | ');
     if (ammo) rows.push(h('div', { class: 'sk-inv-row', text: ammo }));
-    const thr = (inv.throws || []).map((x) => `${x.name} ${x.n}`).join(' · ');
+    const thr = (inv.throws || []).map((x) => `${x.name} ${x.n}`).join(', ');
     rows.push(h('div', { class: 'sk-inv-row', text: tr('hud.invThrows', { n: inv.throwN, max: inv.throwCap, list: thr || '-' }) }));
     rows.push(h('div', { class: 'sk-inv-row', text: tr('hud.invMedkits', { n: inv.medkits, max: inv.medkitCap }) }));
     invEl.replaceChildren(...rows);
@@ -728,7 +728,7 @@ export function createHud(ctx) {
     setText(sides.owner.score, o);
     setText(sides.charterer.score, c);
     const rule = tr(bomb ? 'hud.ruleBomb' : 'hud.rule', { n: bestOf, target });
-    setText(tcSub, `${rule}${round ? ` · ${tr('hud.round', { n: round })}` : ''}`);
+    setText(tcSub, `${rule}${round ? ` | ${tr('hud.round', { n: round })}` : ''}`);
     const done = o >= target || c >= target;
     sides.owner.mp.hidden = done || o !== target - 1;
     sides.charterer.mp.hidden = done || c !== target - 1;
@@ -739,7 +739,7 @@ export function createHud(ctx) {
       tag.dataset.side = role;
       setText(tag, role ? SIDE_NAME[role] : '');
     }
-    top.setAttribute('aria-label', `${tr('hud.ariaTeamScore', { o, c, rule })}${attack ? ` · ${tr('hud.ariaAttack', { team: TEAMS[attack].name })}` : ''}`);
+    top.setAttribute('aria-label', `${tr('hud.ariaTeamScore', { o, c, rule })}${attack ? `, ${tr('hud.ariaAttack', { team: TEAMS[attack].name })}` : ''}`);
   }
 
   // score: { mode:'ffa', kills, rank, total, leaderName, leaderKills, target } · 배틀로얄은 + { royale: true, survivors } (남은 인원/전체)
@@ -850,7 +850,7 @@ export function createHud(ctx) {
       setText(rspQuickTxt, quick.text);
       rspQuick.classList.toggle('is-off', !quick.ok);
     }
-    respawnEl.setAttribute('aria-label', `${rspMain.textContent} · ${sec > 0 ? tr('hud.respawnIn', { n: sec }) : tr('hud.respawnSoonShort')}${quick ? ` · ${quick.key ? `${quick.key} ` : ''}${quick.text}` : ''}`);
+    respawnEl.setAttribute('aria-label', `${rspMain.textContent}, ${sec > 0 ? tr('hud.respawnIn', { n: sec }) : tr('hud.respawnSoonShort')}${quick ? `, ${quick.key ? `${quick.key} ` : ''}${quick.text}` : ''}`);
   }
 
   function applyProtect(v) {

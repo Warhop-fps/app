@@ -130,7 +130,7 @@ describe('ui/status.js', () => {
     assert.equal(statusTimeText(9950), '10');
     assert.equal(statusTimeText(4210), '4.3');
     assert.equal(statusTimeText(0), '0.0');
-    assert.equal(statusMeta({ leftMs: 4210, stacks: 5 }), '남은 시간 4.3초 · 5겹');
+    assert.equal(statusMeta({ leftMs: 4210, stacks: 5 }), '남은 시간 4.3초 | 5겹');
     assert.equal(statusMeta({ leftMs: null, stacks: 0 }), '');
   });
 });

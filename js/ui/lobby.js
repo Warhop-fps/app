@@ -63,8 +63,8 @@ export function ruleForMode(mode, ruleset) {
  */
 export function ruleBadge(ruleset, mode, killTarget) {
   if (modeKey(mode) === 'zombie') return MODE_NAME.zombie;
-  const base = `${loc(RULESETS[ruleForMode(mode, ruleset)], 'name')} · ${MODE_NAME[modeKey(mode)]}`;
-  return modeKey(mode) === 'ffa' && killTarget !== undefined ? `${base} · ${t('menu.kills', { n: normalizeKillTarget(killTarget) })}` : base;
+  const base = `${loc(RULESETS[ruleForMode(mode, ruleset)], 'name')} | ${MODE_NAME[modeKey(mode)]}`;
+  return modeKey(mode) === 'ffa' && killTarget !== undefined ? `${base} | ${t('menu.kills', { n: normalizeKillTarget(killTarget) })}` : base;
 }
 
 /** 맵 목록에서 이 규칙으로 고를 수 있는 맵만 남긴다. 하나도 없으면 그대로 둔다(고를 맵이 없어 막히지 않게) */
@@ -343,7 +343,7 @@ export function createLobby(ctx) {
       }),
       h('div', { class: 'sk-room-mapcell' },
         h('span', { class: 'sk-room-ico' }, mapIcon(r.mapId)),
-        h('span', { class: 'sk-room-map', text: m ? [loc(m, 'name'), loc(m, 'tag')].filter(Boolean).join(' · ') : t('menu.noMap') })),
+        h('span', { class: 'sk-room-map', text: m ? [loc(m, 'name'), loc(m, 'tag')].filter(Boolean).join(' | ') : t('menu.noMap') })),
       h('div', { class: 'sk-room-count', title: t('menu.countTitle', { n, max }) },
         h('b', { text: `${n}/${max}` }),
         h('span', { class: 'sk-meter' }, h('i', { style: { transform: `scaleX(${clamp(n / max, 0, 1)})` } }))),

@@ -160,6 +160,15 @@ const sec = (L, v) => tl(L, 'weapons.u.sec', { v: +v.toFixed(3) });
 const pct = (v) => `${Math.round(v * 100)}%`;
 const limbsText = (L, { hand, foot }) => (hand === foot ? tl(L, 'weapons.dmg.limbs', { n: hand }) : tl(L, 'weapons.dmg.handFoot', { hand, foot }));
 const row = (L, key, value) => ({ label: tl(L, key), value });
+// 부위 이름 나열: 한국어는 '머리와 몸', '몸과 다리'처럼 받침에 맞춰 잇고, 영어는 'Head and Body'
+const hasBatchim = (word) => { const c = String(word).charCodeAt(String(word).length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0; };
+const joinParts = (L, parts) => {
+  if (parts.length < 2) return parts.join('');
+  const head = parts.slice(0, -1), last = parts[parts.length - 1];
+  if (L) return `${head.join(', ')} and ${last}`;
+  const prev = head[head.length - 1];
+  return `${head.slice(0, -1).map((p) => `${p}, `).join('')}${prev}${hasBatchim(prev) ? '과' : '와'} ${last}`;
+};
 
 function rateRow(L, w) {
   switch (w.fire) {
@@ -187,13 +196,13 @@ function gunStats(L, w) {
   if (w.kind === 'sniper') {
     const one = ['head', 'body', 'legs'].filter((p) => d[p] >= PLAYER_HP).map((p) => tl(L, `weapons.part.${p}`));
     rows.push(row(L, 'weapons.stat.damage', base));
-    const kill = one.length === 3 ? tl(L, 'weapons.val.killRest') : one.length === 1 ? tl(L, 'weapons.val.killHeadOnly') : tl(L, 'weapons.val.killParts', { parts: one.join('·') });
-    rows.push(row(L, 'weapons.stat.halfShot', `${limbsText(L, d)} · ${kill}`));
+    const kill = one.length === 3 ? tl(L, 'weapons.val.killRest') : one.length === 1 ? tl(L, 'weapons.val.killHeadOnly') : tl(L, 'weapons.val.killParts', { parts: joinParts(L, one) });
+    rows.push(row(L, 'weapons.stat.halfShot', `${limbsText(L, d)} | ${kill}`));
     rows.push(row(L, 'weapons.stat.quickscope', tl(L, 'weapons.val.quickscope', { pct: pct(z.accurateAt), time: sec(L, z.accurateAt * z.inTime) })));
   } else if (w.pellets > 1) {
     rows.push(row(L, 'weapons.stat.damage', tl(L, 'weapons.val.pellets', { n: w.pellets, base, limbs: limbsText(L, d) })));
   } else {
-    rows.push(row(L, 'weapons.stat.damage', `${base} · ${limbsText(L, d)}`));
+    rows.push(row(L, 'weapons.stat.damage', `${base} | ${limbsText(L, d)}`));
   }
   rows.push(row(L, 'weapons.stat.falloff', f ? `${f.start}~${f.end} m → ${pct(f.min)}${w.headIgnoresFalloff ? tl(L, 'weapons.val.headExempt') : ''}` : tl(L, 'weapons.val.none')));
   if (z) rows.push(row(L, 'weapons.stat.zoom', tl(L, 'weapons.val.zoom', { zoom: zoomText(L, z), move: pct(z.moveMul) })));
@@ -206,7 +215,7 @@ function gunStats(L, w) {
 const meleeLabel = (L, m) => (L ? m.labelEn || m.label : m.label);
 
 function meleeStats(L, w) {
-  const one = (m) => ({ label: meleeLabel(L, m), value: `${m.damage} · ${sec(L, m.cooldown)} · ${m.range} m` });
+  const one = (m) => ({ label: meleeLabel(L, m), value: `${m.damage} | ${sec(L, m.cooldown)} | ${m.range} m` });
   return [one(w.melee.slash), one(w.melee.stab), row(L, 'weapons.stat.move', pct(w.moveMul))];
 }
 
@@ -240,7 +249,7 @@ const WEAPON_TABLE = {
     name: 'RX-4 돌격소총', nameEn: 'RX-4 Assault Rifle', short: 'RX-4', role: '돌격', roleEn: 'Assault',
     icon: '🔫', color: '#c0392b', sound: 'rifle', fxKind: 'rifle',
     tagline: '어디서든 믿고 쓰는 표준 소총.', taglineEn: 'The standard rifle you can trust anywhere.',
-    desc: '거리·연사·반동이 고르게 맞춰진 기본 라이플이다. 다른 라이플은 이 총을 기준으로 잰다.', descEn: 'A balanced rifle in range, fire rate and recoil. Every other rifle is measured against it.',
+    desc: '거리, 연사, 반동이 고르게 맞춰진 기본 라이플이다. 다른 라이플은 이 총을 기준으로 잰다.', descEn: 'A balanced rifle in range, fire rate and recoil. Every other rifle is measured against it.',
     recoilNote: '위로 솟다가 좌우로', recoilNoteEn: 'Climbs, then sways',
     bars: { power: 48, rate: 62, accuracy: 68, mobility: 72 },
 
@@ -300,7 +309,7 @@ const WEAPON_TABLE = {
     icon: '📏', color: '#35e0ff', sound: 'rifle', fxKind: 'rifle',
     tagline: '몸에는 약하고, 머리에는 정확하다.', taglineEn: 'Weak to the body, deadly to the head.',
     desc: '반동이 표준 소총의 40%이고 탄이 거의 퍼지지 않는다. 몸통 피해가 낮아 머리를 맞혀야 값을 한다.', descEn: 'Recoil is 40% of the standard rifle and shots barely spread. Body damage is low, so it pays off only on headshots.',
-    recoilNote: 'RX-4의 40% · 머리 전용', recoilNoteEn: '40% of RX-4 · headshot gun',
+    recoilNote: 'RX-4의 40% | 머리 전용', recoilNoteEn: '40% of RX-4 | headshot gun',
     bars: { power: 38, rate: 48, accuracy: 92, mobility: 72 },
 
     damage: { head: 120, body: 17, legs: 12, hand: 8, foot: 8 },
@@ -553,7 +562,7 @@ const WEAPON_TABLE = {
     name: 'MN-6 미니건', nameEn: 'MN-6 Minigun', short: 'MN-6', role: '제압', roleEn: 'Suppression',
     icon: '🌀', color: '#7a8f9e', sound: 'lmg', fxKind: 'rifle',
     tagline: '총열이 돌면, 탄이 멈추지 않는다.', taglineEn: 'Once the barrels spin, the lead never stops.',
-    desc: '회전하는 여섯 총열로 초당 20발을 쏟아붓는 중화기다. 탄창 200발에 예비도 200발이라 아껴 써야 하고, 들고 있으면 걸음이 아주 느리고 꺼내기·재장전이 길다.', descEn: 'A heavy weapon that pours out 20 rounds a second from six spinning barrels. 200 in the mag and 200 in reserve, so pace yourself; you move very slowly and draws and reloads are long.',
+    desc: '회전하는 여섯 총열로 초당 20발을 쏟아붓는 중화기다. 탄창 200발에 예비도 200발이라 아껴 써야 하고, 들고 있으면 걸음이 아주 느리고 꺼내기와 재장전이 길다.', descEn: 'A heavy weapon that pours out 20 rounds a second from six spinning barrels. 200 in the mag and 200 in reserve, so pace yourself; you move very slowly and draws and reloads are long.',
     recoilNote: '천천히 오르며 흔들린다', recoilNoteEn: 'Slow climb with sway',
     bars: { power: 62, rate: 94, accuracy: 36, mobility: 8 },
 
@@ -581,7 +590,7 @@ const WEAPON_TABLE = {
     name: 'SR-7 볼트', nameEn: 'SR-7 Bolt', short: 'SR-7', role: '저격', roleEn: 'Sniper',
     icon: '🎯', color: '#f2c230', sound: 'sniper', fxKind: 'sniper',
     tagline: '숨을 고르고, 한 방.', taglineEn: 'Breathe, then one shot.',
-    desc: '기본 저격총이다. 머리·몸은 1발 킬이고 다리는 85, 손끝이나 발에 맞으면 반샷이 된다.', descEn: 'The standard sniper rifle. One-shots to the head and body, 85 to the legs, and a limb shot on hands or feet.',
+    desc: '기본 저격총이다. 머리와 몸은 1발 킬이고 다리는 85, 손끝이나 발에 맞으면 반샷이 된다.', descEn: 'The standard sniper rifle. One-shots to the head and body, 85 to the legs, and a limb shot on hands or feet.',
     bars: { power: 92, rate: 12, accuracy: 95, mobility: 52 },
 
     damage: { head: 2000, body: 120, legs: 85, hand: 50, foot: 50 },
@@ -666,7 +675,7 @@ const WEAPON_TABLE = {
     name: 'H-50 타이탄', nameEn: 'H-50 Titan', short: 'H-50', role: '대물 저격', roleEn: 'Anti-Materiel',
     icon: '🗿', color: '#7a8799', sound: 'sniper', fxKind: 'sniper',
     tagline: '한 발이면 충분하지만, 다음 발은 멀다.', taglineEn: 'One shot is enough, but the next is far off.',
-    desc: '가장 무거운 5배 대물 저격총이다. 손·발에 맞아도 크게 깎이지만 빗나가면 다음 탄까지 오래 걸린다.', descEn: 'The heaviest 5x anti-materiel rifle. Even hands and feet take big damage, but a miss means a long wait for the next round.',
+    desc: '가장 무거운 5배 대물 저격총이다. 손이나 발에 맞아도 크게 깎이지만 빗나가면 다음 탄까지 오래 걸린다.', descEn: 'The heaviest 5x anti-materiel rifle. Even hands and feet take big damage, but a miss means a long wait for the next round.',
     bars: { power: 100, rate: 6, accuracy: 94, mobility: 30 },
 
     damage: { head: 3000, body: 200, legs: 150, hand: 70, foot: 70 },
@@ -938,8 +947,8 @@ const WEAPON_TABLE = {
     tagline: '핀을 뽑고, 던지고, 엄폐.', taglineEn: 'Pull the pin, throw, take cover.',
     desc: '좌클릭으로 멀리 던지고 우클릭으로 낮게 굴린다. 벽 뒤에 있으면 피해를 받지 않는다.', descEn: 'Left-click throws it far, right-click rolls it low. Standing behind a wall protects you from the blast.',
     stats: [
-      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 · 16 m/s', valueEn: 'Hold & release · 16 m/s' }, { label: '굴리기', labelEn: 'Roll', value: '우클릭', valueEn: 'Right-click' },
-      { label: '폭발', labelEn: 'Blast', value: '2.5초 · 반경 6 m · 최대 100', valueEn: '2.5s fuse · 6 m radius · 100 max' }, { label: '엄폐', labelEn: 'Cover', value: '가리면 피해 없음', valueEn: 'No damage behind cover' }, { label: '수량', labelEn: 'Count', value: '1개', valueEn: '1' },
+      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 | 16 m/s', valueEn: 'Hold & release | 16 m/s' }, { label: '굴리기', labelEn: 'Roll', value: '우클릭', valueEn: 'Right-click' },
+      { label: '폭발', labelEn: 'Blast', value: '2.5초 | 반경 6 m | 최대 100', valueEn: '2.5s fuse | 6 m radius | 100 max' }, { label: '엄폐', labelEn: 'Cover', value: '가리면 피해 없음', valueEn: 'No damage behind cover' }, { label: '수량', labelEn: 'Count', value: '1개', valueEn: '1' },
     ],
     bars: { power: 90, rate: 5, accuracy: 40, mobility: 85 },
 
@@ -1077,7 +1086,7 @@ const WEAPON_TABLE = {
     tagline: '휘어 날아가며 줄지어 선 좀비를 꿰뚫는다.', taglineEn: 'Curves through lines of zombies, piercing them all.',
     desc: '좀비 물량 막기의 투척 장비다. 비행 중 닿는 좀비마다 피해 700을 주고 관통한다. 지형에 박히면 10초 동안 그 자리에서 다시 주울 수 있다.', descEn: 'Horde throwing gear. Deals 700 damage to every zombie it hits in flight and passes through. If it sticks in terrain, you can pick it up there for 10s.',
     stats: [
-      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 · 24 m/s', valueEn: 'Hold & release · 24 m/s' }, { label: '낮게 던지기', labelEn: 'Low Throw', value: '우클릭', valueEn: 'Right-click' },
+      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 | 24 m/s', valueEn: 'Hold & release | 24 m/s' }, { label: '낮게 던지기', labelEn: 'Low Throw', value: '우클릭', valueEn: 'Right-click' },
       { label: '관통', labelEn: 'Pierce', value: '비행 중 좀비마다 피해 700', valueEn: '700 to each zombie in flight' }, { label: '회수', labelEn: 'Retrieve', value: '지형 충돌 뒤 10초', valueEn: '10s after it sticks' }, { label: '수량', labelEn: 'Count', value: '5개', valueEn: '5' },
     ],
     bars: { power: 70, rate: 40, accuracy: 50, mobility: 95 },
@@ -1103,7 +1112,7 @@ const WEAPON_TABLE = {
     name: 'MG-100 기관총', nameEn: 'MG-100 Machine Gun', short: 'MG-100', role: '제압', roleEn: 'Suppression',
     icon: '⛓️', color: '#a39a4f', sound: 'lmg', fxKind: 'rifle',
     tagline: '100발을 쏟아붓는 대신 발이 무겁다.', taglineEn: '100 rounds of fury, at the cost of speed.',
-    desc: '좀비 물량 막기에서만 쓰는 박스 탄창 기관총이다. 한 탄창 100발을 끊지 않고 쏟아붓지만, 들고 있으면 걸음이 느리고 꺼내기·재장전이 길며 반동이 크다. 다른 모드에서는 쓸 수 없다.', descEn: 'A Horde-only box-fed machine gun. Dumps a 100-round mag without stopping, but you move slowly, draws and reloads are long, and recoil is heavy. Not usable in other modes.',
+    desc: '좀비 물량 막기에서만 쓰는 박스 탄창 기관총이다. 한 탄창 100발을 끊지 않고 쏟아붓지만, 들고 있으면 걸음이 느리고 꺼내기와 재장전이 길며 반동이 크다. 다른 모드에서는 쓸 수 없다.', descEn: 'A Horde-only box-fed machine gun. Dumps a 100-round mag without stopping, but you move slowly, draws and reloads are long, and recoil is heavy. Not usable in other modes.',
     recoilNote: '솟은 뒤 좌우로 크게 흔들린다', recoilNoteEn: 'Climbs, then sways hard',
     bars: { power: 60, rate: 82, accuracy: 34, mobility: 12 },
 
@@ -1191,8 +1200,8 @@ const WEAPON_TABLE = {
     tagline: '두꺼운 연기 벽으로 길을 가린다.', taglineEn: 'Wall off a lane with thick smoke.',
     desc: '떨어진 자리에서 1.5초 뒤 반경 6 m 연기 구름이 14초 동안 피어오른다. 사람도 봇도 연기 너머를 볼 수 없다. 피해는 없다.', descEn: 'After 1.5s it spreads a 6 m smoke cloud that lasts 14s. Neither players nor bots can see through it. Deals no damage.',
     stats: [
-      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 · 16 m/s', valueEn: 'Hold & release · 16 m/s' }, { label: '굴리기', labelEn: 'Roll', value: '우클릭', valueEn: 'Right-click' },
-      { label: '연기', labelEn: 'Cloud', value: '1.5초 뒤 · 반경 6 m · 14초', valueEn: '1.5s fuse · 6 m radius · 14s' }, { label: '효과', labelEn: 'Effect', value: '시야 차단 · 피해 없음', valueEn: 'Blocks sight · no damage' }, { label: '수량', labelEn: 'Count', value: '1개', valueEn: '1' },
+      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 | 16 m/s', valueEn: 'Hold & release | 16 m/s' }, { label: '굴리기', labelEn: 'Roll', value: '우클릭', valueEn: 'Right-click' },
+      { label: '연기', labelEn: 'Cloud', value: '1.5초 뒤 | 반경 6 m | 14초', valueEn: '1.5s fuse | 6 m radius | 14s' }, { label: '효과', labelEn: 'Effect', value: '시야 차단 | 피해 없음', valueEn: 'Blocks sight | no damage' }, { label: '수량', labelEn: 'Count', value: '1개', valueEn: '1' },
     ],
     bars: { power: 5, rate: 5, accuracy: 40, mobility: 85 },
     damage: null, falloff: null,
@@ -1217,8 +1226,8 @@ const WEAPON_TABLE = {
     tagline: '터지는 쪽을 본 적은 잠시 아무것도 못 본다.', taglineEn: 'Anyone looking at the blast sees nothing for a moment.',
     desc: '1.6초 뒤 강한 빛과 소리로 터진다. 바라본 채 가까이 있으면 최대 3초 동안 화면이 하얗게 되고 귀가 울린다. 등을 돌리거나 멀면 짧아지고, 벽 뒤는 안전하다. 봇도 눈이 먼다.', descEn: 'Bursts with blinding light and sound after 1.6s. Up close and facing it, you are whited out with ringing ears for up to 3s. Turning away or distance shortens it, and walls block it. Bots are blinded too.',
     stats: [
-      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 · 16 m/s', valueEn: 'Hold & release · 16 m/s' }, { label: '굴리기', labelEn: 'Roll', value: '우클릭', valueEn: 'Right-click' },
-      { label: '섬광', labelEn: 'Flash', value: '1.6초 뒤 · 최대 3초 실명', valueEn: '1.6s fuse · up to 3s blind' }, { label: '피하기', labelEn: 'Avoid', value: '등 돌리기 · 거리 · 벽', valueEn: 'Look away · distance · walls' }, { label: '수량', labelEn: 'Count', value: '1개', valueEn: '1' },
+      { label: '투척', labelEn: 'Throw', value: '누르고 떼기 | 16 m/s', valueEn: 'Hold & release | 16 m/s' }, { label: '굴리기', labelEn: 'Roll', value: '우클릭', valueEn: 'Right-click' },
+      { label: '섬광', labelEn: 'Flash', value: '1.6초 뒤 | 최대 3초 실명', valueEn: '1.6s fuse | up to 3s blind' }, { label: '피하기', labelEn: 'Avoid', value: '등 돌리기, 거리, 벽', valueEn: 'Look away, distance, walls' }, { label: '수량', labelEn: 'Count', value: '1개', valueEn: '1' },
     ],
     bars: { power: 10, rate: 5, accuracy: 40, mobility: 85 },
     damage: null, falloff: null,

@@ -134,7 +134,7 @@ const route = [
 const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 const SIGN_EN = {
   '출발': 'START', '도착': 'FINISH', '체크포인트 1': 'CHECKPOINT 1', '체크포인트 2': 'CHECKPOINT 2', '체크포인트 3': 'CHECKPOINT 3',
-  '철골 점프 코스 · 보통': 'STEEL FRAME HOP · MEDIUM', '안전제일': 'SAFETY FIRST', '앞으로 + 점프 = 턱 오르기': 'Forward + Jump = Climb',
+  '철골 점프 코스 | 보통': 'STEEL FRAME HOP | MEDIUM', '안전제일': 'SAFETY FIRST', '앞으로 + 점프 = 턱 오르기': 'Forward + Jump = Climb',
   '점프 발판': 'JUMP PAD', '코어 옥상': 'Core Roof'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#0d2a45', fg = '#ffffff') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
@@ -147,7 +147,7 @@ const decor = [
   { type: 'light', x: 14.8, y: 11.4, z: -12.6, color: '#fff2d6', intensity: 1.0, dist: 12 },
   { type: 'light', x: -14.2, y: 15.6, z: -12.3, color: '#ffe2bd', intensity: 1.1, dist: 12 },
   { type: 'light', x: 0, y: 16, z: 0, color: '#ffd6e4', intensity: 1.3, dist: 14 },
-  sign(-16.75, L1 + 2.2, 10, '+x', 5, 0.9, '철골 점프 코스 · 보통'),
+  sign(-16.75, L1 + 2.2, 10, '+x', 5, 0.9, '철골 점프 코스 | 보통'),
   pipe([-16.75, L1 + 1.1, 8], [-16.75, L1 + 1.75, 8], 0.05, 'yellow'), pipe([-16.75, L1 + 1.1, 12], [-16.75, L1 + 1.75, 12], 0.05, 'yellow'),
   sign(-13, L1 + 0.55, 7.25, '+z', 2.2, 0.7, '출발', '#ffd21f', '#111418'),
   sign(16.75, 7.05, 10.2, '-x', 2.6, 0.7, '체크포인트 1', '#0f2233', CYAN),
@@ -184,7 +184,7 @@ export default {
   name: '철골 점프 코스',
   nameEn: 'Steel Frame Hop',
   desc: '짓고 있는 건물의 철골을 한 바퀴 돌아 오르는 보통 점프 코스. 좁은 보, 턱 오르기, 점프 발판을 거쳐 코어 옥상에 닿는다.', descEn: 'A medium jump course spiralling up a building under construction: narrow beams, a ledge climb and a jump pad up to the core roof.',
-  tag: '점프맵 · 보통', tagEn: 'Jump Map · Medium',
+  tag: '점프맵 | 보통', tagEn: 'Jump Map | Medium',
   size: { x: 44, z: 42 },
   rulesets: ['knife'],
   modes: ['jump'],

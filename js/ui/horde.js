@@ -15,7 +15,7 @@ const PHASE_TEXT = Object.freeze({
     p.bosses && p.bosses.length ? t('horde.hud.bosses', { n: p.bosses.length }) : '',
     t('horde.hud.left', { n: p.left }),
     p.pickedText ? t('horde.hud.pickingWho', { names: p.pickedText }) : ''
-  ].filter(Boolean).join(' · '),
+  ].filter(Boolean).join(' | '),
   cards: (p) => t(p.pickWhy === 'chest' ? 'horde.hud.cardsChest' : 'horde.hud.cardsLevel'),
   break: (p) => t('horde.hud.break', { secs: p.time }),
   over: () => t('horde.hud.over')
@@ -89,7 +89,7 @@ export function createHordeHud(ctx) {
       const rev = reviveOf(x);
       const r = rev != null ? rev : clamp(num(x.hp, 0) / Math.max(1, num(x.maxHp, 100)), 0, 1);
       return h('li', { class: 'sk-hz-mate' + (x.me ? ' is-me' : '') + (x.alive ? '' : ' is-down') + (rev != null ? ' is-reviving' : '') },
-        h('span', { class: 'sk-hz-mname', text: `${x.alive ? '' : '💀 '}${x.me ? t('horde.hud.meName', { name: x.name }) : x.name}${x.picking ? ` · ${t('horde.hud.picking')} 🛡` : x.invuln ? ' 🛡' : ''}` }),
+        h('span', { class: 'sk-hz-mname', text: `${x.alive ? '' : '💀 '}${x.me ? t('horde.hud.meName', { name: x.name }) : x.name}${x.picking ? ` | ${t('horde.hud.picking')} 🛡` : x.invuln ? ' 🛡' : ''}` }),
         h('span', { class: 'sk-hz-mbar' }, h('i', { style: { transform: `scaleX(${r.toFixed(3)})` } }), x.shield > 0 ? h('b', { class: 'sk-hz-shield', style: { width: `${clamp(x.shield / Math.max(1, num(x.maxHp, 100)), 0, 1) * 100}%` } }) : null),
         h('span', { class: 'sk-hz-mhp', text: x.alive ? String(Math.max(0, Math.round(num(x.hp, 0)))) : downText(x) }));
     }));

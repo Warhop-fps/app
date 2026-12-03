@@ -34,7 +34,7 @@ export default {
     let s = await page.eval(state);
     t.check(!s.list, '라운드가 시작될 때 무기 선택 화면이 저절로 뜨지 않는다', s);
     t.check(s.prompt && /N 키를 눌러 무기 교체!/.test(s.promptText), '"N 키를 눌러 무기 교체!" 안내가 뜬다(키 이름은 키 배치를 따른다)', s);
-    t.check(/지금 .+ · \d+초 뒤 시작/.test(s.promptText), '지금 든 무기와 남은 시간을 보여 준다', s.promptText);
+    t.check(/지금 .+ \| \d+초 뒤 시작/.test(s.promptText), '지금 든 무기와 남은 시간을 보여 준다', s.promptText);
     const first = s.held;
     await lockPointer(page);
     await waitTicks(page, 3);

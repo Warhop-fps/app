@@ -415,7 +415,7 @@ export default {
     });
     await page.press('KeyE');
     const quick = await page.waitFor('__qa.world.localAlive', 2500, { intervalMs: 50, label: '즉시 부활' }).then(() => true, () => false);
-    t.check(/E\s*즉시 부활 · 5 P/.test(dead.quick), '부활 패널에 E 즉시 부활 · 5 P', dead);
+    t.check(/E\s*즉시 부활 \| 5 P/.test(dead.quick), '부활 패널에 E 즉시 부활 · 5 P', dead);
     t.check(quick, 'E를 누르면 나온다', dead);
     const pointsBefore = dead.points;
     t.check((await page.eval('__qa.ctx.account.profile.points')) === pointsBefore - 5, '즉시 부활에 5 P를 낸다', { pointsBefore, now: await page.eval('__qa.ctx.account.profile.points') });

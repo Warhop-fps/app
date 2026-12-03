@@ -56,8 +56,8 @@ const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 
 /* ---------------- 폭파 구역 ---------------- */
 
-const SITE_A = { id: 'A', name: 'A 구역 · 수하물 하역장', nameEn: 'Site A · Baggage Dock', x: 11.2, y: 0, z: -18.4, w: 9, h: 3, d: 9 };
-const SITE_B = { id: 'B', name: 'B 구역 · 배차 관제소', nameEn: 'Site B · Dispatch Yard', x: 11.2, y: 0, z: 18.4, w: 9, h: 3, d: 9 };
+const SITE_A = { id: 'A', name: 'A 구역: 수하물 하역장', nameEn: 'Site A: Baggage Dock', x: 11.2, y: 0, z: -18.4, w: 9, h: 3, d: 9 };
+const SITE_B = { id: 'B', name: 'B 구역: 배차 관제소', nameEn: 'Site B: Dispatch Yard', x: 11.2, y: 0, z: 18.4, w: 9, h: 3, d: 9 };
 
 /* ---------------- 도형 도우미 ---------------- */
 
@@ -431,7 +431,7 @@ const SIGN_EN = {
   '대합실': 'Waiting Hall',
   '매표소': 'Tickets',
   '매점': 'Snack Bar',
-  '개찰구 · A 구역': 'Ticket Gate · Site A',
+  '개찰구 | A 구역': 'Ticket Gate | Site A',
   '수하물 하역장': 'Baggage Dock',
   '정비동': 'Maintenance Bay',
   '주유소\n경유 1,540': 'Fuel\nDiesel 1,540',
@@ -439,12 +439,12 @@ const SIGN_EN = {
   '기사 휴게실': "Drivers' Lounge",
   '구내식당': 'Canteen',
   '하차장': 'Arrivals',
-  '← 대합실 · A 구역': '← Waiting Hall · Site A',
-  '승차장 · 가운데': 'Bus Apron · Mid',
-  '정비동 · B 구역 →': 'Maintenance Bay · Site B →',
-  '대합실 · A 구역 →': 'Waiting Hall · Site A →',
-  '← 정비동 · B 구역': '← Maintenance Bay · Site B',
-  '승차장 2번 홈': 'Apron · Bay 2',
+  '← 대합실 | A 구역': '← Waiting Hall | Site A',
+  '승차장 | 가운데': 'Bus Apron | Mid',
+  '정비동 | B 구역 →': 'Maintenance Bay | Site B →',
+  '대합실 | A 구역 →': 'Waiting Hall | Site A →',
+  '← 정비동 | B 구역': '← Maintenance Bay | Site B',
+  '승차장 2번 홈': 'Apron | Bay 2',
   '승차장': 'Bus Apron',
   '출차 게이트': 'Exit Gate',
   '← A 구역': '← Site A',
@@ -455,14 +455,14 @@ const SIGN_EN = {
   '2 대전': '2 Daejeon',
   '3 부산': '3 Busan',
   '4 강릉': '4 Gangneung',
-  '출발 안내\n19:40 서울 1번 홈 · 19:55 대전 2번 홈\n20:10 부산 3번 홈 · 20:30 강릉 4번 홈': 'Departures\n19:40 Seoul Bay 1 · 19:55 Daejeon Bay 2\n20:10 Busan Bay 3 · 20:30 Gangneung Bay 4',
-  '수하물 전산 A\n보관 37 · 미수령 4': 'Baggage Terminal A\nStored 37 · Unclaimed 4',
+  '출발 안내\n19:40 서울 1번 홈 | 19:55 대전 2번 홈\n20:10 부산 3번 홈 | 20:30 강릉 4번 홈': 'Departures\n19:40 Seoul Bay 1 | 19:55 Daejeon Bay 2\n20:10 Busan Bay 3 | 20:30 Gangneung Bay 4',
+  '수하물 전산 A\n보관 37 | 미수령 4': 'Baggage Terminal A\nStored 37 | Unclaimed 4',
   '보관함 A-1': 'Lockers A-1',
-  '보관함 A-2 · 잠김': 'Lockers A-2 · Locked',
+  '보관함 A-2 | 잠김': 'Lockers A-2 | Locked',
   '배차 관제 B\n막차 23:10': 'Dispatch Console B\nLast Bus 23:10',
   '무전 중계 B-1': 'Radio Relay B-1',
-  '무전 중계 B-2 · 수신': 'Radio Relay B-2 · RX',
-  '시외버스 터미널 운행 상황실\nA 수하물 하역장 · B 배차 관제소': 'Bus Terminal Operations Room\nA Baggage Dock · B Dispatch'
+  '무전 중계 B-2 | 수신': 'Radio Relay B-2 | RX',
+  '시외버스 터미널 운행 상황실\nA 수하물 하역장 | B 배차 관제소': 'Bus Terminal Operations Room\nA Baggage Dock | B Dispatch'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#18232d', fg = '#e8f1f7') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
 /** 구역 글자판: 노랑 바탕에 검은 글자. 다가오는 길에서 멀리서도 읽힌다 */
@@ -533,12 +533,12 @@ const siteSigns = [
 
 const wayfinding = [
   // 스폰 앞 가림벽: 왼쪽이 북쪽이다
-  sign(-36.25, 2.3, -2.9, '-x', 2.7, 0.6, '← 대합실 · A 구역'),
-  sign(-36.25, 2.3, 0, '-x', 2.7, 0.6, '승차장 · 가운데'),
-  sign(-36.25, 2.3, 2.9, '-x', 2.7, 0.6, '정비동 · B 구역 →'),
+  sign(-36.25, 2.3, -2.9, '-x', 2.7, 0.6, '← 대합실 | A 구역'),
+  sign(-36.25, 2.3, 0, '-x', 2.7, 0.6, '승차장 | 가운데'),
+  sign(-36.25, 2.3, 2.9, '-x', 2.7, 0.6, '정비동 | B 구역 →'),
   // 서쪽 광장: 상가동 벽
-  signA(-32.95, 2.7, -16.6, '+x', 3.2, 0.62, '대합실 · A 구역 →'),
-  signB(-32.95, 2.7, 16.6, '+x', 3.2, 0.62, '← 정비동 · B 구역'),
+  signA(-32.95, 2.7, -16.6, '+x', 3.2, 0.62, '대합실 | A 구역 →'),
+  signB(-32.95, 2.7, 16.6, '+x', 3.2, 0.62, '← 정비동 | B 구역'),
   // 길끼리 잇는 문 위
   sign(-8, 3.8, -9.45, '-z', 2.6, 0.55, '승차장 2번 홈'),
   sign(-8, 3.8, 9.45, '+z', 2.2, 0.55, '승차장'),
@@ -559,7 +559,7 @@ const names = [
   sign(-26.05, 3.85, -17, '-x', 2.6, 0.6, '대합실'),
   lit(-15, 2.7, -25.45, '+z', 3.6, 0.48, '매표소'),
   sign(-16.6, 2.2, -17.25, '-x', 2.2, 0.6, '매점', '#b3261e', '#ffffff'),
-  signA(-3.2, 3.4, -17.5, '-x', 3.6, 0.7, '개찰구 · A 구역'),
+  signA(-3.2, 3.4, -17.5, '-x', 3.6, 0.7, '개찰구 | A 구역'),
   lit(11, 3.7, -27.55, '+z', 4.2, 0.7, '수하물 하역장'),
   lit(-13.05, 4.35, 17, '-x', 3.2, 0.8, '정비동'),
   sign(-25.65, 3.05, 10.7, '-x', 1.3, 2, '주유소\n경유 1,540', '#b3261e', '#ffffff'),
@@ -571,17 +571,17 @@ const names = [
 
 const screens = [
   // 대합실 출발 안내 전광판(매표소 위 벽)
-  sign(-15, 4.1, -27.55, '+z', 8, 1.5, '출발 안내\n19:40 서울 1번 홈 · 19:55 대전 2번 홈\n20:10 부산 3번 홈 · 20:30 강릉 4번 홈', '#06141c', '#ffd166'),
+  sign(-15, 4.1, -27.55, '+z', 8, 1.5, '출발 안내\n19:40 서울 1번 홈 | 19:55 대전 2번 홈\n20:10 부산 3번 홈 | 20:30 강릉 4번 홈', '#06141c', '#ffd166'),
   // A: 수하물 전산 단말, 보관함
-  screen(11.1, 1.6, -25.44, '+z', '수하물 전산 A\n보관 37 · 미수령 4', 1.7, 0.75),
+  screen(11.1, 1.6, -25.44, '+z', '수하물 전산 A\n보관 37 | 미수령 4', 1.7, 0.75),
   screen(11.4, 1.7, -16.55, '+z', '보관함 A-1', 1.5, 0.42),
-  screen(13.75, 1.7, -22.4, '-x', '보관함 A-2 · 잠김', 1.6, 0.42, AMBER),
+  screen(13.75, 1.7, -22.4, '-x', '보관함 A-2 | 잠김', 1.6, 0.42, AMBER),
   // B: 배차 관제 탁자, 무전 중계함
   screen(14.8, 1.55, 23.34, '-z', '배차 관제 B\n막차 23:10', 1.7, 0.75, '#ff8fb8'),
   screen(11.4, 1.7, 16.55, '-z', '무전 중계 B-1', 1.5, 0.42, '#ff8fb8'),
-  screen(7.9, 1.7, 24.55, '-z', '무전 중계 B-2 · 수신', 1.7, 0.42, '#ff8fb8'),
+  screen(7.9, 1.7, 24.55, '-z', '무전 중계 B-2 | 수신', 1.7, 0.42, '#ff8fb8'),
   // 기사 휴게실 현황판
-  sign(41.55, 2.8, 0, '-x', 6, 1.9, '시외버스 터미널 운행 상황실\nA 수하물 하역장 · B 배차 관제소', '#06141c', '#9fe8ff')
+  sign(41.55, 2.8, 0, '-x', 6, 1.9, '시외버스 터미널 운행 상황실\nA 수하물 하역장 | B 배차 관제소', '#06141c', '#9fe8ff')
 ];
 
 const decorList = [
@@ -692,7 +692,7 @@ export default {
   id: 'terminal',
   name: '시외버스 터미널',
   nameEn: 'Bus Terminal',
-  desc: '해 질 녘 시외버스 터미널에서 대합실·승차장·정비동 세 갈래 길로 수하물 하역장(A)과 배차 관제소(B)를 놓고 싸우는 폭파 미션 맵.', descEn: 'Bomb defusal at dusk in an intercity bus terminal — three lanes through the waiting hall, the bus apron and the maintenance bay, fighting over the baggage dock (A) and the dispatch yard (B).',
+  desc: '해 질 녘 시외버스 터미널에서 대합실, 승차장, 정비동 세 갈래 길로 수하물 하역장(A)과 배차 관제소(B)를 놓고 싸우는 폭파 미션 맵.', descEn: 'Bomb defusal at dusk in an intercity bus terminal — three lanes through the waiting hall, the bus apron and the maintenance bay, fighting over the baggage dock (A) and the dispatch yard (B).',
   tag: '폭파 미션', tagEn: 'Bomb Defusal',
   size: { x: 84, z: 56 },
   rulesets: ['classic'],
@@ -708,9 +708,9 @@ export default {
   },
   // 세 갈래 길의 길목(양 진영이 처음 마주치는 자리). 엔진은 읽지 않고 tools/lane-timing.mjs와 시험이 도착 시간을 잴 때 쓴다
   lanes: [
-    { id: 'a', name: 'A 길 · 개찰구 로비', nameEn: 'A Lane · Gate Lobby', choke: { x: 0, z: -14.4 } },
-    { id: 'mid', name: '가운데 · 승차장 주행로', nameEn: 'Mid · Bus Apron', choke: { x: 0, z: 1.8 } },
-    { id: 'b', name: 'B 길 · 정비동 버스 동쪽', nameEn: 'B Lane · Past the Lifted Bus', choke: { x: -0.6, z: 15.2 } }
+    { id: 'a', name: 'A 길: 개찰구 로비', nameEn: 'A Lane: Gate Lobby', choke: { x: 0, z: -14.4 } },
+    { id: 'mid', name: '가운데: 승차장 주행로', nameEn: 'Mid: Bus Apron', choke: { x: 0, z: 1.8 } },
+    { id: 'b', name: 'B 길: 정비동 버스 동쪽', nameEn: 'B Lane: Past the Lifted Bus', choke: { x: -0.6, z: 15.2 } }
   ],
   spawns: {
     owner: attack.map((p) => ({ ...p })),

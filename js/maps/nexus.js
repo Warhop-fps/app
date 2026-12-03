@@ -424,8 +424,8 @@ const decorCenter = [
   tube([0, CORE + 3.3, 6], [7, CORE + 3.3, 6]),
   tube([-6.98, CORE + 3.3, -6], [-6.98, CORE + 3.3, 6]),
   tube([6.98, CORE + 3.3, -6], [6.98, CORE + 3.3, 6]),
-  { type: 'sign', x: 0, y: CORE + 2.4, z: -5.97, rotY: 0, w: 3.4, h: 0.8, text: 'CORE · 코어', textEn: 'CORE', bg: '#10203a', fg: '#d9c8ff' },
-  { type: 'sign', x: 0, y: CORE + 2.4, z: 5.97, rotY: Math.PI, w: 3.4, h: 0.8, text: 'CORE · 코어', textEn: 'CORE', bg: '#10203a', fg: '#d9c8ff' }
+  { type: 'sign', x: 0, y: CORE + 2.4, z: -5.97, rotY: 0, w: 3.4, h: 0.8, text: 'CORE | 코어', textEn: 'CORE', bg: '#10203a', fg: '#d9c8ff' },
+  { type: 'sign', x: 0, y: CORE + 2.4, z: 5.97, rotY: Math.PI, w: 3.4, h: 0.8, text: 'CORE | 코어', textEn: 'CORE', bg: '#10203a', fg: '#d9c8ff' }
 ];
 
 const TEAM_LOOK = {

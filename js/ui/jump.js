@@ -75,7 +75,7 @@ export function createJumpHud({ root }) {
     else if (!r.newBest) parts.push(t('game.jump.best', { time: fmtRunTime(r.bestMs) }));
     parts.push(t('game.jump.falls', { n: Math.max(0, r.falls | 0) }));
     if (r.parMs > 0) parts.push(r.timeMs <= r.parMs ? t('game.jump.parBeat', { time: fmtRunTime(r.parMs) }) : t('game.jump.par', { time: fmtRunTime(r.parMs) }));
-    setText(doneSub, parts.join(' · '));
+    setText(doneSub, parts.join(' | '));
     setText(doneKeys, r.touch ? t('game.jump.againTouch') : t('game.jump.againKeys'));
   }
 

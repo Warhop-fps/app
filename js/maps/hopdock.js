@@ -123,7 +123,7 @@ const route = [
 const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 const SIGN_EN = {
   '출발': 'START', '도착': 'FINISH', '체크포인트 1': 'CHECKPOINT 1', '체크포인트 2': 'CHECKPOINT 2', '체크포인트 3': 'CHECKPOINT 3',
-  '부두 점프 코스 · 쉬움': 'DOCKSIDE HOP · EASY', '물에 빠지면 체크포인트로': 'Fall in and you are back at the checkpoint', '거더 위로': 'Along the girder'
+  '부두 점프 코스 | 쉬움': 'DOCKSIDE HOP | EASY', '물에 빠지면 체크포인트로': 'Fall in and you are back at the checkpoint', '거더 위로': 'Along the girder'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#0d2a45', fg = '#ffffff') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
 const pipe = (from, to, r = 0.05, mat = 'metal_dark') => ({ type: 'pipe', from, to, r, mat });
@@ -135,7 +135,7 @@ const decor = [
   { type: 'light', x: 18.6, y: 6.4, z: -10, color: '#fff0d8', intensity: 1.2, dist: 16 },
   { type: 'light', x: 2, y: 5.4, z: 11.3, color: '#d8f2ff', intensity: 1.0, dist: 12 },
   { type: 'light', x: -19.5, y: 6.2, z: 11.2, color: '#ffd6e4', intensity: 1.3, dist: 14 },
-  sign(-35.95, 4.3, 0, '+x', 5.4, 0.9, '부두 점프 코스 · 쉬움'),
+  sign(-35.95, 4.3, 0, '+x', 5.4, 0.9, '부두 점프 코스 | 쉬움'),
   sign(-35.95, 3.2, 0, '+x', 5.4, 0.6, '물에 빠지면 체크포인트로', '#18232d', '#e8f1f7'),
   sign(-30.5, 2.6, -3.95, '+z', 2.2, 0.7, '출발', '#ffd21f', '#111418'),
   sign(-14.35, 2.2, -0.8, '+x', 1.1, 0.45, '체크포인트 1', '#0f2233', CYAN),
@@ -177,7 +177,7 @@ export default {
   name: '부두 점프 코스',
   nameEn: 'Dockside Hop',
   desc: '해 질 녘 부두의 말뚝, 바지선, 떠 있는 컨테이너와 크레인 거더를 밟고 한 바퀴 돌아 창고 지붕에 닿는 쉬운 점프 코스.', descEn: 'An easy jump course at a sunset dock: hop piles, a barge, floating containers and a crane girder around to the warehouse roof.',
-  tag: '점프맵 · 쉬움', tagEn: 'Jump Map · Easy',
+  tag: '점프맵 | 쉬움', tagEn: 'Jump Map | Easy',
   size: { x: 84, z: 44 },
   rulesets: ['knife'],
   modes: ['jump'],

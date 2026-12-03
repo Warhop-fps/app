@@ -307,7 +307,7 @@ export default {
     let s = await page.eval(HUD);
     t.check(s.hz && !s.top, '좀비 HUD 띠가 뜨고 팀 점수 줄은 숨는다', s);
     t.check(s.alive, '내가 블루 진영 스폰에 나온다', s);
-    t.check(/작전 준비 · \d+초 뒤 1스테이지 · 무기는 지금만 고를 수 있어요/.test(s.line) && s.stage === '1' && !s.time, '준비 HUD: 남은 준비 시간 · 무기는 지금만', s);
+    t.check(/작전 준비: \d+초 뒤 1스테이지\. 무기는 지금만 고를 수 있어요/.test(s.line) && s.stage === '1' && !s.time, '준비 HUD: 남은 준비 시간 · 무기는 지금만', s);
     t.check(/무기 교체/.test(s.swap) && /시작 전에만/.test(s.swap), '준비 시간에는 N 무기 교체 안내가 뜬다', s.swap);
     t.check(/Lv 1/.test(s.lv) && /^0 \/ 10$/.test(s.xp), '팀 레벨 1 · 경험치 0 / 10', s);
     const ammo = await page.eval(`__qa.arsenal.getAmmo(__qa.arsenal.getLoadout().primary)`);
@@ -557,7 +557,7 @@ export default {
     const tu1 = await page.eval(`({ ids: [...__qa.run.director.internals.zombies.values()].filter((Z) => Z.state !== 'dead').map((Z) => Z.id), left: __qa.run.director.internals.S.stageEnd - __qa.run.director.internals.S.clock })`);
     t.check(tu0.ids.length >= 2 && tu0.ids.every((id) => tu1.ids.includes(id)), '살아 있던 좀비는 그대로 남아 다음 스테이지와 이어진다', { before: tu0.ids, after: tu1.ids });
     t.check(tu1.left > HORDE.stageMs - 2000, '새 스테이지 시간은 다시 40초', tu1.left);
-    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /시간 끝 · 남은 좀비 \\d+마리와 다음 스테이지/.test(e.textContent))`, 3000, { label: '시간 끝 알림' }).then(
+    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /시간 끝: 남은 좀비 \\d+마리와 다음 스테이지/.test(e.textContent))`, 3000, { label: '시간 끝 알림' }).then(
       () => t.check(true, '시간 끝 알림(남은 좀비와 다음 스테이지)'), async (err) => t.check(false, '시간 끝 알림(남은 좀비와 다음 스테이지)', { err: err.message, callouts: await callouts(page) }));
     s = await page.eval(HUD);
     t.check(s.stage === String(tu0.stage + 1), 'HUD 스테이지 번호가 오른다', s);
@@ -762,7 +762,7 @@ export default {
     // 탄창 보급품은 가진 총의 탄창과 예비 탄을 모두 최대까지 채운다(horde/client.js onLoot → arsenal.refillAmmo)
     t.check(mag.ammo.mag === mag.ammo.magSize && mag.ammo.reserve === mag.ammo.reserveMax && mag.ammo.reserveMax > 20, '닿은 탄창을 주우면 든 총의 탄창과 예비 탄이 최대까지 찬다', mag.ammo);
     t.check(mag.nade.mag === mag.nade.magSize && mag.nade.magSize >= 3, '탄창을 주우면 수류탄도 최대까지 채운다(0 → 최대)', mag.nade);
-    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /모든 총 탄 가득 · 💣 투척 장비 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
+    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /모든 총 탄 가득, 💣 투척 장비 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
       () => t.check(true, '알림: 모든 총 탄 가득 · 투척 장비 가득'), async (err) => t.check(false, '알림: 모든 총 탄 가득 · 투척 장비 가득', { err: err.message, callouts: await callouts(page) }));
     t.check(mag.far && mag.drawn.includes('mag'), '닿지 않은 보급품은 그대로 바닥에 그려진다', mag);
     await t.shot('loot');
@@ -810,7 +810,7 @@ export default {
     const bonus = cl1.xpTotal - cl0.xpTotal - killed;
     t.check(bonus >= 15 && bonus <= HORDE.stageMs / HORDE.timeXpMs, '남은 시간 2초당 경험치 1(처치 경험치 따로)', { bonus, killed });
     await page.eval(`(() => { const S = __qa.run.director.internals.S; S.level = ${cl0.level}; S.xp = ${cl0.xp}; return true; })()`);   // 시험용 레벨을 되돌린다
-    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /스테이지 클리어! · 남은 시간 경험치 \\+\\d+ · 체력 25% 회복/.test(e.textContent))`, 3000, { label: '클리어 알림' }).then(
+    await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /스테이지 클리어! 남은 시간 경험치 \\+\\d+, 체력 25% 회복/.test(e.textContent))`, 3000, { label: '클리어 알림' }).then(
       () => t.check(true, '클리어 알림(남은 시간 경험치 · 체력 25% 회복)'), async (err) => t.check(false, '클리어 알림(남은 시간 경험치 · 체력 25% 회복)', { err: err.message, callouts: await callouts(page) }));
     await t.shot('stage-clear');
     t.errorsOk('스테이지 클리어');
@@ -850,7 +850,7 @@ export default {
         () => t.check(true, '보물 상자를 주우면 증강 고르기가 뜬다'), (err) => t.check(false, '보물 상자를 주우면 증강 고르기가 뜬다', err.message));
       const ch = await page.eval(`({ ...${CARD_STATE}, phase: __qa.run.director.phase, loot: __qa.run.director.internals.loot.has(${bd.chest.id}), callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent) })`);
       t.check(/보물 상자/.test(ch.title) && ch.cards.length >= 3 && (ch.tiers[0] === 'epic' || ch.tiers[0] === 'legend'), '보물 상자 제안: 첫 장은 영웅 이상', ch);
-      t.check(!ch.loot && ch.phase === 'cards' && ch.callouts.some((x) => /보물 상자! · 증강 하나를 고르세요/.test(x)), '주운 상자는 바닥에서 사라지고 알림이 뜬다(혼자는 멈춤)', ch);
+      t.check(!ch.loot && ch.phase === 'cards' && ch.callouts.some((x) => /보물 상자! 증강 하나를 고르세요/.test(x)), '주운 상자는 바닥에서 사라지고 알림이 뜬다(혼자는 멈춤)', ch);
       await page.waitFor(`!document.querySelector('.sk-cards').classList.contains('is-arming')`, 5000, { label: '상자 카드 잠금 풀림' });
       await t.shot('chest');
     }

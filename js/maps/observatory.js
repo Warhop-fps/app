@@ -43,8 +43,8 @@ const FACE = { '+x': Math.PI / 2, '-x': -Math.PI / 2, '+z': 0, '-z': Math.PI };
 
 /* ---------------- 폭파 구역 ---------------- */
 
-const SITE_A = { id: 'A', name: 'A 구역 · 돔 제어실', nameEn: 'Site A · Dome Control', x: 15.5, y: 0, z: -18, w: 9, h: 3, d: 9 };
-const SITE_B = { id: 'B', name: 'B 구역 · 축전실', nameEn: 'Site B · Battery Room', x: 14.7, y: 0, z: 19, w: 9, h: 3, d: 9 };
+const SITE_A = { id: 'A', name: 'A 구역: 돔 제어실', nameEn: 'Site A: Dome Control', x: 15.5, y: 0, z: -18, w: 9, h: 3, d: 9 };
+const SITE_B = { id: 'B', name: 'B 구역: 축전실', nameEn: 'Site B: Battery Room', x: 14.7, y: 0, z: 19, w: 9, h: 3, d: 9 };
 
 /* ---------------- 도형 도우미 ---------------- */
 
@@ -417,42 +417,42 @@ const solids = [
 const SIGN_EN = {
   '돔 제어실': 'Dome Control',
   '축전실': 'Battery Room',
-  '← 참호길 · A 구역': '← Trench · Site A',
-  '중앙 안뜰 · A / B': 'Courtyard · A / B',
-  '수로 터널 · B 구역': 'Canal Tunnel · Site B',
-  '북 아치 · A 방면': 'North Arch · To A',
-  '남 아치 · B 방면': 'South Arch · To B',
-  '북쪽 골목 · 돔 제어실 →': 'North Alley · Dome Control →',
-  '← 남쪽 골목 · 축전실': '← South Alley · Battery Room',
+  '← 참호길 | A 구역': '← Trench | Site A',
+  '중앙 안뜰 | A / B': 'Courtyard | A / B',
+  '수로 터널 | B 구역': 'Canal Tunnel | Site B',
+  '북 아치 | A 방면': 'North Arch | To A',
+  '남 아치 | B 방면': 'South Arch | To B',
+  '북쪽 골목 | 돔 제어실 →': 'North Alley | Dome Control →',
+  '← 남쪽 골목 | 축전실': '← South Alley | Battery Room',
   'A 구역 →': 'Site A →',
   '← B 구역': '← Site B',
   '← 회랑 계단': '← Gallery Stairs',
   'B 구역 →': 'Site B →',
   '← A 안문': '← A Inner Gate',
   'B 안문 →': 'B Inner Gate →',
-  '사막 관측소 · DESERT OBSERVATORY': 'DESERT OBSERVATORY',
+  '사막 관측소 | DESERT OBSERVATORY': 'DESERT OBSERVATORY',
   '정비 격납고': 'Maintenance Hangar',
-  '주기장 · MOTOR POOL': 'MOTOR POOL',
+  '주기장 | MOTOR POOL': 'MOTOR POOL',
   '중앙 안뜰': 'Central Courtyard',
-  '오늘 밤 관측\n맑음 · 달 없음': 'Tonight\'s Viewing\nClear · No Moon',
-  '매표소 · 닫힘': 'Tickets · Closed',
+  '오늘 밤 관측\n맑음, 달 없음': 'Tonight\'s Viewing\nClear, No Moon',
+  '매표소 | 닫힘': 'Tickets | Closed',
   '관측 준비동': 'Prep Building',
   '급수동': 'Water Works',
   '인버터동': 'Inverter House',
   '숙소동': 'Quarters',
-  '태양광 밭 · 출입 금지': 'Solar Field · No Entry',
+  '태양광 밭: 출입 금지': 'Solar Field: No Entry',
   '고압 위험': 'High Voltage',
   '추락 주의': 'Fall Hazard',
   'A-01\n정상': 'A-01\nOK',
   'A-02\n점검 중': 'A-02\nMaintenance',
-  '랙 A1 · 부하 64%': 'Rack A1 · Load 64%',
-  '랙 A2 · 백업': 'Rack A2 · Backup',
+  '랙 A1 | 부하 64%': 'Rack A1 | Load 64%',
+  '랙 A2 | 백업': 'Rack A2 | Backup',
   '돔 구동\n정상': 'Dome Drive\nOK',
   '망원경 제어 A\n추적 대기': 'Telescope Control A\nTracking Standby',
   'B-01 방전': 'B-01 Discharging',
   'B-02 충전': 'B-02 Charging',
   '축전 관리 B\n충전 82%': 'Battery Control B\nCharge 82%',
-  '관측소 상황판\nA 돔 제어실 · B 축전실': 'Observatory Status\nA Dome Control · B Battery Room'
+  '관측소 상황판\nA 돔 제어실 | B 축전실': 'Observatory Status\nA Dome Control | B Battery Room'
 };
 const sign = (x, y, z, face, w, h, text, bg = '#2b2118', fg = '#f6ead2') => ({ type: 'sign', x, y, z, rotY: FACE[face], w, h, text, textEn: SIGN_EN[text], bg, fg });
 /** 구역 글자판: 노랑 바탕에 검은 글자. 다가오는 길에서 멀리서도 읽힌다 */
@@ -522,13 +522,13 @@ const siteSigns = [
 ];
 
 const wayfinding = [
-  sign(-28.05, 4.55, -14, '-x', 3.6, 0.7, '← 참호길 · A 구역'),
-  sign(-23.35, 2.5, 0, '-x', 3.6, 0.7, '중앙 안뜰 · A / B'),
-  sign(-28.45, 3.85, 20.25, '-x', 3.4, 0.6, '수로 터널 · B 구역'),
-  sign(-10.56, 4.3, -4, '-x', 2.8, 0.6, '북 아치 · A 방면'),
-  sign(-10.56, 4.3, 4, '-x', 2.8, 0.6, '남 아치 · B 방면'),
-  sign(-2.6, 3.9, -7.95, '+z', 2.8, 0.6, '북쪽 골목 · 돔 제어실 →', '#0f2233', '#35e0ff'),
-  sign(-3, 3.9, 7.95, '-z', 2.8, 0.6, '← 남쪽 골목 · 축전실', '#2a0f1f', '#ff8fb8'),
+  sign(-28.05, 4.55, -14, '-x', 3.6, 0.7, '← 참호길 | A 구역'),
+  sign(-23.35, 2.5, 0, '-x', 3.6, 0.7, '중앙 안뜰 | A / B'),
+  sign(-28.45, 3.85, 20.25, '-x', 3.4, 0.6, '수로 터널 | B 구역'),
+  sign(-10.56, 4.3, -4, '-x', 2.8, 0.6, '북 아치 | A 방면'),
+  sign(-10.56, 4.3, 4, '-x', 2.8, 0.6, '남 아치 | B 방면'),
+  sign(-2.6, 3.9, -7.95, '+z', 2.8, 0.6, '북쪽 골목 | 돔 제어실 →', '#0f2233', '#35e0ff'),
+  sign(-3, 3.9, 7.95, '-z', 2.8, 0.6, '← 남쪽 골목 | 축전실', '#2a0f1f', '#ff8fb8'),
   sign(5, 2.7, -11.45, '+z', 2, 0.6, 'A 구역 →', '#0f2233', '#35e0ff'),
   sign(5, 2.7, 11.45, '-z', 2, 0.6, '← B 구역', '#2a0f1f', '#ff8fb8'),
   sign(23.05, 2.7, -6.4, '+x', 2, 0.6, 'A 구역 →', '#0f2233', '#35e0ff'),
@@ -541,17 +541,17 @@ const wayfinding = [
 ];
 
 const names = [
-  sign(-19.2, 4.5, -8.95, '+z', 7, 1, '사막 관측소 · DESERT OBSERVATORY', '#3b2412', '#ffe2b0'),
+  sign(-19.2, 4.5, -8.95, '+z', 7, 1, '사막 관측소 | DESERT OBSERVATORY', '#3b2412', '#ffe2b0'),
   sign(-25.4, 3, -8.95, '+z', 2.6, 0.6, '정비 격납고'),
-  sign(-38.55, 3.3, 0, '+x', 4.6, 0.9, '주기장 · MOTOR POOL'),
+  sign(-38.55, 3.3, 0, '+x', 4.6, 0.9, '주기장 | MOTOR POOL'),
   sign(-9.95, 4.3, 0, '+x', 3.2, 0.7, '중앙 안뜰'),
-  sign(-6.35, 1.45, -6.4, '+x', 2, 1.1, '오늘 밤 관측\n맑음 · 달 없음', '#1d2b22', '#d8f2c8'),
-  sign(-5.95, 1.9, 6.4, '+x', 1.8, 0.6, '매표소 · 닫힘'),
+  sign(-6.35, 1.45, -6.4, '+x', 2, 1.1, '오늘 밤 관측\n맑음, 달 없음', '#1d2b22', '#d8f2c8'),
+  sign(-5.95, 1.9, 6.4, '+x', 1.8, 0.6, '매표소 | 닫힘'),
   sign(18.5, 3.4, -1.45, '+z', 2.6, 0.6, '관측 준비동'),
   sign(18.5, 3.4, 1.45, '-z', 2.2, 0.6, '급수동'),
   sign(-8, 3.35, 18.05, '+z', 2.4, 0.6, '인버터동'),
   sign(28.95, 3.95, 0, '-x', 2.4, 0.7, '숙소동'),
-  sign(-19, 0.62, 8.95, '-z', 2.4, 0.42, '태양광 밭 · 출입 금지', '#b3261e', '#ffffff'),
+  sign(-19, 0.62, 8.95, '-z', 2.4, 0.42, '태양광 밭: 출입 금지', '#b3261e', '#ffffff'),
   sign(12, 1, 21.05, '-z', 1, 0.36, '고압 위험', '#b3261e', '#ffffff'),
   sign(7.95, 3.6, -7.7, '-x', 1.3, 0.4, '추락 주의', '#b3261e', '#ffffff'),
   sign(7.95, 3.6, 7.7, '-x', 1.3, 0.4, '추락 주의', '#b3261e', '#ffffff')
@@ -561,8 +561,8 @@ const screens = [
   // 돔 제어실: 북쪽 캐비닛, 캐비닛 섬, 제어 콘솔 안쪽 면 화면
   screen(14.4, 1.7, -23.05, '+z', 'A-01\n정상'),
   screen(18, 1.7, -23.05, '+z', 'A-02\n점검 중', 0.9, 0.5, '#ffd21f'),
-  screen(13.9, 1.7, -20.15, '+z', '랙 A1 · 부하 64%', 1.6, 0.42),
-  screen(13.9, 1.7, -21.25, '-z', '랙 A2 · 백업', 1.6, 0.42),
+  screen(13.9, 1.7, -20.15, '+z', '랙 A1 | 부하 64%', 1.6, 0.42),
+  screen(13.9, 1.7, -21.25, '-z', '랙 A2 | 백업', 1.6, 0.42),
   screen(17.05, 0.8, -15.1, '+x', '돔 구동\n정상', 1.2, 0.5),
   screen(18.4, 0.8, -15.75, '+z', '망원경 제어 A\n추적 대기', 1.9, 0.55),
   // 축전실: 축전지 랙, 관리 콘솔
@@ -570,7 +570,7 @@ const screens = [
   screen(12.9, 1.5, 17.45, '+z', 'B-02 충전', 1.3, 0.42, '#ff8fb8'),
   screen(14.8, 1.48, 23.26, '-z', '축전 관리 B\n충전 82%', 2, 0.62, '#ff8fb8'),
   // 숙소동 상황판
-  sign(38.55, 3.15, 0, '-x', 4.4, 1.4, '관측소 상황판\nA 돔 제어실 · B 축전실', '#06141c', '#9fe8ff')
+  sign(38.55, 3.15, 0, '-x', 4.4, 1.4, '관측소 상황판\nA 돔 제어실 | B 축전실', '#06141c', '#9fe8ff')
 ];
 
 const MAST_TOP = 16.5;
@@ -688,7 +688,7 @@ export default {
   id: 'observatory',
   name: '사막 관측소',
   nameEn: 'Desert Observatory',
-  desc: '참호길·중앙 안뜰·수로 터널 세 길이 돔 제어실(A)과 축전실(B)로 이어지는 사막 천문 관측소의 폭파 미션 맵.', descEn: 'Bomb defusal at a desert observatory: the trench path, central courtyard and canal tunnel lead to the dome control room (A) and the battery room (B).',
+  desc: '참호길, 중앙 안뜰, 수로 터널 세 길이 돔 제어실(A)과 축전실(B)로 이어지는 사막 천문 관측소의 폭파 미션 맵.', descEn: 'Bomb defusal at a desert observatory: the trench path, central courtyard and canal tunnel lead to the dome control room (A) and the battery room (B).',
   tag: '폭파 미션', tagEn: 'Bomb Defusal',
   size: { x: 78, z: 50 },
   rulesets: ['classic'],

@@ -272,7 +272,7 @@ export function createHordeClient(o) {
     } else if (ev.phase === 'wave' && !ev.resumed) {
       const bosses = Array.isArray(ev.bosses) ? ev.bosses : [];
       const secs = Math.round((ev.stageMs || HORDE.stageMs) / 1000);
-      H.center(t('horde.c.stage', { n: ev.stage }), 2000, { sub: bosses.length ? t('horde.c.bossSub', { list: bosses.map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') }) : t('horde.c.waveSub', { secs, n: ev.count || 0 }), tone: bosses.length ? 'charterer' : undefined });
+      H.center(t('horde.c.stage', { n: ev.stage }), 2000, { sub: bosses.length ? t('horde.c.bossSub', { list: bosses.map((b) => `${b.icon || ''} ${bossName(b)}`).join(', ') }) : t('horde.c.waveSub', { secs, n: ev.count || 0 }), tone: bosses.length ? 'charterer' : undefined });
       W('sound', 'horde_wave');
     }
   }
@@ -351,7 +351,7 @@ export function createHordeClient(o) {
           const epic = list.find((b) => b.epic);
           const dark = list.find((b) => b.veil === 'dark');
           const tox = list.find((b) => b.veil === 'poison');
-          const names = list.map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ');
+          const names = list.map((b) => `${b.icon || ''} ${bossName(b)}`).join(', ');
           H.banner(fin ? { icon: fin.icon || '☠️', title: t('horde.c.finalBoss'), sub: t('horde.c.finalBossSub', { name: bossName(fin) }), ms: 4500 }
             : epic ? { icon: epic.icon || '🐉', title: t('horde.c.epicBoss'), sub: t('horde.c.epicBossSub', { name: bossName(epic) }), ms: 4500 }
               : dark ? { icon: dark.icon || '🌘', title: t('horde.c.darkBoss'), sub: t('horde.c.darkBossSub', { name: bossName(dark) }), ms: 4500 }
@@ -386,7 +386,7 @@ export function createHordeClient(o) {
       case 'card': {
         const c = cardById(ev.card);
         if (String(ev.id) === meId) { W('sound', 'card_pick'); if (H && c) H.callout(ev.auto ? t('horde.c.cardAuto', { icon: c.icon, name: c.name }) : `${c.icon} ${c.name}`); }
-        if (o.onFeed && c) o.onFeed(`${nameOf(String(ev.id))} · ${c.icon} ${c.name}`);
+        if (o.onFeed && c) o.onFeed(`${nameOf(String(ev.id))}: ${c.icon} ${c.name}`);
         break;
       }
       case 'reroll': if (String(ev.id) === meId) W('sound', 'card_shuffle'); break;
@@ -443,13 +443,13 @@ export function createHordeClient(o) {
       // 탄약 폭주: 방장이 더한 남은 시간을 바로 건다(다음 스냅샷이 맞춘다)
       if (ev.rushMs > 0) {
         rushEnd = performance.now() + ev.rushMs;
-        text = `${text} · ${t('horde.c.lootRush', { s: Math.ceil(ev.rushMs / 1000) })}`;
+        text = `${text} | ${t('horde.c.lootRush', { s: Math.ceil(ev.rushMs / 1000) })}`;
       }
     } else if (ev.kind === 'med') {
       if (ev.heal > 0) text = t('horde.c.lootMed', { n: ev.heal });
       if (ev.shield > 0) {
         const shield = t('horde.c.lootMedShield', { n: +ev.shield.toFixed(2) });
-        text = text ? `${text} · ${shield}` : t('horde.c.lootMedShieldOnly', { shield });
+        text = text ? `${text}, ${shield}` : t('horde.c.lootMedShieldOnly', { shield });
       }
       if (!text) text = t('horde.c.lootMedNoHeal');
     } else if (ev.kind === 'chest') {

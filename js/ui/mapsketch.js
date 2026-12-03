@@ -171,7 +171,7 @@ function legendRow(sw, name, desc, count) {
   return h('li', { class: 'sk-mapzoom-item' },
     h('span', { class: 'sk-ms-sw sk-ms-sw--' + sw, 'aria-hidden': 'true' }),
     h('span', { class: 'sk-mapzoom-item-text' },
-      h('b', { text: count ? `${name} · ${t('maps.count', { n: count })}` : name }),
+      h('b', { text: count ? `${name} | ${t('maps.count', { n: count })}` : name }),
       h('span', { text: desc })));
 }
 
@@ -186,7 +186,7 @@ export function mapDetail(m, data) {
   for (const [layer, key] of terrain) if (p.paths[layer]) legend.push(legendRow(layer, t('maps.el.' + key), t('maps.el.' + key + 'Desc')));
   if (p.paths.water) legend.push(legendRow('water', t('maps.el.water'), t(p.jump ? 'maps.el.waterJumpDesc' : 'maps.el.waterDesc')));
   if (p.movers.length) {
-    const kinds = p.kinds.map((k) => t('maps.mover.' + k)).join(' · ');
+    const kinds = p.kinds.map((k) => t('maps.mover.' + k)).join(', ');
     legend.push(legendRow('mover', t('maps.el.mover'), t('maps.el.moverDesc', { kinds }), p.movers.length));
   }
   if (p.horde) {
