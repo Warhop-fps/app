@@ -43,7 +43,7 @@ export function zombieHitDamage(c = {}, k = {}, z = {}, o = {}) {
   const def = getDef(c.weaponId);
   if (!def || def.explosion) return null;
   const melee = !!def.melee;
-  let part = String(c.part || 'body');
+  let part = def.noHeadshot ? 'body' : String(c.part || 'body');
   if (part === 'hand') part = 'body';
   else if (part === 'foot') part = 'legs';
   const dist = Math.max(0, num(c.dist));

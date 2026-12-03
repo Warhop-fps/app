@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신, 하드 36스테이지에만 나오는 암흑 군주. 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
+ * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신, 하드에만 나오는 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주). 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
  *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격·낫 칼날·회전 베기·해골 유도탄)을 값으로 조합한다.
  *          동작 구현은 director.js, 그림은 view.js. 이름·생김새는 이 게임에서 직접 지었다.
  */
@@ -36,17 +36,22 @@ export const SKILL_NAMES = Object.freeze({
 const KIND_BY_CODE = new Map(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k]));
 export const skillKindOf = (code) => KIND_BY_CODE.get(code | 0) || null;
 
-/** 장판 종류(스냅샷 번호) */
-export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5 });
+/** 장판 종류(스냅샷 번호). gas = 하드 독가스 좀비가 지나간 자리에 남기는 독가스(rules.js ZOMBIE_TYPES.stinker) */
+export const HAZARD_KINDS = Object.freeze({ acid: 1, fire: 2, web: 3, frost: 4, shock: 5, gas: 6 });
 /** 투사체 종류(스냅샷 번호) */
-export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11, disc: 12 });
+export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web: 4, shard: 5, hook: 6, curse: 7, ice: 8, bolt: 9, orb: 10, missile: 11, disc: 12, twister: 13 });
 
 /**
  * hp = 5스테이지 기준 체력(bossHpMul을 곱한다. 첫 보스인 3스테이지는 약 0.85배), damage = 근접 피해(dmgMul을 곱한다), scale = 화면·히트박스 배율, radius = 충돌 반지름.
  * enrage = 체력이 at 아래로 내려가면 빨라지고 세지며 스킬을 더 자주 쓴다(원거리 공격 쿨타임도 cd배).
  * flying = 비행 좀비처럼 공중에서 움직인다(cruise = 노리는 사람 발보다 떠 있는 높이, 없으면 비행 좀비와 같은 5 m). ranged = 일반 좀비의 원거리 공격과 같은 모양(rules.js ZOMBIE_TYPES), blast가 있으면 닿은 자리에서 터진다.
  * final = 최종 보스: 무작위로 뽑지 않고 HORDE.finalEvery 스테이지마다 홀로 나온다(director buildQueue). 스킬의 fixed = 피해에 스테이지·성남 배율을 곱하지 않는다.
- * stage·difficulty = 무작위로 뽑지 않고 그 난이도의 그 스테이지에만 일반 보스 대신 홀로 나온다(director buildQueue). darkness = 살아 있는 동안 화면이 검은 안개로 시야를 좁힌다(view.js → renderer.js setDarkness)
+ * stage·difficulty = 무작위로 뽑지 않고 그 난이도의 그 스테이지에만 나온다(director buildQueue). 일반 보스 대신 홀로 나오고, extra면 그 스테이지의 일반 보스와 함께 나온다.
+ * veil = 살아 있는 동안 화면을 덮는 안개(view.js → renderer.js setVeil): 'dark' 검은 안개(시야를 좁힌다), 'poison' 연한 초록 독안개.
+ * passive = 공격하지 않고 맵을 돌아다니기만 한다. poison = 살아 있는 동안 살아 있는 모든 사람이 everyMs마다 dmg 고정 피해(중독, 보호막이 먼저 막는다).
+ * difficulty만 있고 stage가 없으면 그 난이도에서만 무작위 보스로 뽑힌다(pickBosses). pull = 반경 r 안의 사람을 보스 쪽으로 끌어당기는 바람(초속 speed, 각 화면이 내 몸에 건다:
+ * view.js pullAt → engine/player.js setDrift), aura = 몸 둘레를 도는 회오리 n개, 반경 r 안의 사람은 0.5초마다 dps × 피해 배율의 고정 피해(director stepAuras).
+ * 스킬 volley의 low = 발 높이에서 바닥을 따라 쏜다, r = 맞는 반경, lift = 맞은 사람을 띄워 날린다(push·up m/s)
  */
 const BOSS_TABLE = [
   {
@@ -175,12 +180,33 @@ const BOSS_TABLE = [
   {
     // 요청(2026-12-03): 하드 36스테이지에 고정으로 홀로 나오는 보스. 나오면 검은 안개가 내려 시야가 16 m 안으로 좁아지고, 쓰러지면 걷힌다.
     // 어둠 속에서 사람 뒤로 순간이동 · 돌진 · 러너 소환
-    id: 'shade', code: 14, name: t('horde.boss.shade'), title: t('horde.bossTitle.shade'), icon: '🌘', stage: 36, difficulty: 'hard', darkness: true,
+    id: 'shade', code: 14, name: t('horde.boss.shade'), title: t('horde.bossTitle.shade'), icon: '🌘', stage: 36, difficulty: 'hard', veil: 'dark',
     color: 0x15121c, accent: 0xff2a5a, hp: 3400, speed: 3.6, scale: 2.1, radius: 0.5, damage: 30, attackMs: 1100, windupMs: 400, range: 2.3,
     skills: [
       { kind: 'blink', cd: 6500, windup: 1000, behind: 2.8 },
       { kind: 'charge', cd: 8000, windup: 700, speed: 18, maxMs: 800, dmg: 32, width: 1.5, knock: 8 },
       { kind: 'summon', cd: 12000, windup: 1100, type: 'runner', n: 4, radius: 3 }
+    ],
+    enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
+  },
+  {
+    // 요청(2026-12-03): 하드 15스테이지에 고정으로 나오는 보스(그 스테이지의 일반 보스와 함께). 좀비를 만든 핵심 연구원.
+    // 공격하지 않고 맵을 돌아다닌다. 살아 있는 동안 연한 초록 독안개가 끼고 모든 사람이 중독된다(3초마다 2 피해). 쓰러지면 안개와 중독이 사라진다
+    id: 'researcher', code: 15, name: t('horde.boss.researcher'), title: t('horde.bossTitle.researcher'), icon: '🧪', stage: 15, difficulty: 'hard', extra: true,
+    passive: true, veil: 'poison', poison: { dmg: 2, everyMs: 3000 },
+    color: 0xc9d2c0, accent: 0x7dff6a, hp: 2000, speed: 2.6, scale: 1.45, radius: 0.45, damage: 0, attackMs: 1200, windupMs: 400, range: 1.8,
+    skills: [],
+    enrage: { at: 0.4, speed: 1.35, dmg: 1, cd: 1 }
+  },
+  {
+    // 요청(2026-12-03): 하드에만 나오는 회오리 보스. 둘레의 바람을 빨아들여 사람을 계속 끌어당기고(pull), 몸 둘레에 회오리 셋이 돌아 가까이 가면 지속 피해(aura),
+    // 바닥을 따라 미끄러지는 회오리를 세 갈래로 날리고(맞으면 띄워 날린다), 가까이 오면 돌풍으로 내리친다
+    id: 'cyclone', code: 16, name: t('horde.boss.cyclone'), title: t('horde.bossTitle.cyclone'), icon: '🌪️', difficulty: 'hard',
+    pull: { r: 24, speed: 3.2 }, aura: { r: 5, dps: 10, n: 3 },
+    color: 0x6f7f96, accent: 0xcfefff, hp: 2800, speed: 2.2, scale: 2.0, radius: 0.55, damage: 24, attackMs: 1200, windupMs: 420, range: 2.2,
+    skills: [
+      { kind: 'volley', cd: 5500, windup: 800, count: 3, fan: 0.35, speed: 9, dmg: 18, proj: 'twister', low: true, r: 1.0, lift: { push: 5, up: 8 } },
+      { kind: 'slam', cd: 9000, windup: 1000, radius: 5.5, dmg: 26, knock: 9 }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   }
@@ -204,19 +230,21 @@ export const bossById = (id) => BY_ID.get(String(id)) || null;
 /**
  * 이번 보스 스테이지의 일반 보스 n마리(최종 보스·스테이지 고정 보스는 뽑지 않는다). 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(종류를 고루 돌게),
  * 한 스테이지 안에서도 서로 다른 보스로 고른다(종류보다 많이 필요하면 겹친다).
- * rng = 0..1 난수, recent = 최근에 나온 보스 id들(앞쪽이 최근)
+ * rng = 0..1 난수, recent = 최근에 나온 보스 id들(앞쪽이 최근), noFlying = 하늘을 나는 보스는 빼고 고른다(이지),
+ * difficulty = 그 난이도 전용 보스(회오리 보스는 하드)도 넣어 고른다
  */
 const REGULAR = BOSSES.filter((b) => !b.final && !b.stage);
-export function pickBosses(n, rng, recent = []) {
+export function pickBosses(n, rng, recent = [], { noFlying = false, difficulty = 'normal' } = {}) {
+  const all = REGULAR.filter((b) => (!b.difficulty || b.difficulty === difficulty) && !(noFlying && b.flying));
   const out = [];
   const avoid = new Set(recent.slice(0, Math.min(recent.length, 10 - n)));
   for (let i = 0; i < n; i++) {
-    let pool = REGULAR.filter((b) => !out.includes(b.id) && !avoid.has(b.id));
-    if (!pool.length) pool = REGULAR.filter((b) => !out.includes(b.id));
-    if (!pool.length) pool = REGULAR;
+    let pool = all.filter((b) => !out.includes(b.id) && !avoid.has(b.id));
+    if (!pool.length) pool = all.filter((b) => !out.includes(b.id));
+    if (!pool.length) pool = all;
     out.push(pool[Math.floor(rng() * pool.length) % pool.length].id);
   }
   return out;
 }
-/** 그 난이도의 그 스테이지에 홀로 나오는 보스(없으면 null) */
+/** 그 난이도의 그 스테이지에 고정으로 나오는 보스(없으면 null). extra면 일반 보스와 함께, 아니면 홀로 */
 export const stageBoss = (stage, difficulty) => BOSSES.find((b) => b.stage === stage && b.difficulty === difficulty) || null;

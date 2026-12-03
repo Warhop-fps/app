@@ -67,7 +67,6 @@ export const PERK_BASE = Object.freeze({
   ammoRegen: 0,    // C  초당 예비 탄 회복(탄창 크기의 비율)
   frenzy: 0,       // C  총으로 좀비를 맞힐 때마다 연사 +%(겹마다, 최대 300겹). 5초 동안 못 맞히면 초당 30겹씩 줄어든다(client.js frenzyStacks)
   thrift: 0,       // C  쏴도 탄이 줄지 않을 확률
-  overShield: 0,   // H  넘치는 회복량 중 이 비율을 보호막으로 바꾼다(넘치는 치유, 장마다 0.4씩 더해지고 보호막에 상한이 없다)
   medHeal: 0,      // H  내가 주운 구급 상자 회복량 +(기본 10)
   ammoRush: 0,     // H  탄창 보급품을 주우면 이 초만큼 탄이 줄지 않고 연사 2배(탄약 폭주, 주울 때마다 남은 시간에 더해진다)
   ammoMags: 0,     // C  주운 탄창 하나가 장전 몇 회분 더(기본 1회분)
@@ -101,7 +100,7 @@ const fx = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : 
 const FAMILIES = [
   { key: 'hp', name: t('horde.card.hp'), icon: '❤️', stat: 'maxHp', vals: [15, 25, 40, 60], text: (v) => t('horde.cardDesc.hp', { v: v }), instant: (v) => ({ heal: v }) },
   { key: 'regen', name: t('horde.card.regen'), icon: '💚', stat: 'regen', vals: [0.8, 1.5, 2.5, 4], text: (v) => t('horde.cardDesc.regen', { v: fx(v) }) },
-  { key: 'leech', name: t('horde.card.leech'), icon: '🩸', stat: 'lifesteal', vals: [0.0075, 0.015, 0.0225, 0.03], text: (v) => t('horde.cardDesc.leech', { v: fx(v * 100) }) },
+  { key: 'leech', name: t('horde.card.leech'), icon: '🩸', stat: 'lifesteal', vals: [0, 0, 0.0158, 0.021], retire: [0, 1], text: (v) => t('horde.cardDesc.leech', { v: fx(v * 100) }) },
   { key: 'armor', name: t('horde.card.armor'), icon: '🦺', stat: 'armor', vals: [0.05, 0.1, 0.15, 0.2], text: (v) => t('horde.cardDesc.armor', { pct: pc(v) }) },
   { key: 'ration', name: t('horde.card.ration'), icon: '🍖', stat: 'killHeal', vals: [3, 6, 9, 12], text: (v) => t('horde.cardDesc.ration', { v: v }) },
   { key: 'power', name: t('horde.card.power'), icon: '💥', stat: 'dmg', vals: [0.1, 0.2, 0.3, 0.4], text: (v) => t('horde.cardDesc.power', { pct: pc(v) }) },
@@ -126,8 +125,8 @@ const FAMILIES = [
   { key: 'limit', name: t('horde.card.limit'), icon: '🚀', stat: 'maxSpeed', also: 'move', vals: [0.08, 0.14, 0.22, 0.35], text: (v) => t('horde.cardDesc.limit', { pct: pc(v) }) },
   { key: 'leap', name: t('horde.card.leap'), icon: '🦘', stat: 'jump', vals: [0.09, 0.14, 0.21, 0.3], text: (v) => t('horde.cardDesc.leap', { pct: pc(v) }) },
   { key: 'pouch', name: t('horde.card.pouch'), icon: '💣', stat: 'nades', vals: [5, 6, 8, 10], text: (v) => t('horde.cardDesc.pouch', { v: v }), instant: () => ({ nades: true }) },
-  // 넘치는 치유(요청 2026-12-03, 예전 구급 보급 = 구급 상자 확률): 한 장(희귀)을 몇 번이든 고를 수 있다. 예전 II~IV 자리는 제안에서만 뺀다
-  { key: 'medic', name: t('horde.card.medic'), icon: '🩹', stat: 'overShield', vals: [0.4, 0.4, 0.4, 0.4], text: (v) => t('horde.cardDesc.medic', { pct: pc(v) }), minTier: 1, only: 1, retire: [1, 2, 3] },
+  // 넘치는 치유는 구급 상자의 기본 효과로 옮겼다. 예전 기록·전송 번호만 유지한다.
+  { key: 'medic', name: t('horde.card.medic'), icon: '🩹', vals: [0, 0, 0, 0], text: () => t('horde.cardDesc.medic'), minTier: 1, only: 1, retire: [0, 1, 2, 3] },
   { key: 'kit', name: t('horde.card.kit'), icon: '🧪', stat: 'medHeal', vals: [5, 8, 12, 18], text: (v) => t('horde.cardDesc.kit', { v: v }) },
   // 탄약 폭주(요청 2026-12-03, 예전 탄약 보급 = 탄창 확률): 한 장(영웅). 예전 II~IV 자리는 제안에서만 뺀다
   { key: 'supply', name: t('horde.card.supply'), icon: '🎒', stat: 'ammoRush', vals: [10, 10, 10, 10], text: (v) => t('horde.cardDesc.supply', { v }), minTier: 2, only: 1, max: 1, retire: [1, 2, 3] },
@@ -172,7 +171,7 @@ const SPECIALS = [
   { key: 'drop', name: t('horde.card.drop'), icon: '🪂', tier: 'rare', max: 1, desc: t('horde.cardDesc.drop') },
   { key: 'hunter', name: t('horde.card.hunter'), icon: '🐺', tier: 'rare', fx: { dmg: 0.24, move: 0.12 }, desc: t('horde.cardDesc.hunter') },
   { key: 'thrift', name: t('horde.card.thrift'), icon: '🪙', tier: 'epic', max: 2, fx: { thrift: 0.45 }, desc: t('horde.cardDesc.thrift') },
-  { key: 'perfect', name: t('horde.card.perfect'), icon: '💎', tier: 'epic', max: 1, fx: { head: 3, bodyPenalty: 0.9 }, desc: t('horde.cardDesc.perfect') },
+  { key: 'perfect', name: t('horde.card.perfect'), icon: '💎', tier: 'epic', max: 1, fx: { head: 2, bodyPenalty: 0.75 }, desc: t('horde.cardDesc.perfect') },
   { key: 'giant', name: t('horde.card.giant'), icon: '🗿', tier: 'epic', max: 1, fx: { boss: 3, normalPenalty: 0.5 }, desc: t('horde.cardDesc.giant') },
   { key: 'thirst', name: t('horde.card.thirst'), icon: '🧛', tier: 'epic', fx: { hitHeal: 0.3, killHeal: 2 }, desc: t('horde.cardDesc.thirst') },
   { key: 'runngun', name: t('horde.card.runngun'), icon: '🏃', tier: 'rare', fx: { spread: 0.3, move: 0.18 }, desc: t('horde.cardDesc.runngun') },
@@ -239,7 +238,7 @@ function familyCards(f) {
     const tier = TIER_OF_LEVEL[Math.max(lv, f.minTier || 0)];
     const card = {
       id: `${f.key}${lv + 1}`, family: f.key, name: f.only ? f.name : `${f.name} ${ROMAN[lv]}`, icon: f.icon, tier,
-      fx: f.also ? { [f.stat]: v, [f.also]: v } : { [f.stat]: v }, desc: f.text(v), max: f.max || null, minStage: f.only ? 1 : lv === 3 ? 4 : lv === 2 ? 2 : 1
+      fx: f.also ? { [f.stat]: v, [f.also]: v } : f.stat ? { [f.stat]: v } : {}, desc: f.text(v), max: f.max || null, minStage: f.only ? 1 : lv === 3 ? 4 : lv === 2 ? 2 : 1
     };
     // 더는 제안에 나오지 않는 자리(번호는 그대로라 예전 기록·전송은 읽힌다)
     if (Array.isArray(f.retire) && f.retire.includes(lv)) card.retired = true;
@@ -396,7 +395,7 @@ export function perkSummary(stats) {
   add(t('horde.perk.nades'), s.nades, (v) => `+${v}`); add(t('horde.perk.nadeRadius'), s.nadeRadius, plus); add(t('horde.perk.nadeMulti'), s.nadeMulti, (v) => `+${v}`);
   add(t('horde.perk.throwCut'), s.throwCut, (v) => `-${Math.round(Math.min(0.9, v) * 100)}%`);
   add(t('horde.perk.nadeFire'), s.nadeFire, (v) => t('horde.perkVal.level', { v })); add(t('horde.perk.nadeFreeze'), s.nadeFreeze, (v) => t('horde.perkVal.level', { v })); add(t('horde.perk.nadeDecoy'), s.nadeDecoy, (v) => t('horde.perkVal.level', { v }));
-  add(t('horde.perk.overShield'), s.overShield, (v) => `${Math.round(v * 100)}%`); add(t('horde.perk.medHeal'), s.medHeal, (v) => `+${v}`);
+  add(t('horde.perk.medHeal'), s.medHeal, (v) => `+${v}`);
   add(t('horde.perk.ammoRush'), s.ammoRush, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.ammoMags'), s.ammoMags, (v) => t('horde.perkVal.loads', { v: fx(v) }));
   add(t('horde.perk.iframe'), s.iframe, (v) => t('horde.perkVal.sec', { v: fx(v) })); add(t('horde.perk.knockResist'), s.knockResist, (v) => `−${Math.round(v * 100)}%`);
   add(t('horde.perk.shieldBash'), s.shieldBash, (v) => t('horde.perkVal.shieldBash', { v }));

@@ -161,7 +161,8 @@ const _charWish = { x: 0, z: 0, jump: false }; // rawVelocity라 x·z는 쓰이�
  * @param body { pos, vel, onGround } + moveMem(없으면 만든다)
  * @param wish 파일 머리 설명 참고
  * @param dt 초
- * @param [opt] moveCharacter opt + { move }
+ * @param [opt] moveCharacter opt + { move, drift }. drift = [vx, vz] m/s: 이번 틱 이동에만 더하는 바깥 바람(좀비 하드 회오리 보스의 빨아들임).
+ *   속도에 남지 않으므로 마찰·가속이 지우지 못하고, 벽에는 막힌다
  * @returns moveCharacter ev + { hopped, swapBonus, speed }
  */
 export function moveQuake(world, body, wish, dt, opt = {}) {
@@ -179,7 +180,14 @@ export function moveQuake(world, body, wish, dt, opt = {}) {
   const y0 = body.pos[1];
   const nearFloor = isNearFloor(world, body, hopTick, opt.radius ?? PLAYER.RADIUS, dt);
   _charWish.jump = jump; // 공중의 jump는 moveCharacter가 무시한다
+  // 바깥 바람(drift): 이번 틱에만 속도에 더해 움직이고 되돌린다. 벽에 막혀 그 축 속도가 0이 되었으면 0으로 둔다
+  const dvx = opt.drift ? opt.drift[0] : 0, dvz = opt.drift ? opt.drift[1] : 0;
+  if (dvx || dvz) { body.vel[0] += dvx; body.vel[2] += dvz; }
   const ev = moveCharacter(world, body, _charWish, dt, { ...opt, rawVelocity: true, nearFloor });
+  if (dvx || dvz) {
+    if (body.vel[0] !== 0) body.vel[0] -= dvx;
+    if (body.vel[2] !== 0) body.vel[2] -= dvz;
+  }
 
   // 뛰었는데 땅에 남았다: 챌판 위로 올라섰거나 머리가 바로 막혔다. 땅을 떠난 것이 아니므로 점프로 치지 않고,
   // 올라선 높이는 걸어서 오른 턱처럼 알려 카메라를 부드럽게 한다. 버니합 사슬은 끊지 않는다

@@ -299,6 +299,7 @@ function shotIdOf(v) {
  * @param {{victimId, part, weaponId, dist (m), kind, shotT (방장 시계 ms), count?, shotId?, back?}} h
  *   count = 이 주장에 담은 펠릿 수(기본 1), shotId = 같은 발을 묶는 양의 정수(산탄이 여러 명을 맞혔을 때 match가 연사 검사를 한 번만 한다)
  *   back = 백샷(등 뒤에서 맞힘, game/backshot.js). 끝 칸 1로 싣고, shotId가 없으면 그 자리를 0으로 채운다(옛 클라이언트는 끝 칸을 읽지 않는다)
+ *   aim = 검 회오리의 발사 순간 방향. `yasuoSwing`에만 선택적으로 싣는다.
  */
 export function encodeHit(id, h) {
   const o = h && typeof h === 'object' ? h : {};
@@ -308,19 +309,26 @@ export function encodeHit(id, h) {
   const shotId = shotIdOf(o.shotId);
   if (shotId || o.back) a.push(shotId);
   if (o.back) a.push(1);
+  if (o.kind === 'yasuoSwing' && Array.isArray(o.aim) && o.aim.length === 3 && o.aim.every(isNum)) {
+    if (a.length < 9) a.push(shotId);
+    if (a.length < 10) a.push(0);
+    a.push(o.aim);
+  }
   return a;
 }
 
-/** → { id, victimId, part, weaponId, dist, kind, shotT, count, shotId, back? } | null. 끝의 세 칸은 없어도 된다(count 1, shotId null, back 없음) */
+/** 히트 주장 복원. 끝의 count, shotId, back과 회오리 조준 방향은 생략할 수 있다. */
 export function decodeHit(a) {
   if (!Array.isArray(a) || a.length < 7 || !isNum(a[0]) || !isNum(a[4]) || !isNum(a[6])) return null;
   const victimId = idStr(a[1]);
   if (!victimId) return null;
+  const kind = uncode(a[5], KIND_CODES) || 'shot', aim = a[10];
   return {
     id: a[0] | 0, victimId, part: uncode(a[2], PART_CODES) || 'body',
     weaponId: typeof a[3] === 'string' ? a[3].slice(0, MAX_WEAPON) : '',
-    dist: clamp(a[4], 0, MAX_CM) / 100, kind: uncode(a[5], KIND_CODES) || 'shot', shotT: a[6],
-    count: hitCount(a[7]), shotId: shotIdOf(a[8]) || null, ...(a[9] === 1 ? { back: true } : null)
+    dist: clamp(a[4], 0, MAX_CM) / 100, kind, shotT: a[6],
+    count: hitCount(a[7]), shotId: shotIdOf(a[8]) || null, ...(a[9] === 1 ? { back: true } : null),
+    ...(kind === 'yasuoSwing' && Array.isArray(aim) && aim.length === 3 && aim.every(isNum) ? { aim } : null)
   };
 }
 

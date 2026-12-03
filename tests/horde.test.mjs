@@ -12,7 +12,7 @@ import { buildCollision, isZombieMap, hordeWire } from '../js/maps/collision.js'
 import { buildNavGrid } from '../js/game/navgrid.js';
 import { getGroundY, createWorld, makeBox, moveCharacter } from '../js/engine/physics.js';
 import { CARDS, CARD_COUNT, TIERS, computePerks, perkMaxHp, perkSummary, makeOffer, encodeCards, decodeCards, cardById, cardAvailable } from '../js/game/horde/cards.js';
-import { BOSSES, pickBosses, SKILL_KINDS, PROJECTILE_KINDS } from '../js/game/horde/bosses.js';
+import { BOSSES, pickBosses, SKILL_KINDS, PROJECTILE_KINDS, HAZARD_KINDS } from '../js/game/horde/bosses.js';
 import {
   HORDE, bossCount, zombieCount, hpMul, dmgMul, hordeAmmo, makeRng, zombieMix, LOOT_TYPES, rollDrop, lootByCode, xpNeed, timeBonusXp, zombieXp, ZOMBIE_IDS, ZOMBIE_TYPES,
   birdsPerStage, birdTimes
@@ -234,20 +234,34 @@ describe('카드', () => {
     assert.equal(p.shield, 230, '스테이지 시작의 보호막 채우기(카드 보호막 0)가 줄이지 않는다');
   });
 
-  test('넘치는 치유: 넘친 회복의 40%가 장마다 더해져 보호막이 되고, 상한이 없다', () => {
+  test('구급 상자만 초과 회복의 절반을 보호막으로 바꾼다', () => {
     const { d, P } = makeFlat();
+    const { S, loot, hazards } = d.internals;
     const p = P('p1');
-    p.cards = ['medic1', 'medic1'];
+    p.cards = ['medic1', 'kit1'];
     p.perks = { ...computePerks(p.cards), regen: 10 };
-    p.invulnUntil = Infinity;
-    p.hp = p.maxHp - 4; p.shield = 0;
+    p.hp = p.maxHp - 4;
     step(d, Math.ceil(1000 / STEP));
     assert.equal(p.hp, p.maxHp);
-    assert.ok(Math.abs(p.shield - (10 - 4) * 0.8) < 1e-6, `1초 재생 10 중 넘친 6 × 80% = ${p.shield}`);
-    step(d, Math.ceil(60000 / STEP));
-    assert.ok(p.shield > 400, `상한 없이 쌓인다 ${p.shield}`);
-    assert.equal(cardById('medic1').max, null, '몇 번이든 고를 수 있다');
-    assert.ok(['medic2', 'medic3', 'medic4'].every((id) => cardById(id).retired));
+    assert.equal(p.shield, 0, '예전 증강이 있어도 초과 재생은 보호막으로 바뀌지 않는다');
+    const pick = () => {
+      const id = S.nextLoot++;
+      loot.set(id, { id, kind: 'med', x: 0, y: 0, z: 0, until: S.clock + 30000 });
+      return d.claimLoot('p1', id)[0];
+    };
+    p.hp = p.maxHp - 4;
+    const ev = pick();
+    assert.equal(ev.heal, 4);
+    assert.equal(ev.shield, 5.5, '구급 키트 포함 회복량 15 중 초과분 11의 절반');
+    assert.equal(p.hp, p.maxHp);
+    assert.equal(p.shield, 5.5);
+    hazards.push({ x: 0, y: 0, z: 0, r: 2, until: S.clock + 5000 });
+    assert.equal(pick().shield, 3.75, '체력이 가득하고 장판 안이면 감소한 회복량 7.5의 절반');
+    assert.equal(p.shield, 9.25);
+    p.noHealUntil = S.clock + 1000;
+    assert.equal(pick().shield, undefined, '회복 금지 상태에서는 보호막도 얻지 못한다');
+    assert.equal(p.shield, 9.25);
+    assert.ok(['medic1', 'medic2', 'medic3', 'medic4'].every((id) => cardById(id).retired));
   });
 
   test('탄약 폭주: 탄창 보급품을 주울 때마다 10초씩 더해지고 스냅샷에 남은 시간이 실리며, 화면 배율은 연사 2배·탄 소모 없음', () => {
@@ -409,14 +423,17 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
 });
 
 describe('보스 · 스테이지 규칙', () => {
-  test('일반 보스 12종과 최종 보스 사신, 하드 36스테이지 고정 보스 암흑 군주, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
-    assert.equal(BOSSES.length, 14);
-    assert.equal(BOSSES.filter((b) => !b.final && !b.stage).length, 12);
+  test('일반 보스 12종과 최종 보스 사신, 하드 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주)와 하드 무작위 보스(회오리 군주), 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만, 연구원은 공격하지 않는다)', () => {
+    assert.equal(BOSSES.length, 16);
+    assert.equal(BOSSES.filter((b) => !b.final && !b.stage && !b.difficulty).length, 12);
     assert.deepEqual(BOSSES.filter((b) => b.final).map((b) => b.id), ['reaper']);
-    assert.deepEqual(BOSSES.filter((b) => b.stage).map((b) => [b.id, b.stage, b.difficulty, !!b.darkness]), [['shade', 36, 'hard', true]]);
-    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 14);
+    assert.deepEqual(BOSSES.filter((b) => b.stage).map((b) => [b.id, b.stage, b.difficulty, b.veil, !!b.extra]),
+      [['shade', 36, 'hard', 'dark', false], ['researcher', 15, 'hard', 'poison', true]]);
+    assert.deepEqual(BOSSES.filter((b) => b.difficulty && !b.stage).map((b) => [b.id, b.difficulty]), [['cyclone', 'hard']]);
+    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 16);
     for (const b of BOSSES) {
       if (b.id === 'harpy') { assert.ok(b.flying && b.ranged && b.ranged.blast && !b.skills.length, b.id); continue; }
+      if (b.passive) { assert.ok(!b.skills.length && !b.ranged && b.poison, b.id); continue; }
       assert.ok(b.skills.length >= (b.id === 'arcanist' ? 1 : 2), b.id);
       for (const s of b.skills) assert.ok(SKILL_KINDS[s.kind], `${b.id}:${s.kind}`);
     }
@@ -868,20 +885,20 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(step(d, 16).some((e) => e.type === 'stun'), '나갔다 다시 밟으면 다시 적용');
   });
 
-  test('폭발·불길·연쇄 광역 공격은 일반 타격 흡혈의 20%만 회복한다', () => {
+  test('흡혈 IV는 피해의 2.1%를 회복하고, 광역 공격에는 그 회복량의 20%만 적용한다', () => {
     const { d, P } = makeFlat({ startStage: 1 });
     const p = P('p1'), Z = bossAt(d, 'butcher', [2, 0, 0], 'slam');
     d.internals.S.queue.length = 0; d.internals.S.spawnAt = Infinity;
     p.maxHp = 1000;
-    p.perks.lifesteal = 0.5;
+    p.perks = computePerks(['leech4']);
     p.hp = 50;
     const before = p.damage;
     d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 2, kind: 'shot', count: 1, shotId: 91 });
-    assert.ok(near(p.hp - 50, (p.damage - before) * 0.5), '일반 타격 흡혈 100%');
+    assert.ok(near(p.hp - 50, (p.damage - before) * 0.021), '일반 타격 흡혈 2.1%');
     p.hp = 50;
     const dealt = p.damage;
     d.claimExplosion({ attackerId: 'p1', center: [0, 0, 0], victims: [{ id: 'z' + Z.id, dmg: 100 }] });
-    assert.ok(near(p.hp - 50, (p.damage - dealt) * 0.5 * 0.2), `폭발 흡혈 ${p.hp - 50}, 피해 ${p.damage - dealt}`);
+    assert.ok(near(p.hp - 50, (p.damage - dealt) * 0.0042), `폭발 흡혈 ${p.hp - 50}, 피해 ${p.damage - dealt}`);
   });
 
   test('피의 갈증 타격 회복은 맞힐 때마다 0.3, 광역 공격은 20%다', () => {
@@ -1013,6 +1030,34 @@ describe('보스 · 스테이지 규칙', () => {
     };
     assert.deepEqual(shown('p2'), [[crit.dmg, 'crit']], '쏜 손님 화면에 치명타 숫자');
     assert.deepEqual(shown('p1'), [], '다른 사람 화면에는 띄우지 않는다');
+  });
+
+  test('노말 사신 처치 배너는 첫 해금 때 하드와 무한 모드를 함께 알린다', () => {
+    const notice = (difficulty, unlocked, boss = 'reaper') => {
+      const { d } = makeFlat({ rules: { difficulty } });
+      const banners = [];
+      let hard = unlocked;
+      const ui = {
+        isVisible: (id) => id === 'horde', on: () => () => {}, update() {}, hide() {},
+        hud: { banner: (b) => banners.push(b), callout() {} }
+      };
+      const client = createHordeClient({ world: {}, ui, meId: 'p1', hardUnlocked: () => hard, onCodex: (delta) => {
+        if (Object.hasOwn(delta.u, 'hard')) hard = true;
+      } });
+      const view = applyHordeSnapshot(d.snapshot());
+      client.apply(view, [{ type: 'bossDown', boss, by: 'p1' }, { type: 'bossDown', boss, by: 'p1' }]);
+      client.dispose();
+      return { subs: banners.map((b) => b.sub), hard };
+    };
+    const first = notice('normal', false);
+    assert.equal(first.hard, true);
+    assert.equal(first.subs[0], '하드 모드가 열렸습니다. 무한 모드로 전환합니다.');
+    assert.doesNotMatch(first.subs[1], /하드 모드|무한 모드/);
+    assert.equal(notice('normal', true).subs[0], '무한 모드로 전환합니다.');
+    for (const [difficulty, boss] of [['easy', 'reaper'], ['hard', 'reaper'], ['normal', 'butcher']]) {
+      assert.doesNotMatch(notice(difficulty, false, boss).subs[0], /무한 모드/);
+    }
+    assert.equal(notice('easy', false).hard, false);
   });
 
   test('ESC 능력치 자료는 획득한 증강·회피·피해·무적 시간·현재 보호막·방패 조건을 반영한다', () => {
@@ -2114,18 +2159,32 @@ describe('카드 전용 주무기', () => {
     const Z = alive(d)[0];
     Z.hp = Z.maxHp = 100000;
     const p = P('p1');
-    const hit = (weaponId, shotId) => d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId, part: 'body', dist: 3, kind: 'shot', count: 1, shotId });
+    const hit = (weaponId, shotId, { part = 'body', dist = 3, count = 1 } = {}) =>
+      d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId, part, dist, kind: 'shot', count, shotId });
     assert.equal(hit('fl_horde', 1)[0].reason, 'bad_weapon');
     assert.equal(hit('rg_horde', 2)[0].reason, 'bad_weapon');
     p.cards = ['flameGun'];
     p.perks = computePerks(p.cards);
     assert.ok(!hit('fl_horde', 3).some((e) => e.type === 'reject'));
-    assert.equal(Z.hp, 100000 - 8, '화염 한 갈래의 몸 피해');
+    assert.equal(Z.hp, 100000 - 20, '화염 한 갈래의 몸 피해');
     assert.equal(hit('rg_horde', 4)[0].reason, 'bad_weapon');
     p.cards.push('railGun');
     p.perks = computePerks(p.cards);
     assert.ok(!hit('rg_horde', 5).some((e) => e.type === 'reject'));
-    assert.equal(Z.hp, 100000 - 8 - 400);
+    assert.equal(Z.hp, 100000 - 20 - 700);
+    hit('rg_horde', 6, { part: 'head' });
+    assert.equal(Z.hp, 100000 - 20 - 700 - 1400);
+    const heads = p.heads;
+    for (const [i, part, dist] of [[7, 'head', 12], [8, 'legs', 3]]) {
+      const before = Z.hp;
+      hit('fl_horde', i, { part, dist, count: 5 });
+      assert.equal(before - Z.hp, 100, '화염 5갈래는 부위·거리에 상관없이 총 피해 100');
+    }
+    p.perks = computePerks([...p.cards, 'head4']);
+    const before = Z.hp;
+    hit('fl_horde', 9, { part: 'head', dist: 10, count: 5 });
+    assert.equal(before - Z.hp, 100, '화염은 헤드샷 증강으로 피해가 늘지 않는다');
+    assert.equal(p.heads, heads, '화염은 머리에 맞아도 헤드샷으로 세지 않는다');
   });
 });
 
@@ -2486,7 +2545,35 @@ describe('최종 보스 사신', () => {
     // 스테이지 시작 알림: 화면이 '암흑이 내려와요'를 띄운다
     const h = createHorde({ players: [{ id: 'p1', name: 'P1' }], world: null, nav: null, spawns: FAR_SPAWNS, seed: 3, startStage: 36, getPositions: () => ({ p1: [0, 0, 0] }), rules: { ...FLAT_RULES, difficulty: 'hard' } });
     const ev = [...h.start(), ...runUntil(h, (all) => all.some((e) => e.type === 'boss'), 3000)];
-    assert.deepEqual(ev.find((e) => e.type === 'boss').bosses.map((b) => [b.id, !!b.dark]), [['shade', true]]);
+    assert.deepEqual(ev.find((e) => e.type === 'boss').bosses.map((b) => [b.id, b.veil]), [['shade', 'dark']]);
+  });
+
+  test('하드 15스테이지에는 일반 보스와 함께 핵심 연구원이 나온다(노말은 일반 보스만). 연구원은 때리지 않고, 살아 있는 동안 모두 3초마다 2 피해를 받고, 쓰러지면 멈춘다', () => {
+    const { d, pos, P } = makeFlat({ startStage: 15, rules: { difficulty: 'hard' } });
+    const ids = bossIds(d);
+    assert.equal(ids.length, 2);
+    assert.ok(ids.includes('researcher'));
+    assert.ok(!bossIds(makeFlat({ startStage: 15 }).d).includes('researcher'), '노말 15스테이지에는 없다');
+    const S = d.internals.S, zs = d.internals.zombies;
+    runUntil(d, () => [...zs.values()].some((z) => z.boss && z.boss.id === 'researcher' && z.state !== 'rise'), 20000);
+    const R = [...zs.values()].find((z) => z.boss && z.boss.id === 'researcher');
+    // 연구원만 남기고 사람 바로 옆에 세운다(새·다른 좀비 없음)
+    for (const [id, z] of zs) if (z !== R) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];   // 남은 좀비 하나(안 나온다): 스테이지를 깬 회복이 끼지 않게
+    R.body.pos = [pos.p1[0] + 0.8, 0, pos.p1[2]];
+    const p = P('p1');
+    p.hp = p.maxHp = 1000; p.shield = 0; p.invulnUntil = 0;
+    S.poisonNext = 0;
+    step(d, Math.ceil(9050 / STEP));
+    assert.equal(1000 - p.hp, 6, '9초 동안 중독 3번 × 2, 연구원의 평타 없음');
+    assert.notEqual(R.state, 'wind', '공격 예고를 하지 않는다');
+    let shot = 0;
+    while (R.state !== 'dead' && shot < 400) d.claimHit({ attackerId: 'p1', victimId: 'z' + R.id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 80000 + ++shot });
+    assert.equal(R.state, 'dead');
+    const hp = p.hp;
+    step(d, Math.ceil(7000 / STEP));
+    assert.equal(p.hp, hp, '연구원이 쓰러지면 중독이 멈춘다');
+    assert.equal(S.poisonNext, 0);
   });
 
   test('회전 베기: 반경 안의 사람만 정해진 피해 100을 받는다', () => {
@@ -2631,12 +2718,43 @@ describe('난이도(이지·노말·하드)', () => {
     assert.ok(Math.abs(e.boss.maxHp - n.boss.maxHp * 0.5) <= 1, `${e.boss.maxHp} vs ${n.boss.maxHp}`);
     assert.equal(e.boss.speed, n.boss.speed, '보스 이동 속도는 그대로');
   });
+  test('이지: 자폭 새·비행 좀비·하늘을 나는 보스가 나오지 않고, 50스테이지에 사신 없이 보통 스테이지가 된다', () => {
+    const easy = { ...HORDE, difficulty: 'easy' };
+    assert.deepEqual([10, 20, 50, 100].map((s) => birdsPerStage(s, easy)), [0, 0, 0, 0]);
+    for (const s of [20, 40, 80]) assert.ok(!zombieMix(s, 'easy').some((m) => m.type.flying), `${s}스테이지 섞기에 날아다니는 좀비 없음`);
+    assert.ok(zombieMix(20).some((m) => m.type.id === 'flyer'), '노말은 그대로');
+    const rng = makeRng(3);
+    for (let i = 0; i < 300; i++) assert.ok(pickBosses(3, rng, [], { noFlying: true }).every((id) => !BOSSES.find((b) => b.id === id).flying));
+    const { d } = makeFlat({ startStage: 50, rules: { difficulty: 'easy' } });
+    const ids = [...d.internals.S.queue.filter((x) => x.boss).map((x) => x.boss), ...[...d.internals.zombies.values()].filter((z) => z.boss).map((z) => z.boss.id)];
+    assert.deepEqual(ids, [], '이지 50스테이지는 사신 없는 보통 스테이지');
+    assert.equal(d.internals.S.birdAt.length, 0);
+  });
   test('하드: 일반 좀비 이동 속도 +20%, 자폭 새가 모든 스테이지에 나온다(노말은 10의 배수만)', () => {
     const speed = (difficulty) => spawnOne(makeFlat({ startStage: 4, rules: { difficulty } }).d, { type: 'walker' }).speed;
     assert.ok(near(speed('hard'), speed('normal') * 1.2, 1e-9));
     const hard = { ...HORDE, difficulty: 'hard' };
     assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s, hard)), [1, 1, 1, 1, 2]);
     assert.deepEqual([1, 9, 10, 11, 25].map((s) => birdsPerStage(s)), [0, 0, 1, 0, 0]);
+  });
+  test('하드 보스: 체력 1.5배, 스킬을 1.5배 자주 쓴다(처음 쓰기까지·쿨타임 모두 1/1.5)', () => {
+    const boss = (difficulty) => {
+      const { d } = makeFlat({ startStage: 9, rules: { difficulty } });
+      return { d, Z: spawnOne(d, { boss: 'butcher' }) };
+    };
+    const n = boss('normal'), h = boss('hard');
+    assert.ok(Math.abs(h.Z.maxHp - n.Z.maxHp * 1.5) <= 1, `${h.Z.maxHp} vs ${n.Z.maxHp}`);
+    const first = (x) => x.Z.skillReady.map((t) => t - x.Z.bornAt);
+    first(h).forEach((v, i) => assert.ok(near(v, first(n)[i] / 1.5, 1e-6), `처음 쓰기까지 ${v} vs ${first(n)[i]}`));
+    // 돌진 하나만 곧 쓰게 하고 쓴 뒤의 쿨타임을 잰다
+    const { d, P } = makeFlat({ startStage: 9, rules: { difficulty: 'hard' } });
+    P('p1').hp = P('p1').maxHp = 1e6;
+    const Z = bossAt(d, 'butcher', [0, 0, 8], 'charge');
+    const S = d.internals.S;
+    let cd = null;
+    for (let i = 0; i < 200 && cd === null; i++) { step(d); if (Z.skill) cd = Z.skillReady[Z.skill.i] - S.clock; }
+    const s = Z.boss.skills.find((x) => x.kind === 'charge');
+    assert.ok(cd !== null && cd >= (s.cd * 0.9) / 1.5 - 40 && cd <= (s.cd * 1.15) / 1.5, `쿨타임 ${cd} (기본 ${s.cd})`);
   });
   test('하드 갑옷: 체력보다 먼저 깎이고(깨지는 한 방의 넘친 피해는 버린다), 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
     const { d, pos } = makeFlat({ startStage: 4, rules: { difficulty: 'hard' } });
@@ -2664,6 +2782,99 @@ describe('난이도(이지·노말·하드)', () => {
     d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 5, kind: 'shot', count: 1, shotId: 7003 });
     assert.ok(Z.hp < Z.maxHp, '갑옷이 깨진 뒤에는 체력이 준다');
   });
+  test('하드 독가스 좀비: 하드 6스테이지부터만 섞이고, 움직이며 지나간 자리에 독가스를 남기며, 가스가 겹쳐도 0.5초에 한 번만 닳는다', () => {
+    const has = (mix) => mix.some((m) => m.type.id === 'stinker');
+    assert.ok(has(zombieMix(6, 'hard')));
+    assert.ok(!has(zombieMix(5, 'hard')), '6스테이지 전에는 없다');
+    assert.ok(!has(zombieMix(30)) && !has(zombieMix(30, 'easy')), '노말·이지에는 없다');
+    const { d, pos, P } = makeFlat({ startStage: 6, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies, hz = d.internals.hazards;
+    const Z = spawnOne(d, { type: 'stinker' });
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    Z.state = 'move'; Z.body.pos = [20, 0, 0];
+    step(d, Math.ceil(3000 / STEP));
+    const gas = hz.filter((h) => h.kind === HAZARD_KINDS.gas);
+    assert.ok(gas.length >= 4, `움직인 길을 따라 가스 ${gas.length}개`);
+    assert.ok(Math.max(...gas.map((h) => h.x)) - Math.min(...gas.map((h) => h.x)) > 2, '한 자리에 쌓이지 않고 줄을 이룬다');
+    // 사람 발밑에 가스 세 겹(초당 10): 2초 동안 한 겹만큼(20)만 닳는다
+    zs.delete(Z.id); hz.length = 0;
+    const p = P('p1');
+    p.hp = p.maxHp = 10000; p.shield = 0; p.invulnUntil = 0;
+    for (let i = 0; i < 3; i++) {
+      hz.push({ id: 9000 + i, kind: HAZARD_KINDS.gas, kindName: 'gas', x: pos.p1[0], y: 0, z: pos.p1[2], r: 1.6, until: S.clock + 5000, ms: 5000, dps: 10, slow: 0, boss: false, afflicted: null, tick: 0 });
+    }
+    step(d, Math.ceil(2000 / STEP));
+    const loss = 10000 - p.hp;
+    assert.ok(loss >= 15 && loss <= 25, `겹친 가스 피해 ${loss}`);
+  });
+
+  test('하드 회오리 군주: 하드에서만 무작위 보스로 뽑히고, 몸 둘레 회오리 반경 안은 0.5초마다 지속 피해, 날린 회오리는 바닥을 따라 가다 맞으면 띄워 날린다', () => {
+    const rng = makeRng(11);
+    let hardSeen = false;
+    for (let i = 0; i < 300; i++) {
+      assert.ok(!pickBosses(2, rng, []).includes('cyclone'), '노말은 뽑지 않는다');
+      assert.ok(!pickBosses(2, rng, [], { difficulty: 'easy' }).includes('cyclone'));
+      if (pickBosses(2, rng, [], { difficulty: 'hard' }).includes('cyclone')) hardSeen = true;
+    }
+    assert.ok(hardSeen, '하드는 뽑는다');
+    // 둘레 회오리: 보스 옆 3 m에 서면 1초에 dps × 피해 배율만큼
+    const { d, pos, P } = makeFlat({ startStage: 9, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies;
+    const Z = spawnOne(d, { boss: 'cyclone' });
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    Z.state = 'move'; Z.body.pos = [pos.p1[0] + 3, 0, pos.p1[2]]; Z.speed = 0;
+    Z.skillReady = Z.skillReady.map(() => Infinity); Z.attackReady = Infinity;
+    const p = P('p1');
+    p.hp = p.maxHp = 100000; p.shield = 0; p.invulnUntil = 0;
+    step(d, Math.ceil(3000 / STEP));
+    const want = Z.boss.aura.dps * dmgMul(S.stage) * 3;
+    assert.ok(Math.abs(100000 - p.hp - want) <= want * 0.2, `3초 둘레 피해 ${100000 - p.hp} (기대 ${want.toFixed(1)})`);
+    p.hp = 100000; pos.p1 = [Z.body.pos[0] - 9, 0, Z.body.pos[2]];
+    step(d, Math.ceil(1000 / STEP));
+    assert.equal(p.hp, 100000, '둘레 밖은 다치지 않는다');
+    // 회오리 날리기: 발 높이로 날아가 맞으면 위로 띄운다
+    const k = Z.boss.skills.findIndex((s) => s.proj === 'twister');
+    Z.skillReady = Z.skillReady.map((t, i) => (i === k ? 0 : Infinity));
+    let tw = null, knock = null;
+    for (let i = 0; i < Math.ceil(5000 / STEP) && !knock; i++) {
+      const seq = p.knockSeq;
+      step(d);
+      tw = tw || d.internals.projectiles.find((q) => q.kind === PROJECTILE_KINDS.twister);
+      if (p.knockSeq !== seq) knock = p.knockV.slice();
+    }
+    assert.ok(tw && Math.abs(tw.pos[1] - 1) < 0.6, '발 높이에서 날아간다');
+    assert.ok(knock && knock[1] >= 7, `맞으면 띄운다 ${knock}`);
+  });
+
+  test('하드 강시: 하드 8스테이지부터만 섞이고, 늘 높이(2 m 넘게) 뛰어다니며, 휘두르지 않고 내려앉을 때 밟아 피해와 강한 넉백을 준다', () => {
+    const has = (mix) => mix.some((m) => m.type.id === 'jiangshi');
+    assert.ok(has(zombieMix(8, 'hard')));
+    assert.ok(!has(zombieMix(7, 'hard')) && !has(zombieMix(30)) && !has(zombieMix(30, 'easy')));
+    const { d, pos, P } = makeFlat({ startStage: 8, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies;
+    const Z = spawnOne(d, { type: 'jiangshi' });
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    Z.state = 'move'; Z.body.pos = [pos.p1[0] + 6, 0, pos.p1[2]];
+    const p = P('p1');
+    p.hp = p.maxHp = 1000; p.shield = 0; p.invulnUntil = 0;
+    let top = 0, wind = false, knock = null;
+    for (let i = 0; i < Math.ceil(5000 / STEP) && !knock; i++) {
+      const seq = p.knockSeq;
+      step(d);
+      top = Math.max(top, Z.body.pos[1]);
+      if (Z.state === 'wind') wind = true;
+      if (p.knockSeq !== seq) knock = p.knockV.slice();
+    }
+    assert.ok(top > 2, `뛴 높이 ${top.toFixed(2)} m`);
+    assert.ok(!wind, '휘두르는 예고를 하지 않는다');
+    assert.ok(knock, '내려앉으며 밟았다');
+    assert.ok(p.hp < 1000, '밟히면 피해');
+    assert.ok(knock[1] >= 6 && Math.hypot(knock[0], knock[2]) >= 10, `강한 넉백 ${knock.map((v) => v.toFixed(1))}`);
+  });
+
   test('노말 스냅샷에는 난이도·갑옷 칸이 없다(예전 모양 그대로)', () => {
     const { d } = makeFlat({ startStage: 4 });
     spawnOne(d, { type: 'walker' });

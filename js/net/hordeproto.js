@@ -16,7 +16,7 @@
  * 손님 → 서버(join·start는 공통 형식. join.opts.mode = 'zombie')
  *   zs     { t:'zs', x, y, z, yaw, slot, air, alive }          내 발 위치·바라보는 방향·든 슬롯·점프 중(10~30 Hz)
  *   zhit   { t:'zhit', victimId:'z12', weaponId, part, dist, kind, count, shotId }   총·칼 맞힘 주장(director.claimHit)
- *   zswing { t:'zswing', weaponId, kind, shotId }               검기 휘두르기(director.claimSwordSwing)
+ *   zswing { t:'zswing', weaponId, kind, shotId, aim? }         검 휘두르기와 순간 조준 방향(director.claimSwordSwing)
  *   zboom  { t:'zboom', c:[x,y,z], v:[[좀비 번호, 피해], ...], k? }   폭발 피해(director.claimExplosion). 512바이트 안에 들게 줄여 싣는다
  *   zcard  { t:'zcard', act:'pick'|'reroll', card? }            증강 고르기·다시 뽑기
  *   zloot  { t:'zloot', id }                                    바닥 보급품 줍기
@@ -74,7 +74,7 @@ export function encodeHordeAction(a) {
   if (!a || typeof a !== 'object') return null;
   switch (a.t) {
     case 'hit': return { t: 'zhit', victimId: a.victimId, weaponId: a.weaponId, part: a.part, dist: a.dist, kind: a.kind, count: a.count, shotId: a.shotId };
-    case 'swing': return { t: 'zswing', weaponId: a.weaponId, kind: a.kind, shotId: a.shotId };
+    case 'swing': return { t: 'zswing', weaponId: a.weaponId, kind: a.kind, shotId: a.shotId, aim: a.aim };
     case 'explode': {
       const c = a.center || {};
       const at = Array.isArray(c) ? c : [c.x, c.y, c.z];

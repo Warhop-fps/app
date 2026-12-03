@@ -38,7 +38,7 @@ function perkEntries() {
     g.cards.push(c);
     g.keys.push(c.id);
   }
-  for (const g of groups.values()) g.name = g.cards.length > 1 ? g.cards[0].name.replace(/\s+I$/, '') : g.cards[0].name;
+  for (const g of groups.values()) g.name = g.cards.length > 1 ? g.cards[0].name.replace(/\s+(?:I{1,3}|IV)$/, '') : g.cards[0].name;
   return [...groups.values()];
 }
 
@@ -73,6 +73,8 @@ function zombieDetail(e, rec) {
   if (z.grab) traits.push(t('codex.trait.grab', { range: fx(z.grab.range), sec: sec(z.grab.every) }));
   if (z.stun) traits.push(t('codex.trait.stun', { sec: sec(z.stun.ms) }));
   if (z.kamikaze) traits.push(t('codex.trait.kamikaze', { r: fx(z.kamikaze.radius), dmg: dmg(z.kamikaze.dmg, z.kamikaze.fixed) }));
+  if (z.gas) traits.push(t('codex.trait.gas', { r: fx(z.gas.r), sec: sec(z.gas.ms), dps: dmg(z.gas.dps) }));
+  if (z.pogo) traits.push(t('codex.trait.pogo', { r: fx(z.pogo.r * z.scale) }));
   if (z.flying) traits.push(t('codex.trait.flying'));
   if (z.low) traits.push(t('codex.trait.low'));
   const hp = fmtNum(Math.round(z.fixedHp ? z.hp : z.hp * hpMul(stage)));
@@ -84,7 +86,7 @@ function zombieDetail(e, rec) {
       row(t('codex.damageAt', { stage }), z.damage > 0 ? dmg(z.damage) : t('codex.noMelee')),
       row(t('codex.every'), t('codex.seconds', { v: sec(z.attackMs) })),
       row(t('codex.reach'), t('codex.meters', { v: fx(z.range) })),
-      row(t('codex.from'), t('codex.fromVal', { stage })),
+      row(t('codex.from'), z.difficulty ? t('codex.fromValDiff', { diff: t(`horde.diff.${z.difficulty}`), stage }) : t('codex.fromVal', { stage })),
       row(t('codex.xp'), fmtNum(ZOMBIE_XP[e.id] || 1)),
       row(t('codex.kills'), fmtNum(rec.n)),
       row(t('codex.firstMet'), day(rec.at))),
@@ -101,7 +103,11 @@ function bossDetail(e, rec) {
   const melee = fmtNum(Math.round(b.fixedDamage ? b.damage : b.damage * dmgMul(stage)));
   const traits = [];
   if (b.final) traits.push(t('codex.trait.final'));
-  if (b.darkness) traits.push(t('codex.trait.darkness'));
+  if (b.veil === 'dark') traits.push(t('codex.trait.veilDark'));
+  if (b.poison) traits.push(t('codex.trait.veilPoison', { dmg: b.poison.dmg, secs: Math.round(b.poison.everyMs / 1000) }));
+  if (b.passive) traits.push(t('codex.trait.passive'));
+  if (b.pull) traits.push(t('codex.trait.pull', { r: fx(b.pull.r), v: fx(b.pull.speed) }));
+  if (b.aura) traits.push(t('codex.trait.aura', { n: b.aura.n || 3, r: fx(b.aura.r), dps: fmtNum(Math.round(b.aura.dps * dmgMul(stage))) }));
   if (b.flying) traits.push(t('codex.trait.flying'));
   if (b.enrage) traits.push(t('codex.trait.enrage', { pct: Math.round(b.enrage.at * 100), speed: fx(b.enrage.speed), dmg: fx(b.enrage.dmg), cd: fx(b.enrage.cd) }));
   return [
@@ -112,7 +118,7 @@ function bossDetail(e, rec) {
       row(t('codex.damageAt', { stage }), b.fixedDamage ? t('codex.damageFixed', { v: melee }) : melee),
       row(t('codex.every'), t('codex.seconds', { v: sec(b.attackMs) })),
       row(t('codex.reach'), t('codex.meters', { v: fx(b.range) })),
-      row(t('codex.from'), b.stage ? t('codex.fromHard', { diff: t(`horde.diff.${b.difficulty}`), stage }) : t('codex.fromBoss', { every: stage })),
+      row(t('codex.from'), b.stage ? t('codex.fromHard', { diff: t(`horde.diff.${b.difficulty}`), stage }) : b.difficulty ? t('codex.fromBossDiff', { diff: t(`horde.diff.${b.difficulty}`), every: stage }) : t('codex.fromBoss', { every: stage })),
       row(t('codex.xp'), fmtNum(HORDE.bossXp)),
       row(t('codex.kills'), fmtNum(rec.n)),
       row(t('codex.firstMet'), day(rec.at))),

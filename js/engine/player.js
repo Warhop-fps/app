@@ -124,6 +124,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
   let crouchHold = false;   // 앉은 채 점프한 뒤 착지 전까지 다시 앉지 않음
   let trigState = {};       // stepTriggers가 채운다(발판·포털 대기 시간, 본 비밀). 스폰마다 새로
   const moveOpt = { height: PLAYER.HEIGHT };
+  const driftV = [0, 0];    // setDrift가 쓰는 바깥 바람(moveOpt.drift가 이 배열을 가리킨다)
   // 턱 오르기 동작(engine/mantle.js의 plan + 경과 시간 + 들어갈 때 수평 속력) · 낙하 높이 추적(배틀로얄에서 켠다)
   let mantle = null;
   const fall = createFallTracker(0);
@@ -631,6 +632,15 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     },
     /** 지금 쓰는 이동 값(MOVE 또는 setMoveTuning이 정한 값). 부정행위 속도 검사가 같은 값을 본다 */
     get moveTuning() { return moveOpt.move || MOVE; },
+    /**
+     * 바깥 바람(좀비 하드 회오리 보스가 빨아들이는 바람). v = [vx, vz] m/s를 다음 틱부터 이동에만 더한다(속도에 남지 않는다, movement.js drift).
+     * null이면 없앤다. 부르는 쪽이 매 틱 다시 정한다
+     */
+    setDrift(v) {
+      const ok = Array.isArray(v) && (v[0] || v[1]) && Number.isFinite(v[0]) && Number.isFinite(v[1]);
+      if (ok) { driftV[0] = v[0]; driftV[1] = v[1]; }
+      moveOpt.drift = ok ? driftV : undefined;
+    },
     /** 밖에서 미는 힘(보스 돌진·내려찍기). v = [vx, vy, vz] m/s를 지금 속도에 더한다 */
     push(v) {
       if (!Array.isArray(v) || !state.alive) return;

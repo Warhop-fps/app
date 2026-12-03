@@ -1027,6 +1027,10 @@
 }
 .sk-vignette::after { content: ""; position: absolute; inset: 0; background: inherit; opacity: 0; }
 .sk-vignette.is-pulse::after { animation: sk-vpulse 1s ease-in-out infinite; }
+/* 화면 덮개(hud.set({ tint })): 중독(좀비 하드 핵심 연구원) = 가장자리가 짙은 연한 초록 독안개가 천천히 끼고 걷힌다 */
+.sk-tint { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; background: radial-gradient(ellipse at center, rgba(170, 235, 150, .10) 25%, rgba(140, 215, 120, .28) 70%, rgba(110, 190, 95, .45) 100%); }
+.sk-tint.is-poison { opacity: 1; animation: sk-tint-breathe 3s ease-in-out infinite; }
+@keyframes sk-tint-breathe { 50% { opacity: .82; } }
 /* 피격 번쩍임(hud.hurt): 화면 가장자리만 빨갛게, 가운데는 비운다 */
 .sk-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 30, 20, 0) 42%, rgba(230, 24, 16, .38) 70%, rgba(200, 10, 6, .8) 100%); }
 

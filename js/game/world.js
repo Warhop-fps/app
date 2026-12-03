@@ -415,8 +415,8 @@ function buildWorld(ctx, opts) {
   }
 
   // 좀비 물량 막기(game/horde): 좀비·보스 그리기와 내 사격 판정. 판정 결과는 다른 사격처럼 'hitClaim'(victimId 'z12')으로 나간다
-  // setDarkness: 암흑 군주(하드 36스테이지)가 살아 있는 동안 검은 안개로 시야를 좁힌다(renderer.js setDarkness)
-  const horde = createHordeView({ THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o), setDarkness: (k) => { if (typeof R.setDarkness === 'function') R.setDarkness(k); } });
+  // setVeil: 하드 고정 보스가 살아 있는 동안 안개 덮개를 씌운다(암흑 군주 = 검은 안개, 핵심 연구원 = 초록 독안개, renderer.js setVeil)
+  const horde = createHordeView({ THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o), setVeil: (kind, k) => { if (typeof R.setVeil === 'function') R.setVeil(kind, k); } });
   // 좀비 물량 막기 증강의 내 화면 몫. nadeMulti = 한 번에 더 던지는 수류탄 수, nadeRadiusOf(owner) = 그 사람 수류탄의 폭발 반경 배율
   // sticky = C4, waveRange = 우클릭 검기 거리, autoAim = AI 안경의 전방 몸통 자동 조준
   const hordePerk = { speed: 1, pierce: 0, maxHp: 100, nadeMulti: 0, nadeRadiusOf: null, sticky: false, waveRange: 0, waveRangeOf: null, autoAim: false };
@@ -855,6 +855,7 @@ function buildWorld(ctx, opts) {
     closeSwap();
     swordHold = null; swordLook = null;
     hookPull = null;
+    if (typeof player.setDrift === 'function') player.setDrift(null);   // 회오리 보스의 바람
     if (nades) nades.clear();
     c4Stuck.clear(); axeHits.clear(); clearWells(); clearTactical();
     for (const m of nadeMeshes) { m.visible = false; m.userData.pillar.visible = false; }
@@ -1667,7 +1668,7 @@ function buildWorld(ctx, opts) {
     const shotId = ++shotSeq;
     if (yasuo) emit('hitClaim', {
       victimId: 'z0', part: ev.kind === 'stab' ? 'stab' : 'slash', weaponId: ev.weaponId,
-      dist: 0, kind: 'yasuoSwing', t: performance.now(), shotId
+      dist: 0, kind: 'yasuoSwing', t: performance.now(), shotId, aim: fwd
     });
     if (hits.length) {
       if (def) play(def.hitSound);
@@ -2366,6 +2367,8 @@ function buildWorld(ctx, opts) {
     clock += dt;
     runScheduled();
     const st = player.state;
+    // 회오리 보스(좀비 하드): 빨아들이는 바람에 끌려간다(horde view pullAt → player.setDrift, 다음 틱 이동에만 더한다). 그 밖에는 매 틱 없앤다
+    if (typeof player.setDrift === 'function') player.setDrift(mode === 'zombie' && local.spawned && local.alive && !swordHold && !hookPull ? horde.pullAt(st.pos) : null);
     if (swordHold) { player.teleport({ x: swordHold[0], y: swordHold[1], z: swordHold[2] }); faceSwordLook(); }
     else if (hookPull && local.spawned && local.alive) followHook(performance.now());
     syncFrozen();

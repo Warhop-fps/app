@@ -461,6 +461,10 @@ describe('좀비 물량 막기: C4 수류탄·검기 주장', () => {
       assert.equal(d.dist, 7.25);
       assert.equal(d.shotId, 31);
     }
+    const aim = [0, 0.6, 0.8];
+    const swing = decodeHit(wire(encodeHit(4, { ...base, kind: 'yasuoSwing', shotId: 32, aim })));
+    assert.deepEqual(swing.aim, aim);
+    assert.equal(swing.shotId, 32);
     const msg = decodeMessage(EV.hit, wire(encodeHit(9, { ...base, kind: 'waveStab', shotId: 77 })));
     assert.equal(msg.type, 'hit');
     assert.equal(msg.data.kind, 'waveStab');

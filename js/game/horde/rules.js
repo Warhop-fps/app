@@ -40,7 +40,7 @@ export const HORDE = Object.freeze({
   grabRadius: 0.75,
   maxSummons: 16,         // 보스가 불러낸 좀비 상한
   maxProjectiles: 40,
-  maxHazards: 16,
+  maxHazards: 40,         // 바닥 장판 상한(보스 장판 + 독가스 좀비가 남긴 가스). 넘으면 가장 오래된 것부터 치운다
   gameOverMs: 6000,       // 전멸 뒤 결과 화면까지
   lootMs: 300000,         // 바닥의 보급품(탄창·구급 상자)이 사라지기까지 5분(요청 2026-11-20: 30초의 10배. 보물 상자는 chestMs)
   chestMs: 90000,         // 보스의 보물 상자가 사라지기까지
@@ -89,12 +89,14 @@ export const HORDE = Object.freeze({
  * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
  * birdDmg = 공중 자폭 새 피해 배율, birdsEveryStage = 새가 모든 스테이지에 나온다(1스테이지부터, 수는 max(1, 스테이지/10)),
  * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎이고 깨지는 한 방의 넘친 피해는 버린다)을 입고 나올 확률.
+ * noAir = 공중 적이 나오지 않는다(자폭 새·비행 좀비·하늘을 나는 보스), noFinal = 최종 보스 사신이 나오지 않는다(그 스테이지는 보통 스테이지가 된다).
+ * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
  */
 export const HORDE_DIFFICULTY = Object.freeze({
-  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
-  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0 }),
-  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1, jump: 1.5, birdDmg: 2, birdsEveryStage: true, armorChance: 0.15, armorFrac: 0.5 })
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1 }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdsEveryStage: false, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1 }),
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdsEveryStage: true, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5 })
 });
 export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
 /** 모르는 값은 normal */
@@ -127,7 +129,7 @@ export function rollDrop(rng, medP = HORDE.medChance, magP = HORDE.magChance) {
 }
 
 /** 좀비 종류별 경험치(강한 특수 좀비일수록 많다). 보스는 HORDE.bossXp, 보스가 불러낸 좀비는 1 */
-export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3, skull: 1 });
+export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3, skull: 1, stinker: 2, jiangshi: 3 });
 export const zombieXp = (typeId) => ZOMBIE_XP[typeId] || 1;
 
 /** 이 레벨에서 다음 레벨까지 필요한 경험치: 1레벨 10, 2레벨 20, 3레벨 30, … */
@@ -150,7 +152,9 @@ export function frostSlowMs(slow, rules = HORDE) {
  * speed(m/s), attackMs = 공격 간격, windupMs = 휘두르기 시작부터 맞는 순간까지, range = 공격이 닿는 거리(몸 중심끼리, m).
  * from = 처음 나오는 스테이지, weight = 그 뒤 섞이는 비율. scale은 화면 크기와 히트박스 크기의 배율이다.
  * ranged = 원거리 공격(every = 쿨타임). 쏘고 나면 쿨타임이 끝날 때까지 무작위 방향으로 돌아다니다가 다시 다가가 쏜다.
- * scheduled = 섞어 뽑지 않고 방장이 따로 내보낸다(공중 자폭 새·사신의 해골 유도탄). fixedHp = 체력에 hpMul을 곱하지 않는다
+ * scheduled = 섞어 뽑지 않고 방장이 따로 내보낸다(공중 자폭 새·사신의 해골 유도탄). fixedHp = 체력에 hpMul을 곱하지 않는다.
+ * difficulty = 그 난이도에서만 섞인다(zombieMix). gas = 돌아다니며 지나간 자리에 독가스 장판을 남긴다(every ms마다, 지난 장판에서 step m 넘게 움직였을 때, 반경 r · ms 동안 · 초당 dps).
+ * pogo = 걷지 않고 늘 뛰어다니며 휘두르지 않고 내려앉을 때 밟아 공격한다(강시, director pogoLand)
  */
 export const ZOMBIE_TYPES = Object.freeze({
   walker: Object.freeze({
@@ -216,6 +220,21 @@ export const ZOMBIE_TYPES = Object.freeze({
     id: 'skull', code: 11, name: t('horde.zombie.skull'), hp: 50, fixedHp: true, speed: 4.5, damage: 0, attackMs: 1000, windupMs: 0, range: 1,
     radius: 0.3, scale: 0.6, from: 50, weight: 0, color: 0xe8e2d0, cloth: 0xb04cff, flying: true, scheduled: true,
     kamikaze: Object.freeze({ radius: 1.8, dmg: 70, fixed: true, trigger: 1.2, dive: 1e9, push: 0, up: 0, lifeMs: 12000 })
+  }),
+  // 썩은내 독가스 좀비(하드 전용, 요청 2026-12-03): 6스테이지부터 섞인다. 돌아다니며 지나간 자리에 연두색 독가스를 남긴다(롤 신지드처럼).
+  // 독가스 안에 있으면 0.5초마다 피해(장판이 여러 겹 겹쳐도 한 번만, director stepHazards). 가스는 좀비가 쓰러져도 남은 시간 동안 남는다
+  stinker: Object.freeze({
+    id: 'stinker', code: 12, name: t('horde.zombie.stinker'), hp: 110, speed: 2.3, damage: 8, attackMs: 1100, windupMs: 380, range: 1.25,
+    radius: 0.36, scale: 1.05, from: 6, weight: 1.6, color: 0x6f7a3a, cloth: 0x4a4f2a, difficulty: 'hard',
+    gas: Object.freeze({ every: 450, step: 0.7, r: 1.6, ms: 3000, dps: 5 })
+  }),
+  // 강시(하드 전용, 요청 2026-12-03): 8스테이지부터 섞인다. 걷지 않고 늘 높이 뛰어다니며(초속 jumpV로 뛰어 약 2.5 m, 땅에 닿고 restMs 뒤 다시 뛴다,
+  // 뛸 때 정한 방향으로 날아간다. 머리 위가 막혔거나 지붕·차 쪽으로 뛰면 lowV로 낮게), 휘둘러 때리지 않고 내려앉을 때 발로 밟아 공격한다:
+  // 반경 r(× 크기) 안의 사람에게 피해 + 강한 넉백(push·up m/s)
+  jiangshi: Object.freeze({
+    id: 'jiangshi', code: 13, name: t('horde.zombie.jiangshi'), hp: 150, speed: 3.6, damage: 14, attackMs: 1000, windupMs: 0, range: 1.2,
+    radius: 0.36, scale: 1.05, from: 8, weight: 1.3, color: 0x9fb5a8, cloth: 0x1f2c5a, difficulty: 'hard',
+    pogo: Object.freeze({ jumpV: 9, lowV: 5, restMs: 120, r: 1.5, push: 13, up: 7 })
   })
 });
 
@@ -281,11 +300,13 @@ export function bossHpMul(stage) {
 
 /**
  * 이 스테이지에 나오는 공중 자폭 새 수(인원과 상관없다): 10의 배수 스테이지에만 10 1마리, 20 2마리, 30 3마리 …, 그 밖의 스테이지는 0.
- * 하드(birdsEveryStage)는 모든 스테이지에 max(1, 스테이지/10)마리
+ * 하드(birdsEveryStage)는 모든 스테이지에 max(1, 스테이지/10)마리, 이지(noAir)는 나오지 않는다
  */
 export function birdsPerStage(stage, rules = HORDE) {
   const s = stageOf(stage);
-  if (difficultyOf(rules.difficulty).birdsEveryStage) return Math.max(1, Math.floor(s / rules.birdEvery));
+  const D = difficultyOf(rules.difficulty);
+  if (D.noAir) return 0;
+  if (D.birdsEveryStage) return Math.max(1, Math.floor(s / rules.birdEvery));
   return s < rules.birdFrom || s % rules.birdEvery !== 0 ? 0 : s / rules.birdEvery;
 }
 
@@ -303,14 +324,14 @@ export function birdTimes(stage, rules = HORDE) {
 
 /**
  * 이 스테이지에 나올 수 있는 좀비 종류와 비율. 새로 열린 종류는 처음 몇 스테이지 동안 비율을 조금 낮게 둔다.
- * 따로 내보내는 종류(scheduled, 공중 자폭 새)는 넣지 않는다. → [{ type, weight }]
+ * 따로 내보내는 종류(scheduled, 공중 자폭 새)와 다른 난이도 전용 종류(difficulty, 하드의 독가스 좀비), 이지(noAir)의 날아다니는 종류는 넣지 않는다. → [{ type, weight }]
  */
-export function zombieMix(stage) {
+export function zombieMix(stage, difficulty = 'normal') {
   const s = stageOf(stage);
   const out = [];
   for (const id of ZOMBIE_IDS) {
     const t = ZOMBIE_TYPES[id];
-    if (s < t.from || t.scheduled) continue;
+    if (s < t.from || t.scheduled || (t.difficulty && t.difficulty !== difficulty) || (t.flying && difficultyOf(difficulty).noAir)) continue;
     const ramp = Math.min(1, 0.4 + (s - t.from) * 0.15);
     // 워커는 뒤로 갈수록 덜 나온다(빠르고 단단한 종류가 늘어난다)
     const w = id === 'walker' ? Math.max(3, t.weight - (s - 1) * 0.12) : t.weight * ramp;

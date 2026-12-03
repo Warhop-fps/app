@@ -123,7 +123,7 @@ export function startHordeSolo(o) {
   /* ---------- 내 판정 → 시뮬레이션 ---------- */
   offs.push(world.on('hitClaim', (c) => {
     if (c && c.kind === 'yasuoSwing') {
-      queue(director.claimSwordSwing({ attackerId: me.id, weaponId: c.weaponId, kind: c.kind, shotId: c.shotId }));
+      queue(director.claimSwordSwing({ attackerId: me.id, weaponId: c.weaponId, kind: c.kind, shotId: c.shotId, aim: c.aim }));
       return;
     }
     if (!c || String(c.victimId)[0] !== 'z') return;

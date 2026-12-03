@@ -1671,7 +1671,7 @@ export function createSession(options = {}) {
     if (banned.has(from)) return;
     if (isZombieMode(hm.mode)) {
       if (e.kind === 'yasuoSwing') {
-        publishReal(hm.m.claimSwordSwing({ attackerId: from, weaponId: e.weaponId, kind: e.kind, shotId: e.shotId }));
+        publishReal(hm.m.claimSwordSwing({ attackerId: from, weaponId: e.weaponId, kind: e.kind, shotId: e.shotId, aim: e.aim }));
         return;
       }
       if (!zombieIdOf(e.victimId)) return;   // 이 모드에는 사람끼리 주는 피해가 없다
@@ -3270,7 +3270,7 @@ export function createSession(options = {}) {
     if (judged() || !inRound() || current.phase !== 'live' || h.victimId == null) return;
     sync.sendHitClaim({
       victimId: String(h.victimId), part: h.part, weaponId: h.weaponId, dist: Number(h.dist) || 0, kind: h.kind, t: localT(h.t),
-      count: h.count, shotId: h.shotId, ...(h.back === true ? { back: true } : null)
+      count: h.count, shotId: h.shotId, aim: h.aim, ...(h.back === true ? { back: true } : null)
     });
   });
   wOn('grenade', (g) => {

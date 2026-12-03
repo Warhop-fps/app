@@ -14,7 +14,7 @@ import { waveHitT, waveHitPoint, losReach } from './contact.js';
 
 const MAX_Z = 96;               // 한 번에 그리는 좀비 상한(보스 포함)
 const MAX_PROJ = 48;
-const MAX_HAZ = 16;
+const MAX_HAZ = 40;            // 바닥 장판 수(rules.js HORDE.maxHazards와 같다: 보스 장판 + 독가스 좀비의 가스)
 const MAX_LOOT = HORDE.maxLoot + 4;
 const LOOT_BLINK_MS = 5000;     // 사라지기 이만큼 전부터 깜박인다
 // 보급품 몸체는 같은 상자/원통 인스턴스 풀에 부품별로 채운다.
@@ -22,8 +22,8 @@ const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff 
 const LOOT_GRAVITY = 12;        // 떨어지는 보급품의 화면 중력(m/s², director.js GRAVITY와 같은 크기)
 const MAX_BARS = 48;            // 한 번에 그리는 체력바(다친 좀비·분신)
 const BAR_RANGE = 40;           // 이 거리 안의 다친 좀비만 체력바를 띄운다
-const DARK_SEE = 16;            // 암흑(암흑 군주) 속에서 체력바·미니맵 표시가 보이는 거리(renderer.js DARK_FOG의 끝과 같다)
-const DARK_IN_S = 1.2, DARK_OUT_S = 1.5;   // 암흑이 짙어지는·걷히는 시간(초)
+const DARK_SEE = 16;            // 검은 안개(암흑 군주) 속에서 체력바·미니맵 표시가 보이는 거리(renderer.js VEILS.dark 안개의 끝과 같다)
+const VEIL_IN_S = 1.2, VEIL_OUT_S = 1.5;   // 안개 덮개가 짙어지는·걷히는 시간(초)
 const MAX_NUMS = 28;            // 한 번에 떠 있는 피해 숫자
 const MAX_DECOYS = 8;
 const MAX_FIELDS = 12;
@@ -55,7 +55,7 @@ const FALL_MS = 520;
 const HIT_FLASH_MS = 90;
 const GROAN_MIN = 3500, GROAN_SPREAD = 6000;
 const SKILL_CODE = Object.freeze(Object.fromEntries(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k])));
-const HAZ_COLOR = Object.freeze({ [HAZARD_KINDS.acid]: 0x7dff3a, [HAZARD_KINDS.fire]: 0xff7a1a, [HAZARD_KINDS.web]: 0xe8e2d0, [HAZARD_KINDS.frost]: 0x8fdcff, [HAZARD_KINDS.shock]: 0x6ff0ff });
+const HAZ_COLOR = Object.freeze({ [HAZARD_KINDS.acid]: 0x7dff3a, [HAZARD_KINDS.fire]: 0xff7a1a, [HAZARD_KINDS.web]: 0xe8e2d0, [HAZARD_KINDS.frost]: 0x8fdcff, [HAZARD_KINDS.shock]: 0x6ff0ff, [HAZARD_KINDS.gas]: 0xb4e06a });
 const PROJ_COLOR = Object.freeze({ [PROJECTILE_KINDS.spit]: 0x9dff4a, [PROJECTILE_KINDS.acid]: 0x6dff2a, [PROJECTILE_KINDS.barrel]: 0x8a4b1c, [PROJECTILE_KINDS.web]: 0xf2ecdc, [PROJECTILE_KINDS.shard]: 0xbfeaff, [PROJECTILE_KINDS.hook]: 0xffd34a, [PROJECTILE_KINDS.curse]: 0xb04cff, [PROJECTILE_KINDS.ice]: 0x8fdcff, [PROJECTILE_KINDS.bolt]: 0x9ff8ff, [PROJECTILE_KINDS.orb]: 0x8fa8ff, [PROJECTILE_KINDS.missile]: 0xff7a2a });
 const PROJ_SIZE = Object.freeze({ [PROJECTILE_KINDS.barrel]: 0.34, [PROJECTILE_KINDS.shard]: 0.14, [PROJECTILE_KINDS.hook]: 0.3, [PROJECTILE_KINDS.curse]: 0.24, [PROJECTILE_KINDS.ice]: 0.36, [PROJECTILE_KINDS.bolt]: 0.3, [PROJECTILE_KINDS.orb]: 0.4, [PROJECTILE_KINDS.missile]: 0.3 });
 
@@ -136,9 +136,11 @@ export function createHordeView(o) {
   const camera = o.camera || null;
   const fx = o.fx || null;
   const play = typeof o.play === 'function' ? o.play : () => null;
-  const setDarkness = typeof o.setDarkness === 'function' ? o.setDarkness : () => {};
-  // 암흑: 암흑 군주(bosses.js darkness)가 살아 있으면 1로 짙어지고 쓰러지면 걷힌다
-  let darkK = 0, darkWant = 0;
+  const setVeil = typeof o.setVeil === 'function' ? o.setVeil : () => {};
+  // 안개 덮개: 살아 있는 보스 중 veil이 있으면(bosses.js: 암흑 군주 'dark', 핵심 연구원 'poison') 그 종류로 1까지 짙어지고 쓰러지면 걷힌다.
+  // 다른 종류로 바뀌어야 하면 지금 것을 다 걷은 뒤 바꾼다
+  let veilKind = null, veilK = 0, veilWant = null;
+  const inDark = () => veilKind === 'dark' && veilK > 0.5;
   let active = false;
 
   /* ---------- 모형(부위별 InstancedMesh) ---------- */
@@ -217,6 +219,16 @@ export function createHordeView(o) {
   wisps.setColorAt(0, new THREE.Color(1, 1, 1));
   wisps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   scene.add(wisps);
+  // 회오리 기둥 몸통: 위가 넓고 아래가 좁은 반투명 원뿔(열린 옆면만)이 돈다. 고리 6겹(twistRings)이 그 둘레를 감는다
+  const MAX_TWISTS = 16;
+  const twistGeo = new THREE.CylinderGeometry(0.85, 0.15, 2.6, 10, 1, true);
+  const twistMat = new THREE.MeshBasicMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
+  const twistCones = new THREE.InstancedMesh(twistGeo, twistMat, MAX_TWISTS);
+  twistCones.frustumCulled = false; twistCones.count = 0; twistCones.name = 'horde:twisters'; twistCones.renderOrder = 3;
+  twistCones.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(twistCones);
+  let twistCount = 0;
+  const TW_M = new THREE.Matrix4(), TW_R = new THREE.Matrix4(), TW_S = new THREE.Matrix4();
   // 어느 검사의 검 칼날 폭풍(공중 연타): 보스 둘레에 가늘고 긴 빛 칼날이 원을 그리며 수없이 번쩍인다(가산 혼합, 인스턴스 색으로 밝기)
   const MAX_BLADES = 400;
   const bladeGeo = new THREE.BufferGeometry();
@@ -232,6 +244,11 @@ export function createHordeView(o) {
   const bladeQ = new THREE.Quaternion(), bladeE = new THREE.Euler(0, 0, 0, 'YXZ'), bladeP = new THREE.Vector3(), bladeS = new THREE.Vector3(), bladeM = new THREE.Matrix4(), bladeC = new THREE.Color();
   let bladeCount = 0;
   const fxRings = decalPool(ringGeo, 12, 0xffffff, 0.6);
+  // 회오리 보스: 날아가는 회오리·몸 둘레를 도는 회오리(고리 6겹 기둥)와 빨려 드는 바람 고리
+  const twistRings = decalPool(ringGeo, 84, 0xd8f0ff, 0.7);
+  const twisters = [];               // 이번 프레임에 그릴 날아가는 회오리 [x, 바닥 y, z, 씨앗]
+  const winds = [];                  // 이번 프레임에 그린 바람 보스 { x, y, z, def } (pullAt·둘레 회오리)
+  const PULL = [0, 0];
   // 질풍검 충격파: 바닥을 타고 앞으로 가는 넓은 빛 띠(앞머리 하나 + 흐려지는 꼬리 둘)
   const fxStrips = decalPool(planeGeo, 6, 0xbdeeff, 0.7);
   // 탄약(탄창·탄두), 구급 상자(빛나는 십자·반짝임), 보물 상자(뚜껑·띠·자물쇠)는 공통 부품 풀을 쓴다.
@@ -342,6 +359,7 @@ export function createHordeView(o) {
     chainMesh.visible = active;
     for (const m of lootMeshes) m.visible = active;
     wisps.visible = active;
+    twistCones.visible = active;
     blades.visible = active;
     barBg.visible = barFg.visible = active;
     if (trainRoot) trainRoot.visible = active;
@@ -395,7 +413,8 @@ export function createHordeView(o) {
     }
     for (const [id, e] of ents) if (!seen.has(id)) { if (!e.goneAt) e.goneAt = t; }
     bosses = view.bosses || []; bossAt = t;
-    darkWant = bosses.some((b) => b.def && b.def.darkness) ? 1 : 0;
+    const vb = bosses.find((b) => b.def && b.def.veil);
+    veilWant = vb ? vb.def.veil : null;
     if (trainCfg) { trainLast = view.train || null; trainAt = t; }
     projectiles = view.projectiles || []; projAt = t;
     hazards = view.hazards || []; hazAt = t;
@@ -599,6 +618,35 @@ export function createHordeView(o) {
       gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
     }
     switch (id) {
+      case 'cyclone': {  // 회오리 보스: 몸통을 감아 도는 바람 띠 셋, 머리 위에서 도는 소용돌이 뿔
+        for (let i = 0; i < 3; i++) {
+          const a = now * 0.006 + i * 2.094;
+          gear('arm', TM, Math.cos(a) * 0.42, -0.2 + i * 0.25, Math.sin(a) * 0.42, 0, -a, 0, 0.08, 0.06, 0.5, 0xcfefff);
+        }
+        gear('pad', HM, 0, 0.3, 0, 0, now * 0.01, 0, 0.18, 0.3, 0.18, 0x9fb8d4);
+        break;
+      }
+      case 'jiangshi': { // 강시: 청나라 관모(둥근 챙·꼭지 구슬), 이마에 붙은 노란 부적(붉은 글씨), 남색 관복의 가슴 흉배
+        gear('rod', HM, 0, 0.19, 0.01, 0, 0, 0, 0.42, 0.06, 0.42, 0x15151c);
+        gear('rod', HM, 0, 0.26, 0.01, 0, 0, 0, 0.28, 0.12, 0.28, 0x15151c);
+        gear('arm', HM, 0, 0.36, 0.01, 0, 0, 0, 0.06, 0.06, 0.06, 0xc8281e);
+        gear('arm', HM, 0, 0.0, -0.172, -0.08, 0, 0, 0.11, 0.3, 0.012, 0xf2d33a);
+        gear('arm', HM, 0, 0.02, -0.18, -0.08, 0, 0, 0.03, 0.2, 0.01, 0xc8281e);
+        gear('arm', TM, 0, 0.04, -0.17, 0, 0, 0, 0.26, 0.26, 0.02, 0xc9a23a);
+        break;
+      }
+      case 'stinker': {  // 썩은내 독가스 좀비: 부풀어 오른 연두빛 배, 등에 멘 녹슨 가스통과 새는 관, 머리 둘레로 피어오르는 연두 독기 셋
+        gear('arm', TM, 0, -0.12, -0.2, 0.15, 0, 0, 0.46, 0.4, 0.14, 0x8fa64a);
+        gear('rod', TM, 0, 0.05, 0.27, 0, 0, 0, 0.26, 0.5, 0.26, 0x6b5a3a);
+        gear('rod', TM, 0.12, 0.33, 0.24, 0.6, 0, 0, 0.05, 0.3, 0.05, 0x4a4a42);
+        if (lit) {
+          for (let i = 0; i < 3; i++) {
+            const k = ((now * 0.0006 + i / 3) % 1);
+            gear('eye', HM, Math.sin(i * 2.1 + now * 0.002) * 0.22, 0.15 + k * 0.5, Math.cos(i * 2.1) * 0.12, 0, 0, 0, 0.09 + k * 0.12, 0.09 + k * 0.12, 0.09 + k * 0.12, 0xb4e06a);
+          }
+        }
+        break;
+      }
       case 'runner': {   // 빨간 땀띠(뒤로 날리는 끈)·트랙 재킷 옆줄·흰 운동화
         gear('arm', HM, 0, 0.09, 0, 0, 0, 0, 0.35, 0.06, 0.35, 0xd8342c);
         gear('arm', HM, 0.05, 0.07, 0.26, 0.45 + Math.sin(now * 0.025 + e.walk) * 0.25, 0, 0, 0.07, 0.03, 0.2, 0xd8342c);
@@ -693,6 +741,21 @@ export function createHordeView(o) {
         gear('arm', HM, 0.185, 0, 0, 0, 0, 0, 0.04, 0.44, 0.38, 0x17121f);
         gear('pad', HM, 0, 0.17, 0.27, 1.2, 0, 0, 0.14, 0.24, 0.14, 0x17121f);
         gear('arm', TM, 0, -0.32, 0.2, -0.12 - Math.abs(Math.sin(e.walk)) * 0.12, 0, 0, 0.58, 1.0, 0.04, 0x1e1728);
+        break;
+      }
+      case 'researcher': {   // 핵심 연구원: 무릎까지 오는 흰 실험복(앞자락 둘·등판·깃), 둥근 안경, 출입증, 오른손의 초록빛 시약병
+        gear('arm', TM, -0.16, -0.36, -0.17, 0, 0, 0, 0.24, 1.15, 0.03, 0xeeeeea);
+        gear('arm', TM, 0.16, -0.36, -0.17, 0, 0, 0, 0.24, 1.15, 0.03, 0xeeeeea);
+        gear('arm', TM, 0, -0.36, 0.17, -0.06 - Math.abs(Math.sin(e.walk)) * 0.08, 0, 0, 0.58, 1.15, 0.03, 0xe4e4df);
+        gear('arm', TM, -0.29, -0.36, 0, 0, 0, 0, 0.03, 1.15, 0.33, 0xe4e4df);
+        gear('arm', TM, 0.29, -0.36, 0, 0, 0, 0, 0.03, 1.15, 0.33, 0xe4e4df);
+        gear('arm', TM, 0, 0.31, -0.1, 0.5, 0, 0, 0.5, 0.06, 0.14, 0xffffff);
+        gear('arm', TM, 0.17, 0.12, -0.19, 0, 0, 0, 0.08, 0.1, 0.02, 0x3a7bd5);
+        gear('arm', HM, 0, 0.04, -0.17, 0, 0, 0, 0.3, 0.02, 0.02, 0x222222);
+        gear('arm', HM, -0.075, 0.04, -0.175, 0, 0, 0, 0.09, 0.07, 0.015, 0x2a2a2a);
+        gear('arm', HM, 0.075, 0.04, -0.175, 0, 0, 0, 0.09, 0.07, 0.015, 0x2a2a2a);
+        gear('rod', RA, 0, 0, -0.36, HALF_PI, 0, 0, 0.09, 0.16, 0.09, 0xd8f0e0);
+        if (lit) gear('eye', RA, 0, 0, -0.36, 0, 0, 0, 0.07, 0.07, 0.1, 0x7dff6a);
         break;
       }
       case 'shade': {    // 암흑 군주: 검은 가시 왕관, 바닥까지 끌리는 넝마 망토, 몸 둘레를 도는 보랏빛 어둠 구슬 셋
@@ -848,7 +911,8 @@ export function createHordeView(o) {
     e.prev = smp.pos;
     e.prevYaw = smp.yaw;
     if (!dead) e.walk += dt * clamp(speed, 0, 9) * 2.4 / Math.max(0.6, s);
-    const swing = Math.sin(e.walk) * clamp(speed / 2.5, 0, 1) * 0.6;
+    // 강시(pogo)는 두 다리를 붙이고 뛰므로 걷는 흔들림이 없다
+    const swing = type && type.pogo ? 0 : Math.sin(e.walk) * clamp(speed / 2.5, 0, 1) * 0.6;
     const riseK = clamp((now - e.riseAt) / RISE_MS, 0, 1);
     const fallK = dead ? clamp((now - e.deadAt) / FALL_MS, 0, 1) : 0;
     const sink = dead ? clamp((now - e.deadAt - 700) / 700, 0, 1) * 0.9 : 0;
@@ -964,7 +1028,8 @@ export function createHordeView(o) {
     put('torso', TM.copy(partM(M, 0, 1.2, 0, -lean, 0, Math.sin(e.walk * 0.5) * 0.05)), clothC);
     put('head', HM.copy(partM(M, 0, 1.67, -0.08, -lean * 0.4 + Math.sin(e.walk * 0.7 + 1) * 0.08, Math.sin(e.walk * 0.33) * 0.2, 0.12 * Math.sin(e.walk * 0.21))), skinC);
     // 팔: 앞으로 뻗고(0 = 수평) 걸을 때 흔들, 공격 예고면 위로 들었다가 내리친다
-    const armUp = wind ? 1.15 : -0.08 + Math.sin(e.walk + 0.5) * 0.12;
+    // 강시는 두 팔을 앞으로 곧게 뻗은 채다
+    const armUp = wind ? 1.15 : type && type.pogo ? 0 : -0.08 + Math.sin(e.walk + 0.5) * 0.12;
     // 사슬꾼: 큰 쇠주먹 둘. 그랩 예고면 오른팔을 앞으로 뻗어 당기고 주먹이 노랗게 빛난다(바닥에 겨눈 선). 갈고리가 날아가는 동안 오른 주먹은 없다
     const hook = !!(type && type.grab) && !!(f & ZF.hook) && !dead;
     const rArm = hook ? 0.05 : armUp - swing * 0.2, rOff = hook ? -0.12 : -0.29;
@@ -995,15 +1060,19 @@ export function createHordeView(o) {
   /** 한 프레임 그리기. frozen이면 검기를 멈춰 둔다(시뮬레이션 일시정지: 멈춘 좀비를 맞히지 않게) */
   function frame(dt, now = performance.now(), frozen = false) {
     if (!active) return;
-    // 암흑: 바라는 값(darkWant)으로 천천히 짙어지거나 걷힌다
-    if (darkK !== darkWant) {
-      darkK = darkWant > darkK ? Math.min(darkWant, darkK + dt / DARK_IN_S) : Math.max(darkWant, darkK - dt / DARK_OUT_S);
-      setDarkness(darkK);
+    // 안개 덮개: 바라는 종류(veilWant)로 천천히 짙어지거나 걷힌다
+    if (!veilKind && veilWant) veilKind = veilWant;
+    const veilTo = veilKind && veilKind === veilWant ? 1 : 0;
+    if (veilK !== veilTo) {
+      veilK = veilTo > veilK ? Math.min(1, veilK + dt / VEIL_IN_S) : Math.max(0, veilK - dt / VEIL_OUT_S);
+      setVeil(veilKind, veilK);
     }
+    if (veilK === 0 && veilKind && veilKind !== veilWant) veilKind = null;
     for (const k of Object.keys(ni)) ni[k] = 0;
     launchedHooks.clear();
     for (const p of projectiles) if (p.owner) launchedHooks.add(p.owner);
     rendered.length = 0;
+    winds.length = 0;
     bars.length = 0;
     const rt = now - delay;
     const cam = camera ? camera.position : null;
@@ -1014,11 +1083,12 @@ export function createHordeView(o) {
       const smp = sample(e, rt);
       if (!smp) continue;
       drawZombie(e, smp, now, dt);
+      if (!e.deadAt && e.boss && (e.boss.pull || e.boss.aura)) winds.push({ x: smp.pos[0], y: smp.pos[1], z: smp.pos[2], def: e.boss });
       if (!e.deadAt) {
         const riseK = clamp((now - e.riseAt) / RISE_MS, 0, 1);
         rendered.push({ id: e.id, x: smp.pos[0], y: smp.pos[1] - (1 - riseK) * 1.7 * e.s, z: smp.pos[2], yaw: smp.yaw, s: e.s, low: e.low, boss: !!e.boss, rising: riseK < 1 });
         // 다친 좀비는 머리 위 체력바(보스는 화면 위 막대가 따로 있어도 같이 띄운다). 갑옷(하드)을 입은 좀비는 그 위에 갑옷 막대를 늘 띄운다
-        if ((e.hp < 0.999 || e.plate > 0) && riseK >= 1 && (!cam || Math.hypot(cam.x - smp.pos[0], cam.z - smp.pos[2]) < (darkK > 0.5 ? DARK_SEE : BAR_RANGE))) {
+        if ((e.hp < 0.999 || e.plate > 0) && riseK >= 1 && (!cam || Math.hypot(cam.x - smp.pos[0], cam.z - smp.pos[2]) < (inDark() ? DARK_SEE : BAR_RANGE))) {
           const top = (e.low ? 0.95 : 2.08) * e.s + (e.boss ? 0.2 : 0);
           const w = (e.boss ? 1.5 : 0.78) * Math.min(1.5, e.s);
           bars.push({ x: smp.pos[0], y: smp.pos[1] + top, z: smp.pos[2], w, frac: e.hp, color: e.boss ? 0xff3c6e : e.hp > 0.6 ? 0x6be36b : e.hp > 0.3 ? 0xffd23a : 0xff4a3a });
@@ -1056,6 +1126,7 @@ export function createHordeView(o) {
     drawLoot(now);
     drawRevives(now);
     drawFx(now);
+    drawWinds(now);
     drawTrain(now);
     drawBars();
     drawNumbers(now);
@@ -1384,11 +1455,13 @@ export function createHordeView(o) {
     let n = 0;
     let c = 0;
     let nd = 0, nt = 0;
+    twisters.length = 0;
     for (const p of projectiles) {
       if (n >= MAX_PROJ) break;
       const t = Math.max(0, Math.min(dt, p.returnMs == null ? 0.6 : p.returnMs / 1000));
       const x = p.pos[0] + p.vel[0] * t, z = p.pos[2] + p.vel[2] * t;
       const y = p.pos[1] + p.vel[1] * t + (p.arc ? 0.5 * -12 * t * t : 0);
+      if (p.kind === PROJECTILE_KINDS.twister) { twisters.push([x, y - 1.0, z, p.id]); continue; }   // 회오리: 고리 기둥(drawWinds)
       if (p.kind === PROJECTILE_KINDS.disc) {
         // 낫 칼날: 수평으로 빠르게 돈다(몸판 하나 + 톱날 DISC_TEETH개)
         const spin = now * 0.028 + p.id;
@@ -1451,7 +1524,7 @@ export function createHordeView(o) {
         ring.material.color.setHex(color);
         ring.material.opacity = Math.min(1, left / 600) * (0.5 + 0.15 * Math.sin(now / 180 + h.id));
       }
-      drawWisps(h, now, color, h.kind === HAZARD_KINDS.fire ? 1.4 : 0.9);
+      drawWisps(h, now, color, h.kind === HAZARD_KINDS.fire ? 1.4 : h.kind === HAZARD_KINDS.gas ? 1.7 : 0.9);
     }
     hazDiscs.end(); hazRings.end();
   }
@@ -1695,6 +1768,73 @@ export function createHordeView(o) {
     screen.lamps.instanceMatrix.needsUpdate = true;
     if (screen.lamps.instanceColor) screen.lamps.instanceColor.needsUpdate = true;
   }
+  /** 회오리 기둥 하나: 바닥 y에서 위로 넓어지는 반투명 원뿔이 돌고, 그 둘레를 고리 6겹이 흔들리며 감는다. k = 크기 배율 */
+  function twisterColumn(x, y, z, seed, now, k) {
+    if (twistCount < MAX_TWISTS) {
+      TW_M.makeTranslation(x, y + 1.3 * k, z).multiply(TW_R.makeRotationY(now * 0.012 + seed)).multiply(TW_S.makeScale(k, k, k));
+      twistCones.setMatrixAt(twistCount++, TW_M);
+    }
+    for (let j = 0; j < 6; j++) {
+      const r = twistRings.take();
+      if (!r) return;
+      const a = now * 0.012 + seed + j * 1.1;
+      r.position.set(x + Math.sin(a) * 0.15 * k, y + 0.05 + j * 0.42 * k, z + Math.cos(a) * 0.15 * k);
+      r.scale.setScalar((0.3 + j * 0.2) * k);
+      r.material.opacity = 0.5 + 0.2 * Math.sin(now * 0.03 + j + seed);
+    }
+  }
+  /**
+   * 회오리 보스: 날아가는 회오리, 몸 둘레(aura 반경의 70%)를 도는 회오리 n개, 끌어당기는 바람(pull 반경에서 보스 쪽으로 오므라드는 고리 둘).
+   * winds·twisters는 이번 프레임의 좀비·투사체 그리기가 채운다
+   */
+  function drawWinds(now) {
+    twistRings.begin();
+    twistCount = 0;
+    for (const t of twisters) twisterColumn(t[0], t[1], t[2], t[3], now, 1);
+    for (const w of winds) {
+      const a = w.def.aura;
+      if (a) {
+        const n = a.n || 3;
+        for (let i = 0; i < n; i++) {
+          const ang = now * 0.0016 + (i / n) * Math.PI * 2;
+          twisterColumn(w.x + Math.cos(ang) * a.r * 0.7, w.y, w.z + Math.sin(ang) * a.r * 0.7, i * 3.1, now, 0.9);
+        }
+      }
+      const pl = w.def.pull;
+      if (pl) {
+        for (let i = 0; i < 2; i++) {
+          const r = twistRings.take();
+          if (!r) break;
+          const u = (now * 0.0005 + i / 2) % 1;
+          r.position.set(w.x, w.y + 0.06, w.z);
+          r.scale.setScalar(Math.max(1.5, pl.r * (1 - u)));
+          r.material.opacity = 0.35 * Math.sin(u * Math.PI);
+        }
+      }
+    }
+    twistRings.end();
+    twistCones.count = twistCount;
+    twistCones.instanceMatrix.needsUpdate = true;
+  }
+  /**
+   * 내 발 pos에서 받는 끌어당김(engine/player.js setDrift에 넘긴다) → [vx, vz] 또는 null. pull 반경 안이면 보스 쪽으로,
+   * 안쪽 절반에서는 speed 그대로, 바깥 절반은 가장자리로 갈수록 약해진다. 보스 몸 바로 옆(1.2 m)과 높이 차이가 큰 곳(6 m)은 끌지 않는다
+   */
+  function pullAt(pos) {
+    if (!active || !pos) return null;
+    let vx = 0, vz = 0;
+    for (const w of winds) {
+      const pl = w.def.pull;
+      if (!pl) continue;
+      const dx = w.x - pos[0], dz = w.z - pos[2], d = Math.hypot(dx, dz);
+      if (d > pl.r || d < 1.2 || Math.abs(w.y - pos[1]) > 6) continue;
+      const k = pl.speed * Math.min(1, (pl.r - d) / (pl.r * 0.5));
+      vx += (dx / d) * k; vz += (dz / d) * k;
+    }
+    if (!vx && !vz) return null;
+    PULL[0] = vx; PULL[1] = vz;
+    return PULL;
+  }
   function drawFx(now) {
     fxRings.begin();
     bladeCount = 0;
@@ -1718,7 +1858,7 @@ export function createHordeView(o) {
           const r = fxRings.take();
           if (!r) break;
           const sway = Math.sin(now * 0.02 + j * 1.3) * 0.18;
-          r.position.set(a.pos[0] + a.dir[0] * travel + sway, a.pos[1] - 0.6 + j * 0.55, a.pos[2] + a.dir[2] * travel + Math.cos(now * 0.02 + j * 1.3) * 0.18);
+          r.position.set(a.pos[0] + a.dir[0] * travel + sway, a.pos[1] + a.dir[1] * travel - 0.6 + j * 0.55, a.pos[2] + a.dir[2] * travel + Math.cos(now * 0.02 + j * 1.3) * 0.18);
           r.scale.setScalar((0.45 + j * 0.28) * (1 - 0.2 * u));
           r.material.color.setHex(a.color);
           r.material.opacity = 0.8 * (1 - u);
@@ -2130,9 +2270,9 @@ export function createHordeView(o) {
     return rendered.map((z) => ({ id: z.id, x: z.x, z: z.z, boss: z.boss, d: Math.hypot(z.x - pos[0], z.z - pos[2]) })).sort((a, b) => a.d - b.d).slice(0, n);
   }
 
-  /** 미니맵용: 이번 프레임에 그린 좀비. 암흑 속에서는 DARK_SEE 안의 좀비만 */
+  /** 미니맵용: 이번 프레임에 그린 좀비. 검은 안개 속에서는 DARK_SEE 안의 좀비만 */
   function forEachVisible(cb) {
-    const cam = darkK > 0.5 && camera ? camera.position : null;
+    const cam = inDark() && camera ? camera.position : null;
     for (const z of rendered) if (!cam || Math.hypot(cam.x - z.x, cam.z - z.z) < DARK_SEE) cb(z);
   }
 
@@ -2141,8 +2281,8 @@ export function createHordeView(o) {
     myHits.clear();
     rendered.length = 0;
     bosses = []; projectiles = []; hazards = []; loot = []; fields = []; decoys = []; downs = [];
-    darkWant = darkK = 0;
-    setDarkness(0);
+    veilWant = veilKind = null; veilK = 0;
+    setVeil(null, 0);
     for (const n of nums) { n.alive = false; n.sp.visible = false; }
     for (const g of decoyMeshes) g.visible = false;
     for (const w of waves) endWave(w);
@@ -2158,14 +2298,17 @@ export function createHordeView(o) {
     chainMesh.count = 0;
     for (const m of lootMeshes) m.count = 0;
     wisps.count = 0;
+    twistCones.count = 0;
     blades.count = 0;
-    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) { pool.begin(); pool.end(); }
+    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, twistRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) { pool.begin(); pool.end(); }
+    winds.length = 0; twisters.length = 0;
   }
 
   function dispose() {
     disposeTrain();
     clear();
     scene.remove(wisps); wispGeo.dispose(); wispMat.dispose();
+    scene.remove(twistCones); twistGeo.dispose(); twistMat.dispose();
     scene.remove(blades); bladeGeo.dispose(); bladeMat.dispose(); blades.dispose();
     for (const m of Object.values(parts)) { scene.remove(m); m.geometry.dispose(); m.dispose && m.dispose(); }
     scene.remove(projMesh); projMesh.geometry.dispose(); projMesh.material.dispose();
@@ -2174,7 +2317,7 @@ export function createHordeView(o) {
     for (const m of lootMeshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); if (m.dispose) m.dispose(); }
     mat.dispose(); eyeMat.dispose();
     ringGeo.dispose(); discGeo.dispose(); planeGeo.dispose();
-    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, fxStrips, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) pool.dispose();
+    for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, fxStrips, twistRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) pool.dispose();
     for (const g of decoyMeshes) scene.remove(g);
     decoyBodyGeo.dispose(); decoyHeadGeo.dispose(); decoyMat.dispose();
     for (const m of [barBg, barFg]) scene.remove(m);
@@ -2189,7 +2332,7 @@ export function createHordeView(o) {
   }
 
   return {
-    setActive, setTrain, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, clear, dispose,
+    setActive, setTrain, push, event, frame, ray, autoAim, meleeHits, blastTargets, grabbed, touching, touchingZombie, touchingIds, zombieAt, wave, nearest, noteHit, damageNumber, forEachVisible, pullAt, clear, dispose,
     /** 시험용: 지금 그린 열차 단계 */
     get trainState() { return trainShown; },
     get active() { return active; },

@@ -598,24 +598,49 @@ describe('검기·쓰러진 동료·좀비 찾기(view.js, three.js 대역)', ()
     assert.ok(t && t.id === 7, JSON.stringify(t));
   });
 
-  test('암흑 군주가 살아 있는 동안 검은 안개(setDarkness)가 1까지 짙어지고, 사라지면 0으로 걷힌다', () => {
+  test('안개 덮개(setVeil): 암흑 군주는 검은 안개, 핵심 연구원은 초록 독안개가 1까지 짙어지고, 쓰러지면 걷히며, 종류가 바뀌면 다 걷은 뒤 바꾼다', () => {
     const seen = [];
-    const v = createHordeView({ THREE: fakeThree(), scene: fakeScene(), setDarkness: (k) => seen.push(k) });
+    const v = createHordeView({ THREE: fakeThree(), scene: fakeScene(), setVeil: (kind, k) => seen.push([kind, k]) });
     v.setActive(true);
     let now = 1000;
     const frame = (n) => { for (let i = 0; i < n; i++) { now += 1000 / 60; v.frame(1 / 60, now); } };
-    const shade = { id: 9, def: bossById('shade'), hp: 100, maxHp: 100 };
-    v.push({ zombies: [], bosses: [{ ...shade, def: bossById('butcher') }] }, now, 'me');
+    const boss = (id) => ({ id: 9, def: bossById(id), hp: 100, maxHp: 100 });
+    v.push({ zombies: [], bosses: [boss('butcher')] }, now, 'me');
     frame(30);
-    assert.equal(seen.length, 0, '다른 보스는 어둡게 하지 않는다');
-    v.push({ zombies: [], bosses: [shade] }, now, 'me');
+    assert.equal(seen.length, 0, '다른 보스는 안개를 부르지 않는다');
+    v.push({ zombies: [], bosses: [boss('shade')] }, now, 'me');
     frame(30);
-    assert.ok(seen.at(-1) > 0.3 && seen.at(-1) < 1, `서서히 짙어진다 ${seen.at(-1)}`);
+    assert.ok(seen.at(-1)[0] === 'dark' && seen.at(-1)[1] > 0.3 && seen.at(-1)[1] < 1, `서서히 짙어진다 ${seen.at(-1)}`);
     frame(60);
-    assert.equal(seen.at(-1), 1);
+    assert.deepEqual(seen.at(-1), ['dark', 1]);
     v.push({ zombies: [], bosses: [] }, now, 'me');
     frame(120);
-    assert.equal(seen.at(-1), 0, '쓰러지면 걷힌다');
+    assert.deepEqual(seen.at(-1), ['dark', 0], '쓰러지면 걷힌다');
+    v.push({ zombies: [], bosses: [boss('researcher'), boss('butcher')] }, now, 'me');
+    frame(90);
+    assert.deepEqual(seen.at(-1), ['poison', 1], '연구원은 다른 보스와 함께여도 초록 독안개');
+    v.push({ zombies: [], bosses: [boss('shade')] }, now, 'me');
+    frame(100);
+    assert.ok(seen.some(([k, x]) => k === 'poison' && x === 0), '독안개를 다 걷은 뒤');
+    frame(120);
+    assert.deepEqual(seen.at(-1), ['dark', 1], '검은 안개로 바꾼다');
+    v.dispose();
+  });
+
+  test('회오리 군주가 살아 있으면 pull 반경 안의 내 발은 보스 쪽으로 끌리고(안쪽 절반은 최대 초속), 반경 밖·쓰러진 뒤에는 끌리지 않는다', () => {
+    const def = bossById('cyclone');
+    const boss = { id: 5, boss: def, type: null, pos: [10, 0, 0], yaw: 0, hpFrac: 1, flags: 0, dead: false };
+    const { v, frame } = setup([boss]);
+    frame(2);
+    const near = v.pullAt([2, 0, 0]);
+    assert.ok(near && near[0] > 0 && Math.abs(near[1]) < 1e-9, `보스 쪽(+x)으로 ${near}`);
+    assert.ok(Math.abs(near[0] - def.pull.speed) < 1e-9, '안쪽 절반은 최대 초속');
+    const edge = v.pullAt([10 - def.pull.r * 0.9, 0, 0]);
+    assert.ok(edge && edge[0] > 0 && edge[0] < def.pull.speed, `가장자리는 약하다 ${edge}`);
+    assert.equal(v.pullAt([10 - def.pull.r - 1, 0, 0]), null, '반경 밖');
+    v.push({ zombies: [{ ...boss, flags: ZF.dead, dead: true }] }, 2000, 'me');
+    frame(2);
+    assert.equal(v.pullAt([2, 0, 0]), null, '쓰러지면 끌지 않는다');
     v.dispose();
   });
 });

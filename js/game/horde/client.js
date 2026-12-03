@@ -35,7 +35,7 @@ const CODEX_FLUSH_MS = 5000;     // 도감에 모은 것을 이 간격으로 보
 const bossName = (b) => { const d = b && bossById(b.id || b.boss); return d ? d.name : (b && b.name) || t('horde.bossFallback'); };
 const HAZARD_LABEL = Object.freeze({
   [HAZARD_KINDS.acid]: 'acid', [HAZARD_KINDS.fire]: 'fire', [HAZARD_KINDS.web]: 'web',
-  [HAZARD_KINDS.frost]: 'frost', [HAZARD_KINDS.shock]: 'shock'
+  [HAZARD_KINDS.frost]: 'frost', [HAZARD_KINDS.shock]: 'shock', [HAZARD_KINDS.gas]: 'gas'
 });
 
 /** 카드 능력치 → 무기 배율(arsenal.setMods). rush = 탄약 폭주 중(탄이 줄지 않고 연사 2배) */
@@ -56,7 +56,8 @@ export function modsFromPerks(k, frenzyStacks = 0, rush = false) {
 
 /** 발밑 장판 → [아이콘, 이름, 피해가 있는가]. 장판 안에서는 회복이 절반이 되고, 피해가 있는 장판은 0.5초마다 피해를 준다(director healPlayer·stepHazards, bosses.js의 dps) */
 const FIELD_STATUS = Object.freeze({
-  acid: ['☣️', t('horde.field.acid'), true], fire: ['🌋', t('horde.field.fire'), true], web: ['🕸️', t('horde.field.web'), false], frost: ['🧊', t('horde.field.frost'), true], shock: ['⚡', t('horde.field.shock'), true]
+  acid: ['☣️', t('horde.field.acid'), true], fire: ['🌋', t('horde.field.fire'), true], web: ['🕸️', t('horde.field.web'), false], frost: ['🧊', t('horde.field.frost'), true], shock: ['⚡', t('horde.field.shock'), true],
+  gas: ['☁️', t('horde.field.gas'), true]
 });
 
 /** 이 스테이지에 쓰러지면 다음 스테이지에 자동 부활하지 않는가(director nextStage: 다음 스테이지가 HORDE.noAutoReviveStage 이상) */
@@ -77,6 +78,7 @@ export const noAutoRevive = (stage) => (Number(stage) || 0) + 1 >= HORDE.noAutoR
  * @param {boolean} [o.grabStun]    지금 기절이 사슬꾼 그랩에 끌려온 것인가('grabbed' 이벤트와 같이 온 기절)
  * @param {boolean} [o.secondReady] 두 번째 기회를 이번 스테이지에 아직 쓰지 않았는가
  * @param {{ kind, leftMs }} [o.field] 발밑 장판(그 장판의 남은 시간)
+ * @param {{ dmg, everyMs }} [o.poison] 중독(하드 핵심 연구원이 살아 있는 동안, bosses.js poison)
  * @returns {{ id, kind: 'buff'|'debuff', icon, name, desc, stacks?, value?, leftMs?, totalMs? }[]} 버프 먼저, 그다음 디버프.
  *          쓰러져 있으면 '자동 부활 없음'만(일시정지 목록용. HUD는 쓰러지면 줄을 숨긴다)
  */
@@ -125,6 +127,7 @@ export function hordeStatusList(o) {
   if (burn > 0) out.push({ id: 'burn', kind: 'debuff', icon: '🔥', name: t('horde.st.burn'), desc: t('horde.st.burnDesc'), leftMs: burn });
   const curse = left(me.noHealMs);
   if (curse > 0) out.push({ id: 'noHeal', kind: 'debuff', icon: '🧪', name: t('horde.st.curse'), desc: t('horde.st.curseDesc'), leftMs: curse });
+  if (o.poison) out.push({ id: 'poison', kind: 'debuff', icon: '🤢', name: t('horde.st.poison'), desc: t('horde.st.poisonDesc', { dmg: o.poison.dmg, secs: Math.round(o.poison.everyMs / 1000) }) });
   const L = o.local;
   if (L && L.stunMs > 0) {
     out.push(o.grabStun
@@ -164,6 +167,9 @@ export function createHordeClient(o) {
   const W = (name, ...a) => { const f = world && world[name]; if (typeof f === 'function') { try { return f.apply(world, a); } catch (e) { console.error('[horde]', name, e); } } return undefined; };
   const nameOf = (id) => { const p = last && last.players.find((x) => x.id === id); return p ? p.name : ''; };
   let last = null;
+  let tintShown = null;   // 화면 덮개(HUD tint): 중독 보스가 살아 있으면 'poison'
+  /** 이 스냅샷에 살아 있는 중독 보스의 중독 값(bosses.js poison) 또는 null */
+  const poisonOf = (v) => { const b = v && v.phase !== 'over' ? (v.bosses || []).find((x) => x.def && x.def.poison) : null; return b ? b.def.poison : null; };
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
   let cardsSig = '', appliedCards = 0, perks = computePerks([]), maxHp = HORDE.baseHp;
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
@@ -173,6 +179,7 @@ export function createHordeClient(o) {
   let swordUlt = false;            // 어느 검사의 검 공중 연타로 내 몸이 묶여 있는가(이벤트를 놓쳐도 스냅샷으로 맞춘다)
   let swordUltCd = 0;              // 지난 스냅샷의 공중 연타 재사용 대기(ms). 0이 되는 순간 준비 알림
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
+  let endlessAnnounced = false;
   const killSeen = new Set();
   // 도감: 이 판에서 이미 알린 것(z·b·c + id), 아직 보내지 않은 몫, 마지막으로 보낸 때, 지난 스냅샷의 내 카드 수
   const codexSeen = new Set();
@@ -337,27 +344,40 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🪽', title: t('horde.c.second'), sub: t('horde.c.secondSub') });
         break;
       case 'boss':
-        // 최종 보스(사신)와 암흑 군주(하드 36스테이지, 검은 안개) 스테이지는 따로 크게 알린다
+        // 최종 보스(사신)와 안개를 부르는 하드 고정 보스(암흑 군주 = 검은 안개, 핵심 연구원 = 초록 독안개) 스테이지는 따로 크게 알린다
         if (H) {
-          const fin = (ev.bosses || []).find((b) => b.final);
-          const dark = (ev.bosses || []).find((b) => b.dark);
+          const list = ev.bosses || [];
+          const fin = list.find((b) => b.final);
+          const dark = list.find((b) => b.veil === 'dark');
+          const tox = list.find((b) => b.veil === 'poison');
+          const names = list.map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ');
           H.banner(fin ? { icon: fin.icon || '☠️', title: t('horde.c.finalBoss'), sub: t('horde.c.finalBossSub', { name: bossName(fin) }), ms: 4500 }
             : dark ? { icon: dark.icon || '🌘', title: t('horde.c.darkBoss'), sub: t('horde.c.darkBossSub', { name: bossName(dark) }), ms: 4500 }
-              : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
+              : tox ? { icon: tox.icon || '🧪', title: t('horde.c.poisonBoss'), sub: t('horde.c.poisonBossSub', { list: names }), ms: 4500 }
+                : { icon: '👑', title: t('horde.c.boss'), sub: names });
         }
         break;
-      case 'bossDown':
-        if (H) H.banner({ icon: '🏆', title: t('horde.c.bossDown', { name: bossName(ev) }), sub: ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '' });
-        W('sound', 'boss_down');
-        if (o.onFeed) o.onFeed(ev.by ? t('horde.c.bossFeedBy', { name: bossName(ev), by: nameOf(String(ev.by)) }) : t('horde.c.bossFeed', { name: bossName(ev) }));
-        // 노말 이상에서 최종 보스 사신을 잡으면(누가 잡았든 함께 있던 사람 모두) 이 기기에 하드 난이도가 열린다(도감 u.hard)
-        if (ev.boss === 'reaper' && last && last.difficulty !== 'easy' && typeof o.onCodex === 'function') {
-          const fresh = typeof o.hardUnlocked === 'function' && !o.hardUnlocked();
+      case 'bossDown': {
+        const reaper = ev.boss === 'reaper';
+        const unlock = reaper && last && last.difficulty !== 'easy' && typeof o.onCodex === 'function';
+        const fresh = unlock && typeof o.hardUnlocked === 'function' && !o.hardUnlocked();
+        if (unlock) {
           codexAdd('u', 'hard');
           codexFlush(true);
-          if (fresh && H) H.callout(t('horde.c.hardUnlocked'));
         }
+        const endless = reaper && last?.difficulty === 'normal' && !endlessAnnounced;
+        if (endless) endlessAnnounced = true;
+        if (H) {
+          const title = t('horde.c.bossDown', { name: bossName(ev) });
+          const finish = ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '';
+          const sub = endless ? (fresh ? `${t('horde.c.hardUnlocked')} ${t('horde.c.endlessTransition')}` : t('horde.c.endlessTransition')) : finish;
+          H.banner({ icon: '🏆', title, sub, ...(endless ? { ms: 4500 } : null) });
+          if (fresh && !endless) H.callout(t('horde.c.hardUnlocked'));
+        }
+        W('sound', 'boss_down');
+        if (o.onFeed) o.onFeed(ev.by ? t('horde.c.bossFeedBy', { name: bossName(ev), by: nameOf(String(ev.by)) }) : t('horde.c.bossFeed', { name: bossName(ev) }));
         break;
+      }
       case 'card': {
         const c = cardById(ev.card);
         if (String(ev.id) === meId) { W('sound', 'card_pick'); if (H && c) H.callout(ev.auto ? t('horde.c.cardAuto', { icon: c.icon, name: c.name }) : `${c.icon} ${c.name}`); }
@@ -419,7 +439,12 @@ export function createHordeClient(o) {
         text = `${text} · ${t('horde.c.lootRush', { s: Math.ceil(ev.rushMs / 1000) })}`;
       }
     } else if (ev.kind === 'med') {
-      text = ev.heal > 0 ? t('horde.c.lootMed', { n: ev.heal }) : t('horde.c.lootMedFull');
+      if (ev.heal > 0) text = t('horde.c.lootMed', { n: ev.heal });
+      if (ev.shield > 0) {
+        const shield = t('horde.c.lootMedShield', { n: +ev.shield.toFixed(2) });
+        text = text ? `${text} · ${shield}` : t('horde.c.lootMedShieldOnly', { shield });
+      }
+      if (!text) text = t('horde.c.lootMedNoHeal');
     } else if (ev.kind === 'chest') {
       text = t('horde.c.lootChest');
     }
@@ -642,7 +667,8 @@ export function createHordeClient(o) {
       me: alive ? me : { ...me, alive: false }, stage: v.stage, solo: !!o.solo, since, perks, frenzy, now, local: L, rushMs: rushEnd - now,
       grabStun: !!(L && L.stunMs > 0 && Math.abs(stunAt - grabbedAt) < 100),
       secondReady: secondUsedStage !== v.stage,
-      field: alive && fieldHaz ? { kind: HAZARD_LABEL[fieldHaz.kind], leftMs: fieldHaz.leftMs - since } : null
+      field: alive && fieldHaz ? { kind: HAZARD_LABEL[fieldHaz.kind], leftMs: fieldHaz.leftMs - since } : null,
+      poison: poisonOf(v)
     });
   }
 
@@ -655,6 +681,9 @@ export function createHordeClient(o) {
     if (!H || typeof H.set !== 'function') return;
     const list = statusNow(now);
     H.set({ status: list && myAlive && world.localAlive ? list : null });
+    // 중독 보스가 살아 있는 동안 화면 가장자리에 연한 초록 독안개(쓰러지면 걷힌다)
+    const tint = poisonOf(last) ? 'poison' : null;
+    if (tint !== tintShown) { tintShown = tint; H.set({ tint }); }
     if (typeof ui.isVisible === 'function' && ui.isVisible('pause')) ui.update('pause', { status: list || [] });
   }
 
@@ -876,8 +905,6 @@ export function createHordeClient(o) {
   const zombieOf = (vid) => { const n = Number(String(vid).slice(1)) | 0; return last ? last.zombies.find((z) => z.id === n) : null; };
   const offHit = typeof world.on === 'function' ? world.on('hitClaim', (c) => {
     if (!c || c.kind === 'yasuoSwing' || String(c.victimId)[0] !== 'z') return;
-    // 좀비를 맞힌 순간의 히트마커(방장 확인 전에 보여 준다. 처치 표시는 스냅샷이 확인한다)
-    W('feedbackDamage', { amount: 0, head: c.part === 'head', kill: false, incoming: false });
     // 피해 숫자: 방장과 같은 공식. 치명타는 방장이 굴려 'crit' 이벤트로 오면 따로 크게 띄운다(onCrit). 머리는 크고 노랗게, 몸은 작게
     const z = zombieOf(c.victimId);
     // 검기는 한 번에 여러 마리를 맞혀도 칼과 같은 피해다(관통처럼 줄지 않는다): 관통 순서를 세지 않는다
@@ -887,6 +914,8 @@ export function createHordeClient(o) {
     const me = last && last.players.find((p) => p.id === meId);
     const hit = zombieHitDamage(c, perks, { boss: !!(z && z.boss), hpFrac: z ? z.hpFrac : 1 }, { myHpFrac: me ? me.hp / Math.max(1, me.maxHp) : 1, nth: wave ? 0 : myShot.n, air: airNow() });
     if (!hit) return;
+    // 방장과 같은 부위 판정으로 히트마커를 표시한다. 처치 표시는 스냅샷이 확인한다.
+    W('feedbackDamage', { amount: 0, head: hit.head, kill: false, incoming: false });
     // 광란: 총으로 맞힐 때마다 한 겹(칼·검기·수류탄은 쌓지 않는다). 맞히면 5초 기다림이 처음부터 다시 시작한다
     if (perks.frenzy > 0 && !wave && !hit.melee) {
       const now = performance.now();
@@ -926,7 +955,7 @@ export function createHordeClient(o) {
     if (canRevive) stopRevive();
     interactSig = '';
     W('setHordeInteract', null);
-    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null }); }
+    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null, tint: null }); }
     W('closeSwap');
     W('setHordePerks', null);
     W('setPauseDetails', null);
