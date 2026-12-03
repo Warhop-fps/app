@@ -58,7 +58,7 @@
 
 **A. API Worker**
 
-1. 브라우저 주소창에 아래를 붙여 넣고 엔터. (Cloudflare 로그인 화면이 나오면 k5until30@naver.com 계정으로 로그인)
+1. 브라우저 주소창에 아래를 붙여 넣고 엔터. (Cloudflare 로그인 화면이 나오면 소유자의 Cloudflare 계정으로 로그인)
    `https://dash.cloudflare.com/3aff38477b2f1e9cb5c359b99f5999f9/workers-and-pages`
 2. 목록에서 **skala-api**를 누른다.
 3. 위쪽 탭에서 **Settings**(설정)를 누른다.
