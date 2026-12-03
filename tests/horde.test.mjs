@@ -423,14 +423,16 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
 });
 
 describe('보스 · 스테이지 규칙', () => {
-  test('일반 보스 12종과 최종 보스 사신, 하드 36스테이지 고정 보스 암흑 군주, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
-    assert.equal(BOSSES.length, 14);
+  test('일반 보스 12종과 최종 보스 사신, 하드 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주), 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만, 연구원은 공격하지 않는다)', () => {
+    assert.equal(BOSSES.length, 15);
     assert.equal(BOSSES.filter((b) => !b.final && !b.stage).length, 12);
     assert.deepEqual(BOSSES.filter((b) => b.final).map((b) => b.id), ['reaper']);
-    assert.deepEqual(BOSSES.filter((b) => b.stage).map((b) => [b.id, b.stage, b.difficulty, !!b.darkness]), [['shade', 36, 'hard', true]]);
-    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 14);
+    assert.deepEqual(BOSSES.filter((b) => b.stage).map((b) => [b.id, b.stage, b.difficulty, b.veil, !!b.extra]),
+      [['shade', 36, 'hard', 'dark', false], ['researcher', 15, 'hard', 'poison', true]]);
+    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 15);
     for (const b of BOSSES) {
       if (b.id === 'harpy') { assert.ok(b.flying && b.ranged && b.ranged.blast && !b.skills.length, b.id); continue; }
+      if (b.passive) { assert.ok(!b.skills.length && !b.ranged && b.poison, b.id); continue; }
       assert.ok(b.skills.length >= (b.id === 'arcanist' ? 1 : 2), b.id);
       for (const s of b.skills) assert.ok(SKILL_KINDS[s.kind], `${b.id}:${s.kind}`);
     }
@@ -2542,7 +2544,35 @@ describe('최종 보스 사신', () => {
     // 스테이지 시작 알림: 화면이 '암흑이 내려와요'를 띄운다
     const h = createHorde({ players: [{ id: 'p1', name: 'P1' }], world: null, nav: null, spawns: FAR_SPAWNS, seed: 3, startStage: 36, getPositions: () => ({ p1: [0, 0, 0] }), rules: { ...FLAT_RULES, difficulty: 'hard' } });
     const ev = [...h.start(), ...runUntil(h, (all) => all.some((e) => e.type === 'boss'), 3000)];
-    assert.deepEqual(ev.find((e) => e.type === 'boss').bosses.map((b) => [b.id, !!b.dark]), [['shade', true]]);
+    assert.deepEqual(ev.find((e) => e.type === 'boss').bosses.map((b) => [b.id, b.veil]), [['shade', 'dark']]);
+  });
+
+  test('하드 15스테이지에는 일반 보스와 함께 핵심 연구원이 나온다(노말은 일반 보스만). 연구원은 때리지 않고, 살아 있는 동안 모두 3초마다 2 피해를 받고, 쓰러지면 멈춘다', () => {
+    const { d, pos, P } = makeFlat({ startStage: 15, rules: { difficulty: 'hard' } });
+    const ids = bossIds(d);
+    assert.equal(ids.length, 2);
+    assert.ok(ids.includes('researcher'));
+    assert.ok(!bossIds(makeFlat({ startStage: 15 }).d).includes('researcher'), '노말 15스테이지에는 없다');
+    const S = d.internals.S, zs = d.internals.zombies;
+    runUntil(d, () => [...zs.values()].some((z) => z.boss && z.boss.id === 'researcher' && z.state !== 'rise'), 20000);
+    const R = [...zs.values()].find((z) => z.boss && z.boss.id === 'researcher');
+    // 연구원만 남기고 사람 바로 옆에 세운다(새·다른 좀비 없음)
+    for (const [id, z] of zs) if (z !== R) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];   // 남은 좀비 하나(안 나온다): 스테이지를 깬 회복이 끼지 않게
+    R.body.pos = [pos.p1[0] + 0.8, 0, pos.p1[2]];
+    const p = P('p1');
+    p.hp = p.maxHp = 1000; p.shield = 0; p.invulnUntil = 0;
+    S.poisonNext = 0;
+    step(d, Math.ceil(9050 / STEP));
+    assert.equal(1000 - p.hp, 6, '9초 동안 중독 3번 × 2, 연구원의 평타 없음');
+    assert.notEqual(R.state, 'wind', '공격 예고를 하지 않는다');
+    let shot = 0;
+    while (R.state !== 'dead' && shot < 400) d.claimHit({ attackerId: 'p1', victimId: 'z' + R.id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 80000 + ++shot });
+    assert.equal(R.state, 'dead');
+    const hp = p.hp;
+    step(d, Math.ceil(7000 / STEP));
+    assert.equal(p.hp, hp, '연구원이 쓰러지면 중독이 멈춘다');
+    assert.equal(S.poisonNext, 0);
   });
 
   test('회전 베기: 반경 안의 사람만 정해진 피해 100을 받는다', () => {

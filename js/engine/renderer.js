@@ -10,7 +10,7 @@
  *   R.scene / R.camera(원근, FOV 75, rotation.order 'YXZ')
  *   R.viewScene / R.viewCamera   — 무기 뷰모델 전용 씬(깊이 지운 뒤 위에 그림, 벽에 안 파묻힘)
  *   R.setTheme(theme)            — 하늘 그라데이션·안개·태양·반구광
- *   R.setDarkness(0..1)          — 검은 안개로 시야를 좁힌다(좀비 하드 암흑 군주). 테마 위에 섞는다
+ *   R.setVeil(kind, 0..1)        — 안개 덮개: 'dark' 검은 안개(시야를 좁힌다, 암흑 군주) · 'poison' 연한 초록 독안개(핵심 연구원). 테마 위에 섞는다
  *   R.setFov(deg) / R.zoomTo(deg, ms) / R.getFov() / R.getZoomProgress() / R.setBaseFov(deg) / R.baseFov
  *   R.setShadowFocus(x, y, z)    — 그림자 영역을 플레이어 주변으로
  *   R.update(dt) → R.render()
@@ -131,10 +131,13 @@ export function createRenderer({ container, settings, bus, preferLow = false } =
 
   // --- 테마 ---
   let theme = null;
-  // 암흑(좀비 하드 36스테이지 암흑 군주): 0이면 테마 그대로, 1이면 검은 안개가 DARK_FOG 거리 안으로 좁혀지고 하늘·빛이 어두워진다
-  const DARK_FOG = [2.5, 16];
-  const DARK_COLOR = new THREE.Color(0x040306);
-  let dark = 0;
+  // 안개 덮개(좀비 하드 고정 보스): 0이면 테마 그대로, 1이면 그 종류의 색으로 하늘·안개가 물들고 안개가 fog 거리로 좁혀지며 해·반구광이 sun·hemi만큼 어두워진다.
+  // dark = 암흑 군주의 검은 안개(시야를 좁힌다), poison = 핵심 연구원의 연한 초록 독안개
+  const VEILS = {
+    dark: { color: new THREE.Color(0x040306), fog: [2.5, 16], sun: 0.75, hemi: 0.55 },
+    poison: { color: new THREE.Color(0xa9d99a), fog: [4, 42], sun: 0.3, hemi: 0.05 }
+  };
+  let veil = null, veilK = 0;
   const base = { horizon: new THREE.Color(), top: new THREE.Color(), bottom: new THREE.Color(), fog: [60, 240], sun: 1, hemi: 1 };
   function setTheme(t) {
     theme = t || theme;
@@ -158,29 +161,32 @@ export function createRenderer({ container, settings, bus, preferLow = false } =
     base.hemi = 0.55 + amb * 1.6;
     viewSun.color.copy(sun.color);
     viewHemi.color.copy(hemi.color); viewHemi.groundColor.copy(hemi.groundColor);
-    applyDark();
+    applyVeil();
   }
-  /** 테마 값에 암흑 정도(dark)를 섞어 하늘·안개·빛·배경색에 쓴다 */
-  function applyDark() {
-    const k = dark;
-    skyU.uHorizon.value.copy(base.horizon).lerp(DARK_COLOR, k);
-    skyU.uTop.value.copy(base.top).lerp(DARK_COLOR, k);
-    skyU.uBottom.value.copy(base.bottom).lerp(DARK_COLOR, k);
+  /** 테마 값에 안개 덮개(veil, veilK)를 섞어 하늘·안개·빛·배경색에 쓴다 */
+  function applyVeil() {
+    const V = VEILS[veil];
+    const k = V ? veilK : 0;
+    const c = V ? V.color : base.horizon;
+    skyU.uHorizon.value.copy(base.horizon).lerp(c, k);
+    skyU.uTop.value.copy(base.top).lerp(c, k);
+    skyU.uBottom.value.copy(base.bottom).lerp(c, k);
     scene.fog.color.copy(skyU.uHorizon.value);
-    scene.fog.near = base.fog[0] + (DARK_FOG[0] - base.fog[0]) * k;
-    scene.fog.far = base.fog[1] + (DARK_FOG[1] - base.fog[1]) * k;
-    sun.intensity = base.sun * (1 - 0.75 * k);
-    hemi.intensity = base.hemi * (1 - 0.55 * k);
+    scene.fog.near = base.fog[0] + ((V ? V.fog[0] : 0) - base.fog[0]) * k;
+    scene.fog.far = base.fog[1] + ((V ? V.fog[1] : 0) - base.fog[1]) * k;
+    sun.intensity = base.sun * (1 - (V ? V.sun : 0) * k);
+    hemi.intensity = base.hemi * (1 - (V ? V.hemi : 0) * k);
     viewSun.intensity = sun.intensity * 0.85;
     viewHemi.intensity = hemi.intensity;
     renderer.setClearColor(skyU.uHorizon.value, 1);
   }
-  /** 암흑 정도 0..1(검은 안개로 시야를 좁힌다). 맵 테마가 바뀌어도 이 값은 유지된다 */
-  function setDarkness(k) {
-    const v = Math.max(0, Math.min(1, +k || 0));
-    if (v === dark) return;
-    dark = v;
-    applyDark();
+  /** 안개 덮개 kind('dark' | 'poison' | null)를 k(0..1)만큼 씌운다. 맵 테마가 바뀌어도 유지된다 */
+  function setVeil(kind, k) {
+    const next = VEILS[kind] ? kind : null;
+    const v = next ? Math.max(0, Math.min(1, +k || 0)) : 0;
+    if (next === veil && v === veilK) return;
+    veil = next; veilK = v;
+    applyVeil();
   }
 
   // --- FOV / 줌 ---
@@ -348,8 +354,9 @@ export function createRenderer({ container, settings, bus, preferLow = false } =
     get size() { return { width, height }; },
     get theme() { return theme; },
     setTheme,
-    setDarkness,
-    get darkness() { return dark; },
+    setVeil,
+    /** 지금 안개 덮개 { kind, k } */
+    get veil() { return { kind: veil, k: veilK }; },
     setFov,
     zoomTo,
     getFov: () => camera.fov,

@@ -22,8 +22,8 @@ const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff 
 const LOOT_GRAVITY = 12;        // 떨어지는 보급품의 화면 중력(m/s², director.js GRAVITY와 같은 크기)
 const MAX_BARS = 48;            // 한 번에 그리는 체력바(다친 좀비·분신)
 const BAR_RANGE = 40;           // 이 거리 안의 다친 좀비만 체력바를 띄운다
-const DARK_SEE = 16;            // 암흑(암흑 군주) 속에서 체력바·미니맵 표시가 보이는 거리(renderer.js DARK_FOG의 끝과 같다)
-const DARK_IN_S = 1.2, DARK_OUT_S = 1.5;   // 암흑이 짙어지는·걷히는 시간(초)
+const DARK_SEE = 16;            // 검은 안개(암흑 군주) 속에서 체력바·미니맵 표시가 보이는 거리(renderer.js VEILS.dark 안개의 끝과 같다)
+const VEIL_IN_S = 1.2, VEIL_OUT_S = 1.5;   // 안개 덮개가 짙어지는·걷히는 시간(초)
 const MAX_NUMS = 28;            // 한 번에 떠 있는 피해 숫자
 const MAX_DECOYS = 8;
 const MAX_FIELDS = 12;
@@ -136,9 +136,11 @@ export function createHordeView(o) {
   const camera = o.camera || null;
   const fx = o.fx || null;
   const play = typeof o.play === 'function' ? o.play : () => null;
-  const setDarkness = typeof o.setDarkness === 'function' ? o.setDarkness : () => {};
-  // 암흑: 암흑 군주(bosses.js darkness)가 살아 있으면 1로 짙어지고 쓰러지면 걷힌다
-  let darkK = 0, darkWant = 0;
+  const setVeil = typeof o.setVeil === 'function' ? o.setVeil : () => {};
+  // 안개 덮개: 살아 있는 보스 중 veil이 있으면(bosses.js: 암흑 군주 'dark', 핵심 연구원 'poison') 그 종류로 1까지 짙어지고 쓰러지면 걷힌다.
+  // 다른 종류로 바뀌어야 하면 지금 것을 다 걷은 뒤 바꾼다
+  let veilKind = null, veilK = 0, veilWant = null;
+  const inDark = () => veilKind === 'dark' && veilK > 0.5;
   let active = false;
 
   /* ---------- 모형(부위별 InstancedMesh) ---------- */
@@ -395,7 +397,8 @@ export function createHordeView(o) {
     }
     for (const [id, e] of ents) if (!seen.has(id)) { if (!e.goneAt) e.goneAt = t; }
     bosses = view.bosses || []; bossAt = t;
-    darkWant = bosses.some((b) => b.def && b.def.darkness) ? 1 : 0;
+    const vb = bosses.find((b) => b.def && b.def.veil);
+    veilWant = vb ? vb.def.veil : null;
     if (trainCfg) { trainLast = view.train || null; trainAt = t; }
     projectiles = view.projectiles || []; projAt = t;
     hazards = view.hazards || []; hazAt = t;
@@ -693,6 +696,21 @@ export function createHordeView(o) {
         gear('arm', HM, 0.185, 0, 0, 0, 0, 0, 0.04, 0.44, 0.38, 0x17121f);
         gear('pad', HM, 0, 0.17, 0.27, 1.2, 0, 0, 0.14, 0.24, 0.14, 0x17121f);
         gear('arm', TM, 0, -0.32, 0.2, -0.12 - Math.abs(Math.sin(e.walk)) * 0.12, 0, 0, 0.58, 1.0, 0.04, 0x1e1728);
+        break;
+      }
+      case 'researcher': {   // 핵심 연구원: 무릎까지 오는 흰 실험복(앞자락 둘·등판·깃), 둥근 안경, 출입증, 오른손의 초록빛 시약병
+        gear('arm', TM, -0.16, -0.36, -0.17, 0, 0, 0, 0.24, 1.15, 0.03, 0xeeeeea);
+        gear('arm', TM, 0.16, -0.36, -0.17, 0, 0, 0, 0.24, 1.15, 0.03, 0xeeeeea);
+        gear('arm', TM, 0, -0.36, 0.17, -0.06 - Math.abs(Math.sin(e.walk)) * 0.08, 0, 0, 0.58, 1.15, 0.03, 0xe4e4df);
+        gear('arm', TM, -0.29, -0.36, 0, 0, 0, 0, 0.03, 1.15, 0.33, 0xe4e4df);
+        gear('arm', TM, 0.29, -0.36, 0, 0, 0, 0, 0.03, 1.15, 0.33, 0xe4e4df);
+        gear('arm', TM, 0, 0.31, -0.1, 0.5, 0, 0, 0.5, 0.06, 0.14, 0xffffff);
+        gear('arm', TM, 0.17, 0.12, -0.19, 0, 0, 0, 0.08, 0.1, 0.02, 0x3a7bd5);
+        gear('arm', HM, 0, 0.04, -0.17, 0, 0, 0, 0.3, 0.02, 0.02, 0x222222);
+        gear('arm', HM, -0.075, 0.04, -0.175, 0, 0, 0, 0.09, 0.07, 0.015, 0x2a2a2a);
+        gear('arm', HM, 0.075, 0.04, -0.175, 0, 0, 0, 0.09, 0.07, 0.015, 0x2a2a2a);
+        gear('rod', RA, 0, 0, -0.36, HALF_PI, 0, 0, 0.09, 0.16, 0.09, 0xd8f0e0);
+        if (lit) gear('eye', RA, 0, 0, -0.36, 0, 0, 0, 0.07, 0.07, 0.1, 0x7dff6a);
         break;
       }
       case 'shade': {    // 암흑 군주: 검은 가시 왕관, 바닥까지 끌리는 넝마 망토, 몸 둘레를 도는 보랏빛 어둠 구슬 셋
@@ -995,11 +1013,14 @@ export function createHordeView(o) {
   /** 한 프레임 그리기. frozen이면 검기를 멈춰 둔다(시뮬레이션 일시정지: 멈춘 좀비를 맞히지 않게) */
   function frame(dt, now = performance.now(), frozen = false) {
     if (!active) return;
-    // 암흑: 바라는 값(darkWant)으로 천천히 짙어지거나 걷힌다
-    if (darkK !== darkWant) {
-      darkK = darkWant > darkK ? Math.min(darkWant, darkK + dt / DARK_IN_S) : Math.max(darkWant, darkK - dt / DARK_OUT_S);
-      setDarkness(darkK);
+    // 안개 덮개: 바라는 종류(veilWant)로 천천히 짙어지거나 걷힌다
+    if (!veilKind && veilWant) veilKind = veilWant;
+    const veilTo = veilKind && veilKind === veilWant ? 1 : 0;
+    if (veilK !== veilTo) {
+      veilK = veilTo > veilK ? Math.min(1, veilK + dt / VEIL_IN_S) : Math.max(0, veilK - dt / VEIL_OUT_S);
+      setVeil(veilKind, veilK);
     }
+    if (veilK === 0 && veilKind && veilKind !== veilWant) veilKind = null;
     for (const k of Object.keys(ni)) ni[k] = 0;
     launchedHooks.clear();
     for (const p of projectiles) if (p.owner) launchedHooks.add(p.owner);
@@ -1018,7 +1039,7 @@ export function createHordeView(o) {
         const riseK = clamp((now - e.riseAt) / RISE_MS, 0, 1);
         rendered.push({ id: e.id, x: smp.pos[0], y: smp.pos[1] - (1 - riseK) * 1.7 * e.s, z: smp.pos[2], yaw: smp.yaw, s: e.s, low: e.low, boss: !!e.boss, rising: riseK < 1 });
         // 다친 좀비는 머리 위 체력바(보스는 화면 위 막대가 따로 있어도 같이 띄운다). 갑옷(하드)을 입은 좀비는 그 위에 갑옷 막대를 늘 띄운다
-        if ((e.hp < 0.999 || e.plate > 0) && riseK >= 1 && (!cam || Math.hypot(cam.x - smp.pos[0], cam.z - smp.pos[2]) < (darkK > 0.5 ? DARK_SEE : BAR_RANGE))) {
+        if ((e.hp < 0.999 || e.plate > 0) && riseK >= 1 && (!cam || Math.hypot(cam.x - smp.pos[0], cam.z - smp.pos[2]) < (inDark() ? DARK_SEE : BAR_RANGE))) {
           const top = (e.low ? 0.95 : 2.08) * e.s + (e.boss ? 0.2 : 0);
           const w = (e.boss ? 1.5 : 0.78) * Math.min(1.5, e.s);
           bars.push({ x: smp.pos[0], y: smp.pos[1] + top, z: smp.pos[2], w, frac: e.hp, color: e.boss ? 0xff3c6e : e.hp > 0.6 ? 0x6be36b : e.hp > 0.3 ? 0xffd23a : 0xff4a3a });
@@ -2130,9 +2151,9 @@ export function createHordeView(o) {
     return rendered.map((z) => ({ id: z.id, x: z.x, z: z.z, boss: z.boss, d: Math.hypot(z.x - pos[0], z.z - pos[2]) })).sort((a, b) => a.d - b.d).slice(0, n);
   }
 
-  /** 미니맵용: 이번 프레임에 그린 좀비. 암흑 속에서는 DARK_SEE 안의 좀비만 */
+  /** 미니맵용: 이번 프레임에 그린 좀비. 검은 안개 속에서는 DARK_SEE 안의 좀비만 */
   function forEachVisible(cb) {
-    const cam = darkK > 0.5 && camera ? camera.position : null;
+    const cam = inDark() && camera ? camera.position : null;
     for (const z of rendered) if (!cam || Math.hypot(cam.x - z.x, cam.z - z.z) < DARK_SEE) cb(z);
   }
 
@@ -2141,8 +2162,8 @@ export function createHordeView(o) {
     myHits.clear();
     rendered.length = 0;
     bosses = []; projectiles = []; hazards = []; loot = []; fields = []; decoys = []; downs = [];
-    darkWant = darkK = 0;
-    setDarkness(0);
+    veilWant = veilKind = null; veilK = 0;
+    setVeil(null, 0);
     for (const n of nums) { n.alive = false; n.sp.visible = false; }
     for (const g of decoyMeshes) g.visible = false;
     for (const w of waves) endWave(w);

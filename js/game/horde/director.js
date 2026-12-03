@@ -149,6 +149,7 @@ export function createHorde(o = {}) {
     // at = 그 단계에 들어간 시각, emptyAt = 열린 채로 나올 좀비가 다 나온 시각
     train: { state: 'gone', at: 0, emptyAt: null },
     flowAt: -Infinity, flowOk: false, recentBosses: [], over: null, disposed: false,
+    poisonNext: 0,                    // 중독(핵심 연구원): 다음 중독 피해 시각(0 = 중독 보스가 없다)
     // 스테이지 시간(stageEnd = 끝나는 시각). 증강을 고르는 동안은 시계(clock)가 멈추므로 남은 시간도 그대로다
     stageEnd: 0, cardsLeft: 0, offerRound: 0,
     // 팀 경험치: level 1에서 시작, xp = 이번 레벨에서 모은 양, xpTotal = 판 전체
@@ -306,10 +307,11 @@ export function createHorde(o = {}) {
 
   function buildQueue(stage) {
     const q = [];
-    // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나. 난이도에 고정된 보스(하드 36스테이지 암흑 군주)도 일반 보스 대신 홀로 나온다
+    // 최종 보스 스테이지(50의 배수)는 일반 보스 대신 사신 하나. 난이도에 고정된 보스는 그 스테이지에 나온다:
+    // 홀로 나오는 보스(하드 36스테이지 암흑 군주)는 일반 보스 대신, extra 보스(하드 15스테이지 핵심 연구원)는 일반 보스와 함께
     const final = FINAL_BOSS && isFinalStage(stage, R);
     const fixed = final ? null : stageBoss(stage, DIFF_ID);
-    const nb = final || fixed ? 0 : bossCount(stage, R);
+    const nb = final || (fixed && !fixed.extra) ? 0 : bossCount(stage, R);
     const mix = zombieMix(stage);
     // 좀비 수·체력은 인원과 상관없이 혼자 할 때와 같다(요청 2026-12-02)
     let n = zombieCount(stage);
@@ -343,7 +345,7 @@ export function createHorde(o = {}) {
       if (P.yasuoUlt) landYasuo(P, ev);
       P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null;
     }
-    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final, ...(b.darkness ? { dark: true } : {}) }; });
+    const bosses = S.queue.filter((x) => x.boss).map((x) => { const b = bossById(x.boss); return { id: b.id, name: b.name, icon: b.icon, final: !!b.final, ...(b.veil ? { veil: b.veil } : {}) }; });
     setPhase('wave', 0, ev, { count: S.total, bosses, stageMs: R.stageMs });
     if (bosses.length) ev.push({ type: 'boss', stage: S.stage, bosses });
   }
@@ -1741,6 +1743,12 @@ export function createHorde(o = {}) {
     const speedK = Z.slowMul * Z.hasteMul * (rage ? rage.speed : 1);
     if (Z.skill) { stepSkill(Z, T, dt, ev); return; }
     if (Z.boss && T && trySkill(Z, T, ev)) return;
+    // 공격하지 않는 보스(핵심 연구원): 사람을 쫓거나 때리지 않고 맵을 돌아다니기만 한다(4~7초마다 방향을 새로 굴리고, 막히면 바꾼다)
+    if (Z.boss && Z.boss.passive) {
+      if (now >= Z.roamUntil) { Z.rangedAt = now + 4000 + rng() * 3000; startRoam(Z); }
+      roam(Z, T, dt, speedK);
+      return;
+    }
     if (!T || !T.pos) {
       // 노릴 사람이 없다(모두 증강을 고르는 중 등): 제자리에 선다. 막힌 것이 아니므로 다가간 기록을 새로 두고, 휘두르던 공격은 거둔다
       Z.body.vel[0] = Z.body.vel[2] = 0;
@@ -2480,6 +2488,24 @@ export function createHorde(o = {}) {
         }
       }
       if (S.clock >= P.burnUntil) P.burnUntil = P.burnNext = 0;
+    }
+    // 중독(하드 15스테이지 핵심 연구원): 중독 보스가 살아 있는 동안 살아 있는 모든 사람이 everyMs마다 고정 피해를 받는다
+    // (보호막이 먼저 막고, 무적이면 건너뛴다). 보스가 쓰러지면 바로 멈춘다
+    let tox = null;
+    for (const Z of zombies.values()) if (Z.boss && Z.boss.poison && Z.state !== 'dead') { tox = Z.boss.poison; break; }
+    if (!tox) S.poisonNext = 0;
+    else {
+      if (!S.poisonNext) S.poisonNext = S.clock + tox.everyMs;
+      while (S.clock >= S.poisonNext) {
+        S.poisonNext += tox.everyMs;
+        for (const P of players.values()) {
+          if (!P.alive || invulnerable(P)) continue;
+          const shield = Math.min(P.shield, tox.dmg);
+          P.shield -= shield;
+          const dmg = tox.dmg - shield;
+          if (dmg > 0) { applyHpLoss(P, dmg, ev); P.hurtAt = S.clock; P.hurtFrom = null; }
+        }
+      }
     }
     if (S.phase !== 'wave') return;
     if (revives.size) stepRevives(ms, ev);

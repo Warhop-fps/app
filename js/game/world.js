@@ -410,8 +410,8 @@ function buildWorld(ctx, opts) {
   }
 
   // 좀비 물량 막기(game/horde): 좀비·보스 그리기와 내 사격 판정. 판정 결과는 다른 사격처럼 'hitClaim'(victimId 'z12')으로 나간다
-  // setDarkness: 암흑 군주(하드 36스테이지)가 살아 있는 동안 검은 안개로 시야를 좁힌다(renderer.js setDarkness)
-  const horde = createHordeView({ THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o), setDarkness: (k) => { if (typeof R.setDarkness === 'function') R.setDarkness(k); } });
+  // setVeil: 하드 고정 보스가 살아 있는 동안 안개 덮개를 씌운다(암흑 군주 = 검은 안개, 핵심 연구원 = 초록 독안개, renderer.js setVeil)
+  const horde = createHordeView({ THREE, scene: R.scene, camera: R.camera, fx, play: (name, o) => play(name, o), setVeil: (kind, k) => { if (typeof R.setVeil === 'function') R.setVeil(kind, k); } });
   // 좀비 물량 막기 증강의 내 화면 몫. nadeMulti = 한 번에 더 던지는 수류탄 수, nadeRadiusOf(owner) = 그 사람 수류탄의 폭발 반경 배율
   // sticky = C4, waveRange = 우클릭 검기 거리, autoAim = AI 안경의 전방 몸통 자동 조준
   const hordePerk = { speed: 1, pierce: 0, maxHp: 100, nadeMulti: 0, nadeRadiusOf: null, sticky: false, waveRange: 0, waveRangeOf: null, autoAim: false };

@@ -75,6 +75,14 @@ describe('hordeStatusList', () => {
     assert.doesNotMatch(byId(hordeStatusList({ me: ME, field: { kind: 'web', leftMs: 1 } }), 'field').desc, /피해/, '거미줄은 피해가 없다');
   });
 
+  test('중독(핵심 연구원이 살아 있는 동안): 시간 없는 디버프로, 설명에 주기와 피해가 나온다', () => {
+    assert.equal(byId(hordeStatusList({ me: ME }), 'poison'), undefined);
+    const s = byId(hordeStatusList({ me: ME, poison: { dmg: 2, everyMs: 3000 } }), 'poison');
+    assert.equal(s.kind, 'debuff');
+    assert.equal(s.leftMs, undefined);
+    assert.match(s.desc, /3초마다 2 피해/);
+  });
+
   test('자동 부활 없음: 다음 스테이지가 HORDE.noAutoReviveStage 이상이면(멀티만), 쓰러져 있어도 남는다', () => {
     const at = HORDE.noAutoReviveStage - 1;
     assert.equal(noAutoRevive(at - 1), false);

@@ -207,6 +207,8 @@ export function createHud(ctx) {
 
   // ---------- 요소 ----------
   const vignette = h('div', { class: 'sk-vignette', 'aria-hidden': 'true' });
+  // 화면 덮개(set({ tint })): 'poison' = 좀비 하드 핵심 연구원의 연한 초록 독안개. null이면 걷힌다
+  const tint = h('div', { class: 'sk-tint', 'aria-hidden': 'true' });
   const flash = h('div', { class: 'sk-flash', 'aria-hidden': 'true' });
   const dmgs = h('div', { class: 'sk-dmgs', 'aria-hidden': 'true' });
   const xhair = h('div', { class: 'sk-xhair', 'aria-hidden': 'true' }, ['t', 'b', 'l', 'r', 'dot'].map((k) => h('i', { class: `sk-xh-${k}` })));
@@ -375,7 +377,7 @@ export function createHud(ctx) {
 
   // 순서: 설치/해체 막대 → 폭탄 안내 → 이모트 안내. css가 형제 선택자로 겹침을 푼다(안내가 뜨면 이모트 안내를 올리고, 터치 화면은 막대가 뜨면 안내를 가린다)
   const el = h('section', { class: 'sk-screen sk-hud', hidden: true, 'aria-label': 'HUD' },
-    vignette, flash, dmgs, bombMarks, xhair, hit, calloutBox, mkEl, protectEl, bombProg, chanEl, top, bombPanel, royalePanel, bannerEl, minimap, feed, centerEl, respawnEl, specEl,
+    tint, vignette, flash, dmgs, bombMarks, xhair, hit, calloutBox, mkEl, protectEl, bombProg, chanEl, top, bombPanel, royalePanel, bannerEl, minimap, feed, centerEl, respawnEl, specEl,
     bombPrompt, emoteEl, swapEl, hintEl, speedEl, hpEl,
     h('div', { class: 'sk-br' }, invEl, slotsEl, ammoEl));
 
@@ -999,6 +1001,7 @@ export function createHud(ctx) {
     if ('respawn' in p) applyRespawn(p.respawn);
     if ('protect' in p) applyProtect(p.protect);
     if ('status' in p) statusRow.apply(p.status);
+    if ('tint' in p) tint.className = 'sk-tint' + (p.tint === 'poison' ? ' is-poison' : '');
     if ('emote' in p) {
       // emote: { name, icon } | null — 아이콘이 없으면 🕺
       const e = p.emote && typeof p.emote === 'object' ? p.emote : null;
