@@ -156,6 +156,19 @@ describe('QA 요청 증강 묶음', () => {
     assert.ok(CARDS.every((c) => !c.retired || !seen.has(c.id)), '제안에서 뺀 카드는 나오지 않는다');
   });
 
+  test('흡혈은 영웅과 전설만 제안되고, 일반·희귀의 기존 번호는 효과 없이 남는다', () => {
+    const ids = ['leech1', 'leech2', 'leech3', 'leech4'];
+    const exclude = CARDS.filter((c) => c.family !== 'leech').map((c) => c.id);
+    const offer = (stage) => makeOffer({ seed: 23, stage, exclude });
+    assert.deepEqual(offer(1), []);
+    assert.deepEqual(offer(2), ['leech3']);
+    assert.deepEqual(offer(4).sort(), ['leech3', 'leech4']);
+    assert.deepEqual(ids.map((id) => cardById(id).idx), [8, 9, 10, 11]);
+    assert.equal(computePerks(ids.slice(0, 2)).lifesteal, 0);
+    assert.equal(computePerks(['leech3']).lifesteal, 0.0158);
+    assert.equal(computePerks(['leech4']).lifesteal, 0.021);
+  });
+
   test('방패 칼: 칼을 들고 앞에서 맞으면 피해 −45%, 총을 들거나 뒤에서 맞으면 그대로', () => {
     const lost = (card, slot, at) => {
       const pos = { p1: { x: 0, y: 0, z: 0, yaw: 0, slot } };
@@ -335,6 +348,28 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     assert.ok(!(p.invulnUntil > S.clock), '착지하면 무적이 끝난다');
   });
 
+  test('어느 검사의 검: 세 번 모두 빗나가도 세 번째 조준의 3차원 방향으로 직진한다', () => {
+    const pos = { p1: { x: 0, y: 0, z: 0, yaw: 0, slot: 3 } };
+    const { d } = makeFlat(pos, ['yasuoSword']);
+    for (const z of alive(d)) z.body.pos[0] = 100;
+    const swing = (shotId, aim) => d.claimSwordSwing({ attackerId: 'p1', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId, aim });
+    assert.deepEqual(swing(1), []);
+    assert.deepEqual(swing(2), []);
+    const aim = [0, 0.6, 0.8];
+    const [launch] = swing(3, aim);
+    assert.equal(launch?.kind, 'tornado');
+    assert.deepEqual(launch.dir, aim, '이전 자세 스냅샷이 아니라 공격 순간 조준 방향 사용');
+    pos.p1.yaw = Math.PI / 2;
+    for (const n of [3, 5]) {
+      step(d, n);
+      const [shot] = applyHordeSnapshot(d.snapshot()).yasuoTornadoes;
+      assert.ok(shot && Math.hypot(shot.dir[0] - aim[0], shot.dir[1] - aim[1], shot.dir[2] - aim[2]) < 1e-6);
+      assert.ok(Math.abs(shot.pos[0] - launch.pos[0]) < 0.01 && Math.abs((shot.pos[1] - launch.pos[1]) * 0.8 - shot.pos[2] * 0.6) < 0.015);
+      assert.ok(shot.pos[2] > launch.pos[2]);
+    }
+    assert.deepEqual(swing(4), []);
+  });
+
   test('어느 검사의 검 공중 연타는 스냅샷으로 이어진다(방장이 바뀌어도 남은 시간·타격이 그대로)', () => {
     const { d, p } = makeFlat({ p1: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, slot: 3 } }, ['yasuoSword']);
     const boss = alive(d)[0];
@@ -397,17 +432,17 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
 });
 
 describe('완벽주의자', () => {
-  test('머리 총 피해 ×4, 몸·손·다리·발 총 피해 ×0.1, 칼은 그대로', () => {
+  test('머리 총 피해 ×3, 몸·손·다리·발 총 피해 ×0.25, 칼은 그대로', () => {
     const base = computePerks([]);
     const perfect = computePerks(['perfect']);
     const hit = (part, weaponId = 'ar_std') => {
       const c = { weaponId, part, dist: 5, kind: 'shot' };
       return [zombieHitDamage(c, base, {}, {}).dmg, zombieHitDamage(c, perfect, {}, {}).dmg];
     };
-    assert.equal(hit('head')[1], hit('head')[0] * 4);
+    assert.equal(hit('head')[1], hit('head')[0] * 3);
     for (const part of ['body', 'hand', 'legs', 'foot']) {
       const [normal, reduced] = hit(part);
-      assert.ok(Math.abs(reduced - normal * 0.1) < 1e-9, part);
+      assert.equal(reduced, normal * 0.25, part);
     }
     const [knife, perfectKnife] = hit('body', 'ml_knife');
     assert.equal(perfectKnife, knife);

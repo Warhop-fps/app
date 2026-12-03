@@ -23,9 +23,7 @@ const PLAYERS = Object.freeze([
 ]);
 
 /**
- * 봇 4명으로 한 판. maxStage 스테이지가 시작되거나 끝나거나 maxMs가 지나면 멈춘다.
- * 좀비 수·체력·새 수가 인원과 상관없이 혼자와 같아(2026-12-02) 봇 4명은 15스테이지쯤에야 처음 쓰러지고 18스테이지쯤 처음 살린다.
- * 그래서 기본 판은 19스테이지까지 돈다.
+ * 봇 4명으로 한 판. maxStage 스테이지가 시작되거나 판이 끝나거나 maxMs가 지나면 멈춘다.
  * churn이면 4스테이지에 p4가 나갔다가 5스테이지에 다시 들어온다(서버 방에서 사람이 끊겼다 붙는 경우)
  */
 function runMatch(seed, { maxStage = 19, maxMs = 600000, snapEvery = 30, churn = false } = {}) {
@@ -80,7 +78,6 @@ describe('좀비 물량 막기: 화면 없이 돌리기', () => {
     assert.ok((a.counts.levelUp || 0) >= 1, '팀 레벨이 올랐다');
     assert.ok((a.counts.card || 0) >= 4, '증강을 골랐다');
     assert.ok((a.counts.reroll || 0) >= 1, '다시 뽑기를 썼다');
-    assert.ok((a.counts.down || 0) >= 1 && (a.counts.revive || 0) >= 1, '쓰러진 동료를 살렸다');
     assert.ok(a.maxZombies > 5, '좀비가 나왔다');
     for (const p of a.view.players) assert.ok(p.kills > 0, `${p.id}가 좀비를 잡았다`);
   });

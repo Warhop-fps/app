@@ -225,7 +225,7 @@ export function createHordeServerRoom(o) {
         else hr.input(pid, guardPos(m, msg));
         break;
       case 'zhit': hr.send(pid, { t: 'hit', victimId: msg.victimId, weaponId: msg.weaponId, part: msg.part, dist: msg.dist, kind: msg.kind, count: msg.count, shotId: msg.shotId }); break;
-      case 'zswing': hr.send(pid, { t: 'swing', weaponId: msg.weaponId, kind: msg.kind, shotId: msg.shotId }); break;
+      case 'zswing': hr.send(pid, { t: 'swing', weaponId: msg.weaponId, kind: msg.kind, shotId: msg.shotId, aim: msg.aim }); break;
       case 'zboom': hr.send(pid, { t: 'explode', center: msg.center, victims: msg.victims, kind: msg.kind }); break;
       case 'zcard': hr.send(pid, msg.act === 'reroll' ? { t: 'reroll' } : { t: 'pick', cardId: msg.card }); break;
       case 'zloot': hr.send(pid, { t: 'loot', lootId: msg.id }); break;

@@ -33,6 +33,9 @@ describe('좀비 방 메시지 검사', () => {
     assert.equal(dec({ t: 'zhit', victimId: 'z3', weaponId: 'ar_std', dist: -1 }).ok, false);
     assert.equal(dec({ t: 'zhit', victimId: '<b>', weaponId: 'ar_std' }).ok, false);
     assert.equal(dec({ t: 'zswing', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId: 2 }).ok, true);
+    const swing = encodeHordeAction({ t: 'swing', weaponId: 'ml_yasuo', kind: 'yasuoSwing', shotId: 3, aim: [0, 0.6, 0.8] });
+    assert.deepEqual(dec(swing).msg.aim, [0, 0.6, 0.8]);
+    assert.equal(dec({ ...swing, aim: [0, 2, 0] }).ok, false);
     const boom = dec({ t: 'zboom', c: [1, 2, 3], v: [[5, 80], [6, 12.5]], k: 'gl' });
     assert.deepEqual(boom.msg, { t: 'zboom', center: { x: 1, y: 2, z: 3 }, victims: [{ id: 'z5', dmg: 80 }, { id: 'z6', dmg: 12.5 }], kind: 'gl' });
     assert.equal(dec({ t: 'zboom', c: [1, 2], v: [] }).ok, false);

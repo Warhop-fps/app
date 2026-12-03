@@ -173,6 +173,7 @@ export function createHordeClient(o) {
   let swordUlt = false;            // 어느 검사의 검 공중 연타로 내 몸이 묶여 있는가(이벤트를 놓쳐도 스냅샷으로 맞춘다)
   let swordUltCd = 0;              // 지난 스냅샷의 공중 연타 재사용 대기(ms). 0이 되는 순간 준비 알림
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
+  let endlessAnnounced = false;
   const killSeen = new Set();
   // 도감: 이 판에서 이미 알린 것(z·b·c + id), 아직 보내지 않은 몫, 마지막으로 보낸 때, 지난 스냅샷의 내 카드 수
   const codexSeen = new Set();
@@ -346,18 +347,27 @@ export function createHordeClient(o) {
               : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
         }
         break;
-      case 'bossDown':
-        if (H) H.banner({ icon: '🏆', title: t('horde.c.bossDown', { name: bossName(ev) }), sub: ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '' });
-        W('sound', 'boss_down');
-        if (o.onFeed) o.onFeed(ev.by ? t('horde.c.bossFeedBy', { name: bossName(ev), by: nameOf(String(ev.by)) }) : t('horde.c.bossFeed', { name: bossName(ev) }));
-        // 노말 이상에서 최종 보스 사신을 잡으면(누가 잡았든 함께 있던 사람 모두) 이 기기에 하드 난이도가 열린다(도감 u.hard)
-        if (ev.boss === 'reaper' && last && last.difficulty !== 'easy' && typeof o.onCodex === 'function') {
-          const fresh = typeof o.hardUnlocked === 'function' && !o.hardUnlocked();
+      case 'bossDown': {
+        const reaper = ev.boss === 'reaper';
+        const unlock = reaper && last && last.difficulty !== 'easy' && typeof o.onCodex === 'function';
+        const fresh = unlock && typeof o.hardUnlocked === 'function' && !o.hardUnlocked();
+        if (unlock) {
           codexAdd('u', 'hard');
           codexFlush(true);
-          if (fresh && H) H.callout(t('horde.c.hardUnlocked'));
         }
+        const endless = reaper && last?.difficulty === 'normal' && !endlessAnnounced;
+        if (endless) endlessAnnounced = true;
+        if (H) {
+          const title = t('horde.c.bossDown', { name: bossName(ev) });
+          const finish = ev.by ? (String(ev.by) === meId ? t('horde.c.bossFinishMe') : t('horde.c.bossFinish', { name: nameOf(String(ev.by)) })) : '';
+          const sub = endless ? (fresh ? `${t('horde.c.hardUnlocked')} ${t('horde.c.endlessTransition')}` : t('horde.c.endlessTransition')) : finish;
+          H.banner({ icon: '🏆', title, sub, ...(endless ? { ms: 4500 } : null) });
+          if (fresh && !endless) H.callout(t('horde.c.hardUnlocked'));
+        }
+        W('sound', 'boss_down');
+        if (o.onFeed) o.onFeed(ev.by ? t('horde.c.bossFeedBy', { name: bossName(ev), by: nameOf(String(ev.by)) }) : t('horde.c.bossFeed', { name: bossName(ev) }));
         break;
+      }
       case 'card': {
         const c = cardById(ev.card);
         if (String(ev.id) === meId) { W('sound', 'card_pick'); if (H && c) H.callout(ev.auto ? t('horde.c.cardAuto', { icon: c.icon, name: c.name }) : `${c.icon} ${c.name}`); }
@@ -419,7 +429,12 @@ export function createHordeClient(o) {
         text = `${text} · ${t('horde.c.lootRush', { s: Math.ceil(ev.rushMs / 1000) })}`;
       }
     } else if (ev.kind === 'med') {
-      text = ev.heal > 0 ? t('horde.c.lootMed', { n: ev.heal }) : t('horde.c.lootMedFull');
+      if (ev.heal > 0) text = t('horde.c.lootMed', { n: ev.heal });
+      if (ev.shield > 0) {
+        const shield = t('horde.c.lootMedShield', { n: +ev.shield.toFixed(2) });
+        text = text ? `${text} · ${shield}` : t('horde.c.lootMedShieldOnly', { shield });
+      }
+      if (!text) text = t('horde.c.lootMedNoHeal');
     } else if (ev.kind === 'chest') {
       text = t('horde.c.lootChest');
     }
@@ -876,8 +891,6 @@ export function createHordeClient(o) {
   const zombieOf = (vid) => { const n = Number(String(vid).slice(1)) | 0; return last ? last.zombies.find((z) => z.id === n) : null; };
   const offHit = typeof world.on === 'function' ? world.on('hitClaim', (c) => {
     if (!c || c.kind === 'yasuoSwing' || String(c.victimId)[0] !== 'z') return;
-    // 좀비를 맞힌 순간의 히트마커(방장 확인 전에 보여 준다. 처치 표시는 스냅샷이 확인한다)
-    W('feedbackDamage', { amount: 0, head: c.part === 'head', kill: false, incoming: false });
     // 피해 숫자: 방장과 같은 공식. 치명타는 방장이 굴려 'crit' 이벤트로 오면 따로 크게 띄운다(onCrit). 머리는 크고 노랗게, 몸은 작게
     const z = zombieOf(c.victimId);
     // 검기는 한 번에 여러 마리를 맞혀도 칼과 같은 피해다(관통처럼 줄지 않는다): 관통 순서를 세지 않는다
@@ -887,6 +900,8 @@ export function createHordeClient(o) {
     const me = last && last.players.find((p) => p.id === meId);
     const hit = zombieHitDamage(c, perks, { boss: !!(z && z.boss), hpFrac: z ? z.hpFrac : 1 }, { myHpFrac: me ? me.hp / Math.max(1, me.maxHp) : 1, nth: wave ? 0 : myShot.n, air: airNow() });
     if (!hit) return;
+    // 방장과 같은 부위 판정으로 히트마커를 표시한다. 처치 표시는 스냅샷이 확인한다.
+    W('feedbackDamage', { amount: 0, head: hit.head, kill: false, incoming: false });
     // 광란: 총으로 맞힐 때마다 한 겹(칼·검기·수류탄은 쌓지 않는다). 맞히면 5초 기다림이 처음부터 다시 시작한다
     if (perks.frenzy > 0 && !wave && !hit.melee) {
       const now = performance.now();

@@ -1718,7 +1718,7 @@ export function createHordeView(o) {
           const r = fxRings.take();
           if (!r) break;
           const sway = Math.sin(now * 0.02 + j * 1.3) * 0.18;
-          r.position.set(a.pos[0] + a.dir[0] * travel + sway, a.pos[1] - 0.6 + j * 0.55, a.pos[2] + a.dir[2] * travel + Math.cos(now * 0.02 + j * 1.3) * 0.18);
+          r.position.set(a.pos[0] + a.dir[0] * travel + sway, a.pos[1] + a.dir[1] * travel - 0.6 + j * 0.55, a.pos[2] + a.dir[2] * travel + Math.cos(now * 0.02 + j * 1.3) * 0.18);
           r.scale.setScalar((0.45 + j * 0.28) * (1 - 0.2 * u));
           r.material.color.setHex(a.color);
           r.material.opacity = 0.8 * (1 - u);

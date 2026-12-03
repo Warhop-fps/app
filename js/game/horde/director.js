@@ -81,7 +81,7 @@ const HOP_MIN_UP = 1.3;        // 러너가 뛰어오르는 높이 차이의 최
 const HOP_ARC = 2.2;           // 뛰어오를 때 출발점과 내려설 자리를 잇는 직선보다 가운데에서 더 솟는 높이(m). 벽 앞에서 뛰어도 위 모서리를 넘는다
 const VEL_MAX = 12;            // 사람 속도 추정의 상한(m/s). 부활·끌려감 같은 순간 이동이 튀지 않게
 const NADE_RADIUS = (getDef('gr_frag') && getDef('gr_frag').explosion && getDef('gr_frag').explosion.radius) || 5;
-// 어느 검사의 검(ml_yasuo, 요청 2026-12-02로 옛 동작을 되살림): 10초 안에 두 번 맞히면 세 번째 공격이 회오리가 된다.
+// 어느 검사의 검: 적중과 관계없이 세 번째 공격에 회오리가 나간다.
 // 회오리는 맞은 좀비를 띄우고 잠깐 묶는다. 보스에 닿으면 그 보스 뒤 공중으로 옮겨 2초 무적 · 공중 연타(칼 찌르기 피해 합계 10배) 뒤 착지
 const YASUO_STACK_MS = 10000;
 const YASUO_TORNADO_SPEED = 16;    // 회오리가 나아가는 속도(m/s)
@@ -211,7 +211,7 @@ export function createHorde(o = {}) {
     P.maxHp = perkMaxHp(P.perks, R.baseHp);
     if (P.maxHp < before) P.hp = Math.min(P.hp, P.maxHp);
   }
-  function healPlayer(P, amount) {
+  function healPlayer(P, amount, medLoot) {
     if (!P.alive || !(amount > 0)) return 0;
     if (P.noHealUntil > S.clock) return 0;   // 마녀 저주: 어떤 회복도 받지 않는다
     // 산성·화염·거미줄·냉각 등 장판 안에 서 있으면 회복량은 절반. 겹쳐도 한 번만 줄인다
@@ -220,10 +220,14 @@ export function createHorde(o = {}) {
     }
     const before = P.hp;
     P.hp = Math.min(P.maxHp, P.hp + amount);
-    // 넘치는 치유(증강): 체력을 넘친 회복량의 overShield만큼 보호막으로(상한 없음)
-    const over = amount - (P.hp - before);
-    if (over > 0 && P.perks.overShield > 0) P.shield += over * P.perks.overShield;
-    return P.hp - before;
+    const healed = P.hp - before;
+    // 구급 상자만 장판 감소 후 남은 초과 회복의 절반을 보호막으로 바꾼다.
+    if (medLoot) {
+      const shield = Math.max(0, amount - healed) * 0.5;
+      P.shield += shield;
+      if (shield > 0) medLoot.shield = shield;
+    }
+    return healed;
   }
 
   /** 사람 위치(세션·연습장이 준다)를 읽어 둔다. 모르는 사람은 마지막 자리를 쓴다 */
@@ -1100,7 +1104,7 @@ export function createHorde(o = {}) {
     if (!pos || hyp2(pos[0] - L.x, pos[2] - L.z) > R.lootPickM || Math.abs(pos[1] - L.y) > 2.5) return [{ type: 'reject', reason: 'far' }];
     loot.delete(L.id);
     const e = { type: 'loot', id: L.id, kind: L.kind, by: P.id };
-    if (L.kind === 'med') e.heal = Math.round(healPlayer(P, R.medHeal + (P.perks.medHeal || 0)));
+    if (L.kind === 'med') e.heal = Math.round(healPlayer(P, R.medHeal + (P.perks.medHeal || 0), e));
     // 탄약 폭주(증강): 탄창 보급품마다 남은 시간에 ammoRush초를 더한다
     if (L.kind === 'mag' && P.perks.ammoRush > 0) { P.rushUntil = Math.max(P.rushUntil, S.clock) + P.perks.ammoRush * 1000; e.rushMs = Math.round(P.rushUntil - S.clock); }
     const ev = [e];
@@ -1265,7 +1269,7 @@ export function createHorde(o = {}) {
   const targetById = (id) => (typeof id === 'string' && id.startsWith(DECOY_PREFIX) ? decoys.get(id) : players.get(id));
 
   /* ------------------------------------------------------------------ 주장 */
-  /** 검을 휘두른 사실은 빗나가도 알려야 한다. 위치·방향은 클라이언트 주장이 아닌 방장의 최신 사람 상태를 쓴다. */
+  /** 휘두른 순간의 조준 방향을 쓰되 출발 위치는 방장이 정한다. */
   function claimSwordSwing(c = {}) {
     if (S.phase !== 'wave') return [{ type: 'reject', reason: 'not_wave' }];
     const P = players.get(String(c.attackerId));
@@ -1275,15 +1279,19 @@ export function createHorde(o = {}) {
     const shot = c.shotId;
     if (!Number.isSafeInteger(shot) || shot <= P.yasuoLastShot) return [{ type: 'reject', reason: 'bad_shot' }];
     readPositions();
-    if (!P.pos || !Number.isFinite(P.yaw) || (P.slot != null && P.slot !== 3)) return [{ type: 'reject', reason: 'bad_position' }];
+    const aim = c.aim;
+    const len = Array.isArray(aim) && aim.length === 3 && aim.every((v) => Number.isFinite(v) && Math.abs(v) <= 1) ? Math.hypot(...aim) : 0;
+    if (!P.pos || (!len && !Number.isFinite(P.yaw)) || (P.slot != null && P.slot !== 3)) return [{ type: 'reject', reason: 'bad_position' }];
     // 휘두르기 간격은 보지 않는다(연사 증강·광란·탄약 폭주가 칼도 빠르게 한다, 요청 2026-12-03). 순서 번호만 본다
     if (S.clock >= P.yasuoExpires) P.yasuoHits = 0;
-    const finisher = P.yasuoHits === 2;
-    const dir = [-Math.sin(P.yaw), 0, -Math.cos(P.yaw)];
-    P.yasuoSwing = { id: shot, at: S.clock, origin: P.pos.slice(), dir, hit: false, finisher };
+    const finisher = ++P.yasuoHits === 3;
+    const dir = len > 0 ? aim.map((v) => v / len) : [-Math.sin(P.yaw), 0, -Math.cos(P.yaw)];
+    const flat = hyp2(dir[0], dir[2]);
+    const meleeDir = flat > 1e-6 ? [dir[0] / flat, 0, dir[2] / flat] : [-Math.sin(P.yaw || 0), 0, -Math.cos(P.yaw || 0)];
+    P.yasuoSwing = { id: shot, at: S.clock, origin: P.pos.slice(), dir: meleeDir };
     P.yasuoLastShot = shot;
     P.yasuoLastAt = S.clock;
-    if (!finisher) return [];
+    if (!finisher) { P.yasuoExpires = S.clock + YASUO_STACK_MS; return []; }
     P.yasuoHits = 0; P.yasuoExpires = 0;
     const pos = [P.pos[0], P.pos[1] + 0.9, P.pos[2]];
     const ms = Math.round(YASUO_TORNADO_RANGE / YASUO_TORNADO_SPEED * 1000);
@@ -1344,18 +1352,10 @@ export function createHorde(o = {}) {
     let dmg = hit.dmg;
     let crit = false;
     if (k.crit > 0 && rng() < k.crit) { crit = true; dmg *= 1.5 + k.critDmg; }
-    const swordSwing = yasuo ? P.yasuoSwing : null;
-    const firstOfSwing = !!swordSwing && !swordSwing.hit;
-    if (swordSwing) swordSwing.hit = true;
     const ev = [];
     if (crit) ev.push({ type: 'crit', by: P.id, z: Z.id, dmg: Math.max(1, Math.round(dmg)) });
     else if (bash) ev.push({ type: 'bash', by: P.id, z: Z.id, dmg: Math.max(1, Math.round(dmg)) });   // 보호막 강타: 쏜 사람 화면에 큰 숫자
     hurtZombie(Z, dmg, P, { head: hit.head, crit, kind: melee ? 'melee' : 'shot' }, ev);
-    if (firstOfSwing && P.alive && !swordSwing.finisher) {
-      if (S.clock >= P.yasuoExpires) P.yasuoHits = 0;
-      P.yasuoHits = Math.min(2, P.yasuoHits + 1);
-      P.yasuoExpires = S.clock + YASUO_STACK_MS;
-    }
     // 밀어내기(공기총·BC-7 서류 가방): 총은 'shot', 칼은 휘두르기 'slash'·우클릭 'stab'. 검기('wave'·'waveStab')는 밀지 않는다
     const knock = def.knock && def.knock[melee ? c.kind : 'shot'];
     if (knock && P.pos) knockZombie(Z, P.pos, knock);
@@ -1444,15 +1444,17 @@ export function createHorde(o = {}) {
       const P = players.get(t.owner);
       if (!P || !P.alive || !P.connected || t.left <= 0) { yasuoTornadoes.splice(i, 1); continue; }
       const step = Math.min(t.left, YASUO_TORNADO_SPEED * dt);
-      const x0 = t.pos[0], z0 = t.pos[2], x1 = x0 + t.dir[0] * step, z1 = z0 + t.dir[2] * step;
-      if (world && !lineOfSight(world, [x0, t.pos[1], z0], [x1, t.pos[1], z1])) { yasuoTornadoes.splice(i, 1); continue; }
-      t.pos[0] = x1; t.pos[2] = z1; t.left -= step;
+      const [x0, y0, z0] = t.pos, [dx, dy, dz] = t.dir;
+      const x1 = x0 + dx * step, y1 = y0 + dy * step, z1 = z0 + dz * step;
+      if (world && !lineOfSight(world, t.pos, [x1, y1, z1])) { yasuoTornadoes.splice(i, 1); continue; }
+      t.pos[0] = x1; t.pos[1] = y1; t.pos[2] = z1; t.left -= step;
       for (const Z of zombies.values()) {
         if (Z.state === 'dead' || t.hit.has(Z.id)) continue;
-        const zp = Z.body.pos, along = clamp((zp[0] - x0) * t.dir[0] + (zp[2] - z0) * t.dir[2], 0, step);
-        if (hyp2(zp[0] - x0 - t.dir[0] * along, zp[2] - z0 - t.dir[2] * along) > YASUO_TORNADO_RADIUS + Z.radius ||
-          Math.abs(zp[1] + 0.9 - t.pos[1]) > (Z.boss ? 3.2 : 2.2)) continue;
-        if (world && !lineOfSight(world, [x0 + t.dir[0] * along, t.pos[1], z0 + t.dir[2] * along],
+        const zp = Z.body.pos;
+        const along = clamp((zp[0] - x0) * dx + (zp[1] + 0.9 - y0) * dy + (zp[2] - z0) * dz, 0, step);
+        if (hyp2(zp[0] - x0 - dx * along, zp[2] - z0 - dz * along) > YASUO_TORNADO_RADIUS + Z.radius ||
+          Math.abs(zp[1] + 0.9 - y0 - dy * along) > (Z.boss ? 3.2 : 2.2)) continue;
+        if (world && !lineOfSight(world, [x0 + dx * along, y0 + dy * along, z0 + dz * along],
           [zp[0], zp[1] + 1, zp[2]])) continue;
         t.hit.add(Z.id);
         knockZombie(Z, [zp[0] - t.dir[0], zp[1], zp[2] - t.dir[2]], { speed: 10, up: 65 });
@@ -2629,7 +2631,7 @@ export function createHorde(o = {}) {
     const af = fields.map((f) => [f.id, f.kind, cm(f.x), cm(f.y), cm(f.z), cm(f.r), Math.max(0, Math.round(f.until - now)), f.ms]);
     const dc = [...decoys.values()].map((D) => [D.n, cm(D.pos[0]), cm(D.pos[1]), cm(D.pos[2]), Math.ceil((D.hp / D.maxHp) * 100), pids.indexOf(D.owner), Math.max(0, Math.round(D.until - now))]);
     // 진행 중인 회오리는 방장 이전 뒤에도 같은 적을 두 번 맞히지 않도록 적중 번호를 싣는다.
-    const yt = yasuoTornadoes.map((t) => [pids.indexOf(t.owner), cm(t.pos[0]), cm(t.pos[1]), cm(t.pos[2]), t.dir[0], t.dir[2], cm(t.left), [...t.hit]]);
+    const yt = yasuoTornadoes.map((t) => [pids.indexOf(t.owner), cm(t.pos[0]), cm(t.pos[1]), cm(t.pos[2]), t.dir[0], t.dir[2], cm(t.left), [...t.hit], t.dir[1]]);
     // 열차: [단계 번호(wire.js TRAIN_STATES), 그 단계에 들어간 지 ms](열차 맵만)
     const tn = train ? [TRAIN_STATES.indexOf(S.train.state), Math.max(0, Math.round(now - S.train.at))] : 0;
     let alive = 0;

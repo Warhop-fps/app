@@ -42,7 +42,9 @@ export const HORDE_DECODERS = Object.freeze({
   zswing(v) {
     const weaponId = str(v.weaponId, 24), kind = str(v.kind, 16);
     if (!weaponId || !kind || !Number.isSafeInteger(v.shotId) || v.shotId < 0) return null;
-    return { t: 'zswing', weaponId, kind, shotId: v.shotId };
+    const aim = v.aim;
+    if (aim !== undefined && (!Array.isArray(aim) || aim.length !== 3 || !aim.every((n) => isNum(n) && Math.abs(n) <= 1))) return null;
+    return { t: 'zswing', weaponId, kind, shotId: v.shotId, aim };
   },
   zboom(v) {
     if (!Array.isArray(v.c) || v.c.length !== 3 || !v.c.every(okPos)) return null;

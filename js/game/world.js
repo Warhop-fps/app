@@ -1659,7 +1659,7 @@ function buildWorld(ctx, opts) {
     const shotId = ++shotSeq;
     if (yasuo) emit('hitClaim', {
       victimId: 'z0', part: ev.kind === 'stab' ? 'stab' : 'slash', weaponId: ev.weaponId,
-      dist: 0, kind: 'yasuoSwing', t: performance.now(), shotId
+      dist: 0, kind: 'yasuoSwing', t: performance.now(), shotId, aim: fwd
     });
     if (hits.length) {
       if (def) play(def.hitSound);

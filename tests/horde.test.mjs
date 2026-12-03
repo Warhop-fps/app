@@ -234,20 +234,34 @@ describe('카드', () => {
     assert.equal(p.shield, 230, '스테이지 시작의 보호막 채우기(카드 보호막 0)가 줄이지 않는다');
   });
 
-  test('넘치는 치유: 넘친 회복의 40%가 장마다 더해져 보호막이 되고, 상한이 없다', () => {
+  test('구급 상자만 초과 회복의 절반을 보호막으로 바꾼다', () => {
     const { d, P } = makeFlat();
+    const { S, loot, hazards } = d.internals;
     const p = P('p1');
-    p.cards = ['medic1', 'medic1'];
+    p.cards = ['medic1', 'kit1'];
     p.perks = { ...computePerks(p.cards), regen: 10 };
-    p.invulnUntil = Infinity;
-    p.hp = p.maxHp - 4; p.shield = 0;
+    p.hp = p.maxHp - 4;
     step(d, Math.ceil(1000 / STEP));
     assert.equal(p.hp, p.maxHp);
-    assert.ok(Math.abs(p.shield - (10 - 4) * 0.8) < 1e-6, `1초 재생 10 중 넘친 6 × 80% = ${p.shield}`);
-    step(d, Math.ceil(60000 / STEP));
-    assert.ok(p.shield > 400, `상한 없이 쌓인다 ${p.shield}`);
-    assert.equal(cardById('medic1').max, null, '몇 번이든 고를 수 있다');
-    assert.ok(['medic2', 'medic3', 'medic4'].every((id) => cardById(id).retired));
+    assert.equal(p.shield, 0, '예전 증강이 있어도 초과 재생은 보호막으로 바뀌지 않는다');
+    const pick = () => {
+      const id = S.nextLoot++;
+      loot.set(id, { id, kind: 'med', x: 0, y: 0, z: 0, until: S.clock + 30000 });
+      return d.claimLoot('p1', id)[0];
+    };
+    p.hp = p.maxHp - 4;
+    const ev = pick();
+    assert.equal(ev.heal, 4);
+    assert.equal(ev.shield, 5.5, '구급 키트 포함 회복량 15 중 초과분 11의 절반');
+    assert.equal(p.hp, p.maxHp);
+    assert.equal(p.shield, 5.5);
+    hazards.push({ x: 0, y: 0, z: 0, r: 2, until: S.clock + 5000 });
+    assert.equal(pick().shield, 3.75, '체력이 가득하고 장판 안이면 감소한 회복량 7.5의 절반');
+    assert.equal(p.shield, 9.25);
+    p.noHealUntil = S.clock + 1000;
+    assert.equal(pick().shield, undefined, '회복 금지 상태에서는 보호막도 얻지 못한다');
+    assert.equal(p.shield, 9.25);
+    assert.ok(['medic1', 'medic2', 'medic3', 'medic4'].every((id) => cardById(id).retired));
   });
 
   test('탄약 폭주: 탄창 보급품을 주울 때마다 10초씩 더해지고 스냅샷에 남은 시간이 실리며, 화면 배율은 연사 2배·탄 소모 없음', () => {
@@ -868,20 +882,20 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(step(d, 16).some((e) => e.type === 'stun'), '나갔다 다시 밟으면 다시 적용');
   });
 
-  test('폭발·불길·연쇄 광역 공격은 일반 타격 흡혈의 20%만 회복한다', () => {
+  test('흡혈 IV는 피해의 2.1%를 회복하고, 광역 공격에는 그 회복량의 20%만 적용한다', () => {
     const { d, P } = makeFlat({ startStage: 1 });
     const p = P('p1'), Z = bossAt(d, 'butcher', [2, 0, 0], 'slam');
     d.internals.S.queue.length = 0; d.internals.S.spawnAt = Infinity;
     p.maxHp = 1000;
-    p.perks.lifesteal = 0.5;
+    p.perks = computePerks(['leech4']);
     p.hp = 50;
     const before = p.damage;
     d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 2, kind: 'shot', count: 1, shotId: 91 });
-    assert.ok(near(p.hp - 50, (p.damage - before) * 0.5), '일반 타격 흡혈 100%');
+    assert.ok(near(p.hp - 50, (p.damage - before) * 0.021), '일반 타격 흡혈 2.1%');
     p.hp = 50;
     const dealt = p.damage;
     d.claimExplosion({ attackerId: 'p1', center: [0, 0, 0], victims: [{ id: 'z' + Z.id, dmg: 100 }] });
-    assert.ok(near(p.hp - 50, (p.damage - dealt) * 0.5 * 0.2), `폭발 흡혈 ${p.hp - 50}, 피해 ${p.damage - dealt}`);
+    assert.ok(near(p.hp - 50, (p.damage - dealt) * 0.0042), `폭발 흡혈 ${p.hp - 50}, 피해 ${p.damage - dealt}`);
   });
 
   test('피의 갈증 타격 회복은 맞힐 때마다 0.3, 광역 공격은 20%다', () => {
@@ -1013,6 +1027,34 @@ describe('보스 · 스테이지 규칙', () => {
     };
     assert.deepEqual(shown('p2'), [[crit.dmg, 'crit']], '쏜 손님 화면에 치명타 숫자');
     assert.deepEqual(shown('p1'), [], '다른 사람 화면에는 띄우지 않는다');
+  });
+
+  test('노말 사신 처치 배너는 첫 해금 때 하드와 무한 모드를 함께 알린다', () => {
+    const notice = (difficulty, unlocked, boss = 'reaper') => {
+      const { d } = makeFlat({ rules: { difficulty } });
+      const banners = [];
+      let hard = unlocked;
+      const ui = {
+        isVisible: (id) => id === 'horde', on: () => () => {}, update() {}, hide() {},
+        hud: { banner: (b) => banners.push(b), callout() {} }
+      };
+      const client = createHordeClient({ world: {}, ui, meId: 'p1', hardUnlocked: () => hard, onCodex: (delta) => {
+        if (Object.hasOwn(delta.u, 'hard')) hard = true;
+      } });
+      const view = applyHordeSnapshot(d.snapshot());
+      client.apply(view, [{ type: 'bossDown', boss, by: 'p1' }, { type: 'bossDown', boss, by: 'p1' }]);
+      client.dispose();
+      return { subs: banners.map((b) => b.sub), hard };
+    };
+    const first = notice('normal', false);
+    assert.equal(first.hard, true);
+    assert.equal(first.subs[0], '하드 모드가 열렸습니다. 무한 모드로 전환합니다.');
+    assert.doesNotMatch(first.subs[1], /하드 모드|무한 모드/);
+    assert.equal(notice('normal', true).subs[0], '무한 모드로 전환합니다.');
+    for (const [difficulty, boss] of [['easy', 'reaper'], ['hard', 'reaper'], ['normal', 'butcher']]) {
+      assert.doesNotMatch(notice(difficulty, false, boss).subs[0], /무한 모드/);
+    }
+    assert.equal(notice('easy', false).hard, false);
   });
 
   test('ESC 능력치 자료는 획득한 증강·회피·피해·무적 시간·현재 보호막·방패 조건을 반영한다', () => {
@@ -2114,18 +2156,32 @@ describe('카드 전용 주무기', () => {
     const Z = alive(d)[0];
     Z.hp = Z.maxHp = 100000;
     const p = P('p1');
-    const hit = (weaponId, shotId) => d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId, part: 'body', dist: 3, kind: 'shot', count: 1, shotId });
+    const hit = (weaponId, shotId, { part = 'body', dist = 3, count = 1 } = {}) =>
+      d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId, part, dist, kind: 'shot', count, shotId });
     assert.equal(hit('fl_horde', 1)[0].reason, 'bad_weapon');
     assert.equal(hit('rg_horde', 2)[0].reason, 'bad_weapon');
     p.cards = ['flameGun'];
     p.perks = computePerks(p.cards);
     assert.ok(!hit('fl_horde', 3).some((e) => e.type === 'reject'));
-    assert.equal(Z.hp, 100000 - 8, '화염 한 갈래의 몸 피해');
+    assert.equal(Z.hp, 100000 - 20, '화염 한 갈래의 몸 피해');
     assert.equal(hit('rg_horde', 4)[0].reason, 'bad_weapon');
     p.cards.push('railGun');
     p.perks = computePerks(p.cards);
     assert.ok(!hit('rg_horde', 5).some((e) => e.type === 'reject'));
-    assert.equal(Z.hp, 100000 - 8 - 400);
+    assert.equal(Z.hp, 100000 - 20 - 700);
+    hit('rg_horde', 6, { part: 'head' });
+    assert.equal(Z.hp, 100000 - 20 - 700 - 1400);
+    const heads = p.heads;
+    for (const [i, part, dist] of [[7, 'head', 12], [8, 'legs', 3]]) {
+      const before = Z.hp;
+      hit('fl_horde', i, { part, dist, count: 5 });
+      assert.equal(before - Z.hp, 100, '화염 5갈래는 부위·거리에 상관없이 총 피해 100');
+    }
+    p.perks = computePerks([...p.cards, 'head4']);
+    const before = Z.hp;
+    hit('fl_horde', 9, { part: 'head', dist: 10, count: 5 });
+    assert.equal(before - Z.hp, 100, '화염은 헤드샷 증강으로 피해가 늘지 않는다');
+    assert.equal(p.heads, heads, '화염은 머리에 맞아도 헤드샷으로 세지 않는다');
   });
 });
 

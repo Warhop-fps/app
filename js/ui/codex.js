@@ -38,7 +38,7 @@ function perkEntries() {
     g.cards.push(c);
     g.keys.push(c.id);
   }
-  for (const g of groups.values()) g.name = g.cards.length > 1 ? g.cards[0].name.replace(/\s+I$/, '') : g.cards[0].name;
+  for (const g of groups.values()) g.name = g.cards.length > 1 ? g.cards[0].name.replace(/\s+(?:I{1,3}|IV)$/, '') : g.cards[0].name;
   return [...groups.values()];
 }
 
