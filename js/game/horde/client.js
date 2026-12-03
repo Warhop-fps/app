@@ -337,11 +337,13 @@ export function createHordeClient(o) {
         if (H) H.banner({ icon: '🪽', title: t('horde.c.second'), sub: t('horde.c.secondSub') });
         break;
       case 'boss':
-        // 최종 보스(사신) 스테이지는 따로 크게 알린다
+        // 최종 보스(사신)와 암흑 군주(하드 36스테이지, 검은 안개) 스테이지는 따로 크게 알린다
         if (H) {
           const fin = (ev.bosses || []).find((b) => b.final);
+          const dark = (ev.bosses || []).find((b) => b.dark);
           H.banner(fin ? { icon: fin.icon || '☠️', title: t('horde.c.finalBoss'), sub: t('horde.c.finalBossSub', { name: bossName(fin) }), ms: 4500 }
-            : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
+            : dark ? { icon: dark.icon || '🌘', title: t('horde.c.darkBoss'), sub: t('horde.c.darkBossSub', { name: bossName(dark) }), ms: 4500 }
+              : { icon: '👑', title: t('horde.c.boss'), sub: (ev.bosses || []).map((b) => `${b.icon || ''} ${bossName(b)}`).join(' · ') });
         }
         break;
       case 'bossDown':

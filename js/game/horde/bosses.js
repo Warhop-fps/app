@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신. 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
+ * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신, 하드 36스테이지에만 나오는 암흑 군주. 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
  *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격·낫 칼날·회전 베기·해골 유도탄)을 값으로 조합한다.
  *          동작 구현은 director.js, 그림은 view.js. 이름·생김새는 이 게임에서 직접 지었다.
  */
@@ -45,7 +45,8 @@ export const PROJECTILE_KINDS = Object.freeze({ spit: 1, acid: 2, barrel: 3, web
  * hp = 5스테이지 기준 체력(bossHpMul을 곱한다. 첫 보스인 3스테이지는 약 0.85배), damage = 근접 피해(dmgMul을 곱한다), scale = 화면·히트박스 배율, radius = 충돌 반지름.
  * enrage = 체력이 at 아래로 내려가면 빨라지고 세지며 스킬을 더 자주 쓴다(원거리 공격 쿨타임도 cd배).
  * flying = 비행 좀비처럼 공중에서 움직인다(cruise = 노리는 사람 발보다 떠 있는 높이, 없으면 비행 좀비와 같은 5 m). ranged = 일반 좀비의 원거리 공격과 같은 모양(rules.js ZOMBIE_TYPES), blast가 있으면 닿은 자리에서 터진다.
- * final = 최종 보스: 무작위로 뽑지 않고 HORDE.finalEvery 스테이지마다 홀로 나온다(director buildQueue). 스킬의 fixed = 피해에 스테이지·성남 배율을 곱하지 않는다
+ * final = 최종 보스: 무작위로 뽑지 않고 HORDE.finalEvery 스테이지마다 홀로 나온다(director buildQueue). 스킬의 fixed = 피해에 스테이지·성남 배율을 곱하지 않는다.
+ * stage·difficulty = 무작위로 뽑지 않고 그 난이도의 그 스테이지에만 일반 보스 대신 홀로 나온다(director buildQueue). darkness = 살아 있는 동안 화면이 검은 안개로 시야를 좁힌다(view.js → renderer.js setDarkness)
  */
 const BOSS_TABLE = [
   {
@@ -170,6 +171,18 @@ const BOSS_TABLE = [
       { kind: 'charge', cd: 9000, windup: 800, speed: 20, maxMs: 1100, dmg: 100, width: 2.2, knock: 12, fixed: true }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
+  },
+  {
+    // 요청(2026-12-03): 하드 36스테이지에 고정으로 홀로 나오는 보스. 나오면 검은 안개가 내려 시야가 16 m 안으로 좁아지고, 쓰러지면 걷힌다.
+    // 어둠 속에서 사람 뒤로 순간이동 · 돌진 · 러너 소환
+    id: 'shade', code: 14, name: t('horde.boss.shade'), title: t('horde.bossTitle.shade'), icon: '🌘', stage: 36, difficulty: 'hard', darkness: true,
+    color: 0x15121c, accent: 0xff2a5a, hp: 3400, speed: 3.6, scale: 2.1, radius: 0.5, damage: 30, attackMs: 1100, windupMs: 400, range: 2.3,
+    skills: [
+      { kind: 'blink', cd: 6500, windup: 1000, behind: 2.8 },
+      { kind: 'charge', cd: 8000, windup: 700, speed: 18, maxMs: 800, dmg: 32, width: 1.5, knock: 8 },
+      { kind: 'summon', cd: 12000, windup: 1100, type: 'runner', n: 4, radius: 3 }
+    ],
+    enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   }
 ];
 
@@ -189,11 +202,11 @@ export const bossByCode = (code) => BY_CODE.get(code | 0) || null;
 export const bossById = (id) => BY_ID.get(String(id)) || null;
 
 /**
- * 이번 보스 스테이지의 일반 보스 n마리(최종 보스는 뽑지 않는다). 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(종류를 고루 돌게),
+ * 이번 보스 스테이지의 일반 보스 n마리(최종 보스·스테이지 고정 보스는 뽑지 않는다). 같은 판에서 바로 앞 보스 스테이지와 겹치지 않게 고르고(종류를 고루 돌게),
  * 한 스테이지 안에서도 서로 다른 보스로 고른다(종류보다 많이 필요하면 겹친다).
  * rng = 0..1 난수, recent = 최근에 나온 보스 id들(앞쪽이 최근)
  */
-const REGULAR = BOSSES.filter((b) => !b.final);
+const REGULAR = BOSSES.filter((b) => !b.final && !b.stage);
 export function pickBosses(n, rng, recent = []) {
   const out = [];
   const avoid = new Set(recent.slice(0, Math.min(recent.length, 10 - n)));
@@ -205,3 +218,5 @@ export function pickBosses(n, rng, recent = []) {
   }
   return out;
 }
+/** 그 난이도의 그 스테이지에 홀로 나오는 보스(없으면 null) */
+export const stageBoss = (stage, difficulty) => BOSSES.find((b) => b.stage === stage && b.difficulty === difficulty) || null;

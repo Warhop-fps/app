@@ -93,14 +93,15 @@ function zombieDetail(e, rec) {
   ];
 }
 
-/** 보스: 처음 나오는 보스 스테이지(일반 보스 bossEvery, 사신 finalEvery) 기준 체력·평타 피해 */
+/** 보스: 처음 나오는 보스 스테이지(일반 보스 bossEvery, 사신 finalEvery, 고정 보스는 그 스테이지) 기준 체력·평타 피해 */
 function bossDetail(e, rec) {
   const b = e.boss;
-  const stage = b.final ? HORDE.finalEvery : HORDE.bossEvery;
+  const stage = b.stage || (b.final ? HORDE.finalEvery : HORDE.bossEvery);
   const hp = fmtNum(Math.round(b.hp * bossHpMul(stage)));
   const melee = fmtNum(Math.round(b.fixedDamage ? b.damage : b.damage * dmgMul(stage)));
   const traits = [];
   if (b.final) traits.push(t('codex.trait.final'));
+  if (b.darkness) traits.push(t('codex.trait.darkness'));
   if (b.flying) traits.push(t('codex.trait.flying'));
   if (b.enrage) traits.push(t('codex.trait.enrage', { pct: Math.round(b.enrage.at * 100), speed: fx(b.enrage.speed), dmg: fx(b.enrage.dmg), cd: fx(b.enrage.cd) }));
   return [
@@ -111,7 +112,7 @@ function bossDetail(e, rec) {
       row(t('codex.damageAt', { stage }), b.fixedDamage ? t('codex.damageFixed', { v: melee }) : melee),
       row(t('codex.every'), t('codex.seconds', { v: sec(b.attackMs) })),
       row(t('codex.reach'), t('codex.meters', { v: fx(b.range) })),
-      row(t('codex.from'), t('codex.fromBoss', { every: stage })),
+      row(t('codex.from'), b.stage ? t('codex.fromHard', { diff: t(`horde.diff.${b.difficulty}`), stage }) : t('codex.fromBoss', { every: stage })),
       row(t('codex.xp'), fmtNum(HORDE.bossXp)),
       row(t('codex.kills'), fmtNum(rec.n)),
       row(t('codex.firstMet'), day(rec.at))),

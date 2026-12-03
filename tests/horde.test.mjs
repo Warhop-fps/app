@@ -409,11 +409,12 @@ describe('수류탄 증강: 최대 수류탄 +2 · C4', () => {
 });
 
 describe('보스 · 스테이지 규칙', () => {
-  test('일반 보스 12종과 최종 보스 사신 하나, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
-    assert.equal(BOSSES.length, 13);
-    assert.equal(BOSSES.filter((b) => !b.final).length, 12);
+  test('일반 보스 12종과 최종 보스 사신, 하드 36스테이지 고정 보스 암흑 군주, 번호가 겹치지 않고 스킬이나 원거리 공격이 있다(비전 포격수는 포격 하나, 폭격 하피는 미사일만)', () => {
+    assert.equal(BOSSES.length, 14);
+    assert.equal(BOSSES.filter((b) => !b.final && !b.stage).length, 12);
     assert.deepEqual(BOSSES.filter((b) => b.final).map((b) => b.id), ['reaper']);
-    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 13);
+    assert.deepEqual(BOSSES.filter((b) => b.stage).map((b) => [b.id, b.stage, b.difficulty, !!b.darkness]), [['shade', 36, 'hard', true]]);
+    assert.equal(new Set(BOSSES.map((b) => b.code)).size, 14);
     for (const b of BOSSES) {
       if (b.id === 'harpy') { assert.ok(b.flying && b.ranged && b.ranged.blast && !b.skills.length, b.id); continue; }
       assert.ok(b.skills.length >= (b.id === 'arcanist' ? 1 : 2), b.id);
@@ -2469,6 +2470,23 @@ describe('최종 보스 사신', () => {
     assert.ok(!other.includes('reaper'));
     const rng = makeRng(9);
     for (let i = 0; i < 300; i++) assert.ok(!pickBosses(3, rng, []).includes('reaper'));
+  });
+
+  test('하드 36스테이지에는 일반 보스 대신 암흑 군주 하나가 나오고(보스 알림에 dark), 노말·이지 36스테이지와 무작위 보스로는 나오지 않는다', () => {
+    const { d } = makeFlat({ startStage: 36, rules: { difficulty: 'hard' } });
+    assert.deepEqual(bossIds(d), ['shade']);
+    for (const difficulty of ['normal', 'easy']) {
+      const ids = bossIds(makeFlat({ startStage: 36, rules: { difficulty } }).d);
+      assert.equal(ids.length, 1, difficulty);
+      assert.ok(!ids.includes('shade'), difficulty);
+    }
+    assert.ok(!bossIds(makeFlat({ startStage: 39, rules: { difficulty: 'hard' } }).d).includes('shade'), '하드 39스테이지는 일반 보스');
+    const rng = makeRng(5);
+    for (let i = 0; i < 300; i++) assert.ok(!pickBosses(3, rng, []).includes('shade'));
+    // 스테이지 시작 알림: 화면이 '암흑이 내려와요'를 띄운다
+    const h = createHorde({ players: [{ id: 'p1', name: 'P1' }], world: null, nav: null, spawns: FAR_SPAWNS, seed: 3, startStage: 36, getPositions: () => ({ p1: [0, 0, 0] }), rules: { ...FLAT_RULES, difficulty: 'hard' } });
+    const ev = [...h.start(), ...runUntil(h, (all) => all.some((e) => e.type === 'boss'), 3000)];
+    assert.deepEqual(ev.find((e) => e.type === 'boss').bosses.map((b) => [b.id, !!b.dark]), [['shade', true]]);
   });
 
   test('회전 베기: 반경 안의 사람만 정해진 피해 100을 받는다', () => {
