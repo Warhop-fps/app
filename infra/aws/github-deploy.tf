@@ -12,6 +12,8 @@ resource "aws_iam_openid_connect_provider" "github" {
 locals {
   github_oidc_arn = var.github_oidc_provider_arn != "" ? var.github_oidc_provider_arn : aws_iam_openid_connect_provider.github[0].arn
   instance_arn    = "arn:aws:ec2:${local.region}:${data.aws_caller_identity.current.account_id}:instance/${aws_instance.game.id}"
+  # OIDC sub의 저장소 부분. 변하지 않는 주체를 켠 저장소는 번호가 붙은 형식만 믿는다(이름을 바꾸거나 같은 이름을 다시 만들어도 남이 못 쓴다)
+  github_sub_repository = var.github_repository_immutable != "" ? var.github_repository_immutable : var.github_repository
 }
 
 # 서버 안에서 할 일을 고정한 배포 문서. 받는 값은 태그 이름 하나이고 형식을 SSM이 먼저 검사한다(셸 기호가 들어갈 수 없다)
@@ -64,7 +66,7 @@ resource "aws_iam_role" "game_deploy" {
         }
         # 이 저장소의 game-server-v* 태그 작업만. 브랜치·PR·포크·environment 작업은 거절된다
         StringLike = {
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_repository}:ref:refs/tags/game-server-v*"
+          "token.actions.githubusercontent.com:sub" = "repo:${local.github_sub_repository}:ref:refs/tags/game-server-v*"
         }
       }
     }]
