@@ -130,7 +130,7 @@ export function rollDrop(rng, medP = HORDE.medChance, magP = HORDE.magChance) {
 }
 
 /** 좀비 종류별 경험치(강한 특수 좀비일수록 많다). 보스는 HORDE.bossXp, 보스가 불러낸 좀비는 1 */
-export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3, skull: 1, stinker: 2, jiangshi: 3 });
+export const ZOMBIE_XP = Object.freeze({ walker: 1, crawler: 1, runner: 2, spitter: 2, bomber: 2, brute: 4, flyer: 3, grabber: 5, witch: 4, bird: 3, skull: 1, stinker: 2, jiangshi: 3, firebat: 1 });
 export const zombieXp = (typeId) => ZOMBIE_XP[typeId] || 1;
 
 /** 이 레벨에서 다음 레벨까지 필요한 경험치: 1레벨 10, 2레벨 20, 3레벨 30, … */
@@ -236,6 +236,13 @@ export const ZOMBIE_TYPES = Object.freeze({
     id: 'jiangshi', code: 13, name: t('horde.zombie.jiangshi'), hp: 150, speed: 3.6, damage: 14, attackMs: 1000, windupMs: 0, range: 1.2,
     radius: 0.36, scale: 1.05, from: 8, weight: 1.3, color: 0x9fb5a8, cloth: 0x1f2c5a, difficulty: 'hard',
     pogo: Object.freeze({ jumpV: 9, lowV: 5, restMs: 120, r: 1.5, push: 13, up: 7 })
+  }),
+  // 화염 박쥐(요청 2026-12-03): 전설의 화룡이 3초마다 한 마리씩 불러낸다(bosses.js dragon bats, director batTick). 체력 40(스테이지와 상관없이)이라 쏘면 부서지고,
+  // 노리는 사람의 가슴으로 곧장 날아와(유도) 닿으면 터진다(피해 35 고정 + 화상). 화룡이 불러낸 것이라 보급품을 떨어뜨리지 않고 남은 좀비 수에 들지 않는다
+  firebat: Object.freeze({
+    id: 'firebat', code: 14, name: t('horde.zombie.firebat'), hp: 40, fixedHp: true, speed: 7, damage: 0, attackMs: 1000, windupMs: 0, range: 1,
+    radius: 0.3, scale: 0.55, from: 70, weight: 0, color: 0x6a2012, cloth: 0xff6a1a, flying: true, scheduled: true, difficulty: 'hard',
+    kamikaze: Object.freeze({ radius: 2, dmg: 35, fixed: true, burn: true, trigger: 1.2, dive: 1e9, push: 3, up: 2, lifeMs: 9000 })
   })
 });
 

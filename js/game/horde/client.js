@@ -404,6 +404,8 @@ export function createHordeClient(o) {
         }
         break;
       case 'skill': case 'enrage': case 'bossSpawn': W('hordeEvent', ev); break;
+      // 전설의 화룡이 체력 절반에서 날아올랐다: 포효와 알림
+      case 'bossFlight': W('hordeEvent', ev); if (H) H.callout(t('horde.c.bossFlight', { name: bossName(ev) })); break;
       case 'over': overAt = performance.now(); break;
       case 'join': if (H && String(ev.id) !== meId) H.callout(t('horde.c.join', { name: ev.name || t('horde.mate') })); break;
       case 'leave': if (H && String(ev.id) !== meId) H.callout(t('horde.c.leave', { name: nameOf(String(ev.id)) || t('horde.mate') })); break;

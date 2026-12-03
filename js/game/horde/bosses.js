@@ -213,9 +213,14 @@ const BOSS_TABLE = [
   },
   {
     // 요청(2026-12-03): 하드 70스테이지(사신 이후)에 홀로 나오는 전설의 용. 땅을 걸으며 화염 숨결(새 스킬)·화염구 비·날개 돌풍(뛰어 피하는 고리)·꼬리 내려치기를 쓴다.
-    // 피해는 사신처럼 모두 정해져 있다(fixed): 평타 110, 숨결 0.25초마다 18 + 화상, 화염구 폭발 70, 돌풍 60, 꼬리 90. 불길 장판도 정해진 초당 피해
+    // 피해는 사신처럼 모두 정해져 있다(fixed): 평타 110, 숨결 0.25초마다 18 + 화상, 화염구 폭발 70, 돌풍 60, 꼬리 90. 불길 장판도 정해진 초당 피해.
+    // 요청(2026-12-03 추가): 체력이 절반(flight.at) 아래로 떨어지면 날아올라 끝까지 날아다닌다. 노리는 사람 둘레(orbit m)를 돌며 순항 높이(cruise m 위)에서
+    // 화염방사기처럼 onMs 동안 불을 뿜고 offMs 쉬기를 되풀이한다(겨눈 자리가 초당 track m로 사람을 따라온다. 0.25초마다 원뿔 안 12 + 화상, 겨눈 바닥에 불길 장판).
+    // 날아다니는 동안 땅 스킬·평타는 쓰지 않는다. 처음부터 끝까지 3초마다 화염 박쥐(rules.js firebat, 쏘면 부서지는 유도 자폭)를 하나씩 불러낸다(살아 있는 박쥐는 cap마리까지)
     id: 'dragon', code: 17, name: t('horde.boss.dragon'), title: t('horde.bossTitle.dragon'), icon: '🐉', stage: 70, difficulty: 'hard', epic: true,
     color: 0x7a1e14, accent: 0xffa53c, hp: 22000, speed: 2.6, scale: 3.0, radius: 0.6, damage: 110, fixedDamage: true, attackMs: 1500, windupMs: 550, range: 3.0,
+    flight: { at: 0.5, cruise: 6, orbit: 10, speed: 6, track: 7, range: 16, cone: 0.32, every: 250, dmg: 12, onMs: 3000, offMs: 1500, poolEvery: 600, pool: { r: 2, ms: 3000, dps: 12, fixed: true } },
+    bats: { every: 3000, cap: 6 },
     skills: [
       { kind: 'breath', cd: 7000, windup: 900, ms: 1800, range: 15, cone: 0.42, turn: 1.2, every: 250, dmg: 18, poolEvery: 450, pool: { kind: 'fire', r: 2.2, ms: 3500, dps: 15, fixed: true }, fixed: true },
       { kind: 'volley', cd: 9000, windup: 900, count: 5, fan: 0.45, speed: 15, dmg: 0, proj: 'missile', arc: true, blast: { r: 3.2, dmg: 70 }, pool: { kind: 'fire', r: 2.4, ms: 4000, dps: 12, fixed: true }, fixed: true },

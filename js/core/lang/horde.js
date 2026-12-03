@@ -75,6 +75,7 @@ export default {
   'horde.c.finalBossSub': ['{name} · 보스 중의 보스가 나타났어요', '{name} · The boss of bosses has arrived'],
   'horde.c.epicBoss': ['전설의 보스 등장', 'Legendary Boss Incoming'],
   'horde.c.epicBossSub': ['{name} · 불길과 날갯짓을 조심하세요', '{name} · Beware its flames and wingbeats'],
+  'horde.c.bossFlight': ['🐉 {name}이(가) 날아올랐어요 · 하늘에서 뿜는 불길을 피하세요', '🐉 {name} takes to the sky · dodge the flames from above'],
   'horde.c.bossDown': ['{name} 처치!', '{name} Defeated!'],
   'horde.c.bossFinishMe': ['내가 마무리했어요', 'You landed the final blow'],
   'horde.c.bossFinish': ['{name}님이 마무리했어요', '{name} landed the final blow'],
@@ -470,5 +471,6 @@ export default {
   'horde.zombie.bird': ['자폭 새', 'Kamikaze Bird'],
   'horde.zombie.skull': ['해골 유도탄', 'Homing Skull'],
   'horde.zombie.stinker': ['썩은내 독가스 좀비', 'Stench Gasser'],
-  'horde.zombie.jiangshi': ['강시', 'Jiangshi']
+  'horde.zombie.jiangshi': ['강시', 'Jiangshi'],
+  'horde.zombie.firebat': ['화염 박쥐', 'Fire Bat']
 };

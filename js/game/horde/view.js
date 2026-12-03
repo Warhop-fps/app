@@ -544,7 +544,7 @@ export function createHordeView(o) {
       const e = ents.get(ev.z);
       const pos = e && e.hist.length ? e.hist[e.hist.length - 1].pos : null;
       play(ev.kind === 'chain' ? 'zap' : ev.kind === 'volley' && ev.boss === 'frost' ? 'ice_crack' : 'boss_skill', pos ? { pos } : undefined);
-    } else if (ev.type === 'enrage') {
+    } else if (ev.type === 'enrage' || ev.type === 'bossFlight') {
       const e = ents.get(ev.z);
       if (e && e.hist.length) play('boss_roar', { pos: e.hist[e.hist.length - 1].pos });
     } else if (ev.type === 'bossSpawn') {
@@ -607,7 +607,7 @@ export function createHordeView(o) {
   const HM = new THREE.Matrix4(), TM = new THREE.Matrix4(), LA = new THREE.Matrix4(), RA = new THREE.Matrix4(), LL = new THREE.Matrix4(), RL = new THREE.Matrix4();
   const GM = new THREE.Matrix4(), GM2 = new THREE.Matrix4();
   const HALF_PI = Math.PI / 2;
-  let gFrozen = false, gFlash = false, gPlate = false;
+  let gFrozen = false, gFlash = false, gPlate = false, gAir = false;
   /** frame 기준 (x, y, z)에 회전(rx, ry, rz)·크기(w, h, d m)로 소품 하나. 빛나는 조각(eye 풀)은 얼음·번쩍임 색을 받지 않는다 */
   function gear(part, frame, x, y, z, rx, ry, rz, w, h, d, hex) {
     const u = GEAR_UNIT[part];
@@ -633,13 +633,14 @@ export function createHordeView(o) {
         gear('pad', HM, -0.12, 0.22, 0.1, 0.7, 0, 0.25, 0.08, 0.32, 0.08, 0xe8d8b0);
         gear('pad', HM, 0.12, 0.22, 0.1, 0.7, 0, -0.25, 0.08, 0.32, 0.08, 0xe8d8b0);
         gear('arm', HM, 0, -0.06, -0.27, 0, 0, 0, 0.26, 0.16, 0.26, 0x6a1a12);
-        if (lit) gear('eye', HM, 0, -0.1, -0.4, 0, 0, 0, 0.16, 0.05, 0.02, wind ? (Math.sin(now * 0.04) > 0 ? 0xffe27a : 0xff6a1a) : 0x5a1a0a);
+        if (lit) gear('eye', HM, 0, -0.1, -0.4, 0, 0, 0, 0.16, 0.05, 0.02, wind || gAir ? (Math.sin(now * 0.04) > 0 ? 0xffe27a : 0xff6a1a) : 0x5a1a0a);
         gear('arm', TM, 0, -0.02, -0.175, 0, 0, 0, 0.42, 0.62, 0.03, 0xd89a4a);
         for (let i = 0; i < 4; i++) gear('pad', TM, 0, 0.3 - i * 0.2, 0.2, 1.1, 0, 0, 0.07, 0.16, 0.07, 0xd8b070);
-        const flap = Math.sin(now * 0.004) * 0.3;
+        // 날아오르면(ZF.air) 날개를 크게 펴고 빠르게 퍼덕인다
+        const flap = gAir ? Math.sin(now * 0.012) * 0.6 : Math.sin(now * 0.004) * 0.3, ws = gAir ? 1.4 : 1;
         for (let sd = -1; sd <= 1; sd += 2) {
-          gear('arm', TM, sd * 0.6, 0.3, 0.25, 0, -sd * 0.35, sd * (0.35 + flap), 0.95, 0.06, 0.06, 0x2a0c08);
-          gear('arm', TM, sd * 0.6, 0.05, 0.27, 0, -sd * 0.35, sd * (0.35 + flap), 0.9, 0.5, 0.025, 0x4a1410);
+          gear('arm', TM, sd * 0.6 * ws, 0.3, 0.25, 0, -sd * 0.35, sd * (0.35 + flap), 0.95 * ws, 0.06, 0.06, 0x2a0c08);
+          gear('arm', TM, sd * 0.6 * ws, 0.05, 0.27, 0, -sd * 0.35, sd * (0.35 + flap), 0.9 * ws, 0.5 * ws, 0.025, 0x4a1410);
         }
         for (let i = 0; i < 4; i++) {
           const sw = Math.sin(now * 0.003 - i * 0.6) * 0.1 * i;
@@ -974,7 +975,7 @@ export function createHordeView(o) {
     if (frozen) C.lerp(C2.setHex(0xa8e6ff), 0.6);
     if (flash) C.lerp(C2.setHex(0xffffff), 0.6);
     const clothC = CLC.copy(C);
-    gFrozen = frozen; gFlash = flash; gPlate = !!(f & ZF.plate);
+    gFrozen = frozen; gFlash = flash; gPlate = !!(f & ZF.plate); gAir = !!(f & ZF.air);
     if (e.low) {
       // 크롤러: 몸을 눕혀 앞으로 기어간다
       put('torso', TM.copy(partM(M, 0, 0.42, -0.1, -1.35, 0, 0)), clothC);
@@ -1008,6 +1009,28 @@ export function createHordeView(o) {
       return;
     }
     if (boss && boss.id === 'reaper') { drawReaper(e, now, dead, wind, f, clothC); return; }
+    if (type && type.id === 'firebat') {
+      // 화염 박쥐(전설의 화룡이 불러낸다): 히트박스 높이의 검붉은 몸통·뾰족 귀 둘, 아주 빠르게 퍼덕이는 막 날개 둘, 주황 눈과 몸을 감싼 불꽃(쓰러지면 꺼진다)
+      const flap = dead ? 0 : Math.sin(now * 0.05 + e.walk) * 0.9;
+      put('torso', TM.copy(partM(M, 0, 1.22, 0, -HALF_PI, 0, 0)).multiply(S.makeScale(0.6, 0.85, 0.7)), skinC);
+      put('head', HM.copy(partM(M, 0, 1.45, -0.22, 0, 0, 0)).multiply(S.makeScale(0.75, 0.7, 0.75)), skinC);
+      put('pad', partM(M, -0.09, 1.66, -0.2, 0, 0, 0.3).multiply(S.makeScale(0.35, 0.45, 0.35)), skinC);
+      put('pad', partM(M, 0.09, 1.66, -0.2, 0, 0, -0.3).multiply(S.makeScale(0.35, 0.45, 0.35)), skinC);
+      C.setHex(0xa8341a);
+      if (flash) C.lerp(C2.setHex(0xffffff), 0.6);
+      if (frozen) C.lerp(C2.setHex(0xa8e6ff), 0.5);
+      put('arm', partM(M, -0.18, 1.3, 0, flap, -HALF_PI, 0, 0, 0.38).multiply(S.makeScale(3.6, 0.2, 1.1)), C);
+      put('arm', partM(M, 0.18, 1.3, 0, flap, HALF_PI, 0, 0, 0.38).multiply(S.makeScale(3.6, 0.2, 1.1)), C);
+      if (!dead) {
+        C.setHex(0xffb03a);
+        put('eye', partM(M, -0.07, 1.48, -0.37, 0, 0, 0), C);
+        put('eye', partM(M, 0.07, 1.48, -0.37, 0, 0, 0), C);
+        const fl = 1 + Math.sin(now * 0.04 + e.walk) * 0.25;
+        C.setHex(0xff6a1a);
+        put('eye', partM(M, 0, 1.24, 0.3, 0, 0, 0).multiply(S.makeScale(3.5 * fl, 3.5 * fl, 12 * fl)), C);
+      }
+      return;
+    }
     if (type && type.kamikaze) {
       // 자폭 새: 누운 몸통 위로 고개를 든 머리와 노란 부리, 빠르게 퍼덕이는 두 날개와 꼬리, 배에 묶은 빨간 폭탄(도화선 불이 깜박인다).
       // 몸통과 머리는 서 있는 좀비 몸통·머리 히트박스 높이에 둔다(크기 배율 그대로라 판정과 맞는다)
@@ -1461,12 +1484,16 @@ export function createHordeView(o) {
           r.material.opacity = 0.9;
         }
       } else if (b.skillPhase === 2 && kind === 'breath') {
-        // 뿜는 중: 바닥 띠는 옅게, 입에서 불길 끝(스냅샷의 겨눈 자리) 쪽으로 일렁이는 불 원뿔 둘, 그리고 가운데와 양옆으로 불똥(초당 20번)
-        breathRect(bp, foot, tx, tz, sk, 0.12);
+        // 뿜는 중: 바닥 띠는 옅게, 입에서 불길 끝(스냅샷의 겨눈 자리) 쪽으로 일렁이는 불 원뿔 둘, 그리고 가운데와 양옆으로 불똥(초당 20번).
+        // 날아오른 화룡(def.flight, ringR = 겨눈 높이 + 10)은 하늘에서 겨눈 자리로 내리뿜는다(바닥 띠 없음, 원뿔 길이는 겨눈 자리까지 + 3 m, flight.range까지)
+        const air = b.ringR > 0 && b.def.flight ? b.def.flight : null;
+        if (!air) breathRect(bp, foot, tx, tz, sk, 0.12);
+        const fl = air || sk;
         const sc = b.def.scale || 1, dx = tx - bp[0], dz = tz - bp[2], l = Math.hypot(dx, dz) || 1;
         const ux = dx / l, uz = dz / l, mouth = [bp[0] + ux * 0.35 * sc, bp[1] + 1.5 * sc, bp[2] + uz * 0.35 * sc];
-        const len = (sk.range || 12) * (0.95 + 0.05 * Math.sin(now * 0.05)), w = len * Math.tan(sk.cone || 0.4);
-        const pitch = Math.atan2(mouth[1] - (foot + 0.8), len);
+        const range = fl.range || 12, drop = mouth[1] - (air ? b.ringR - 10 : foot + 0.8);
+        const len = (air ? Math.min(range, Math.hypot(l, drop) + 3) : range) * (0.95 + 0.05 * Math.sin(now * 0.05)), w = len * Math.tan(fl.cone || 0.4);
+        const pitch = Math.atan2(drop, air ? l : len), cp = Math.cos(pitch), spn = Math.sin(pitch);
         breathOn = true;
         for (let i = 0; i < 2; i++) {
           const m = breathCones[i];
@@ -1478,8 +1505,8 @@ export function createHordeView(o) {
         if (fx && fx.flameSpray && now - breathFxAt > 50) {
           breathFxAt = now;
           for (let j = -1; j <= 1; j++) {
-            const a = j * (sk.cone || 0.4) * 0.6, c = Math.cos(a), s = Math.sin(a);
-            fx.flameSpray(mouth, [mouth[0] + (ux * c - uz * s) * 12, foot + 0.6, mouth[2] + (ux * s + uz * c) * 12]);
+            const a = j * (fl.cone || 0.4) * 0.6, c = Math.cos(a), s = Math.sin(a);
+            fx.flameSpray(mouth, [mouth[0] + (ux * c - uz * s) * cp * 12, mouth[1] - spn * 12, mouth[2] + (ux * s + uz * c) * cp * 12]);
           }
         }
       } else if (b.skillPhase === 2 && (kind === 'leap' || kind === 'barrage')) {

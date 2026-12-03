@@ -2689,7 +2689,7 @@ describe('최종 보스 사신', () => {
     const Z = bossAt(d, 'dragon', [0, 0, 8], 'breath');
     for (const [id, z] of zs) if (z !== Z) zs.delete(id);
     S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
-    Z.speed = 0;
+    Z.speed = 0; Z.batAt = Infinity;   // 화염 박쥐는 따로 본다
     pos.p1 = [0, 0, 0]; pos.p2 = [0, 0, 20];
     for (const id of ['p1', 'p2']) { const p = P(id); p.hp = p.maxHp = 1e5; p.shield = 0; p.invulnUntil = 0; }
     const ev = [];
@@ -2709,6 +2709,50 @@ describe('최종 보스 사신', () => {
     const fire = d.internals.hazards.filter((h) => h.kindName === 'fire');
     assert.ok(fire.length >= 3, `불길 장판 ${fire.length}`);
     assert.ok(fire.every((h) => h.dps === breath.pool.dps), '불길 피해는 스테이지 배율 없이 정해져 있다');
+  });
+
+  test('전설의 화룡: 체력이 절반 아래면 날아올라 하늘에서 불을 뿜으며(정해진 피해 + 화상, 불길 장판) 날아다니고, 3초마다 쏘면 부서지는 유도 화염 박쥐를 불러낸다', () => {
+    const { d, pos, P } = makeFlat({ startStage: 70, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, zs = d.internals.zombies;
+    S.queue.length = 0;
+    const Z = bossAt(d, 'dragon', [0, 0, 12], null);
+    for (const [id, z] of zs) if (z !== Z) zs.delete(id);
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity; S.birdAt = [];
+    const p = P('p1');
+    p.hp = p.maxHp = 1e5; p.shield = 0; p.invulnUntil = 0;
+    pos.p1 = [0, 0, 0];
+    const bats = () => [...zs.values()].filter((z) => z.t && z.t.id === 'firebat' && z.state !== 'dead');
+    // 화염 박쥐: 3초마다 한 마리(쏘면 부서지는 체력 40, 보스가 불러낸 것), 날아와 터지면 35 + 화상
+    const ev = [];
+    step(d, Math.ceil(2900 / STEP));
+    assert.equal(bats().length, 0, '3초 전에는 없다');
+    ev.push(...step(d, Math.ceil(200 / STEP)));
+    const bat = bats()[0];
+    assert.ok(bat && bat.maxHp === 40 && bat.summoned && bat.prey === 'p1', '3초에 한 마리');
+    Z.batAt = Infinity;
+    for (let i = 0; i < Math.ceil(4000 / STEP) && bat.state !== 'dead'; i++) ev.push(...step(d));
+    assert.equal(bat.state, 'dead', '사람에게 날아와 터졌다');
+    assert.equal(1e5 - p.hp >= 35, true, `박쥐 피해 ${1e5 - p.hp}`);
+    assert.ok(ev.some((e) => e.type === 'burn' && e.id === 'p1'), '박쥐 화상');
+    // 절반 아래: 날아오른다(땅 스킬·평타 없이), 불을 뿜는 동안 스냅샷에 공중 화염 숨결(겨눈 높이 + 10)이 실린다
+    p.hp = 1e5; p.burnUntil = 0;
+    Z.hp = Z.maxHp * 0.49;
+    const ev2 = step(d);
+    assert.ok(ev2.some((e) => e.type === 'bossFlight' && e.z === Z.id), '날아오름 알림');
+    assert.ok(Z.aloft && Z.fly, '날아오름');
+    let top = 0, flame = null;
+    const before = d.internals.hazards.length;
+    for (let i = 0; i < Math.ceil(6000 / STEP); i++) {
+      step(d);
+      top = Math.max(top, Z.body.pos[1]);
+      const row = d.snapshot().b.find((r) => r[0] === Z.id);
+      if (row && row[4] === SKILL_KINDS.breath && row[5] === 2 && row[9] > 0) flame = row;
+    }
+    assert.ok(top > 4, `나는 높이 ${top.toFixed(1)} m`);
+    assert.ok(flame && Math.abs(flame[9] / 100 - 10 - 1) < 1.5, '공중 불길은 사람 가슴 높이를 겨눈다');
+    assert.ok(1e5 - p.hp >= Z.boss.flight.dmg * 4, `하늘 불길 피해 ${1e5 - p.hp}`);
+    assert.ok(d.internals.hazards.length > before && d.internals.hazards.some((h) => h.kindName === 'fire' && h.dps === Z.boss.flight.pool.dps), '겨눈 바닥에 불길 장판');
+    assert.ok(Z.aloft, '끝까지 내려오지 않는다');
   });
 });
 

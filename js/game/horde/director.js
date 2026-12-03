@@ -773,8 +773,9 @@ export function createHorde(o = {}) {
       if (Math.hypot(P.pos[0] - c[0], P.pos[1] + 1 - c[1], P.pos[2] - c[2]) > k.radius) continue;
       if (world && !lineOfSight(world, c, [P.pos[0], P.pos[1] + 1.2, P.pos[2]])) continue;
       const before = P.hitUntil;
-      // 하드: 자폭 새 피해 ×birdDmg(사신의 해골은 그대로)
+      // 하드: 자폭 새 피해 ×birdDmg(사신의 해골·화룡의 화염 박쥐는 그대로). 화염 박쥐(burn)는 화상도 입힌다
       hurtPlayer(P, (k.fixed ? k.dmg : k.dmg * dmgMul(S.stage)) * (Z.t.id === 'bird' ? DIF.birdDmg : 1), null, ev, { area: true, zombie: true, at: c });
+      if (k.burn && P.alive && P.hitUntil !== before) burnPlayer(P, ev);
       if (P.hitUntil !== before && (k.push > 0 || k.up > 0)) launchPlayer(P, c, Z.body.vel, k.push, k.up);
     }
     vanishBird(Z);
@@ -1640,7 +1641,8 @@ export function createHorde(o = {}) {
     const p = Z.body.pos;
     const floorAt = (x, z) => { const g = world ? getGroundY(world, x, z, p[1] + 0.5) : -Infinity; return Number.isFinite(g) ? g : -Infinity; };
     const floor = floorAt(p[0], p[2]);
-    let want = T && T.pos ? T.pos[1] + num((Z.boss || Z.t || {}).cruise, FLY_CRUISE) : p[1];
+    // 순항 높이: 날아오른 보스(전설의 화룡)는 Z.cruise, 그 밖에는 정의의 cruise 또는 FLY_CRUISE
+    let want = T && T.pos ? T.pos[1] + num(Z.cruise != null ? Z.cruise : (Z.boss || Z.t || {}).cruise, FLY_CRUISE) : p[1];
     if (world) {
       const up = raycastWorld(world, [p[0], p[1] + 0.6, p[2]], [0, 1, 0], FLY_CRUISE + FLY_BODY + 2);
       if (up) want = Math.min(want, p[1] + 0.6 + up.dist - FLY_BODY - 0.2);
@@ -1770,7 +1772,9 @@ export function createHorde(o = {}) {
     if (Z.hasteUntil && now > Z.hasteUntil) { Z.hasteUntil = 0; Z.hasteMul = 1; }
     if (Z.armorUntil && now > Z.armorUntil) { Z.armorUntil = 0; Z.armorMul = 1; }
     if (Z.boss && !Z.enraged && Z.hp < Z.maxHp * Z.boss.enrage.at) { Z.enraged = true; ev.push({ type: 'enrage', z: Z.id, boss: Z.boss.id }); }
+    if (Z.boss && Z.boss.flight && !Z.aloft && Z.state !== 'rise' && Z.hp <= Z.maxHp * Z.boss.flight.at) takeOff(Z, ev);
     if (Z.state === 'rise') { if (now >= Z.until) Z.state = 'move'; else return; }
+    if (Z.boss && Z.boss.bats) batTick(Z);
     // 뛰어오르던 러너가 밀리거나 얼거나 끌려가면 뜀은 끊긴다(그 자리에서 떨어진다)
     if (Z.hop && (Z.knockUntil > now || Z.frozenUntil > now || Z.pullUntil > now)) Z.hop = null;
     // 밀려 날아가는 중(공기총·BC-7 서류 가방): 날아가다 땅에 닿을 때까지 아무것도 못 한다(얼어 있어도 날아간다)
@@ -1799,6 +1803,7 @@ export function createHorde(o = {}) {
     const T = chooseTarget(Z);
     const rage = Z.enraged ? Z.boss.enrage : null;
     const speedK = Z.slowMul * Z.hasteMul * (rage ? rage.speed : 1);
+    if (Z.aloft) { stepAloft(Z, T, dt, ev, speedK); return; }
     if (Z.skill) { stepSkill(Z, T, dt, ev); return; }
     if (Z.boss && T && trySkill(Z, T, ev)) return;
     // 공격하지 않는 보스(핵심 연구원): 사람을 쫓거나 때리지 않고 맵을 돌아다니기만 한다(4~7초마다 방향을 새로 굴리고, 막히면 바꾼다)
@@ -2293,6 +2298,92 @@ export function createHorde(o = {}) {
       const O = makeZombie({ type: 'skull' }, [p[0] + Math.cos(a) * 1.8, p[1] + 1.2, p[2] + Math.sin(a) * 1.8], { summoned: true });
       O.prey = prey[(Math.max(0, first) + i) % prey.length].id;
       O.state = 'move';
+    }
+  }
+
+  /** 화염 박쥐(전설의 화룡): every마다 한 마리, 몸 양옆 번갈아 날개 높이에서 가장 가까운 사람을 노리고 나온다. 살아 있는 박쥐가 cap마리면 건너뛴다 */
+  function batTick(Z) {
+    const b = Z.boss.bats, now = S.clock;
+    if (Z.batAt == null) Z.batAt = now + b.every;
+    if (now < Z.batAt) return;
+    Z.batAt = now + b.every;
+    let have = 0;
+    for (const O of zombies.values()) if (O.state !== 'dead' && O.t && O.t.id === 'firebat') have++;
+    if (have >= b.cap) return;
+    const p = Z.body.pos;
+    const prey = nearestAlive(p);
+    if (!prey) return;
+    Z.batSide = -(Z.batSide || 1);
+    const sx = Math.cos(Z.yaw) * Z.batSide, sz = -Math.sin(Z.yaw) * Z.batSide, w = 0.9 * Z.scale;
+    const O = makeZombie({ type: 'firebat' }, [p[0] + sx * w, p[1] + 0.6 * Z.scale, p[2] + sz * w], { summoned: true });
+    O.prey = prey;
+    O.state = 'move';
+  }
+
+  /** 전설의 화룡이 날아오른다: 하던 스킬을 거두고 날기 시작한다(끝까지 내려오지 않는다). 처음 offMs는 불을 뿜지 않고 날아오르기만 한다 */
+  function takeOff(Z, ev) {
+    const f = Z.boss.flight;
+    Z.skill = null; Z.state = 'move'; Z.windRanged = false;
+    Z.fly = true; Z.cruise = f.cruise; Z.body.onGround = false;
+    Z.aloft = {
+      on: false, until: S.clock + f.offMs, next: 0, poolNext: 0, aim: null,
+      ang: rng() * Math.PI * 2, dir: rng() < 0.5 ? -1 : 1,
+      // 스냅샷의 보스 스킬 칸(화염 숨결 act, 겨눈 자리 tx·tz, r = 겨눈 높이 + 10)으로 화면이 공중 불길을 그린다
+      k: { s: { kind: 'breath' }, phase: 'act', tx: Z.body.pos[0], tz: Z.body.pos[2], until: 0, r: 0 }
+    };
+    addFx('slam', Z.body.pos, 6);
+    ev.push({ type: 'bossFlight', z: Z.id, boss: Z.boss.id });
+  }
+
+  /**
+   * 날아다니는 화룡 한 틱: 노리는 사람 둘레(orbit m)를 돌며 순항 높이로 날고(flyMove), 겨눈 자리를 초당 track m로 사람 가슴 쪽으로 옮긴다.
+   * 불을 뿜는 동안(onMs) every마다 입에서 겨눈 쪽 원뿔(사거리 range, 반각 cone, 입에서 보이는) 안의 사람에게 dmg(정해진 값) + 화상, poolEvery마다 겨눈 바닥에 불길 장판.
+   * 그 뒤 offMs 쉰다
+   */
+  function stepAloft(Z, T, dt, ev, speedK) {
+    const f = Z.boss.flight, A = Z.aloft, p = Z.body.pos, now = S.clock;
+    if (now >= A.until) {
+      A.on = !A.on;
+      A.until = now + (A.on ? f.onMs : f.offMs);
+      if (A.on) { A.next = now; A.poolNext = now + f.poolEvery; }
+    }
+    if (!T || !T.pos) { A.on = false; flyMove(Z, 0, 0, dt); return; }
+    A.ang += (f.speed / f.orbit) * dt * A.dir;
+    const ox = T.pos[0] + Math.cos(A.ang) * f.orbit - p[0], oz = T.pos[2] + Math.sin(A.ang) * f.orbit - p[2];
+    const ol = hyp2(ox, oz), sp = f.speed * speedK * (ol > 4 ? 1.6 : 1);
+    flyMove(Z, ol > 0.3 ? (ox / ol) * sp : 0, ol > 0.3 ? (oz / ol) * sp : 0, dt, T);
+    // 겨눈 자리: 사람 가슴 쪽으로 초당 track m
+    const chest = [T.pos[0], T.pos[1] + 1, T.pos[2]];
+    if (!A.aim) A.aim = chest;
+    else {
+      const ax = chest[0] - A.aim[0], ay = chest[1] - A.aim[1], az = chest[2] - A.aim[2], al = Math.hypot(ax, ay, az);
+      const st = Math.min(al, f.track * dt);
+      if (al > 1e-6) { A.aim[0] += (ax / al) * st; A.aim[1] += (ay / al) * st; A.aim[2] += (az / al) * st; }
+    }
+    faceTo(Z, A.aim[0], A.aim[2], dt, 10);
+    A.k.tx = A.aim[0]; A.k.tz = A.aim[2]; A.k.r = A.aim[1] + 10; A.k.until = A.until;
+    if (!A.on) return;
+    const hx = A.aim[0] - p[0], hz = A.aim[2] - p[2], hl = hyp2(hx, hz) || 1;
+    const mouth = [p[0] + (hx / hl) * 0.35 * Z.scale, p[1] + 1.5 * Z.scale, p[2] + (hz / hl) * 0.35 * Z.scale];
+    if (now >= A.next) {
+      A.next += f.every;
+      const dx = A.aim[0] - mouth[0], dy = A.aim[1] - mouth[1], dz = A.aim[2] - mouth[2], dl = Math.hypot(dx, dy, dz) || 1;
+      const cos = Math.cos(f.cone);
+      for (const P of aliveList()) {
+        if (!P.pos) continue;
+        const c = [P.pos[0], P.pos[1] + 1, P.pos[2]];
+        const vx = c[0] - mouth[0], vy = c[1] - mouth[1], vz = c[2] - mouth[2], vl = Math.hypot(vx, vy, vz);
+        if (vl > f.range || (vl > 1 && (vx * dx + vy * dy + vz * dz) / (vl * dl) < cos)) continue;
+        if (world && !lineOfSight(world, mouth, c)) continue;
+        const before = P.hitUntil;
+        hurtPlayer(P, f.dmg, null, ev, { area: true, at: mouth });
+        if (P.alive && P.hitUntil !== before) burnPlayer(P, ev);
+      }
+    }
+    if (now >= A.poolNext) {
+      A.poolNext += f.poolEvery;
+      const gy = world ? getGroundY(world, A.aim[0], A.aim[2], A.aim[1] + 0.5) : T.pos[1];
+      if (Number.isFinite(gy) && (!world || lineOfSight(world, mouth, [A.aim[0], gy + 0.3, A.aim[2]]))) addHazard('fire', A.aim[0], gy, A.aim[2], f.pool);
     }
   }
 
@@ -2798,7 +2889,8 @@ export function createHorde(o = {}) {
       if (Z.hasteUntil > now) f |= ZF.haste;
       if (Z.armorUntil > now) f |= ZF.armor;
       if (Z.enraged) f |= ZF.rage;
-      if ((Z.skill && Z.skill.s.kind === 'leap' && Z.skill.phase === 'act') || Z.knockUntil > now || Z.hop) f |= ZF.air;
+      // 공중: 도약·밀려 날아감·러너 뜀, 그리고 날아오른 화룡(화면이 날갯짓을 빠르게 그린다)
+      if ((Z.skill && Z.skill.s.kind === 'leap' && Z.skill.phase === 'act') || Z.knockUntil > now || Z.hop || Z.aloft) f |= ZF.air;
       if (Z.frozenUntil > now) f |= ZF.frozen;
       if (Z.plate > 0) f |= ZF.plate;
       if (Z.state === 'wind' && Z.windGrab) f |= ZF.hook;   // 그랩 예고: 화면이 겨눈 쪽으로 바닥 선을 그린다
@@ -2810,7 +2902,8 @@ export function createHorde(o = {}) {
     const b = [];
     for (const Z of zombies.values()) {
       if (!Z.boss || Z.state === 'dead') continue;
-      const k = Z.skill;
+      // 날아오른 화룡이 불을 뿜는 동안은 화염 숨결 act로 싣는다(r = 겨눈 높이 + 10)
+      const k = Z.skill || (Z.aloft && Z.aloft.on ? Z.aloft.k : null);
       b.push([Z.id, Z.boss.code, Math.round(Z.hp), Z.maxHp, k ? SKILL_KINDS[k.s.kind] : 0, k ? (k.phase === 'wind' ? 1 : 2) : 0,
         k ? cm(k.tx) : 0, k ? cm(k.tz) : 0, k ? Math.max(0, Math.round(k.until - now)) : 0, k ? Math.round((k.r || 0) * 100) : 0, Z.enraged ? 1 : 0]);
     }
