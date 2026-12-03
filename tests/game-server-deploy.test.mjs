@@ -207,8 +207,8 @@ test('경보: 틱 p95가 5분 동안 33 ms 초과, /healthz 실패(값이 안 �
   assert.match(health, /comparison_operator = "LessThanThreshold"/);
   assert.match(health, /treat_missing_data = "breaching"/);
   // Terraform 이름공간·차원과 수집기 기본값이 같다
-  assert.match(main, /metrics_namespace = "SkalaFps\/GameServer"/);
-  assert.match(read(`${GS}/metrics-agent.mjs`), /FPS_METRICS_NAMESPACE \|\| 'SkalaFps\/GameServer'/);
+  assert.match(main, /metrics_namespace = "Warhop\/GameServer"/);
+  assert.match(read(`${GS}/metrics-agent.mjs`), /FPS_METRICS_NAMESPACE \|\| 'Warhop\/GameServer'/);
   assert.match(read(`${AWS}/user-data.sh.tftpl`), /FPS_METRICS_SERVICE=\$\{metrics_service\}/);
 });
 
@@ -237,27 +237,27 @@ test('지표 수집기: Prometheus 글자를 읽고 프로세스 값을 합친�
   const none = summarize({ active: [], draining: [], caddyUp: true });
   assert.equal(none.HealthCheckOk, 0, '받는 프로세스가 없으면 실패');
   assert.equal(none.TickP95Ms, undefined);
-  const data = toMetricData(none, 'skala-fps-game');
+  const data = toMetricData(none, 'warhop-game');
   assert.ok(!data.some((d) => d.MetricName === 'TickP95Ms'), '값이 없으면 보내지 않는다(경보는 notBreaching)');
-  const full = toMetricData(s, 'skala-fps-game');
-  assert.deepEqual(full.find((d) => d.MetricName === 'TickP95Ms'), { MetricName: 'TickP95Ms', Dimensions: [{ Name: 'Service', Value: 'skala-fps-game' }], Unit: 'Milliseconds', Value: 40 });
+  const full = toMetricData(s, 'warhop-game');
+  assert.deepEqual(full.find((d) => d.MetricName === 'TickP95Ms'), { MetricName: 'TickP95Ms', Dimensions: [{ Name: 'Service', Value: 'warhop-game' }], Unit: 'Milliseconds', Value: 40 });
   assert.equal(full.find((d) => d.MetricName === 'Rooms').Unit, 'Count');
   assert.deepEqual(parseEnvText('FPS_PORTS="8801 8802"\nFPS_REF=game-server-v1\n# x\n'), { FPS_PORTS: '8801 8802', FPS_REF: 'game-server-v1' });
 });
 
 test('비밀 값 파일: 이름 검사, 없는 값은 실패, 이상한 글자는 값을 드러내지 않고 실패', () => {
-  const settings = readSettings({ FPS_SECRET_PARAMETER_PATH: '/skala-fps/game/', FPS_SECRET_NAMES: 'GAME_RESULT_SECRET' });
-  assert.deepEqual(settings, { path: '/skala-fps/game', names: ['GAME_RESULT_SECRET'] });
+  const settings = readSettings({ FPS_SECRET_PARAMETER_PATH: '/warhop/game/', FPS_SECRET_NAMES: 'GAME_RESULT_SECRET' });
+  assert.deepEqual(settings, { path: '/warhop/game', names: ['GAME_RESULT_SECRET'] });
   assert.deepEqual(readSettings({ FPS_SECRET_NAMES: '' }).names, []);
   assert.throws(() => readSettings({ FPS_SECRET_PARAMETER_PATH: '/p', FPS_SECRET_NAMES: 'lower' }), /대문자/);
   assert.throws(() => readSettings({ FPS_SECRET_PARAMETER_PATH: 'nope', FPS_SECRET_NAMES: 'A' }), /경로/);
   const hex = 'a'.repeat(64);
-  const text = renderSecretsEnv(settings, { Parameters: [{ Name: '/skala-fps/game/GAME_RESULT_SECRET', Value: hex }], InvalidParameters: [] });
+  const text = renderSecretsEnv(settings, { Parameters: [{ Name: '/warhop/game/GAME_RESULT_SECRET', Value: hex }], InvalidParameters: [] });
   assert.ok(text.split('\n').includes(`GAME_RESULT_SECRET='${hex}'`));
-  assert.throws(() => renderSecretsEnv(settings, { Parameters: [], InvalidParameters: ['/skala-fps/game/GAME_RESULT_SECRET'] }), /GAME_RESULT_SECRET/);
+  assert.throws(() => renderSecretsEnv(settings, { Parameters: [], InvalidParameters: ['/warhop/game/GAME_RESULT_SECRET'] }), /GAME_RESULT_SECRET/);
   assert.throws(() => renderSecretsEnv(settings, { Parameters: [] }), /없는 값/);
   const leaked = "x'$(reboot)";
-  assert.throws(() => renderSecretsEnv(settings, { Parameters: [{ Name: '/skala-fps/game/GAME_RESULT_SECRET', Value: leaked }] }), (err) => !err.message.includes(leaked));
+  assert.throws(() => renderSecretsEnv(settings, { Parameters: [{ Name: '/warhop/game/GAME_RESULT_SECRET', Value: leaked }] }), (err) => !err.message.includes(leaked));
   assert.equal(renderSecretsEnv(readSettings({}), { Parameters: [] }).split('\n').filter((l) => l && !l.startsWith('#')).length, 0);
 });
 

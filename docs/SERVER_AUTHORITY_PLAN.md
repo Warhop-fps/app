@@ -190,7 +190,7 @@ ASCII로 같은 그림:
 
 | 지표 | 어디서 | 기준(넘으면 비율 내림) |
 |---|---|---|
-| 틱 p95 | CloudWatch `SkalaFps/GameServer` `TickP95Ms`, 서버 `/healthz` | 15 ms 아래(경보 33 ms) |
+| 틱 p95 | CloudWatch `Warhop/GameServer` `TickP95Ms`, 서버 `/healthz` | 15 ms 아래(경보 33 ms) |
 | CPU | CloudWatch EC2 `CPUUtilization` | 70% 아래 |
 | 방·접속자 | `Rooms`, `Players` | 상한(`max-rooms`)의 70% 아래 |
 | 결과 전송 | `/healthz`의 `results`(posted·retry·rejected·gaveUp), 서버 로그 `match result rejected` | rejected·gaveUp 0 |

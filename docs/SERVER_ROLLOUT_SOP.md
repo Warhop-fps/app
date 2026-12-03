@@ -31,7 +31,7 @@
 | 주소를 넣는 명령 | `node tools/set-domain.mjs --game-server game.<도메인>` (config·`index.html`·`_headers`의 CSP를 함께 바꾼다) |
 | 주소를 빼는 명령 | `node tools/set-domain.mjs --game-server off` |
 | 비율 파일 | 게임 서버의 `/etc/fps/rollout.json`, 내용 `{"ratio":0.1,"accepting":true}` |
-| 게임 서버 환경 변수 | `ROLLOUT_FILE=/etc/fps/rollout.json`, `GAME_RESULT_URL=https://warhop-api.minkyulabs.com/v1/match-result`, `GAME_RESULT_SECRET`(SSM `/skala-fps/game/GAME_RESULT_SECRET`), `GAME_SERVER_ID=ec2-a:1`, `ALLOWED_ORIGINS=https://<사이트 주소>` |
+| 게임 서버 환경 변수 | `ROLLOUT_FILE=/etc/fps/rollout.json`, `GAME_RESULT_URL=https://warhop-api.minkyulabs.com/v1/match-result`, `GAME_RESULT_SECRET`(SSM `/warhop/game/GAME_RESULT_SECRET`), `GAME_SERVER_ID=ec2-a:1`, `ALLOWED_ORIGINS=https://<사이트 주소>` |
 | 확인 주소 | `https://game.<도메인>/rollout`, `https://game.<도메인>/healthz` |
 | 로그 보기 | 게임 서버에서 `journalctl -u skala-server -o cat -f` |
 | 결과 장부(DB) | Supabase SQL Editor: `select result_id, players, points_total, received_at from public.fps_match_results order by received_at desc limit 20;` |
