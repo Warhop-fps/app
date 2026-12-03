@@ -6,7 +6,7 @@
  */
 /**
  *   const url = gameServerUrl();                       // 꺼져 있으면 ''
- *   const gs = await connectGameServer({ url, room: 'abc', name: '하늘', opts: { mode: 'ffa', killTarget: 10 } });
+ *   const gs = await connectGameServer({ url, room: 'abc', name: '하늘', ttl: 'recruit', opts: { mode: 'ffa', killTarget: 10 } });   // ttl = 칭호 id(선택)
  *   gs.on('snap', (m) => ...); gs.on('events', (m) => ...); gs.on('match', (m) => ...);
  *   gs.sendInput({ keys: inputKeys(state), press, yaw, pitch, viewTick });
  *   gs.respawn(); gs.start(); gs.close();
@@ -93,7 +93,9 @@ export function connectGameServer(o) {
 
     ws.onopen = () => send({
       t: 'join', v: o.version ?? PROTOCOL, name: o.name || '', team: o.team ?? null, opts: o.opts,
-      ...(typeof o.tokenHash === 'string' && /^[0-9a-f]{64}$/.test(o.tokenHash) ? { tokenHash: o.tokenHash } : {})
+      ...(typeof o.tokenHash === 'string' && /^[0-9a-f]{64}$/.test(o.tokenHash) ? { tokenHash: o.tokenHash } : {}),
+      // 장착한 칭호 id(없으면 칸을 빼서 옛 서버와 같은 모양). 서버가 다시 검사하고 모르는 id는 버린다
+      ...(typeof o.ttl === 'string' && o.ttl && o.ttl.length <= 24 ? { ttl: o.ttl } : {})
     });
     ws.onmessage = (e) => {
       let m;

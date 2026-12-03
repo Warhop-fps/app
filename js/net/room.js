@@ -37,6 +37,7 @@
 import { NET } from '../core/consts.js';
 import { roomSecret } from './secret.js';
 import { Emitter, netError, plainFields, randomId, sanitizeName } from './realtime.js';
+import { normalizeTitleId } from '../account/titles.js';
 import { t } from '../core/i18n.js';
 import { TokenBucket, frameCost, autoTopology, clampHz, DEFAULT_BUDGET } from './limits.js';
 import { lobbyEntry } from './lobby.js';
@@ -336,7 +337,7 @@ export class Room extends Emitter {
     const patch = {};
     for (const [k, v] of Object.entries(fields)) {
       if (RESERVED_ME.has(k) || v === undefined) continue;
-      patch[k] = k === 'name' ? sanitizeName(v) : v;
+      patch[k] = k === 'name' ? sanitizeName(v) : k === 'ttl' ? normalizeTitleId(v) : v;   // ttl = 칭호 id(모르는 값은 '' = 칭호 없음)
     }
     if (!Object.keys(patch).length) return true;
     Object.assign(this._my, patch);
@@ -864,7 +865,7 @@ export class Room extends Emitter {
     let ping = this._pingTable[id];
     if (ping == null && id === this._meId && this._myPing != null) ping = this._myPing;
     if (ping == null) ping = rest.ping;
-    return {
+    const out = {
       ...rest,
       id,
       name: rest.name != null ? sanitizeName(rest.name) : '',
@@ -874,6 +875,9 @@ export class Room extends Emitter {
       ping: Math.round(+ping || 0),
       isHost: id === this._hostId
     };
+    // 칭호 id(presence ttl, 9번째 칸): 아는 id만 남긴다. 옛 클라이언트(칸 없음)는 칭호 없음
+    if (rest.ttl !== undefined) { const ttl = normalizeTitleId(rest.ttl); if (ttl) out.ttl = ttl; else delete out.ttl; }
+    return out;
   }
 
   _refreshPlayers() {

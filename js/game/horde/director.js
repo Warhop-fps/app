@@ -34,7 +34,8 @@ import {
   HORDE, ZOMBIE_TYPES, zombieCount, hpMul, dmgMul, speedMul, spawnGapMs, spawnBurst, bossCount, isFinalStage, bossHpMul, birdTimes, hordeDifficulty, difficultyOf,
   zombieMix, makeRng, hashSeed, pickWeighted, LOOT_TYPES, rollDrop, zombieXp, xpNeed, timeBonusXp, frostSlowMs
 } from './rules.js';
-import { computePerks, perkMaxHp, makeOffer, encodeCards, cardById } from './cards.js';
+import { playerPerks, perkMaxHp, makeOffer, encodeCards, cardById } from './cards.js';
+import { normalizeTitleId } from '../../account/titles.js';
 import { BOSSES, bossById, pickBosses, stageBoss, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { BLAST_MUL, targetDamageMul, nadeDamage, zombieHitDamage } from './damage.js';
 import {
@@ -181,9 +182,10 @@ export function createHorde(o = {}) {
   /* ------------------------------------------------------------------ 사람 */
   function makePlayer(p) {
     const id = String(p.id);
+    const ttl = normalizeTitleId(p.ttl);   // 장착한 칭호 id(이름표 [칭호], 좀비 피해 보너스 titleZombieDmg)
     const P = {
-      id, name: String(p.name || id).slice(0, 24), connected: true, alive: false, spawned: false,
-      hp: R.baseHp, maxHp: R.baseHp, shield: 0, cards: [], perks: computePerks([]),
+      id, name: String(p.name || id).slice(0, 24), ttl, connected: true, alive: false, spawned: false,
+      hp: R.baseHp, maxHp: R.baseHp, shield: 0, cards: [], perks: playerPerks([], ttl),
       kills: 0, heads: 0, bossKills: 0, damage: 0, downs: 0,
       offer: null, picked: false, secondUsed: false, regenAcc: 0, hurtAt: -Infinity, hurtFrom: null, pos: null,
       picks: 0, chestPicks: 0,        // 고를 증강 수(레벨업은 모두, 보물 상자는 주운 사람), 그중 보물 상자 몫
@@ -215,7 +217,7 @@ export function createHorde(o = {}) {
   }
   function refreshStats(P) {
     const before = P.maxHp;
-    P.perks = computePerks(P.cards);
+    P.perks = playerPerks(P.cards, P.ttl);
     P.maxHp = perkMaxHp(P.perks, R.baseHp);
     if (P.maxHp < before) P.hp = Math.min(P.hp, P.maxHp);
   }
@@ -2941,6 +2943,7 @@ export function createHorde(o = {}) {
     const id = String(p.id);
     const old = players.get(id);
     if (old) {
+      if (p.ttl !== undefined && normalizeTitleId(p.ttl) !== old.ttl) { old.ttl = normalizeTitleId(p.ttl); refreshStats(old); }   // 칭호를 바꿔 다시 들어옴
       if (old.connected) { if (p.name) old.name = String(p.name).slice(0, 24); return []; }
       old.connected = true;
       return [{ type: 'join', id, name: old.name, playing: false }];
@@ -2999,7 +3002,8 @@ export function createHorde(o = {}) {
         // 공중 연타: [보스 번호, 남은 ms, 자리 x·y·z(cm), 다음 타격 번호, 한 번 피해, 한 번 칼날 폭풍 피해](없으면 0)
         P.yasuoUlt ? [P.yasuoUlt.z, Math.max(0, Math.round(P.yasuoUlt.until - now)), ...P.yasuoUlt.pos.map(cm), P.yasuoUlt.next, P.yasuoUlt.damage, P.yasuoUlt.aoe] : 0,
         Math.max(0, Math.round(P.yasuoUltReadyAt - now)),   // 공중 연타 재사용까지 ms
-        Math.max(0, Math.round(P.rushUntil - now))          // 탄약 폭주 남은 ms
+        Math.max(0, Math.round(P.rushUntil - now)),         // 탄약 폭주 남은 ms
+        P.ttl || ''                                          // 칭호 id(옛 화면은 이 칸을 읽지 않는다)
       ]);
     }
     const z = [];
@@ -3081,7 +3085,7 @@ export function createHorde(o = {}) {
     S.stageEnd = S.clock + Math.max(3000, view.stageLeftMs == null ? R.stageMs : view.stageLeftMs);
     for (const vp of view.players) {
       let P = players.get(vp.id);
-      if (!P) { P = makePlayer({ id: vp.id, name: vp.name }); P.connected = false; players.set(vp.id, P); }
+      if (!P) { P = makePlayer({ id: vp.id, name: vp.name, ttl: vp.ttl }); P.connected = false; players.set(vp.id, P); }
       P.cards = vp.cards.slice();
       refreshStats(P);
       P.hp = vp.hp; P.alive = !!vp.alive && P.connected; P.spawned = !!vp.spawned;

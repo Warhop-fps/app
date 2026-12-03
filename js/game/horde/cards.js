@@ -7,6 +7,7 @@
  */
 import { makeRng, hashSeed, pickWeighted } from './rules.js';
 import { t } from '../../core/i18n.js';
+import { titleZombieDmg } from '../../account/titles.js';
 
 /** 등급. weight = 제안에 나올 비율 */
 export const TIERS = Object.freeze({
@@ -298,6 +299,18 @@ export function computePerks(ids) {
   return s;
 }
 
+/**
+ * 한 사람의 능력치: 카드(computePerks) + 장착한 칭호의 보조 효과(account/titles.js titleZombieDmg).
+ * 칭호 보너스는 '모든 피해'(dmg)에 더해 총·칼·수류탄 피해(damage.js)에 같이 들어간다. titleDmg는 요약 표시용으로만 따로 남긴다.
+ * 방장(director)과 화면의 피해 숫자 미리 보기(client)가 같은 함수를 써서 숫자가 맞는다
+ */
+export function playerPerks(ids, ttl) {
+  const s = computePerks(ids);
+  const bonus = titleZombieDmg(ttl);
+  if (bonus > 0) { s.dmg += bonus; s.titleDmg = bonus; }
+  return s;
+}
+
 /** 능력치의 최대 체력(기본 100에 카드) */
 export function perkMaxHp(stats, base = 100) {
   const s = stats || PERK_BASE;
@@ -377,7 +390,7 @@ export function perkSummary(stats) {
   const add = (label, v, f) => { if (v) rows.push({ label, value: f(v) }); };
   const plus = (v) => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
   add(t('horde.perk.maxHp'), perkMaxHp(s) - 100, (v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`);
-  add(t('horde.perk.dmg'), s.dmg, plus); add(t('horde.perk.head'), s.head, plus); add(t('horde.perk.bodyPenalty'), s.bodyPenalty, (v) => `−${Math.round(v * 100)}%`); add(t('horde.perk.boss'), s.boss, plus); add(t('horde.perk.normalPenalty'), s.normalPenalty, (v) => `−${Math.round(v * 100)}%`);
+  add(t('horde.perk.dmg'), s.dmg, plus); add(t('horde.perk.titleDmg'), s.titleDmg, plus); add(t('horde.perk.head'), s.head, plus); add(t('horde.perk.bodyPenalty'), s.bodyPenalty, (v) => `−${Math.round(v * 100)}%`); add(t('horde.perk.boss'), s.boss, plus); add(t('horde.perk.normalPenalty'), s.normalPenalty, (v) => `−${Math.round(v * 100)}%`);
   add(t('horde.perk.fireRate'), s.fireRate, plus); add(t('horde.perk.reload'), s.reload, plus); add(t('horde.perk.mag'), s.mag, plus);
   add(t('horde.perk.reserve'), s.reserve, (v) => t('horde.perkVal.times', { v: fx(v) }));
   add(t('horde.perk.move'), s.move, plus); add(t('horde.perk.maxSpeed'), s.maxSpeed, plus);

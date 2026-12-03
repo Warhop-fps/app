@@ -149,7 +149,7 @@ room.size;
 
 | t | 필드 | 뜻 |
 |---|---|---|
-| `join` | `v` 프로토콜, `name`(24자), `team?`, `opts?: { map, mode, ruleset, killTarget }`, `tokenHash?` | 접속 뒤 한 번. opts는 방을 처음 만들 때만 쓴다. killTarget은 개인전 목표 킬(5~20으로 자른다, 없으면 20). tokenHash = 기기 토큰의 SHA-256(소문자 hex 64자, 17절). 다른 사람에게 보내지 않는다 |
+| `join` | `v` 프로토콜, `name`(24자), `team?`, `opts?: { map, mode, ruleset, killTarget }`, `tokenHash?`, `ttl?` | 접속 뒤 한 번. ttl = 장착한 칭호 id(`js/account/titles.js`, 모르는 id는 칭호 없음). 서버는 'match' 메시지의 `ttl: { playerId: 칭호 id }` 칸(칭호를 단 사람이 없으면 칸 없음)과 좀비 방의 판 시뮬레이션(좀비 피해 보너스)·`zlobby` 명단에 싣는다. opts는 방을 처음 만들 때만 쓴다. killTarget은 개인전 목표 킬(5~20으로 자른다, 없으면 20). tokenHash = 기기 토큰의 SHA-256(소문자 hex 64자, 17절). 다른 사람에게 보내지 않는다 |
 | `input` | `seq` 입력 번호, `keys` 누르고 있는 키, `press?` 새로 누른 키, `yaw`, `pitch`, `slot?` 무기 칸, `viewTick?` 그린 틱 | **입력 하나 = 서버 틱 하나(1/30초)** |
 | `pick` | `weapon` 무기 id | 라운드 전 무기 선택(match.setLoadout이 규칙을 본다) |
 | `team` | `team` | 대기실에서만 |

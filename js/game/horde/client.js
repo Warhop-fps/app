@@ -8,7 +8,7 @@
  *          팀 레벨이 오르거나 보물 상자를 주우면 증강 제안이 오고(멀티는 고르는 동안 무적·20초 뒤 무작위), 좀비를 맞히면 피해 숫자를 띄운다.
  *          방장이 잰 밀려남(좀비에게 맞음)을 내 몸에 한 번 걸고, 멀티에서는 쓰러진 동료 옆에서 F(E·휴대폰 살리기 버튼)를 누르는 동안 방장에게 살리기를 청한다.
  */
-import { computePerks, perkSummary, cardById, TIERS } from './cards.js';
+import { computePerks, playerPerks, perkSummary, cardById, TIERS } from './cards.js';
 import { HORDE, fmtClock, hordeAmmo } from './rules.js';
 import { zombieHitDamage, nadeDamage } from './damage.js';
 import { WEAPONS } from '../../weapons/defs.js';
@@ -220,10 +220,10 @@ export function createHordeClient(o) {
     if (String(id) === meId) return perks;
     const p = last && last.players.find((x) => x.id === String(id));
     if (!p) return null;
-    const sig = p.cards.join(',');
+    const sig = p.cards.join(',') + '|' + (p.ttl || '');
     const c = perkCache.get(p.id);
     if (c && c.sig === sig) return c.perks;
-    const k = computePerks(p.cards);
+    const k = playerPerks(p.cards, p.ttl);   // 칭호 보너스까지(방장 director와 같은 계산)
     perkCache.set(p.id, { sig, perks: k });
     return k;
   }
@@ -769,10 +769,10 @@ export function createHordeClient(o) {
       // 탄약 폭주: 방장의 남은 시간으로 끝나는 때를 맞춘다(무기 배율은 frame이 바꾼다)
       rushEnd = me.rushMs > 0 ? at + me.rushMs : 0;
       // 카드 → 능력치(바뀔 때만)
-      const sig = me.cards.join(',');
+      const sig = me.cards.join(',') + '|' + (me.ttl || '');
       if (sig !== cardsSig || me.maxHp !== maxHp) {
         cardsSig = sig;
-        perks = computePerks(me.cards);
+        perks = playerPerks(me.cards, me.ttl);   // 칭호 보너스까지(방장 director와 같은 계산)
         maxHp = me.maxHp;
         if (me.cards.length < appliedCards) appliedCards = 0;   // 새 판
         // 새 최대(수류탄 +2·재장전 탄창)를 먼저 무기에 걸어야 '가득 채움'이 새 최대까지 채운다
@@ -997,7 +997,7 @@ export function hordeScoreboard(v, meId, extra = {}) {
   return {
     mode: 'zombie', stage: v.stage, elapsed: fmtClock(v.elapsedMs), left: v.left, meId,
     players: v.players.filter((p) => p.connected || p.kills).map((p) => ({
-      id: p.id, name: p.name, team: 'owner', kills: p.kills, deaths: p.downs, head: p.heads, boss: p.bossKills, damage: p.damage,
+      id: p.id, name: p.name, ttl: p.ttl || '', team: 'owner', kills: p.kills, deaths: p.downs, head: p.heads, boss: p.bossKills, damage: p.damage,
       cards: p.cards.length, alive: p.alive, me: p.id === meId, ping: extra.ping ? extra.ping(p.id) : null
     })),
     ...extra.meta

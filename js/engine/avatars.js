@@ -38,7 +38,9 @@ import * as THREE from 'three';
 import { TEAMS, TEAM_IDS, NET, HITBOX, PLAYER, emoteById } from '../core/consts.js';
 import { avatarIdOf } from '../core/avatar-defs.js';
 import { SnapshotBuffer, lerpAngle } from './interp.js';
-import { tagText, tagShown } from './nametag.js';
+import { tagParts, tagShown } from './nametag.js';
+import { isEnglish } from '../core/i18n.js';
+import { medalById, normalizeTitleId, titleText } from '../account/titles.js';
 import { OPERATOR_IDS, heightOf } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
 import { OperatorBody, loadOperators, operatorsReady, paintIdOf } from './operator-model.js';
@@ -63,25 +65,69 @@ export function droppedGunMesh() {
 
 /* ---------------- 이름표 ---------------- */
 
-function makeNameTexture(name, team) {
+/** 칭호 꼬리표 색: 보통은 금빛, 특별 칭호(운영자가 준 훈장)는 더 붉은 금빛 */
+const TITLE_COLOR = '#f3c64a';
+const TITLE_SPECIAL_COLOR = '#ff9d3c';
+
+/** 칭호 id → 이름표에 붙일 '[칭호]' 글자(지금 언어). 모르는 id면 '' */
+function titleLabelOf(id) {
+  const s = titleText(normalizeTitleId(id), isEnglish());
+  return s ? `[${s}]` : '';
+}
+
+/** parts = nametag.tagParts 결과 { badge, title, name }. 칭호는 금빛 조금 작은 글씨로 이름 앞에 그린다 */
+function makeNameTexture(parts, team, special = false) {
   const T = TEAMS[team] || TEAMS.owner;
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
+  // 칭호가 붙으면 글자가 길어지므로 캔버스(와 스프라이트)를 1.5배 넓혀 이름 글씨 크기를 그대로 둔다
+  const W = parts.title ? 384 : 256, mid = W / 2, room = W - 28;
+  c.width = W; c.height = 64;
   const g = c.getContext('2d');
-  g.font = `700 30px ${FONT}`;
-  const text = String(name || '').slice(0, 16);
-  const tw = Math.min(236, g.measureText(text).width + 28);
-  const x0 = (256 - tw) / 2;
+  const main = [parts.badge, parts.name].filter(Boolean).join(' ').slice(0, 16);
+  const head = parts.badge && parts.title ? parts.badge + ' ' : '';
+  const tail = parts.title ? String(parts.name || '').slice(0, 16) : main;
+  const title = parts.title ? parts.title + ' ' : '';
+  // 글자 폭을 재서 칸(room)을 넘으면 글씨를 줄인다
+  let size = 30;
+  const widthAt = (px) => {
+    g.font = `700 ${px}px ${FONT}`;
+    const a = g.measureText(head + tail).width;
+    g.font = `700 ${Math.round(px * 0.8)}px ${FONT}`;
+    return a + (title ? g.measureText(title).width : 0);
+  };
+  let w = widthAt(size);
+  while (w > room && size > 16) { size -= 2; w = widthAt(size); }
+  const tw = Math.min(W - 12, w + 28);
+  const x0 = (W - tw) / 2;
   g.fillStyle = 'rgba(8,14,24,0.62)';
   g.beginPath();
   if (g.roundRect) g.roundRect(x0, 10, tw, 44, 12); else g.rect(x0, 10, tw, 44);
   g.fill();
   g.fillStyle = T.light;
   g.fillRect(x0 + 10, 47, tw - 20, 3);
-  g.fillStyle = '#ffffff';
-  g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 128, 31, 228);
+  if (!title) {
+    g.font = `700 ${size}px ${FONT}`;
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.fillText(tail, mid, 31, room);
+  } else {
+    // 왼쪽부터 차례로: [상태 표시] [칭호(금빛, 작게)] 이름
+    let x = mid - Math.min(w, room) / 2;
+    const k = w > room ? room / w : 1;
+    g.textAlign = 'left';
+    const seg = (text, px, color) => {
+      if (!text) return;
+      g.font = `700 ${px}px ${FONT}`;
+      g.fillStyle = color;
+      const sw = g.measureText(text).width * k;
+      g.fillText(text, x, 31, sw);
+      x += sw;
+    };
+    seg(head, size, '#ffffff');
+    seg(title, Math.round(size * 0.8), special ? TITLE_SPECIAL_COLOR : TITLE_COLOR);
+    seg(tail, size, '#ffffff');
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -97,6 +143,7 @@ class Avatar {
     this.mgr = mgr;
     this.name = opts.name || String(id);
     this.badge = opts.badge ? String(opts.badge) : '';
+    this.titleId = normalizeTitleId(opts.title);   // 칭호 id(아군 이름표에서 이름 앞 [칭호])
     this.team = TEAMS[opts.team] ? opts.team : 'charterer';
     this.avatarId = avatarIdOf(opts.avatar);
     this.buffer = new SnapshotBuffer({ maxExtrapolate: 150 });
@@ -145,13 +192,15 @@ class Avatar {
   /** 이름표를 (다시) 만든다. 아군 = 상태 표시 + 이름(벽 너머로도), 적 = 상태 표시만(없으면 이름표 없음). 규칙은 engine/nametag.js */
   buildTag() {
     const ally = this.isAlly();
-    const text = tagText(this.name, this.badge, ally);
+    const parts = tagParts(this.name, this.badge, ally, titleLabelOf(this.titleId));
+    const text = [parts.badge, parts.title, parts.name].filter(Boolean).join(' ');
     const y = this.tag ? this.tag.position.y : 2.18;
     if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); this.root.remove(this.tag); }
-    const tex = makeNameTexture(text, this.team);
+    const m = parts.title ? medalById(this.titleId) : null;
+    const tex = makeNameTexture(parts, this.team, !!(m && m.special));
     const smat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: !ally, fog: false });
     this.tag = new THREE.Sprite(smat);
-    this.tag.scale.set(1.1, 0.275, 1);
+    this.tag.scale.set(1.1 * (tex.image.width / 256), 0.275, 1);   // 칭호가 붙은 넓은 이름표는 옆으로만 넓다
     this.tag.position.set(0, y, 0);
     this.tag.renderOrder = 10;
     this.tag.userData.ally = ally;
@@ -166,6 +215,8 @@ class Avatar {
   }
 
   setName(name) { if (name && name !== this.name) { this.name = String(name); this.buildTag(); } }
+  /** 칭호 바꾸기(id, 모르는 값이면 칭호 없음) */
+  setTitle(id) { const v = normalizeTitleId(id); if (v !== this.titleId) { this.titleId = v; this.buildTag(); } }
   setBadge(badge) { const b = badge ? String(badge) : ''; if (b !== this.badge) { this.badge = b; this.buildTag(); } }
   setTeam(team) {
     if (!TEAMS[team] || team === this.team) return;
@@ -376,6 +427,7 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
     if (a) {
       if (opts.name) a.setName(opts.name);
       if (opts.badge !== undefined) a.setBadge(opts.badge);
+      if (opts.title !== undefined) a.setTitle(opts.title);
       if (opts.team) a.setTeam(opts.team);
       if (opts.avatar !== undefined) a.setAvatar(opts.avatar);
       return a;

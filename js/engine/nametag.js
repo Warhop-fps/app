@@ -14,11 +14,20 @@ export const ENEMY_TAG_RANGE = 35;
 
 const clean = (v) => (v == null ? '' : String(v).trim());
 
-/** 이름표 글자. ''면 이름표를 그리지 않는다 */
-export function tagText(name, badge, ally) {
-  const n = clean(name), b = clean(badge);
-  if (!ally) return b;
-  return b && n ? `${b} ${n}` : b || n;
+/**
+ * 이름표 조각 { badge, title, name }. title = 칭호 꼬리표 글자('[불멸의 생존자]', ui/title-tag.js titleLabel).
+ * 칭호는 이름이 보이는 곳(아군)에서만 붙는다. 적은 상태 표시만 본다
+ */
+export function tagParts(name, badge, ally, title = '') {
+  const n = clean(name), b = clean(badge), tt = clean(title);
+  if (!ally) return { badge: b, title: '', name: '' };
+  return { badge: b, title: n ? tt : '', name: n };
+}
+
+/** 이름표 글자. ''면 이름표를 그리지 않는다. title은 칭호 꼬리표(아군에게만, 이름 앞) */
+export function tagText(name, badge, ally, title = '') {
+  const p = tagParts(name, badge, ally, title);
+  return [p.badge, p.title, p.name].filter(Boolean).join(' ');
 }
 
 /**
