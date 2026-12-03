@@ -228,6 +228,16 @@ export function createHordeView(o) {
   twistCones.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(twistCones);
   let twistCount = 0;
+  // 전설의 화룡 화염 숨결: 입(꼭짓점)에서 앞으로 퍼지는 가산 혼합 원뿔 둘(바깥 주황·안쪽 노랑). 꼭짓점이 원점, 밑면이 +z 1 m
+  const breathGeo = new THREE.ConeGeometry(1, 1, 16, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);
+  const breathMats = [0xff6a1a, 0xffd36b].map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const breathCones = breathMats.map((m, i) => {
+    const mesh = new THREE.Mesh(breathGeo, m);
+    mesh.name = 'horde:breath' + i; mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.rotation.order = 'YXZ';
+    scene.add(mesh);
+    return mesh;
+  });
+  let breathOn = false;
   const TW_M = new THREE.Matrix4(), TW_R = new THREE.Matrix4(), TW_S = new THREE.Matrix4();
   // 어느 검사의 검 칼날 폭풍(공중 연타): 보스 둘레에 가늘고 긴 빛 칼날이 원을 그리며 수없이 번쩍인다(가산 혼합, 인스턴스 색으로 밝기)
   const MAX_BLADES = 400;
@@ -360,6 +370,7 @@ export function createHordeView(o) {
     for (const m of lootMeshes) m.visible = active;
     wisps.visible = active;
     twistCones.visible = active;
+    if (!active) for (const m of breathCones) m.visible = false;
     blades.visible = active;
     barBg.visible = barFg.visible = active;
     if (trainRoot) trainRoot.visible = active;
@@ -618,6 +629,24 @@ export function createHordeView(o) {
       gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
     }
     switch (id) {
+      case 'dragon': {   // 전설의 용: 뒤로 휜 뿔 둘, 앞으로 나온 주둥이(숨결 예고면 입속이 달아오른다), 배 비늘판, 등 가시 넷, 펄럭이는 박쥐 날개 둘, 흔들리는 꼬리 넷 마디
+        gear('pad', HM, -0.12, 0.22, 0.1, 0.7, 0, 0.25, 0.08, 0.32, 0.08, 0xe8d8b0);
+        gear('pad', HM, 0.12, 0.22, 0.1, 0.7, 0, -0.25, 0.08, 0.32, 0.08, 0xe8d8b0);
+        gear('arm', HM, 0, -0.06, -0.27, 0, 0, 0, 0.26, 0.16, 0.26, 0x6a1a12);
+        if (lit) gear('eye', HM, 0, -0.1, -0.4, 0, 0, 0, 0.16, 0.05, 0.02, wind ? (Math.sin(now * 0.04) > 0 ? 0xffe27a : 0xff6a1a) : 0x5a1a0a);
+        gear('arm', TM, 0, -0.02, -0.175, 0, 0, 0, 0.42, 0.62, 0.03, 0xd89a4a);
+        for (let i = 0; i < 4; i++) gear('pad', TM, 0, 0.3 - i * 0.2, 0.2, 1.1, 0, 0, 0.07, 0.16, 0.07, 0xd8b070);
+        const flap = Math.sin(now * 0.004) * 0.3;
+        for (let sd = -1; sd <= 1; sd += 2) {
+          gear('arm', TM, sd * 0.6, 0.3, 0.25, 0, -sd * 0.35, sd * (0.35 + flap), 0.95, 0.06, 0.06, 0x2a0c08);
+          gear('arm', TM, sd * 0.6, 0.05, 0.27, 0, -sd * 0.35, sd * (0.35 + flap), 0.9, 0.5, 0.025, 0x4a1410);
+        }
+        for (let i = 0; i < 4; i++) {
+          const sw = Math.sin(now * 0.003 - i * 0.6) * 0.1 * i;
+          gear('arm', TM, sw, -0.38 - i * 0.05, 0.35 + i * 0.3, 0.2, sw, 0, 0.22 - i * 0.04, 0.17 - i * 0.03, 0.34, i === 3 ? 0xd8b070 : 0x7a1e14);
+        }
+        break;
+      }
       case 'cyclone': {  // 회오리 보스: 몸통을 감아 도는 바람 띠 셋, 머리 위에서 도는 소용돌이 뿔
         for (let i = 0; i < 3; i++) {
           const a = now * 0.006 + i * 2.094;
@@ -1362,6 +1391,7 @@ export function createHordeView(o) {
   /** 보스 스킬 예고: 떨어질 자리 원, 돌진 길, 내려찍기·충격파 고리 */
   function drawTelegraphs(now) {
     teleDiscs.begin(); teleRings.begin(); teleRects.begin();
+    breathOn = false;
     for (const b of bosses) {
       const e = ents.get(b.id);
       if (!e || !b.skill) continue;
@@ -1392,6 +1422,9 @@ export function createHordeView(o) {
             d.scale.setScalar(r);
             d.material.opacity = 0.18 + 0.2 * blink;
           }
+        } else if (kind === 'breath') {
+          // 화염 숨결이 덮을 앞쪽(주황, 사거리 × 부채꼴 너비의 띠). 예고가 끝날 때까지 겨눈 사람을 따라 돈다
+          breathRect(bp, foot, tx, tz, sk, 0.16 + 0.22 * blink);
         } else if (kind === 'charge' || kind === 'disc') {
           // 돌진 길(빨강) · 낫 칼날이 날아갈 길(보라, 사거리까지 최대 20 m)
           const rect = teleRects.take();
@@ -1427,6 +1460,28 @@ export function createHordeView(o) {
           r.material.color.setHex(sk.shock ? 0x6ff0ff : 0xffb27a);
           r.material.opacity = 0.9;
         }
+      } else if (b.skillPhase === 2 && kind === 'breath') {
+        // 뿜는 중: 바닥 띠는 옅게, 입에서 불길 끝(스냅샷의 겨눈 자리) 쪽으로 일렁이는 불 원뿔 둘, 그리고 가운데와 양옆으로 불똥(초당 20번)
+        breathRect(bp, foot, tx, tz, sk, 0.12);
+        const sc = b.def.scale || 1, dx = tx - bp[0], dz = tz - bp[2], l = Math.hypot(dx, dz) || 1;
+        const ux = dx / l, uz = dz / l, mouth = [bp[0] + ux * 0.35 * sc, bp[1] + 1.5 * sc, bp[2] + uz * 0.35 * sc];
+        const len = (sk.range || 12) * (0.95 + 0.05 * Math.sin(now * 0.05)), w = len * Math.tan(sk.cone || 0.4);
+        const pitch = Math.atan2(mouth[1] - (foot + 0.8), len);
+        breathOn = true;
+        for (let i = 0; i < 2; i++) {
+          const m = breathCones[i];
+          m.position.set(mouth[0], mouth[1], mouth[2]);
+          m.rotation.set(pitch, Math.atan2(ux, uz), now * 0.01 * (i ? -1 : 1));
+          m.scale.set(w * (i ? 0.5 : 1), w * (i ? 0.5 : 1), len * (i ? 0.8 : 1));
+          m.material.opacity = (i ? 0.26 : 0.16) + 0.07 * Math.sin(now * 0.04 + i * 2);
+        }
+        if (fx && fx.flameSpray && now - breathFxAt > 50) {
+          breathFxAt = now;
+          for (let j = -1; j <= 1; j++) {
+            const a = j * (sk.cone || 0.4) * 0.6, c = Math.cos(a), s = Math.sin(a);
+            fx.flameSpray(mouth, [mouth[0] + (ux * c - uz * s) * 12, foot + 0.6, mouth[2] + (ux * s + uz * c) * 12]);
+          }
+        }
       } else if (b.skillPhase === 2 && (kind === 'leap' || kind === 'barrage')) {
         // 도약 착지점 · 포격 포탄이 떨어질 자리: 떨어질 때까지 진하게
         const d = teleDiscs.take();
@@ -1434,6 +1489,7 @@ export function createHordeView(o) {
       }
     }
     teleDiscs.end(); teleRings.end(); teleRects.end();
+    for (const m of breathCones) m.visible = breathOn;
     // 사슬꾼 그랩 예고: 겨눈 쪽으로 사거리만큼 바닥 선(폭 = 갈고리가 맞히는 폭 1.1 m). 깜박이며 진해진다
     hookRects.begin();
     for (const h of hookTele) {
@@ -1446,6 +1502,18 @@ export function createHordeView(o) {
     }
     hookRects.end();
     hookTele.length = 0;
+  }
+  let breathFxAt = 0;
+  /** 화염 숨결 바닥 띠: 보스 발에서 (tx, tz) 쪽으로 사거리만큼, 폭 = 사거리 × sin(반각) */
+  function breathRect(bp, foot, tx, tz, sk, opacity) {
+    const rect = teleRects.take();
+    if (!rect) return;
+    const range = sk.range || 12;
+    rect.position.set(bp[0], foot + 0.05, bp[2]);
+    rect.rotation.set(0, Math.atan2(-(tx - bp[0]), -(tz - bp[2])), 0);
+    rect.scale.set(range * Math.sin(sk.cone || 0.4), 1, range);
+    rect.material.color.setHex(0xff7a1a);
+    rect.material.opacity = opacity;
   }
   /** 바닥 높이를 모를 때 쓰는 근사(보스 발 높이) */
   const groundNear = (y) => y;
@@ -2299,6 +2367,7 @@ export function createHordeView(o) {
     for (const m of lootMeshes) m.count = 0;
     wisps.count = 0;
     twistCones.count = 0;
+    for (const m of breathCones) m.visible = false;
     blades.count = 0;
     for (const pool of [bossRings, teleDiscs, teleRings, teleRects, hookRects, hazDiscs, hazRings, fxRings, twistRings, lootRings, fireDiscs, fireRings, decoyRings, reviveRings, reviveDiscs]) { pool.begin(); pool.end(); }
     winds.length = 0; twisters.length = 0;
@@ -2309,6 +2378,8 @@ export function createHordeView(o) {
     clear();
     scene.remove(wisps); wispGeo.dispose(); wispMat.dispose();
     scene.remove(twistCones); twistGeo.dispose(); twistMat.dispose();
+    for (const m of breathCones) scene.remove(m);
+    breathGeo.dispose(); for (const m of breathMats) m.dispose();
     scene.remove(blades); bladeGeo.dispose(); bladeMat.dispose(); blades.dispose();
     for (const m of Object.values(parts)) { scene.remove(m); m.geometry.dispose(); m.dispose && m.dispose(); }
     scene.remove(projMesh); projMesh.geometry.dispose(); projMesh.material.dispose();

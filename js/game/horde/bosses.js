@@ -1,8 +1,8 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신, 하드에만 나오는 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주). 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
- *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격·낫 칼날·회전 베기·해골 유도탄)을 값으로 조합한다.
+ * Purpose: 좀비 물량 막기의 보스 12종과 50스테이지마다 홀로 나오는 최종 보스 사신, 하드에만 나오는 고정 보스(15스테이지 핵심 연구원·36스테이지 암흑 군주·70스테이지 전설의 용)와 하드 무작위 보스(회오리 군주). 일반 보스는 3스테이지마다 무작위로 나오고(50스테이지가 넘으면 2마리, 100스테이지가 넘으면 3마리) 저마다 스킬이나 원거리 공격을 쓴다.
+ *          스킬은 몇 가지 기본 동작(돌진·내려찍기·충격파·도약·순간이동·소환·투사체·장판·비명·방어·치유·연쇄 번개·포격·낫 칼날·회전 베기·해골 유도탄·화염 숨결)을 값으로 조합한다.
  *          동작 구현은 director.js, 그림은 view.js. 이름·생김새는 이 게임에서 직접 지었다.
  */
 import { t } from '../../core/i18n.js';
@@ -26,12 +26,13 @@ export const SKILL_KINDS = Object.freeze({
   barrage: 13, // 포격: 제자리에 서서 좁은 자리를 예고하고 포탄을 포물선으로 떨어뜨리기를 shots번, 그 뒤 moveMs 동안 걷는다
   disc: 14,    // 낫 칼날: 낫을 휘둘러 회전하는 칼날 원판을 곧게 날린다. 체력이 적을수록 every 간격으로 더 많이(최대 max발)
   reap: 15,    // 회전 베기: 낫을 크게 빙글빙글 휘둘러 반경 안을 벤다
-  skulls: 16   // 해골 유도탄: 쏘면 부서지는 해골(rules.js ZOMBIE_TYPES.skull)을 min~max개 내보낸다. 체력이 적을수록 많이
+  skulls: 16,  // 해골 유도탄: 쏘면 부서지는 해골(rules.js ZOMBIE_TYPES.skull)을 min~max개 내보낸다. 체력이 적을수록 많이
+  breath: 17   // 화염 숨결: 예고 뒤 ms 동안 앞쪽 부채꼴(사거리 range, 반각 cone)에 불을 뿜으며 노리는 사람 쪽으로 turn rad/s씩 돈다. every마다 그 안의 사람에게 피해와 화상, poolEvery마다 불길 장판
 });
 export const SKILL_NAMES = Object.freeze({
   charge: t('horde.skill.charge'), slam: t('horde.skill.slam'), nova: t('horde.skill.nova'), leap: t('horde.skill.leap'), blink: t('horde.skill.blink'), summon: t('horde.skill.summon'),
   volley: t('horde.skill.volley'), pool: t('horde.skill.pool'), scream: t('horde.skill.scream'), armor: t('horde.skill.armor'), heal: t('horde.skill.heal'), chain: t('horde.skill.chain'), barrage: t('horde.skill.barrage'),
-  disc: t('horde.skill.disc'), reap: t('horde.skill.reap'), skulls: t('horde.skill.skulls')
+  disc: t('horde.skill.disc'), reap: t('horde.skill.reap'), skulls: t('horde.skill.skulls'), breath: t('horde.skill.breath')
 });
 const KIND_BY_CODE = new Map(Object.entries(SKILL_KINDS).map(([k, v]) => [v, k]));
 export const skillKindOf = (code) => KIND_BY_CODE.get(code | 0) || null;
@@ -207,6 +208,19 @@ const BOSS_TABLE = [
     skills: [
       { kind: 'volley', cd: 5500, windup: 800, count: 3, fan: 0.35, speed: 9, dmg: 18, proj: 'twister', low: true, r: 1.0, lift: { push: 5, up: 8 } },
       { kind: 'slam', cd: 9000, windup: 1000, radius: 5.5, dmg: 26, knock: 9 }
+    ],
+    enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
+  },
+  {
+    // 요청(2026-12-03): 하드 70스테이지(사신 이후)에 홀로 나오는 전설의 용. 땅을 걸으며 화염 숨결(새 스킬)·화염구 비·날개 돌풍(뛰어 피하는 고리)·꼬리 내려치기를 쓴다.
+    // 피해는 사신처럼 모두 정해져 있다(fixed): 평타 110, 숨결 0.25초마다 18 + 화상, 화염구 폭발 70, 돌풍 60, 꼬리 90. 불길 장판도 정해진 초당 피해
+    id: 'dragon', code: 17, name: t('horde.boss.dragon'), title: t('horde.bossTitle.dragon'), icon: '🐉', stage: 70, difficulty: 'hard', epic: true,
+    color: 0x7a1e14, accent: 0xffa53c, hp: 22000, speed: 2.6, scale: 3.0, radius: 0.6, damage: 110, fixedDamage: true, attackMs: 1500, windupMs: 550, range: 3.0,
+    skills: [
+      { kind: 'breath', cd: 7000, windup: 900, ms: 1800, range: 15, cone: 0.42, turn: 1.2, every: 250, dmg: 18, poolEvery: 450, pool: { kind: 'fire', r: 2.2, ms: 3500, dps: 15, fixed: true }, fixed: true },
+      { kind: 'volley', cd: 9000, windup: 900, count: 5, fan: 0.45, speed: 15, dmg: 0, proj: 'missile', arc: true, blast: { r: 3.2, dmg: 70 }, pool: { kind: 'fire', r: 2.4, ms: 4000, dps: 12, fixed: true }, fixed: true },
+      { kind: 'nova', cd: 8000, windup: 900, radius: 16, speed: 10, dmg: 60, width: 1.6, fixed: true },
+      { kind: 'slam', cd: 6000, windup: 800, radius: 7, dmg: 90, knock: 12, fixed: true }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   }

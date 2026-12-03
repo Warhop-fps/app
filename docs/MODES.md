@@ -602,8 +602,13 @@
   - 빨아들이는 바람(`pull: { r: 24, speed: 3.2 }`): 반경 24 m 안의 사람은 보스 쪽으로 끌려간다. 안쪽 절반은 초속 3.2 m, 바깥 절반은 가장자리로 갈수록 약하다. 각 화면이 내 발에서 계산해(`view.js pullAt`) 다음 틱 이동에만 더한다(`engine/player.js setDrift` → `movement.js moveQuake`의 `drift`: 속도에 남지 않아 마찰이 지우지 못하고 벽에는 막힌다). 보스 몸 1.2 m 안과 높이 차이 6 m 넘게는 끌지 않는다. 바닥에는 반경에서 보스 쪽으로 오므라드는 고리 둘.
   - 몸 둘레 회오리(`aura: { r: 5, dps: 10, n: 3 }`): 회오리 셋이 보스 둘레(반경의 70%)를 돌고, 반경 5 m 안(발 높이 차이 2.5 m 안)의 사람은 0.5초마다 초당 10 × 피해 배율의 고정 피해(`director.js stepAuras`, 무적이면 건너뛴다).
   - 회오리 날리기(`volley` + `proj: 'twister'`·`low`·`r: 1.0`·`lift`): 발 높이에서 바닥을 따라 세 갈래로 초속 9 m로 미끄러지고, 맞으면 피해 18 × 배율과 함께 위로 8 m/s·옆으로 5 m/s 띄워 날린다(`PROJECTILE_KINDS.twister`, 투사체 `lift`). 가까이 오면 돌풍 내려찍기(`slam`).
-  - 화면: 고리 6겹 기둥으로 그린 회오리(`view.js twisterColumn`·`drawWinds`), 몸통을 감아 도는 바람 띠와 머리 위 소용돌이 뿔.
-- 시험: `tests/horde.test.mjs` '난이도'·'하드 36스테이지'·'하드 15스테이지'·'하드 독가스 좀비'·'하드 강시'·'하드 회오리 군주', `tests/sticky-wave.test.mjs` 안개 덮개·회오리 군주 끌림, `tests/movement.test.mjs` 바깥 바람, `tests/hud-status.test.mjs` 중독, `tests/account.test.mjs` 도감.
+  - 화면: 도는 반투명 원뿔과 고리 6겹으로 그린 회오리 기둥(`view.js twisterColumn`·`drawWinds`), 몸통을 감아 도는 바람 띠와 머리 위 소용돌이 뿔.
+- 전설의 화룡(하드 70스테이지, 요청 2026-12-03): 사신(50스테이지) 다음 고비. 하드 70스테이지에는 일반 보스 대신 `bosses.js dragon`(`stage: 70`·`difficulty: 'hard'`·`epic`) 하나가 나온다. 무작위 보스로는 뽑히지 않고 노말·이지에는 나오지 않는다. 나오면 '전설의 보스 등장' 알림(`client.js`, 보스 알림의 `epic`).
+  - 체력 22000 × 보스 체력 배율 × 하드 1.5, 크기 3배, 땅을 걷는다. 피해는 사신처럼 모두 정해져 있다(`fixed`·`fixedDamage`): 평타 110.
+  - 화염 숨결(새 스킬 `breath`, `SKILL_KINDS.breath = 17`): 0.9초 예고(앞쪽 바닥에 주황 띠, 입이 달아오른다) 뒤 1.8초 동안 앞쪽 부채꼴(사거리 15 m, 반각 0.42 rad)에 불을 뿜으며 노리는 사람 쪽으로 초당 1.2 rad씩 돈다. 0.25초마다 부채꼴 안(높이 차이 3.5 m 안, 입에서 보이는) 사람에게 18 + 화상(기절은 없다, `director.js burnPlayer`), 0.45초마다 부채꼴 안 무작위 거리에 불길 장판(초당 15 고정). 화면은 입에서 세 갈래 `fx.flameSpray`.
+  - 화염구 비(`volley` 5발 포물선, 폭발 70 고정 + 불길 장판), 날개 돌풍(`nova` 반경 16 m, 60, 뛰어 피한다), 꼬리 내려치기(`slam` 반경 7 m, 90, 크게 밀친다). 장판 `fixed`·투사체 폭발 `blast.fixed`는 스테이지 배율을 곱하지 않는다.
+  - 생김새(`view.js drawGear 'dragon'`): 뒤로 휜 뿔, 주둥이, 배 비늘판, 등 가시, 펄럭이는 날개 둘, 흔들리는 꼬리.
+- 시험: `tests/horde.test.mjs` '난이도'·'하드 36스테이지'·'하드 15스테이지'·'하드 70스테이지'·'하드 독가스 좀비'·'하드 강시'·'하드 회오리 군주', `tests/sticky-wave.test.mjs` 안개 덮개·회오리 군주 끌림, `tests/movement.test.mjs` 바깥 바람, `tests/hud-status.test.mjs` 중독, `tests/account.test.mjs` 도감.
 
 ## 14. 건의함 (`supabase/schema.sql` · `account/feedback.js` · `account/index.js` · `ui/feedback.js` · `ui/menu.js` · `ui/pause.js`)
 
