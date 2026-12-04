@@ -4,8 +4,10 @@
  * Purpose: 칭호 화면 확인. '불멸의 생존자' 칭호를 장착한 프로필로 연습장 개인전에 들어가 점수판(Tab)·킬 피드·결과 화면에서
  *          이름 앞에 '[불멸의 생존자]' 꼬리표(금빛, 특별 칭호 색)가 붙는지, 이름 자체는 그대로인지 사진과 함께 본다.
  *          좀비 연습장에서는 칭호 보너스(모든 피해 +10%)가 내 능력치에 들어가는지도 본다.
+ *          머리 위 아군 이름표는 파티원이 되어도 '[칭호]' 글씨와 파티 색 밑줄이 같이 보이는지 본다(docs/PARTY_PLAN.md).
  */
 import { LOW_QUALITY, clickFire, lockPointer, openGame, richProfile, waitIdle, waitLive, waitRun, waitTicks } from '../kit.mjs';
+import { PARTY_TAG_COLOR } from '../../../js/engine/nametag.js';
 
 const TITLE = 'endless120';
 const LABEL = '[불멸의 생존자]';
@@ -143,6 +145,23 @@ export default {
       await tp.fn((id) => { window.__qa.world.addActor({ id, name: 'x', team: 'charterer', kind: 'bot', title: 'endless120' }); return true; }, enemy);
       const etag = await tp.eval(`(() => { const a = __qa.ctx.avatars.get(${JSON.stringify(enemy)}); return a ? a.tag.userData.text : null; })()`);
       t.check(etag === '' || (etag && !etag.includes(LABEL)), '적 이름표에는 칭호가 없다', etag);
+      // 파티원이기도 한 아군(세션이 setActorState로 party를 싣는 길과 같다): 칭호 글씨와 파티 색 밑줄이 같이 보여야 한다
+      await tp.fn((a) => { const b = window.__qa.run.bots[a.i]; window.__qa.world.setActorState(a.id, { pos: b.body.pos, yaw: b.yaw, alive: true, party: true }); return true; }, ally);
+      await waitTicks(tp, 3);
+      const both = await tp.eval(`(() => {
+        const a = __qa.ctx.avatars.get(${JSON.stringify(ally.id)});
+        if (!a || !a.tag) return null;
+        const img = a.tag.material && a.tag.material.map && a.tag.material.map.image;
+        let bar = '';
+        if (img && img.getContext) {
+          const d = img.getContext('2d').getImageData(img.width >> 1, 49, 1, 1).data;
+          bar = '#' + [d[0], d[1], d[2]].map((n) => n.toString(16).padStart(2, '0')).join('');
+        }
+        return { text: a.tag.userData.text, ally: !!a.tag.userData.ally, party: !!a.tag.userData.party, width: img ? img.width : 0, bar };
+      })()`);
+      t.check(!!both && both.ally && both.party && both.text === `${LABEL} ${ally.name}` && both.width === 384 && both.bar === PARTY_TAG_COLOR.toLowerCase(),
+        `파티원 아군 이름표: '${LABEL} 이름'과 파티 색 밑줄(${PARTY_TAG_COLOR})이 같이 보인다`, both);
+      await t.shot('titles-nametag-party');
     }
     t.errorsOk('이름표');
     await tp.close();
