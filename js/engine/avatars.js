@@ -237,7 +237,7 @@ class Avatar {
     const v = avatarIdOf(id);
     if (v === this.avatarId) return;
     this.avatarId = v;
-    if (this.body) this.body.setLook(v, this.team);
+    if (this.body) { this.body.setLook(v, this.team); this.fitGlasses(); }
   }
   setAiGlasses(on) {
     this.aiGlasses = !!on;
@@ -253,7 +253,7 @@ class Avatar {
   fitGlasses() {
     const g = this.body && this.body.glasses;
     if (!g) return;
-    const geo = this.mgr.voxel ? voxelGlassesGeometry() : glassesGeometry();
+    const geo = this.mgr.voxel ? voxelGlassesGeometry() : glassesGeometry(this.avatarId);
     if (g.geometry !== geo) g.geometry = geo;
   }
   /** 무기 담당의 3인칭 모형으로 교체(null이면 기본 모양). obj는 손 소켓 기준(총구 = -Z) */

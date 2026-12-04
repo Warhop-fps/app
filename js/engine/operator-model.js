@@ -27,11 +27,12 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { EMOTE_BLEND } from '../core/consts.js';
-import { lookOf, partsOf, meshBuildOf, colorOf, teamLookOf, heightOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
+import { lookOf, partsOf, bodyOf, meshBuildOf, colorOf, teamLookOf, heightOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
 import { gearOf, heldGeometry, glassesGeometry, propGeometry, HEAD_CENTER, merge } from './operator-gear.js';
 import { FX } from './operator-prims.js';
 import { morphPositions } from './operator-build.js';
 import { hairOf } from './operator-hair.js';
+import { measureBody } from './operator-fit.js';
 import { solveTwoBone } from './limb-ik.js';
 import { Gait, gaitRig } from './gait.js';
 import { sampleEmote, fk, sideRot, emoteEvents, emoteProp } from './emoteanim.js';
@@ -361,12 +362,37 @@ const ACCENT_KEY = 0xff00fe;   // 장비를 만들 때 쓰는 팀 강조색 자�
 const UNIFORM_KEY = 0xfe01ff;
 const STROBE_KEY = 0xfe00fd;   // 적외선 표시등: 팀 강조색을 흰색 쪽으로 밝힌 색(멀리서 반짝이는 점)
 
-/** GLB 몸 부품의 색 칸 → 표면 종류(engine/operator-prims.js FX) */
+/** GLB 몸 부품의 색 칸 → 표면 종류(engine/operator-prims.js FX). 두피(hair)는 살과 같다(머리카락은 머리 모양 껍질이 그린다) */
 const SLOT_FX = Object.freeze({
   uniform: FX.CLOTH, accent: FX.WEAVE, gear: FX.WEAVE, hat: FX.WEAVE, mask: FX.WEAVE, balaclava: FX.WEAVE, skin: FX.SKIN,
   visor: FX.GLOSS, eye: FX.GLOSS, helmet: FX.PLAIN, boot: FX.PLAIN, glove: FX.WEAVE, brow: FX.PLAIN, shell: FX.METAL,
-  sclera: FX.GLOSS, hair: FX.HAIR
+  sclera: FX.GLOSS, hair: FX.SKIN
 });
+
+/** 몸 메시의 살 부품(옷·신발·손·맨머리 살) 칸 */
+const FIT_SLOTS = new Set(['uniform', 'boot', 'glove', 'skin']);
+/**
+ * 몸 단면 표(engine/operator-fit.js measureBody). 장비가 이 표로 실제 몸에 맞춰 옮겨진다. 몸 종류(남·여)와 체형 보정마다 한 번 잰다(수십 ms).
+ */
+function bodyFitOf(tpl, look) {
+  const meshBuild = meshBuildOf(look), key = bodyOf(look) + ':' + (meshBuild || '');
+  if (!tpl.fits) tpl.fits = new Map();
+  if (tpl.fits.has(key)) return tpl.fits.get(key);
+  let n = 0;
+  const parts = partsOf(look).filter(([, , slot]) => FIT_SLOTS.has(slot)).map(([base, mat]) => tpl.parts.get(base + '/' + mat)).filter(Boolean);
+  for (const p of parts) n += Math.floor(p.index.length / 3);
+  const tris = new Float32Array(n * 9);
+  let o = 0;
+  for (const p of parts) {
+    const P = morphPositions(meshBuild, p.pos), I = p.index;
+    for (let i = 0; i + 2 < I.length; i += 3) for (let k = 0; k < 3; k++) { const v = I[i + k] * 3; tris[o++] = P[v]; tris[o++] = P[v + 1]; tris[o++] = P[v + 2]; }
+  }
+  const joints = {};
+  for (const b of ['UpperArmR', 'LowerArmR', 'WristR', 'UpperLegR', 'LowerLegR', 'FootR']) joints[b] = tpl.rest.get(b).pos.toArray();
+  const fit = measureBody(tris, joints);
+  tpl.fits.set(key, fit);
+  return fit;
+}
 
 /** 대원 모양(팀과 상관없는 부분): 위치·법선·뼈 + 정점마다 기본 색·표면 종류와 팀 색 칸(0 = 기본, 1 = 강조, 2 = 전투복, 3 = 표시등) */
 function shapeOf(tpl, id) {
@@ -375,7 +401,7 @@ function shapeOf(tpl, id) {
   if (tpl.shapes.has(key)) return tpl.shapes.get(key);
   const chunks = [];
   const solid = (hex) => new THREE.Color(hex);
-  const build = look.build || null, meshBuild = meshBuildOf(look);   // 여성 몸 GLB는 이미 여성 체형이라 보정하지 않는다
+  const meshBuild = meshBuildOf(look);   // 여성 몸 GLB는 이미 여성 체형이라 보정하지 않는다
   // 전투복 표면: 기본은 얼룩 무늬 천, suit가 'metal'이면 칠한 장갑, 'sleek'이면 무늬 없는 매끈한 옷
   const suitFx = look.suit === 'metal' ? FX.METAL : look.suit === 'sleek' ? FX.PLAIN : FX.CLOTH;
   for (const [base, mat, slot] of partsOf(look)) {
@@ -385,7 +411,8 @@ function shapeOf(tpl, id) {
     const color = new Float32Array(p.count * 3);
     const c = solid(colorOf(look, 'owner', slot));
     const skin = solid(colorOf(look, 'owner', 'skin'));
-    const fx = new Float32Array(p.count).fill(slot === 'uniform' ? suitFx : SLOT_FX[slot] || FX.PLAIN);
+    // 맨손 대원(look.bareHands)의 손은 살 표면이다
+    const fx = new Float32Array(p.count).fill(slot === 'uniform' ? suitFx : slot === 'glove' && look.bareHands ? FX.SKIN : SLOT_FX[slot] || FX.PLAIN);
     for (let i = 0; i < p.count; i++) {
       // 복면: 눈 둘레(앞쪽, 눈높이 띠)만 살색
       const eye = slot === 'balaclava' && p.pos[i * 3 + 2] < -0.1 && p.pos[i * 3 + 1] > 1.6 && p.pos[i * 3 + 1] < 1.665;
@@ -395,10 +422,12 @@ function shapeOf(tpl, id) {
     }
     chunks.push({ pos: morphPositions(meshBuild, p.pos), nor: p.nor, si: p.si, sw: p.sw, index: p.index, count: p.count, color, fx, team: new Uint8Array(p.count).fill(team) });
   }
-  // 직접 만든 장비·머리 모양: 팀 색 자리표시로 만들고 정점색으로 칸을 찾는다. 몸과 같은 체형 보정을 거쳐 몸에 붙는다
+  // 직접 만든 장비·머리 모양: 팀 색 자리표시로 만들고 정점색으로 칸을 찾는다. 장비는 몸 단면 표로 실제 몸에 맞춰 옮겨 붙는다
   const accentC = solid(ACCENT_KEY), uniformC = solid(UNIFORM_KEY), strobeC = solid(STROBE_KEY);
   const colors = { accent: ACCENT_KEY, uniform: UNIFORM_KEY, strobe: STROBE_KEY, gear: new THREE.Color(colorOf(look, 'owner', 'gear')).getHex() };
-  const gear = [...gearOf(look.kit, colors, look), ...hairOf(look, colors)];
+  // 맨머리 살·머리 밑동(두피) 부품(머리카락·수염·헤드셋이 이 겉면을 재서 붙는다)
+  const head = partsOf(look).filter(([, , slot]) => slot === 'skin' || slot === 'hair').map(([base, mat]) => tpl.parts.get(base + '/' + mat));
+  const gear = [...gearOf(look.kit, colors, look, head, bodyFitOf(tpl, look)), ...hairOf(look, colors, head)];
   const gearC = solid(colors.gear), gearDarkC = solid(solid(colors.gear).lerp(solid(0x000000), 0.35).getHex());   // gearOf의 gearDark와 같은 값(8비트로 반올림)
   for (const [bone, geo] of gear) {
     const bi = tpl.boneIndex.get(bone);
@@ -416,7 +445,7 @@ function shapeOf(tpl, id) {
       else if (team[i] === 2) fx[i] = suitFx;
       else if (team[i] === 1 || near(gearC) || near(gearDarkC)) fx[i] = FX.WEAVE;   // 팀 표식 천과 장비 색 천에는 결을 준다
     }
-    chunks.push({ pos: morphPositions(build, geo.attributes.position.array), nor: geo.attributes.normal.array, si, sw, index: Array.from(geo.index.array), count: n, color: col, fx, team });
+    chunks.push({ pos: geo.attributes.position.array, nor: geo.attributes.normal.array, si, sw, index: Array.from(geo.index.array), count: n, color: col, fx, team });
   }
   let vc = 0, ic = 0;
   for (const c of chunks) { vc += c.count; ic += c.index.length; }
@@ -445,7 +474,8 @@ function geometryOf(tpl, id, team) {
   if (tpl.geos.has(k)) return tpl.geos.get(k);
   const shape = shapeOf(tpl, id);
   const T = teamLookOf(t);
-  const accent = new THREE.Color(T.accent), uniform = new THREE.Color(T.uniform), strobe = new THREE.Color(T.accent).lerp(new THREE.Color(0xffffff), 0.55);
+  // 전투복 칸: 대원별 전투복 색에 팀 전투복 색을 섞은 색(operator-look.js colorOf)
+  const accent = new THREE.Color(T.accent), uniform = new THREE.Color(colorOf(look, t, 'uniform')), strobe = new THREE.Color(T.accent).lerp(new THREE.Color(0xffffff), 0.55);
   const color = new Float32Array(shape.color);
   for (let i = 0; i < shape.team.length; i++) {
     const c = shape.team[i] === 1 ? accent : shape.team[i] === 2 ? uniform : shape.team[i] === 3 ? strobe : null;
@@ -655,7 +685,7 @@ export class OperatorBody {
   setAiGlasses(on) {
     if (!!on === !!this.glasses) return;
     if (on) {
-      this.glasses = new THREE.Mesh(glassesGeometry(), this.tpl.material);
+      this.glasses = new THREE.Mesh(glassesGeometry(this.avatarId), this.tpl.material);
       this.tpl.sockets.glasses.decompose(this.glasses.position, this.glasses.quaternion, this.glasses.scale);
       this.bones.Head.add(this.glasses);
     } else {

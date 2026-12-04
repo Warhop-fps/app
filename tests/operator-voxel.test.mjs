@@ -2,14 +2,15 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 좀비 모드 블록 대원(engine/operator-voxel-boxes.js)을 시험한다. 정점 속성 크기, 뼈 무게, 삼각형 예산, 덧칠 범위,
- *          히트박스 머리를 덮는 블록 머리, 팀 색 칸(표식·전투복)과 팀 바꿔 칠하기, 대원마다 다른 머리 실루엣을 본다.
+ *          히트박스 머리를 덮는 블록 머리, 팀 색 칸(표식·전투복)과 팀 바꿔 칠하기, 대원마다 다른 머리 실루엣,
+ *          맨살 블록 머리의 눈·입을 다른 상자(머리카락·수염·헤드셋)가 가리지 않는지 본다.
  *          뼈 위치는 대원 GLB의 노드 표에서 직접 계산한다(three.js 없이).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HITBOX } from '../js/core/consts.js';
-import { OPERATOR_IDS, TEAM_LOOK } from '../js/engine/operator-look.js';
+import { OPERATOR_IDS, TEAM_LOOK, colorOf, lookOf } from '../js/engine/operator-look.js';
 import { voxelArrays, voxelBoxes, voxelTeamColors, linearOf, VOXEL_FX, VOXEL_HEAD, VOXEL_TRIANGLE_BUDGET, VOXEL_NEUTRAL } from '../js/engine/operator-voxel-boxes.js';
 
 const src = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -167,7 +168,8 @@ test('팀 색 칸: 모든 대원에 팀 표식과 전투복이 있고, 팀을 �
     const tms = new Set(a.tm);
     assert.ok(tms.has(1) && tms.has(2), id);
     const blue = voxelTeamColors(a, 'owner'), red = voxelTeamColors(a, 'charterer'), neutral = voxelTeamColors(a, 'neutral');
-    const accentR = linearOf(TEAM_LOOK.charterer.accent), uniformR = linearOf(TEAM_LOOK.charterer.uniform), mark = linearOf(VOXEL_NEUTRAL[1]);
+    // 전투복 칸은 그 대원의 전투복 색에 레드 팀 전투복 색을 섞은 색(operator-look.js colorOf)
+    const accentR = linearOf(TEAM_LOOK.charterer.accent), uniformR = linearOf(colorOf(lookOf(id), 'charterer', 'uniform')), mark = linearOf(VOXEL_NEUTRAL[1]);
     for (let i = 0; i < a.tm.length; i++) {
       const same = [0, 1, 2].every((d) => blue[i * 3 + d] === red[i * 3 + d]);
       if (a.tm[i] === 0) assert.ok(same, `${id}: 고정 색 정점 ${i}`);
@@ -187,6 +189,25 @@ test('대원마다 머리 실루엣(머리에 붙은 상자 묶음)이 다르다
     const s = sig(id);
     assert.ok(!seen.has(s), `${id}와 ${seen.get(s)}의 머리가 같다`);
     seen.set(s, id);
+  }
+});
+
+test('블록 대원도 얼굴을 드러낸다: 머리 상자는 살색이고, 눈·입 앞을 다른 상자가 가리지 않는다', () => {
+  const half = VOXEL_HEAD.size / 2, [cx, cy, cz] = VOXEL_HEAD.center;
+  const fz = cz - half, ey = cy + 0.005, y0 = cy - half, e = 1e-4;
+  // 눈 둘(좌우)과 입이 차지하는 얼굴 앞 칸 [x0, x1, y0, y1]
+  const spots = [[0.035, 0.085, ey - 0.02, ey + 0.025], [-0.085, -0.035, ey - 0.02, ey + 0.025], [-0.045, 0.045, y0 + 0.07, y0 + 0.085]];
+  const inside = (b, s) => b.min[0] >= s[0] - e && b.max[0] <= s[1] + e && b.min[1] >= s[2] - e && b.max[1] <= s[3] + e;
+  const overlaps = (b, s) => b.min[0] < s[1] - e && b.max[0] > s[0] + e && b.min[1] < s[3] - e && b.max[1] > s[2] + e;
+  for (const id of OPERATOR_IDS) {
+    const head = voxelBoxes(id, joints).filter((b) => b.bone === 'Head');
+    const cube = head.find((b) => Math.abs(b.max[0] - b.min[0] - VOXEL_HEAD.size) < e && Math.abs(b.min[2] - fz) < e);
+    assert.ok(cube && cube.fx === VOXEL_FX.SKIN, `${id}: 머리 상자가 맨살(살색)이다`);
+    // 얼굴 면 앞으로 나온 상자 가운데 눈·입 칸에 걸치는 것은 눈·눈 반짝임·입 자신뿐이다(앞머리·수염·마이크가 덮지 않는다)
+    for (const b of head) {
+      if (b.min[2] >= fz - e) continue;
+      for (const s of spots) if (overlaps(b, s)) assert.ok(inside(b, s), `${id}: 얼굴(눈·입)을 가리는 상자 ${JSON.stringify([b.min, b.max])}`);
+    }
   }
 });
 

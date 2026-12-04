@@ -5,7 +5,8 @@
  */
 /**
  * 캐릭터는 모두 직접 설계한 역할형 대원이다(상용 게임 캐릭터의 이름·외형을 따르지 않는다. DESIGN.md 1절).
- * 히트박스(consts HITBOX)는 모두 같다. 머리 장비·조끼·부착물과 체형 보정(히트박스 안쪽에서만)이 다르다. 전투복은 팀 색이라 어느 캐릭터든 팀이 잘 보인다.
+ * 히트박스(consts HITBOX)는 모두 같다. 모두 얼굴을 드러낸 맨머리이고(헬멧·모자·복면 없음) 머리 모양·수염·조끼·부착물과 체형 보정(히트박스 안쪽에서만)이 다르다.
+ * 겉모습은 소유자 시안(대원별 앞뒤 전신 그림)을 따른다. 전투복은 대원마다 다른 색에 팀 전투복 색을 조금 섞고 밝은 팀 표식(완장·띠)을 둘러 어느 캐릭터든 팀이 잘 보인다.
  * 보이는 키(engine/operator-look.js height, 돌풍 0.93 / 타이탄 1.05)도 그림만 바꾼다. 판정 히트박스와 1인칭 눈높이는 모두 같다.
  *
  * price: 상점 가격(0 = 기본 지급). 정본은 이 표이고 서버 가격표(supabase/schema.sql fps_item_price)와 같아야 한다(tests/account.test.mjs가 대조한다).
@@ -17,26 +18,26 @@
  */
 const A = (o) => Object.freeze({ tier: 'standard', intel: false, coinOnly: false, ...o });
 export const AVATARS = Object.freeze([
-  A({ id: 'av_trooper', name: '보병', nameEn: 'Trooper', icon: '🪖', price: 0, desc: '전술 헬멧과 방탄 조끼. 처음부터 함께하는 기본 대원', descEn: 'Tactical helmet and body armor. Your default operator' }),
-  A({ id: 'av_scout', name: '정찰병', nameEn: 'Scout', icon: '🔭', price: 300, desc: '후드와 이마에 올린 고글, 가벼운 가슴 조끼와 쌍안경', descEn: 'Hood, goggles up, light chest rig and binoculars' }),
-  A({ id: 'av_sapper', name: '공병', nameEn: 'Sapper', icon: '🛠️', price: 600, desc: '흰 안전모와 귀마개, 헤드램프, 공구 벨트와 무릎 보호대', descEn: 'White hard hat, ear muffs, headlamp, tool belt and knee pads' }),
-  A({ id: 'av_signal', name: '통신병', nameEn: 'Signalman', icon: '📻', price: 800, desc: '정찰모와 헤드셋, 등에 멘 무전기와 긴 안테나', descEn: 'Patrol cap, headset and a backpack radio with a long antenna' }),
-  A({ id: 'av_ranger', name: '사막 레인저', nameEn: 'Desert Ranger', icon: '🌵', price: 1000, desc: '챙 넓은 모자와 선글라스, 목에 두른 스카프와 수통', descEn: 'Wide-brim hat, sunglasses, neck scarf and canteen' }),
-  A({ id: 'av_night', name: '야간 작전병', nameEn: 'Night Ops', icon: '🌙', price: 1400, desc: '검은 복면과 이마에 올린 야간 투시경, 검은 판 조끼', descEn: 'Black balaclava, NVGs up, black plate carrier' }),
-  A({ id: 'av_heavy', name: '중장갑병', nameEn: 'Juggernaut', icon: '🛡️', price: 2000, desc: '얼굴 가리개 헬멧과 두꺼운 판 갑옷, 어깨, 무릎 보호대', descEn: 'Visored helmet, heavy plate armor, shoulder and knee guards' }),
+  A({ id: 'av_trooper', name: '보병', nameEn: 'Trooper', icon: '🎖️', price: 0, desc: '짧게 친 검은 머리에 헤드셋, 검은 판 조끼와 탄창 주머니, 가슴 무전기와 허벅지 권총집. 처음부터 함께하는 기본 대원', descEn: 'High-and-tight black hair and a headset, a black plate carrier with mag pouches, a chest radio and a thigh holster. Your default operator' }),
+  A({ id: 'av_scout', name: '정찰병', nameEn: 'Scout', icon: '🔭', price: 300, desc: '옆 가르마 갈색 머리, 쌍안경을 꽂은 연한 카키 가슴 조끼와 등에 멘 가는 물 배낭', descEn: 'Side-parted brown hair, a light khaki chest rig with binoculars and a slim hydration pack' }),
+  A({ id: 'av_sapper', name: '공병', nameEn: 'Sapper', icon: '🛠️', price: 600, desc: '짧게 민 머리와 턱수염, 코요테색 작업복과 목에 건 귀마개, 가죽 공구 벨트와 노란 작업 장갑, 검은 무릎 보호대', descEn: 'Buzz cut and a beard, coyote work clothes, ear defenders around the neck, a leather tool belt, yellow work gloves and black knee pads' }),
+  A({ id: 'av_signal', name: '통신병', nameEn: 'Signalman', icon: '📻', price: 800, desc: '옆 가르마 검은 머리에 안경과 헤드셋, 등에 멘 무전기 배낭과 곧게 선 긴 안테나', descEn: 'Side-parted black hair, glasses and a headset, and a backpack radio with a tall whip antenna' }),
+  A({ id: 'av_ranger', name: '사막 레인저', nameEn: 'Desert Ranger', icon: '🌵', price: 1000, desc: '흐트러진 검은 머리와 짧은 수염, 목에 두른 모래색 스카프와 가슴 조끼에 건 선글라스, 허리 양쪽 수통', descEn: 'Messy black hair and a short beard, a sand-colored neck scarf, sunglasses on the chest rig and canteens on both hips' }),
+  A({ id: 'av_night', name: '야간 작전병', nameEn: 'Night Ops', icon: '🌙', price: 1400, desc: '뒤로 넘긴 검은 머리, 온통 검은 차림과 판 조끼, 가슴에 건 외눈 야간 투시경, 무릎과 정강이 보호대', descEn: 'Slicked-back black hair, all-black kit with a plate carrier, a monocular NVG on the chest, knee pads and shin guards' }),
+  A({ id: 'av_heavy', name: '중장갑병', nameEn: 'Juggernaut', icon: '🛡️', price: 2000, desc: '민머리와 짧은 턱수염, 목을 감싸는 방탄 깃과 두꺼운 판 조끼, 둥근 어깨 갑옷, 무릎과 정강이 보호대', descEn: 'Shaved head and a short beard, a ballistic collar, a heavy plate carrier, round pauldrons, knee pads and shin guards' }),
   // 정예 대원(여성 체형): 전투 분석 장비
-  A({ id: 'av_medic', tier: 'elite', intel: true, name: '의무병', nameEn: 'Combat Medic', icon: '🩹', price: 2400, desc: '베레모와 낮게 묶은 머리, 등에 멘 구급 배낭과 허벅지 구급 주머니', descEn: 'Beret, low ponytail, a med pack on her back and a thigh aid pouch' }),
-  A({ id: 'av_marksman', tier: 'elite', intel: true, name: '저격수', nameEn: 'Marksman', icon: '🎯', price: 2800, desc: '야구 모자 뒤로 뺀 긴 포니테일, 어깨에 두른 위장 망토와 거리 측정기', descEn: 'Long ponytail through a ball cap, a camo shoulder cape and a rangefinder' }),
-  A({ id: 'av_pilot', tier: 'elite', intel: true, name: '파일럿', nameEn: 'Pilot', icon: '🚁', price: 3200, desc: '바이저를 올린 비행 헬멧과 마이크, 털 깃 재킷과 가슴 하네스', descEn: 'Flight helmet with the visor up, boom mic, fur-collar jacket and chest harness' }),
+  A({ id: 'av_medic', tier: 'elite', intel: true, name: '의무병', nameEn: 'Combat Medic', icon: '🩹', price: 2400, desc: '낮게 묶은 갈색 머리, 세이지색 가슴 조끼와 겹 주머니, 흰 띠를 두른 구급 배낭과 허벅지 구급 주머니', descEn: 'Low brown bun, a sage chest rig with double pouches, a med pack with a white band and a thigh aid pouch' }),
+  A({ id: 'av_marksman', tier: 'elite', intel: true, name: '저격수', nameEn: 'Marksman', icon: '🎯', price: 2800, desc: '붉은 갈색 긴 꽁지머리, 어깨와 등을 덮는 잎 뭉치 위장 숄, 탄약 고리를 단 가슴 장비', descEn: 'Long auburn ponytail, a leafy ghillie shawl over the shoulders and back, and a chest rig with cartridge loops' }),
+  A({ id: 'av_pilot', tier: 'elite', intel: true, name: '파일럿', nameEn: 'Pilot', icon: '🚁', price: 3200, desc: '높이 묶은 검은 머리, 털 깃 비행복과 목에 건 헤드셋, 낙하산 하네스와 등 가방, 허벅지 메모판', descEn: 'High black bun, a fur-collared flight suit, a headset around the neck, a parachute harness, a back pack and a kneeboard' }),
   // 특수 대원: 전투 분석 장비
-  A({ id: 'av_specter', tier: 'special', intel: true, name: '스펙터', nameEn: 'Specter', icon: '👁️', price: 4000, desc: '빛나는 한 줄 바이저의 매끈한 가면과 후드, 몸을 따라 흐르는 발광 선', descEn: 'Smooth mask with a single glowing visor line, hood and light strips along the body' }),
-  A({ id: 'av_mech', tier: 'special', intel: true, name: '기계병', nameEn: 'Machine Trooper', icon: '🤖', price: 4500, desc: '외눈 센서 머리와 안테나, 장갑판 몸통과 드러난 관절', descEn: 'One-eyed sensor head with an antenna, armored torso and exposed joints' }),
+  A({ id: 'av_specter', tier: 'special', intel: true, name: '스펙터', nameEn: 'Specter', icon: '👁️', price: 4000, desc: '옆을 쳐 올린 검은 머리, 깃을 세운 흑연색 전투복과 짧은 판 조끼, 왼 어깨에 걸친 어두운 망토', descEn: 'Black undercut, a graphite high-collar suit, a short plate carrier and a dark cape over the left shoulder' }),
+  A({ id: 'av_mech', tier: 'special', intel: true, name: '기계병', nameEn: 'Machine Trooper', icon: '⚙️', price: 4500, desc: '짧게 민 머리와 거뭇한 수염, 등의 동력 팩에서 팔다리로 이어진 은색 외골격, 어두운 장갑 가슴판', descEn: 'Buzz cut and stubble, a silver exoskeleton running from a back power pack to the limbs, and a dark armored chest plate' }),
   // 코인 전용 대원: 전투 분석 장비
-  A({ id: 'av_nova', tier: 'premium', intel: true, coinOnly: true, name: '노바', nameEn: 'Nova', icon: '💠', price: 4900, desc: '빛나는 가닥이 섞인 비대칭 단발과 한쪽 눈 홀로 바이저, 발광 테두리 슈트', descEn: 'Asymmetric bob with a glowing streak, a holo visor over one eye and a light-trimmed suit' }),
-  A({ id: 'av_gust', tier: 'premium', intel: true, coinOnly: true, name: '돌풍', nameEn: 'Gust', icon: '💨', price: 5200, desc: '팀 색 머리띠에 올린 고글과 뒤로 날린 짧은 머리, 나부끼는 스카프. 키가 작은 날쌘 대원', descEn: 'Goggles up on a team-color headband, windswept short hair and a trailing scarf. A small, quick operator' }),
-  A({ id: 'av_vector', tier: 'premium', intel: true, coinOnly: true, name: '벡터', nameEn: 'Vector', icon: '🎧', price: 5400, desc: '짧게 친 머리에 헤드셋과 보안경, 얇은 판 조끼와 비스듬히 멘 허리 가방', descEn: 'Cropped hair, headset and shooting glasses, a low-profile plate carrier and a slung hip bag' }),
-  A({ id: 'av_baekho', tier: 'premium', intel: true, coinOnly: true, name: '백호', nameEn: 'White Tiger', icon: '🐯', price: 5900, desc: '호랑이 귀 투구와 줄무늬 흰 갑옷, 금빛 테두리와 허리 망토', descEn: 'Tiger-eared helm, striped white armor, gold trim and a waist cape' }),
-  A({ id: 'av_titan', tier: 'premium', intel: true, coinOnly: true, name: '타이탄', nameEn: 'Titan', icon: '⛰️', price: 6400, desc: '아래턱 가리개를 단 큰 방탄 헬멧과 두꺼운 판 갑옷, 겹친 어깨 갑옷. 키가 큰 거구', descEn: 'Big ballistic helmet with a mandible guard, heavy plate armor and layered pauldrons. A towering build' })
+  A({ id: 'av_nova', tier: 'premium', intel: true, coinOnly: true, name: '노바', nameEn: 'Nova', icon: '💠', price: 4900, desc: '은빛 단발과 왼 눈의 HUD 외알 안경, 깃을 세운 흰 전투복과 흰 가슴판, 둥근 어깨 덮개', descEn: 'Platinum bob and a HUD monocle over the left eye, a white high-collar suit, a white chest plate and round shoulder caps' }),
+  A({ id: 'av_gust', tier: 'premium', intel: true, coinOnly: true, name: '돌풍', nameEn: 'Gust', icon: '💨', price: 5200, desc: '짧은 잿빛 머리에 팀 색 머리띠와 고글, 바람에 날리는 긴 스카프, 가벼운 가슴 조끼와 허벅지 권총집. 키가 작은 날쌘 대원', descEn: 'Ash pixie cut with a team-color headband and goggles, a long trailing scarf, a light chest rig and a thigh holster. A small, quick operator' }),
+  A({ id: 'av_vector', tier: 'premium', intel: true, coinOnly: true, name: '벡터', nameEn: 'Vector', icon: '🎧', price: 5400, desc: '짧게 친 머리에 헤드셋, 얇은 판 조끼와 비스듬히 멘 가방, 손목 단말기', descEn: 'Cropped hair and a headset, a low-profile plate carrier, a crossbody bag and a wrist terminal' }),
+  A({ id: 'av_baekho', tier: 'premium', intel: true, coinOnly: true, name: '백호', nameEn: 'White Tiger', icon: '🐯', price: 5900, desc: '검은 줄무늬를 넣은 은빛 머리, 줄무늬 흰 갑옷과 청동 테두리, 겹친 어깨 갑옷과 줄무늬 목도리', descEn: 'Platinum hair with black stripes, striped white armor with bronze trim, layered shoulder armor and a striped scarf' }),
+  A({ id: 'av_titan', tier: 'premium', intel: true, coinOnly: true, name: '타이탄', nameEn: 'Titan', icon: '⛰️', price: 6400, desc: '높이 묶은 상투와 덥수룩한 수염, 목을 감싸는 방탄 깃과 두꺼운 판 갑옷, 둥근 어깨 갑옷. 키가 큰 거구', descEn: 'Top knot and a full beard, a ballistic collar, heavy plate armor and rounded pauldrons. A towering build' })
 ]);
 export const AVATAR_IDS = Object.freeze(AVATARS.map((a) => a.id));
 /** 처음부터 장착한 캐릭터(price 0) */

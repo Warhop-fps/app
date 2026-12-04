@@ -3,6 +3,7 @@
  * Author: Minkyu Jung
  * Purpose: 대원 모델을 시험한다. 아트 바이블의 팀 색·장비 색, 모든 캐릭터의 모양 표, GLB 파일(크기·부품·동작·디코더 없는 압축·삼각형 수),
  *          출처 기록, 두 마디 IK가 목표에 닿는지, 체형 보정이 히트박스와 키를 지키는지, 새 대원의 머리 모양·장비 묶음이 있는지 본다.
+ *          모든 대원이 얼굴을 드러낸 맨머리(헬멧·모자·후드·복면·바이저 없음)이고 머리 모양·색·수염 조합이 서로 다른지도 본다.
  *          보이는 키 배율(height)이 판정 히트박스 머리 구를 벗어나지 않는지, 판정 코드가 키를 모르는지도 본다.
  */
 import { test } from 'node:test';
@@ -29,7 +30,7 @@ function readGlb() {
 test('아트 바이블 색: 팀 전투복·강조색과 대원 장비 색', () => {
   assert.deepEqual(TEAM_LOOK.owner, { uniform: '#2B3A55', accent: '#3F8CFF' });
   assert.deepEqual(TEAM_LOOK.charterer, { uniform: '#5A2A2E', accent: '#FF4F5E' });
-  const gear = { av_trooper: 'black', av_scout: 'olive', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray',
+  const gear = { av_trooper: 'black', av_scout: 'khaki', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray',
     av_medic: 'sage', av_marksman: 'olive', av_pilot: 'coyote', av_specter: 'graphite', av_mech: 'steel', av_nova: 'white', av_gust: 'tan', av_vector: 'slate', av_baekho: 'white', av_titan: 'olive' };
   assert.deepEqual(Object.keys(gear), [...OPERATOR_IDS], '모든 대원의 장비 색을 본다');
   for (const [id, g] of Object.entries(gear)) assert.equal(OPERATOR_LOOK[id].gear, g, id);
@@ -104,25 +105,34 @@ test('대원 모양 표: 체형·머리 모양·장비 묶음·전투복 표면�
       assert.ok(HAIR_COLORS[L.hairColor], `${id} 머리카락 색`);
     }
     assert.ok([undefined, 'metal', 'sleek'].includes(L.suit), `${id} 전투복 표면`);
-    for (const k of ['skin', 'glove']) if (L[k]) assert.match(L[k], /^#[0-9A-F]{6}$/i, `${id} ${k}`);
+    for (const k of ['skin', 'glove', 'uniform', 'boot', 'brow']) if (L[k]) assert.match(L[k], /^#[0-9A-F]{6}$/i, `${id} ${k}`);
   }
 });
 
-test('정예·특수·코인 전용 대원은 머리 실루엣이 기본 대원과 다르다(머리 모양이나 전용 머리 장비)', () => {
+test('모든 대원은 얼굴을 드러낸 맨머리다(헬멧·모자·후드·복면·바이저 없음). 머리 실루엣은 머리 모양으로 가른다', () => {
+  // 얼굴이나 머리를 덮는 색 칸(복면·헬멧·바이저·모자)을 쓰는 부품이 없다
+  const COVER = new Set(['mask', 'helmet', 'visor', 'balaclava', 'hat']);
+  const styles = new Map();
+  for (const id of OPERATOR_IDS) {
+    const L = OPERATOR_LOOK[id];
+    assert.ok(['bare', 'bareF'].includes(L.head), `${id}: 맨머리여야 한다(head ${L.head})`);
+    assert.ok(L.hat == null, `${id}: 모자를 쓰지 않는다(hat ${L.hat})`);
+    assert.ok(L.hair && HAIR_COLORS[L.hairColor], `${id}: 머리 모양과 머리카락 색`);
+    for (const [base, mat, slot] of partsOf(L)) assert.ok(!COVER.has(slot), `${id}: ${base}/${mat}가 얼굴·머리를 덮는다(${slot})`);
+    // 여성 체형은 여성 얼굴 부품, 나머지는 남성 맨머리
+    assert.equal(L.head, L.build === 'f' ? 'bareF' : 'bare', id);
+    const key = `${L.hair}/${L.hairColor}/${L.beard || '-'}`;
+    assert.ok(!styles.has(key), `${id}와 ${styles.get(key)}의 머리 모양·색·수염이 같다`);
+    styles.set(key, id);
+  }
+  assert.equal(OPERATOR_IDS.filter((id) => OPERATOR_LOOK[id].build === 'f').length, 5, '여성 체형 대원 다섯');
+  // 정예·특수·코인 전용 대원도 팀 표식(밝은 팀 색)을 두른다
   const kitSrc = src('js/engine/operator-kits.js');
   for (const a of AVATARS.filter((x) => x.tier !== 'standard')) {
     const L = OPERATOR_LOOK[a.id];
     const block = kitSrc.slice(kitSrc.indexOf(`\n    ${L.kit}: (c`));
-    assert.ok(L.hair || /\['Head', merge\(/.test(block.slice(0, block.indexOf('...teamMarks('))), `${a.id}: 머리 장비`);
     assert.match(block.slice(0, block.indexOf('\n    },') + 1 || undefined), /teamMarks\(c/, `${a.id}: 팀 표식을 두른다`);
   }
-  // 여성 체형 대원은 여성 얼굴 부품을 쓰고, 기계 체형은 머리 부품을 쓰지 않는다
-  for (const id of OPERATOR_IDS) {
-    const L = OPERATOR_LOOK[id];
-    if (L.build === 'f') assert.equal(L.head, 'bareF', id);
-    if (L.build === 'mech') assert.equal(L.head, 'none', id);
-  }
-  assert.equal(OPERATOR_IDS.filter((id) => OPERATOR_LOOK[id].build === 'f').length, 5, '여성 체형 대원 다섯');
 });
 
 test('체형 보정: 원본 체형은 그대로, 표는 오름차순이고 배율은 0.55~1.06 사이다', () => {
