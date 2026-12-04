@@ -19,7 +19,10 @@
  *   platform.happytime()         큰 성취(경기 승리·좀비 최고 기록)에만. 5분에 한 번까지, 광고 중에는 보내지 않는다
  *   platform.locale              SDK가 알려 준 언어('en-US' 등) | ''(우리 도메인·SDK 없음)
  *   platform.deviceType          SDK가 알려 준 기기 'desktop'|'tablet'|'mobile' | ''
- *   platform.inviteLink(roomId)  CrazyGames 초대 링크 | null
+ *   platform.inviteLink(roomId)  초대 링크 | null. 우리 도메인은 주소 + ?join=<방 번호>, CrazyGames는 SDK 링크, itch는 null(링크 단추를 숨긴다)
+ *   platform.inviteRoomId()      초대 링크로 들어왔으면 그 방 번호(ROOM_ID_RE로 거른 값) | null
+ *   platform.clearInvite()       읽은 초대 값을 주소에서 지운다(우리 도메인만. 포털은 아무것도 하지 않는다)
+ *   platform.onJoinRoom(fn)      게임이 켜져 있을 때 포털 초대를 누르면 fn({ roomId }). 모양이 틀린 값은 버린다
  *   platform.setAdHooks({ pause, resume })   광고가 실제로 시작·끝날 때 부를 함수(소리·입력)
  *   platform.onChange(fn)        채팅·음소거 설정이나 초기화 결과가 바뀌면
  *
@@ -27,13 +30,13 @@
  *   SKALA_CONFIG.portal.id = 'crazygames'(tools/build-site.mjs --portal crazygames가 넣는다) · 주소가 crazygames.com 또는 그 하위 도메인.
  * 광고 사용: SKALA_CONFIG.portal.ads = 'on' 또는 ?ads=1(정식 출시 제출본). 기본 출시(Basic Launch)는 광고가 꺼져 있어 단추를 숨긴다.
  */
-import { createWebPlatform } from './web.js';
+import { createWebPlatform, cleanRoomId, ROOM_ID_RE } from './web.js';
 import { createCrazyGamesPlatform } from './crazygames.js';
 import { createItchPlatform } from './itch.js';
 import { detectPortal, noPayWanted } from './detect.js';
 import { t } from '../core/i18n.js';
 
-export { detectPortal, noPayWanted };
+export { detectPortal, noPayWanted, cleanRoomId, ROOM_ID_RE };
 
 /** 중간 광고 최소 간격(ms). SDK도 3분 간격을 지키지만 화면을 막는 깜빡임을 줄이려고 여기서도 거른다 */
 export const MIDGAME_GAP_MS = 180000;
@@ -171,12 +174,25 @@ export function createPlatform(impl, opt = {}) {
       impl.happytime();
       return true;
     },
-    inviteLink(roomId) { return roomId ? impl.inviteLink({ roomId: String(roomId) }) : null; },
-    /** 초대 링크로 들어왔으면 그 방 id */
-    inviteRoomId() { return impl.inviteParam('roomId'); },
+    /** 방 번호의 초대 링크. 방 번호가 틀리거나 이 판에서 링크를 줄 수 없으면 null */
+    inviteLink(roomId) {
+      const id = cleanRoomId(roomId == null ? '' : String(roomId));
+      const link = id ? impl.inviteLink({ roomId: id }) : null;
+      return typeof link === 'string' && link ? link : null;
+    },
+    /** 초대 링크로 들어왔으면 그 방 번호. 주소창·SDK 값은 믿지 않고 방 번호 모양만 받는다 */
+    inviteRoomId() { return cleanRoomId(impl.inviteParam('roomId')); },
+    /** 읽은 초대 값을 지운다(우리 도메인 주소의 ?join=). 구현에 없으면 아무것도 하지 않는다 */
+    clearInvite() { if (typeof impl.clearInvite === 'function') impl.clearInvite(); },
     updateRoom(room) { impl.updateRoom(room); },
     leftRoom() { impl.leftRoom(); },
-    onJoinRoom(fn) { return impl.onJoinRoom(fn); },
+    /** 게임이 켜져 있을 때 온 초대. fn({ roomId })만 받는다(모양이 틀린 값은 버린다) */
+    onJoinRoom(fn) {
+      return impl.onJoinRoom((params) => {
+        const roomId = cleanRoomId(params && params.roomId);
+        if (roomId) fn({ roomId });
+      });
+    },
     setAdHooks(next) { hooks = { pause: (next && next.pause) || (() => {}), resume: (next && next.resume) || (() => {}) }; },
     onChange(fn) { changeFns.add(fn); return () => changeFns.delete(fn); }
   };
@@ -209,4 +225,8 @@ export const platform = createPlatform(pickImpl());
  * @property {boolean} adblock
  * @property {{locale?:string, device?:{type?:string}}|null} [systemInfo]
  * @property {(type:'midgame'|'rewarded', hooks:{start?:Function, end?:Function}) => Promise<{ok:boolean, code?:string}>} requestAd
+ * @property {(params:{roomId:string}) => string|null} inviteLink
+ * @property {(name:string) => string|null} inviteParam
+ * @property {() => void} [clearInvite]
+ * @property {(fn:(params:object) => void) => (() => void)} onJoinRoom
  */

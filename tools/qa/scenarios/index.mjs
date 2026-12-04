@@ -44,6 +44,7 @@ import characterArt from './character-art.mjs';
 import spectate from './spectate.mjs';
 import medals from './medals.mjs';
 import titles from './titles.mjs';
+import invite from './invite.mjs';
 import friends from './friends.mjs';
 
-export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, admin, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames, maplook, mapload, jump, lanes, gameplay, characterArt, spectate, medals, titles, friends];
+export const SCENARIOS = [firstRun, menus, practice, bomb, swap, keys, movers, notice, feedback, admin, online, zombie, zombieCoop, weapons, damage, multikill, drops, mobile, mobileMenus, movement, props, debug, multi, controls, multiPlay, robust, monkey, gallery, maps, weaponArt, serverMatch, crazygames, maplook, mapload, jump, lanes, gameplay, characterArt, spectate, medals, titles, invite, friends];

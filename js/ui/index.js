@@ -25,6 +25,7 @@ import { createChat } from './chat.js';
 import { createNoticeBanner } from './notice.js';
 import { createHordeHud } from './horde.js';
 import { createCardPicker } from './cards.js';
+import { createInvite } from './invite.js';
 import { NICKNAME_MAX, cleanNickname } from '../account/nickname.js';
 
 export { relativeAngle, DEFAULT_SETTINGS, emoteIndexAt, EMOTE_WHEEL };
@@ -154,6 +155,7 @@ export function createUI(rootEl, options = {}) {
   // 전체 공지 띠: 어느 화면 위에나 뜬다(화면 목록에 넣지 않는다. 화면을 바꿔도 내려가지 않는다)
   const notice = createNoticeBanner(ctx);
   root.append(notice.el);
+  cleanups.push(createInvite(ctx, screens));   // 초대 링크(?join=, 포털 초대): 닉네임 → 로비 → 확인 창 → 참가(./invite.js)
 
   // 개인전: hud.respawn이 null로 돌아오면(부활) 하단 compact 로드아웃도 닫는다.
   ctx.hooks.respawnEnd = () => {
