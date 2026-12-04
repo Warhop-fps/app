@@ -2,6 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 휴대폰 크기(가로 844x390, 667x375, 세로 390x540)와 터치 에뮬레이션으로 경기 밖 화면을 차례로 띄워 스크린샷을 남기고, 잘린 버튼, 손이 닿지 않는 곳, 작은 누름 대상을 찾는다.
+ *          메뉴 오른쪽 위 프로필 단추는 누르는 칸이 44px 이상인지, 손가락으로 눌러 기록 탭이 열리는지(도감 단추는 도감 탭) 본다.
  *          사진을 눈으로 함께 본다. 시험 전용 값은 화면에 ui.show로 직접 넣어 렌더링 부담 없이 돌리고, 부활 패널만 실제 경기에서 한 번 더 본다.
  */
 import { LOW_QUALITY, lockPointer, openGame, richProfile, sleep, waitLive, waitRun, waitTicks } from '../kit.mjs';
@@ -287,6 +288,16 @@ async function swipe(page, selector, dx, dy) {
 }
 
 const scrollOf = (page, sel) => page.fn((s) => { const el = document.querySelector(s); return el ? [el.scrollLeft, el.scrollTop] : [0, 0]; }, sel);
+/**
+ * 마이페이지에서 열린 탭 이름('codex' | 'record'). 고른 탭 단추(aria-selected)와 보이는 탭 칸이 다르면 '단추/칸'으로 둘 다 적는다.
+ * 도감 칸 안에도 작은 탭이 있으므로 마이페이지 탭은 id로 찾는다
+ */
+const myTab = (page) => page.fn(() => {
+  const ids = ['codex', 'record'];
+  const on = ids.filter((id) => document.getElementById(`sk-my-tab-${id}`).getAttribute('aria-selected') === 'true').join();
+  const open = ids.filter((id) => !document.getElementById(`sk-my-panel-${id}`).hidden).join();
+  return on === open ? on : `${on}/${open}`;
+});
 const rewind = (page, sel) => page.fn((s) => { const el = document.querySelector(s); if (el) { el.scrollLeft = 0; el.scrollTop = 0; } }, sel);
 
 export default {
@@ -383,8 +394,20 @@ export default {
       await page.waitFor(`document.querySelector('.sk-menu .sk-modal').hidden`, 3000, { label: '터치로 조작법 닫힘' });
 
       t.setSection(`${phone.id}: 마이페이지`);
+      // 오른쪽 위 프로필은 손가락으로 누르는 단추라 누르는 칸이 44px 이상이다. 누르면 기록 탭, 도감 단추는 도감 탭으로 연다
+      if (touch) {
+        const box = await page.fn(() => { const r = document.querySelector('.sk-player').getBoundingClientRect(); return { w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+        t.check(box.w >= 43.5 && box.h >= 43.5, `${phone.id}: 프로필 단추의 누르는 칸이 44px 이상이다`, box);
+      }
       await tap(page, '.sk-menu-btn--record');
-      await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '터치로 마이페이지' });
+      await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '터치로 마이페이지(도감)' });
+      t.check((await myTab(page)) === 'codex', `${phone.id}: 도감 단추는 도감 탭을 연다`, await myTab(page));
+      await see('mypage-codex', '.sk-mypage');
+      await tap(page, '.sk-mypage .sk-bar .sk-btn--ghost');
+      await page.waitFor('__qa.ui.isVisible("menu") && !__qa.ui.isVisible("mypage")', 3000, { label: '터치로 메뉴' });
+      await tap(page, '.sk-player');
+      await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '터치로 마이페이지(프로필)' });
+      t.check((await myTab(page)) === 'record', `${phone.id}: 프로필은 기록 탭을 연다`, await myTab(page));
       await see('mypage', '.sk-mypage');
       await swipe(page, '.sk-mypage', 0, 500);
       t.check((await scrollOf(page, '.sk-mypage'))[1] > 0, `${phone.id}: 마이페이지를 손으로 밀 수 있다`);
