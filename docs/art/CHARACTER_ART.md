@@ -377,3 +377,26 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 **덧칠 무늬.** 무늬 한 장의 아래 오른쪽 칸(`ATLAS.voxel`)이 블록 대원 자리다. `node tools/paint/capture.mjs <폴더> --voxel <id>`가 블록 대원 기준 사진(`<id>.vox.ref.png`, 팀 칸은 중립 색)을 찍고, `tools/paint/bake.py --voxel`이 그 칸에 굽는다. 블록 칸까지 구운 대원은 `operator-voxel.js`의 `VOXEL_PAINTED`에 id를 넣어야 블록 칸 무늬(`operatorMaterial(id, true)`)를 쓴다. 넣지 않으면 정점색으로 그린다. 실사 칸만 구운 무늬는 블록 칸이 빈 회색이라 그대로 쓰면 회색 한 덩어리가 되기 때문이다(블록 칸을 굽지 않은 대원이 그렇다).
 
 **확인.** `tests/operator-voxel.test.mjs`(속성 크기·뼈 무게·삼각형 예산·면 방향·덧칠 범위·머리 높이·팀 칸·대원별 머리 실루엣·눈과 입을 가리는 상자 없음, 뼈 위치는 GLB에서 직접 계산), `npm run qa:hidden -- --only character-art --filter voxel`(줄 세운 앞·뒤, 대원마다 앞·뒤·옆·얼굴, 뛰기·앉아 걷기·위 조준·AI 안경·쓰러짐·이모트, 끄면 보통 몸으로 돌아오는지).
+
+## 13. 미리 만든 초상(상점, 마이페이지, 친구 목록)
+
+상점 캐릭터 카드, 마이페이지 대표 캐릭터, 친구 목록 얼굴은 대원 콘셉트 그림(실사풍)에서 오린 webp를 쓴다. 게임 안에서 3D 모델로 그리는 것보다 빨리 뜨고 훨씬 실감 난다.
+
+- **원본:** 대원마다 콘셉트 그림 한 장(`<id>.png`, 약 1376×768, 왼쪽 절반 앞모습, 오른쪽 절반 뒷모습, 밝은 회색 바탕). Gemini 앱으로 만들고 저장소에는 넣지 않는다(기본 폴더 `E:/ai-folder/_cache/operator-concepts`, 다른 곳이면 `--src` 또는 환경 변수 `OPERATOR_CONCEPTS`). 오른쪽 아래의 그림 도구 표시는 뒷모습 쪽이라 쓰지 않는다. 권리는 `docs/ASSETS.md`.
+- **파일:** `assets/ui/operators/<id>.webp`(카드 480×640, 상점 칸 3:4, 머리부터 허벅지 가운데), `<id>.face.webp`(얼굴 256×256, 머리와 어깨). 카드 60 KB, 얼굴 24 KB 이하(지금 약 20~40 KB, 6~12 KB). 팀과 상관없이 같은 그림이다.
+- **목록:** `js/engine/operator-portraits.js`(스크립트가 만든다, 손으로 고치지 않는다). 두 장이 다 있는 대원만 `{ id: 해시 }`로 적히고 주소에 `?v=해시`가 붙어 다시 만들면 캐시가 깨진다.
+- **대신 그리기:** 목록에 없는 대원(콘셉트 그림이 아직 없는 대원)은 예전처럼 게임 렌더러로 실시간 초상을 그린다(`game/index.js`의 `art`, `engine/avatars.js` `createAvatarPortraits`). 파일을 받지 못하면 헬멧 아이콘을 보인다(`ui/parts.js` `avatarArtEl`).
+- **오리기(`tools/portraits/cut.py`):** 왼쪽 절반의 회색 바탕을 매끄러운 다항식 면으로 맞추고, 바탕과의 색 거리(살짝 흐림)로 인물 마스크를 만든다. 옷이 어두운 대원은 문턱을 올려 몸 가까이 드리운 회색 그늘이 들어오지 않게 하고, 팔과 몸 사이처럼 바탕 색 그대로인 큰 구멍은 바탕으로 둔다. 윤곽은 2픽셀 안으로 깎고 흐려 원본의 밝은 후광이 비치지 않게 한다. 키는 뚜렷한 부분(발밑 그림자 제외)으로 재고, 카드는 머리 위 4.5%부터 키의 58.5%까지, 얼굴은 머리 가운데(위 13%의 무게 중심)를 기준으로 자른다. 미리 곱한 알파로 Lanczos 확대(약 1.4배) 뒤 게임 카드 바탕(어두운 남색 그라데이션, 중립 뒤빛, 가장자리 어둡게, 카드 아래는 바닥색으로 녹임)에 얹고 살짝 선명하게(언샤프) 해서 webp로 쓴다.
+
+### 다시 만들기(명령 한 줄)
+
+```
+npm run portraits                          # 콘셉트 폴더의 모든 대원
+npm run portraits -- av_vector av_titan    # 이 대원만(새 콘셉트 그림을 폴더에 넣은 뒤)
+npm run portraits -- --list                # 오리지 않고 폴더로 목록만 다시 만든다
+npm run portraits -- --preview <폴더>      # 마스크 그림도 그 폴더에 쓴다(잘못 오려지면 확인)
+```
+
+필요: Python, Pillow(webp), numpy, scipy(`tools/paint/bake.py`와 같다). 콘셉트 그림이 없는 id는 경고만 남기고 건너뛴다. 새 그림을 넣으면 위 명령을 돌리고 결과 webp와 목록을 함께 커밋한다(콘셉트 원본 png는 커밋하지 않는다). 결과는 파일을 직접 열어 얼굴이 선명한지, 머리나 손이 잘리지 않았는지, 윤곽에 회색 띠가 없는지 본다.
+
+**확인.** `tests/operator-portraits.test.mjs`(목록의 대원마다 두 장, webp 크기, 용량 상한, 초상이 없는 대원은 알림만), 상점 화면은 `npm run qa:hidden -- --only character-art --filter shop`, 친구 목록 얼굴(40×40)은 `--only friends`.

@@ -218,7 +218,7 @@ export function createFriendsPanel(ctx, { onLink } = {}) {
         btn(t('friends.keep'), () => { confirm = null; render(); }, 'sk-btn--sm sk-btn--ghost', { 'data-fr-keep': '' })));
   }
   function face(e) {
-    const art = avatarArtEl(avatarById(e.avatar) || avatarById(DEFAULT_AVATAR), 'sk-fr-av');
+    const art = avatarArtEl(avatarById(e.avatar) || avatarById(DEFAULT_AVATAR), 'sk-fr-av', { kind: 'face' });
     arts.push(art);
     return art.el;
   }
