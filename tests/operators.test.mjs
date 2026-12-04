@@ -30,7 +30,7 @@ function readGlb() {
 test('아트 바이블 색: 팀 전투복·강조색과 대원 장비 색', () => {
   assert.deepEqual(TEAM_LOOK.owner, { uniform: '#2B3A55', accent: '#3F8CFF' });
   assert.deepEqual(TEAM_LOOK.charterer, { uniform: '#5A2A2E', accent: '#FF4F5E' });
-  const gear = { av_trooper: 'black', av_scout: 'olive', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray',
+  const gear = { av_trooper: 'black', av_scout: 'khaki', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray',
     av_medic: 'sage', av_marksman: 'olive', av_pilot: 'coyote', av_specter: 'graphite', av_mech: 'steel', av_nova: 'white', av_gust: 'tan', av_vector: 'slate', av_baekho: 'white', av_titan: 'olive' };
   assert.deepEqual(Object.keys(gear), [...OPERATOR_IDS], '모든 대원의 장비 색을 본다');
   for (const [id, g] of Object.entries(gear)) assert.equal(OPERATOR_LOOK[id].gear, g, id);
@@ -105,7 +105,7 @@ test('대원 모양 표: 체형·머리 모양·장비 묶음·전투복 표면�
       assert.ok(HAIR_COLORS[L.hairColor], `${id} 머리카락 색`);
     }
     assert.ok([undefined, 'metal', 'sleek'].includes(L.suit), `${id} 전투복 표면`);
-    for (const k of ['skin', 'glove']) if (L[k]) assert.match(L[k], /^#[0-9A-F]{6}$/i, `${id} ${k}`);
+    for (const k of ['skin', 'glove', 'uniform', 'boot', 'brow']) if (L[k]) assert.match(L[k], /^#[0-9A-F]{6}$/i, `${id} ${k}`);
   }
 });
 

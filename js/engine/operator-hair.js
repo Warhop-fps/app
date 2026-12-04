@@ -1,7 +1,7 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 대원의 머리카락·수염·얼굴 꾸밈(입술, 여성의 가는 눈썹·속눈썹)을 직접 만든 지오메트리로 붙인다. 맨머리 살 메시에 광선을 쏴 머리 겉면을 재고(headFit),
+ * Purpose: 대원의 머리카락·수염·얼굴 꾸밈(입술)을 직접 만든 지오메트리로 붙인다. 맨머리 살·두피 메시에 광선을 쏴 머리 겉면을 재고(headFit),
  *          그 겉면을 따라 두께와 색을 준 껍질(머리 덮개·옆머리·수염)과 묶음(쪽머리·땋은 머리)을 만든다. 머리 모양은 대원 모양 표(operator-look.js)의 hair·beard가 고른다.
  */
 /*
@@ -9,19 +9,20 @@
  *   headFit(head)              → 머리 겉면 재기. F.at(yaw, pitch, lift) → { p, n } (살 위의 점과 바깥 법선)
  *   headOf(look, head)         → 장비용 머리 도우미 { at, over, ear } (헤드셋 띠·귀덮개가 머리카락 위에 앉게)
  *   HAIR_STYLES, BEARD_STYLES  → 아는 머리 모양·수염 이름
- * head = 맨머리 살 부품 목록 [{ pos, index }](operator-model.js shapeOf가 넘긴다). 없으면 잰 치수로 만든 타원체로 대신한다(시험·도구용).
+ * head = 맨머리 살·두피 부품 목록 [{ pos, index }](operator-model.js shapeOf가 넘긴다). 없으면 잰 치수로 만든 타원체로 대신한다(시험·도구용).
+ * 맨머리 살 메시는 옷 속 목·어깨까지 이어지므로 머리 중심에서 16.5 cm 안쪽 면만 머리로 잰다.
  * 방향은 머리 중심(HEAD_FIT_CENTER = engine/operator-gear.js HEAD_CENTER)에서 본 각도(도)다:
  *   yaw 0 = 앞(-Z), 90 = 오른쪽(+X), 180 = 뒤 / pitch 90 = 위, 0 = 수평, -90 = 아래.
- * 좌표는 원본 체형의 바인드 자세다. 붙인 뒤 몸과 같은 체형 보정(operator-build.js)을 거치므로 여성 체형의 작은 머리에도 맞는다.
+ * 좌표는 바인드 자세의 아바타 공간이다. 남성·여성 머리 메시(살과 두피)를 저마다 재므로 체형 보정 없이 그 머리에 바로 맞는다.
  * 머리 겉면을 그때그때 재므로 머리 메시를 바꿔도(같은 뼈대의 새 몸) 머리카락·수염·헤드셋이 따라 맞는다. 머리카락은 머리뼈에 통째로 붙는다(흔들림 없음).
  * 짧은 머리의 결(옆을 바짝 친 페이드, 가르마)은 두께와 색(살색 ↔ 머리카락 색)을 정점마다 바꿔 낸다. 윤기와 가닥 결은 대원 재질의 HAIR 표면이 그린다.
  */
 import * as THREE from 'three';
-import { FX, paint, colored, merge, tube, ball, box, rbox, cyl } from './operator-prims.js';
-import { HAIR_COLORS, FIXED_COLORS, browColorOf } from './operator-look.js';
+import { FX, paint, colored, merge, tube, ball, cyl } from './operator-prims.js';
+import { HAIR_COLORS, FIXED_COLORS } from './operator-look.js';
 
-/** 머리 재기 기준점(머리 안쪽, 히트박스 머리 구 중심 근처). 여기서 모든 방향으로 광선을 쏜다 */
-export const HEAD_FIT_CENTER = Object.freeze([0, 1.632, -0.058]);
+/** 머리 재기 기준점(머리 안쪽, 남성 머리 1.634와 여성 머리 1.640의 가운데). 여기서 모든 방향으로 광선을 쏜다 */
+export const HEAD_FIT_CENTER = Object.freeze([0, 1.636, -0.087]);
 const [CX, CY, CZ] = HEAD_FIT_CENTER;
 const D2R = Math.PI / 180;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -83,13 +84,15 @@ function noise3(x, y, z) {
  * 법선은 표면 표를 이웃 점으로 미분해 얻는다(삼각형 면 법선보다 매끈하다).
  */
 const FIT_STEP = 3, FIT_NY = 120, FIT_NP = 61;
+/** 이보다 먼 면은 머리가 아니다(맨머리 살 메시는 옷 속 목·어깨까지 이어진다). 목 안쪽으로 내려가는 광선은 비워 두고 가까운 값으로 채운다 */
+const FIT_MAX_R = 0.165;
 const fitCache = new WeakMap();
 let fallbackFit = null;
 
-/** 머리 메시가 없을 때 쓰는 근사 머리(원본 맨머리를 잰 치수): 방향 → 중심에서 거리 */
+/** 머리 메시가 없을 때 쓰는 근사 머리(남성 맨머리를 잰 치수: 옆 ±0.078, 정수리 1.751, 턱 1.517, 얼굴 앞 -0.192, 뒤통수 +0.017): 방향 → 중심에서 거리 */
 function ellipsoidR(d) {
-  const ry = d[1] > 0 ? 0.121 : 0.125, rz = d[2] < 0 ? 0.105 : 0.12;
-  return 1 / Math.hypot(d[0] / 0.093, d[1] / ry, d[2] / rz);
+  const ry = d[1] > 0 ? 0.115 : 0.12, rz = d[2] < 0 ? 0.105 : 0.104;
+  return 1 / Math.hypot(d[0] / 0.078, d[1] / ry, d[2] / rz);
 }
 
 /** 중심에서 d로 쏜 광선이 삼각형(T[o..o+8])에 닿는 거리. 없으면 -1 */
@@ -143,7 +146,7 @@ function castGrid(parts, R) {
       const yaw = -180 + i * FIT_STEP, pitch = -90 + j * FIT_STEP, d = dirOf(yaw, pitch);
       const b = Math.min(BY - 1, Math.floor((yaw + 180) / 10)), q = Math.min(BP - 1, Math.floor((pitch + 90) / 10));
       let best = -1;
-      for (const t of bins[b * BP + q]) { const h = rayTri(d, T, t * 9); if (h > best) best = h; }
+      for (const t of bins[b * BP + q]) { const h = rayTri(d, T, t * 9); if (h > best && h < FIT_MAX_R) best = h; }
       R[i * FIT_NP + j] = best > 0 ? best : NaN;
     }
   }
@@ -323,10 +326,12 @@ const CAP_COLS = Object.freeze([...HALF_COLS.slice(1).reverse().map((y) => -y), 
 const CAP_ROWS = Object.freeze([0, 0.04, 0.1, 0.18, 0.28, 0.4, 0.54, 0.7, 0.86]);
 const RING_ROWS = Object.freeze([0, 0.22, 0.48, 0.75, 1]);
 
-/** 남성 이마선·옆머리·목덜미 선(아래 가장자리, |yaw| → pitch). 귀(yaw 77~113, pitch 10 아래)를 비켜 간다 */
-const LINE_M = [[0, 45], [18, 44], [32, 41], [42, 37], [52, 31], [62, 24], [72, 21], [84, 19], [95, 19], [104, 15], [112, 8], [120, -9], [128, -28], [138, -37], [150, -42], [165, -45], [180, -46]];
-/** 여성 선: 관자놀이가 둥글고 귀 앞으로 잔머리가 조금 내려온다 */
-const LINE_F = [[0, 46], [18, 45], [32, 42], [44, 37], [55, 30], [64, 20], [71, 6], [75, 2], [79, 9], [88, 17], [100, 17], [108, 12], [114, 4], [121, -12], [128, -30], [138, -38], [150, -43], [165, -46], [180, -47]];
+/** 귀 위를 지나 목덜미로 내려가는 선(남성 머리 모양 공통 뒷부분). 귀(yaw 84~102, pitch +4 아래)보다 1 cm쯤 위를 지나 귀 뒤에서 내려간다 */
+const EAR_TAIL = [[72, 20], [80, 17], [86, 13], [92, 11], [98, 11], [104, 9], [110, 2], [116, -12], [124, -26], [134, -35], [148, -41], [165, -44], [180, -45]];
+/** 남성 이마선·옆머리·목덜미 선(아래 가장자리, |yaw| → pitch) */
+const LINE_M = [[0, 45], [18, 44], [32, 41], [42, 37], [52, 31], [62, 24], ...EAR_TAIL];
+/** 여성 선: 관자놀이가 둥글고 귀 앞(yaw 77~81)으로 잔머리가 조금 내려온다 */
+const LINE_F = [[0, 46], [18, 45], [32, 42], [44, 37], [55, 30], [64, 22], [72, 12], [77, 3], [81, 2], [84, 9], [90, 13], [98, 13], [104, 10], [110, 3], [116, -10], [124, -28], [134, -37], [148, -42], [165, -45], [180, -46]];
 
 /** 앞·위·옆·뒤 무게(합 1). 두께·색을 부위마다 다르게 줄 때 섞는다 */
 function zones(yaw, pitch) {
@@ -341,7 +346,7 @@ const zmix = (z, v) => (typeof v === 'number' ? v : z.top * v.top + z.front * v.
  * P = { t: 두께(숫자 또는 { top, front, side, back }), k: 머리카락 비율(같은 꼴, 없으면 1),
  *       fade: [p0, p1] 옆·뒤를 p0에서 p1까지 바짝 친다(fadeT 두께, fadeK 비율), taper: 가장자리에서 두께가 차오르는 폭(도), taperF: 이마 쪽 폭, edgeK: 가장자리 비율, fx: 표면 종류,
  *       part: { yaw, w } 가르마(얕은 골과 살짝 밝은 줄), shape(yaw, pitch, z) → 두께 배수, noise: 잡음 높이(m), noiseF: 잡음 촘촘함(1/m), noise2: 잔 잡음 높이,
- *       kNoise: 색 얼룩 세기, sweep(yaw, pitch, z) → 밀기 [dx, dy, dz], stripes: [{ poly, w, hex }] 물들인 줄 }
+ *       kNoise: 색 얼룩 세기, sweep(yaw, pitch, z) → 밀기 [dx, dy, dz], tMin: 가장 얇은 두께(밑에 깐 옆머리 띠보다 늘 위에 뜨게) }
  */
 function hairField(P, low) {
   return (yaw, pitch, v, S) => {
@@ -365,10 +370,10 @@ function hairField(P, low) {
     if (P.noise) t = Math.max(0, t + P.noise * noise3(S[0] * P.noiseF, S[1] * P.noiseF, S[2] * P.noiseF) * sstep(0, 6, e));
     if (P.noise2) t = Math.max(0, t + P.noise2 * noise3(S[0] * 140 + 7, S[1] * 140, S[2] * 140) * sstep(0, 6, e));
     if (P.kNoise) k *= 1 - P.kNoise * (0.5 + 0.5 * noise3(S[0] * 60 + 3, S[1] * 60, S[2] * 60));
+    if (P.tMin) t = Math.max(t, P.tMin);
     const out = { t, k };
     if (P.fx !== undefined) out.fx = P.fx;
     if (P.sweep) out.d = P.sweep(yaw, pitch, z);
-    if (P.stripes) for (const s of P.stripes) if (polyDist(Math.abs(yaw), pitch, s.poly) < s.w) out.hex = s.hex;
     return out;
   };
 }
@@ -381,15 +386,15 @@ function cap(F, h, skin, P, { low, rows = CAP_ROWS, skirt = false } = {}) {
 function ring(F, h, skin, P, { low, high, rows = RING_ROWS } = {}) {
   return shell(F, { cols: CAP_COLS, wrap: true, low, high, rows, field: hairField(P, low), hair: h, skin });
 }
-/** 구레나룻(귀 앞, 양쪽). 위쪽은 머리 덮개 가장자리 밑으로 들어간다 */
+/** 구레나룻(귀 앞, 양쪽: 귀 앞 가장자리 yaw 84 바로 앞). 위쪽은 머리 덮개 가장자리 밑으로 들어간다 */
 function burns(F, h, skin, { t = 0.0022, k = 0.9, bottom = -15 } = {}) {
   const out = [];
   for (const s of [1, -1]) {
-    const yaws = [64, 68.5, 73, 77.5].map((y) => s * y).sort((a, b) => a - b);
+    const yaws = [71, 75, 79, 83].map((y) => s * y).sort((a, b) => a - b);
     out.push(shell(F, {
       cols: yaws, wrap: false, low: () => bottom, high: () => 30, rows: [0, 0.12, 0.3, 0.5, 0.75, 1], hair: h, skin,
       field: (yaw, pitch) => {
-        const a = Math.abs(yaw), edge = Math.min(a - 64, 77.5 - a);
+        const a = Math.abs(yaw), edge = Math.min(a - 71, 83 - a);
         const w = sstep(0, 3.5, pitch - bottom) * lerp(0.35, 1, sstep(0, 3, edge));
         return { t: t * w, k: lerp(k * 0.45, k, w) };
       }
@@ -398,80 +403,160 @@ function burns(F, h, skin, { t = 0.0022, k = 0.9, bottom = -15 } = {}) {
   return out;
 }
 
-/* ---------------- 수염 ----------------
- * 얼굴 아래쪽 한 장(yaw ±118, pitch -84 ~ -8)에 수염 모양 마당을 칠한다. 덮지 않는 칸은 그리지 않는다.
- * 얼굴 기준(맨머리를 잰 각도): 입술 |yaw| 16 · pitch -40~-49, 코 밑 pitch -31, 턱 끝 pitch -60, 턱 밑 -66~-82, 귀 앞 구레나룻 끝 yaw 64~78 · pitch -15.
- */
-const CHEEK = [[0, -32.5], [14, -32.5], [24, -30], [38, -25], [52, -20], [64, -16], [78, -13], [94, -15], [106, -21], [114, -30], [118, -38]];
-const UNDER = [[0, -82], [35, -80], [62, -74], [86, -62], [104, -50], [114, -40], [118, -36]];
-const JAW = [[0, -63], [28, -61], [55, -56], [80, -47], [100, -36], [110, -26]];
-const MOUTH = { yaw: 16.5, top: -39.8, bottom: -49 };
-const inMouth = (a, p, grow = 0) => a < MOUTH.yaw + grow && p < MOUTH.top + grow && p > MOUTH.bottom - grow;
-/** 수염 열: 입 둘레(가운데)는 촘촘하고 귀 쪽은 성기다 */
-const BEARD_HALF = [0, 5, 10, 15, 20, 25, 31, 38, 46, 55, 65, 76, 88, 101, 118];
-const BEARD_COLS = Object.freeze([...BEARD_HALF.slice(1).reverse().map((y) => -y), ...BEARD_HALF]);
-const BEARD_ROWS = Object.freeze(Array.from({ length: 14 }, (_, i) => i / 13));
+/** 껍질 g의 겉면: 머리 중심에서 (yaw, pitch)로 쏜 광선이 g에 닿는 가장 먼 거리(닿지 않으면 살 겉면) */
+function outerOf(F, g) {
+  const P = g.attributes.position.array, I = g.index.array, T = new Float64Array(I.length * 3);
+  for (let i = 0; i < I.length; i++) for (let k = 0; k < 3; k++) T[i * 3 + k] = P[I[i] * 3 + k];
+  return (yaw, pitch) => {
+    const d = dirOf(yaw, pitch);
+    let best = -1;
+    for (let o = 0; o < T.length; o += 9) { const h = rayTri(d, T, o); if (h > best) best = h; }
+    return best > 0 ? best : F.radius(yaw, pitch);
+  };
+}
 
-/** 수염 칸 마당 → 껍질 */
-function beardShell(F, h, skin, field, { lo = -84, hi = -8 } = {}) {
-  return shell(F, { cols: BEARD_COLS, wrap: false, low: () => lo, high: () => hi, rows: BEARD_ROWS, field, hair: h, skin });
+/**
+ * 물들인 줄무늬: 머리카락 껍질 g의 겉면에서 0.8 mm 뜬 얇은 띠. stripes = [{ poly: [[|yaw|, pitch], …](도), w 반폭(도), hex }],
+ * 오른쪽에 놓고 왼쪽에 거울로 하나 더 놓는다. 양 끝은 가늘어지고 가장자리는 머리카락 색 쪽으로 조금 풀린다(붓으로 그은 줄처럼).
+ * 껍질 겉면을 직접 재서 얹으므로 머리카락 잡음이 높은 곳에서도 띠가 묻히지 않는다.
+ */
+function ribbons(F, g, stripes, hairHex) {
+  const outer = outerOf(F, g);
+  const pos = [], col = [], idx = [];
+  const ink = new THREE.Color(), soft = new THREE.Color(), base = new THREE.Color(hairHex);
+  for (const { poly, w, hex } of stripes) {
+    ink.set(hex); soft.copy(ink).lerp(base, 0.35);
+    const pts = [];
+    for (let i = 0; i + 1 < poly.length; i++) {
+      const [ax, ay] = poly[i], [bx, by] = poly[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2.5));
+      for (let j = 0; j < n; j++) pts.push([ax + ((bx - ax) * j) / n, ay + ((by - ay) * j) / n]);
+    }
+    pts.push(poly[poly.length - 1]);
+    for (const s of [1, -1]) {
+      const v0 = pos.length / 3;
+      pts.forEach(([y, p], i) => {
+        const [ya, pa] = pts[Math.max(0, i - 1)], [yb, pb] = pts[Math.min(pts.length - 1, i + 1)];
+        const cp = Math.max(0.2, Math.cos(p * D2R));   // yaw 1도는 cos(pitch)만큼 짧다
+        let ty = (yb - ya) * cp, tp = pb - pa;
+        const L = Math.hypot(ty, tp) || 1;
+        ty /= L; tp /= L;
+        const u = i / (pts.length - 1), half = w * (0.25 + 0.75 * sstep(0, 0.25, u) * sstep(1, 0.7, u));
+        for (const k of [-1, 0, 1]) {
+          const yy = s * (y - (k * half * tp) / cp), pp = p + k * half * ty;
+          const d = dirOf(yy, pp), r = outer(yy, pp) + 0.0008;
+          pos.push(CX + d[0] * r, CY + d[1] * r, CZ + d[2] * r);
+          const c = k ? soft : ink;
+          col.push(c.r, c.g, c.b);
+        }
+      });
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = v0 + i * 3, b = a + 3;
+        idx.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
+      }
+    }
+  }
+  // 바깥(머리 중심 반대쪽)을 보게 감는 방향을 맞춘다
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * (pos[a] - CX) + ny * (pos[a + 1] - CY) + nz * (pos[a + 2] - CZ) < 0) { const k = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = k; }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('fx', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill(FX.HAIR), 1));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/* ---------------- 수염 ----------------
+ * 얼굴 아래쪽 한 장(yaw ±104)에 수염 모양 마당을 칠한다. 볼 선(CHEEK)과 턱 밑 선(UNDER) 사이를 덮는 수염은 껍질의 위아래 가장자리를
+ * 그 두 선에 맞춰(follow) 볼 가장자리가 칸 모양 계단 없이 매끄럽다. 입은 칸을 비운다.
+ * 얼굴 기준(남녀 맨머리를 머리 중심 HEAD_FIT_CENTER에서 잰 각도. 두 머리가 거의 같다): 코 밑 pitch -24, 입술 |yaw| 13.5 · pitch -28 ~ -38.5(입술 사이 -33),
+ * 턱 끝 앞 -45 ~ -51, 턱 밑 -55 ~ -70, 귀 yaw 84~100 · pitch +4 ~ -32, 구레나룻 끝 yaw 71~83 · pitch -15.
+ * 수염 자국(짧게 자란 수염)은 살과 같은 표면(SKIN)으로 칠해 머리카락 결 무늬가 얼룩으로 보이지 않게 한다.
+ */
+const NOSE = -24.5;
+const CHEEK = [[0, -25], [8, -24.6], [14, -23], [22, -20], [32, -16], [44, -12.5], [56, -10], [66, -8.5], [74, -8.5], [80, -11], [84, -19], [88, -32], [93, -40], [98, -45], [104, -50]];
+const UNDER = [[0, -66], [30, -66], [50, -64.5], [70, -62], [85, -58.5], [95, -55], [104, -51]];
+const MOUTH = { yaw: 13.5, top: -28, bottom: -38.5 };
+const BEARD_YAW = 104;
+const inMouth = (a, p, grow = 0) => a < MOUTH.yaw + grow && p < MOUTH.top + grow && p > MOUTH.bottom - grow;
+/** 수염 열: 입 둘레(가운데)는 촘촘하고, 귀 앞에서 턱 모서리로 꺾이는 곳도 촘촘하다 */
+const BEARD_HALF = [0, 4, 8, 12, 16, 20, 25, 31, 38, 46, 55, 64, 72, 79, 85, 90, 95, 100, 104];
+const BEARD_COLS = Object.freeze([...BEARD_HALF.slice(1).reverse().map((y) => -y), ...BEARD_HALF]);
+/** 수염 줄(0 = 아래 가장자리, 1 = 위): 콧수염·입 둘레가 있는 위쪽이 촘촘하다 */
+const BEARD_ROWS = Object.freeze([0, 0.1, 0.2, 0.3, 0.4, 0.49, 0.57, 0.64, 0.71, 0.77, 0.82, 0.865, 0.905, 0.94, 0.97, 1]);
+/** follow 껍질의 가장자리가 선 밖으로 나가는 폭(도). 가장자리 정점은 거의 투명한 색이라 선이 부드럽게 풀린다 */
+const BEARD_EDGE = 1.2;
+
+/** 수염 칸 마당 → 껍질. follow면 위·아래 가장자리가 볼 선·턱 밑 선을 따라간다(아니면 lo ~ hi 높이의 띠) */
+function beardShell(F, h, skin, field, { lo = -70, hi = -5, follow = false } = {}) {
+  const low = follow ? (yaw) => table(UNDER, Math.abs(yaw)) - BEARD_EDGE : () => lo;
+  const high = follow ? (yaw) => table(CHEEK, Math.abs(yaw)) + BEARD_EDGE : () => hi;
+  return shell(F, { cols: BEARD_COLS, wrap: false, low, high, rows: BEARD_ROWS, field, hair: h, skin });
 }
 /** 얼굴 아래(볼 선 아래 ~ 턱 밑 선 위) 안에서 가장자리까지 거리(도, 음수면 밖) */
 function beardInside(a, p) {
-  if (a > 118) return -1;
-  return Math.min(table(CHEEK, a) - p, p - table(UNDER, a), (118 - a) * 0.6);
+  if (a > BEARD_YAW) return -1;
+  return Math.min(table(CHEEK, a) - p, p - table(UNDER, a), (BEARD_YAW - a) * 0.6);
 }
 
 const BEARDS = {
-  /** 짧게 자란 수염 자국(얼굴 아래 전체, 살 위 0.5 mm, 살색이 비친다) */
+  /** 짧게 자란 수염 자국(얼굴 아래 전체, 살 위 0.3 mm, 살색이 비친다. 살과 같은 표면) */
   stubble: (F, h, skin, k = 0.32) => beardShell(F, h, skin, (yaw, pitch) => {
     const a = Math.abs(yaw), e = beardInside(a, pitch);
-    if (e < -1.5 || inMouth(a, pitch, -0.5)) return { cull: true, k: 0, t: 0 };
-    const w = sstep(-1.5, 4, e);
-    return { t: 0.0003, k: k * w * (inMouth(a, pitch, 2.5) ? 0.4 : 1) };
-  }),
+    if (inMouth(a, pitch, -0.5)) return { cull: true, k: 0, t: 0 };
+    const w = sstep(-BEARD_EDGE, 4, e);
+    return { t: 0.0003, k: k * w * (inMouth(a, pitch, 2.5) ? 0.4 : 1), fx: FX.SKIN };
+  }, { follow: true }),
   /** 짧게 다듬은 턱수염(볼·턱·콧수염, 입은 비운다) */
   short: (F, h, skin) => beardShell(F, h, skin, (yaw, pitch) => {
     const a = Math.abs(yaw), e = beardInside(a, pitch);
-    if (e < -1.5 || inMouth(a, pitch, -0.3)) return { cull: true, k: 0, t: 0 };
-    const w = sstep(-1.5, 5, e) * (1 - (inMouth(a, pitch, 2.2) ? 0.6 : 0));
-    const chin = sstep(-50, -62, pitch);
-    return { t: (0.0035 + 0.0025 * chin) * w, k: lerp(0.35, 1, w) };
-  }),
-  /** 길고 숱 많은 턱수염: 턱 밑으로 3 cm 내려온다(덩치 큰 대원) */
+    if (inMouth(a, pitch, -0.3)) return { cull: true, k: 0, t: 0 };
+    const lip = inMouth(a, pitch, 2.2);
+    const w = sstep(-BEARD_EDGE, 5, e) * (lip ? 0.4 : 1);
+    const chin = sstep(-42, -54, pitch);
+    return { t: (0.003 + 0.002 * chin) * w, k: sstep(-BEARD_EDGE, 2.5, e) * (lip ? 0.75 : 1) };
+  }, { follow: true }),
+  /** 길고 숱 많은 턱수염: 턱 밑으로 2.5 cm 내려온다(덩치 큰 대원) */
   full: (F, h, skin) => beardShell(F, h, skin, (yaw, pitch) => {
     const a = Math.abs(yaw), e = beardInside(a, pitch);
-    if (e < -1.5 || inMouth(a, pitch, -0.6)) return { cull: true, k: 0, t: 0 };
-    const w = sstep(-1.5, 6, e) * (1 - (inMouth(a, pitch, 2) ? 0.55 : 0));
-    const chin = sstep(-48, -66, pitch) * (1 - sstep(30, 85, a));
-    return { t: (0.006 + 0.012 * chin) * w, k: lerp(0.3, 1, w), d: [0, -0.02 * chin * w, -0.006 * chin * w] };
-  }),
+    if (inMouth(a, pitch, -0.6)) return { cull: true, k: 0, t: 0 };
+    const w = sstep(-BEARD_EDGE, 6, e) * (inMouth(a, pitch, 2) ? 0.45 : 1);
+    const chin = sstep(-40, -56, pitch) * (1 - sstep(25, 75, a));
+    return { t: (0.005 + 0.01 * chin) * w, k: sstep(-BEARD_EDGE, 2.5, e), d: [0, -0.016 * chin * w, -0.005 * chin * w] };
+  }, { follow: true }),
   /** 콧수염과 턱수염을 입 둘레로 이은 둥근 수염(볼은 깨끗하다) */
   circle: (F, h, skin) => beardShell(F, h, skin, (yaw, pitch) => {
     const a = Math.abs(yaw);
     if (inMouth(a, pitch, -0.3)) return { cull: true, k: 0, t: 0 };
-    const mus = Math.min(pitch - (MOUTH.top - 0.5), -31.5 - pitch, 24 - a);
-    const chin = Math.min(-47.5 - pitch, pitch + 70, 30 - a);
-    const side = Math.min(26 - a, a - (MOUTH.yaw - 1.5), -35 - pitch, pitch + 54);
+    const mus = Math.min(pitch - (MOUTH.top - 0.5), NOSE - pitch, 19 - a);
+    const chin = Math.min(MOUTH.bottom - 1.5 - pitch, pitch + 62, 24 - a);
+    const side = Math.min(21 - a, a - (MOUTH.yaw - 1.5), NOSE - 1 - pitch, pitch + 50);
     const e = Math.max(mus, chin, side);
     if (e < -1.5) return { cull: true, k: 0, t: 0 };
     const w = sstep(-1.5, 3, e);
-    return { t: 0.0042 * w, k: lerp(0.3, 1, w) };
-  }, { lo: -76, hi: -26 }),
+    return { t: 0.0038 * w, k: lerp(0.3, 1, w) };
+  }, { lo: -66, hi: -20 }),
   /** 굵은 콧수염 + 얼굴 아래 수염 자국 */
   mustache: (F, h, skin) => beardShell(F, h, skin, (yaw, pitch) => {
     const a = Math.abs(yaw), e = beardInside(a, pitch);
-    if (e < -1.5 || inMouth(a, pitch, -0.5)) return { cull: true, k: 0, t: 0 };
-    const droop = sstep(12, 22, a) * 4.5;   // 입꼬리 쪽으로 조금 처진다
-    const m = Math.min(pitch - (MOUTH.top - 1 - droop), -31.6 - pitch, 24 - a);
+    if (inMouth(a, pitch, -0.5)) return { cull: true, k: 0, t: 0 };
+    const droop = sstep(10, 18, a) * 4;   // 입꼬리 쪽으로 조금 처진다
+    const m = Math.min(pitch - (MOUTH.top - 1 - droop), NOSE - 0.1 - pitch, 19.5 - a);
     const w = sstep(-1.2, 2.2, m);
-    const st = sstep(-1.5, 4, e) * 0.3;
-    return { t: 0.0003 + 0.0045 * w, k: Math.max(st, w), d: [0, -0.0015 * w, -0.0012 * w] };
-  }),
-  /** 턱선을 따라가는 가는 띠 수염(구레나룻에서 턱 끝까지) */
+    const st = sstep(-BEARD_EDGE, 4, e) * 0.3;
+    // 콧수염은 머리카락 결, 둘레의 수염 자국은 살과 같은 표면
+    return { t: 0.0003 + 0.004 * w, k: Math.max(st, w), d: [0, -0.0012 * w, -0.0012 * w], fx: w > 0.3 ? FX.HAIR : FX.SKIN };
+  }, { follow: true }),
+  /** 턱선을 따라가는 가는 띠 수염(구레나룻에서 귀 앞을 지나 턱 모서리, 턱 끝까지) */
   chinstrap: (F, h, skin) => beardShell(F, h, skin, (yaw, pitch) => {
     const a = Math.abs(yaw);
-    const e = 3.6 - polyDist(a, pitch, [[76, -12], [96, -30], [100, -40], [80, -50], [52, -57], [26, -61], [0, -63]]);
+    const e = 3.2 - polyDist(a, pitch, [[80, -12], [86, -26], [92, -42], [88, -52], [70, -58], [46, -60], [22, -58], [0, -56]]);
     if (e < -1.5) return { cull: true, k: 0, t: 0 };
     const w = sstep(-1.5, 2, e);
     return { t: 0.0022 * w, k: lerp(0.3, 1, w) };
@@ -515,19 +600,19 @@ const skinOf = (look) => look.skin || FIXED_COLORS.skin;
 const M = sym(LINE_M), FL = sym(LINE_F);
 
 const STYLES = {
-  /** 하이 앤 타이트: 옆·뒤를 살이 비칠 만큼 바짝 밀고 윗머리만 짧게 남긴다(위가 평평한 실루엣) */
+  /** 하이 앤 타이트: 옆·뒤를 살이 비칠 만큼 바짝 밀고 윗머리만 짧게 남긴다(위가 평평한 실루엣). 윗머리 가장자리는 민 자리로 천천히 풀린다 */
   highTight: (h, c, F, look) => {
     const skin = skinOf(look), top = sym([[0, 45], [25, 46], [50, 52], [80, 56], [110, 54], [140, 47], [180, 42]]);
     return [
-      ring(F, h, skin, { t: 0.0006, k: 0.55, fade: [-30, 34], fadeT: 0.0004, fadeK: 0.28, taper: 3, edgeK: 0.6 }, { low: M, high: (y) => top(y) + 6 }),
-      cap(F, h, skin, { t: { top: 0.012, front: 0.009, side: 0.006, back: 0.006 }, taper: 4, edgeK: 0.7 }, { low: top, skirt: true }),
-      ...burns(F, h, skin, { t: 0.0006, k: 0.4 })
+      ring(F, h, skin, { t: 0.0006, k: 0.66, fade: [-30, 34], fadeT: 0.0004, fadeK: 0.42, taper: 3, edgeK: 0.6 }, { low: M, high: (y) => top(y) + 8 }),
+      cap(F, h, skin, { t: { top: 0.009, front: 0.008, side: 0.005, back: 0.005 }, tMin: 0.0013, taper: 8, edgeK: 0.55 }, { low: top }),
+      ...burns(F, h, skin, { t: 0.0006, k: 0.5 })
     ];
   },
   /** 손으로 흐트러뜨린 짧은 윗머리: 이마로 쓸어내린 들쭉날쭉한 앞머리, 옆은 가위로 짧게 */
   textured: (h, c, F, look) => {
     const skin = skinOf(look);
-    const low = (yaw) => table([[0, 38], [20, 39], [40, 37], [52, 31], [62, 24], [72, 21], [84, 19], [95, 19], [104, 15], [112, 8], [120, -9], [128, -28], [138, -37], [150, -42], [165, -45], [180, -46]], Math.abs(yaw)) + 2.5 * noise3(yaw * 0.11, 3.1, 0.7);
+    const low = (yaw) => table([[0, 38], [20, 39], [40, 37], [52, 31], [62, 24], ...EAR_TAIL], Math.abs(yaw)) + 2.5 * noise3(yaw * 0.11, 3.1, 0.7);
     return [
       cap(F, h, skin, {
         t: { top: 0.024, front: 0.017, side: 0.005, back: 0.007 }, k: { top: 1, front: 1, side: 0.92, back: 0.92 },
@@ -573,20 +658,21 @@ const STYLES = {
     return [
       ring(F, h, skin, { t: 0.0006, k: 0.78, fade: [-30, 38], fadeT: 0.0004, fadeK: 0.3 }, { low: M, high: (y) => top(y) + 8 }),
       cap(F, h, skin, {
-        t: { top: 0.018, front: 0.015, side: 0.008, back: 0.008 }, taper: 7, edgeK: 0.8, noise: 0.005, noiseF: 28, noise2: 0.0022, kNoise: 0.32, fx: FX.WEAVE
+        t: { top: 0.018, front: 0.015, side: 0.008, back: 0.008 }, tMin: 0.0012, taper: 7, edgeK: 0.8, noise: 0.005, noiseF: 28, noise2: 0.0022, kNoise: 0.32, fx: FX.WEAVE
       }, { low: top }),
       ...burns(F, h, skin, { t: 0.0004, k: 0.45 })
     ];
   },
-  /** 옆을 민 긴 윗머리(언더컷): 옆·뒤는 살이 보이게 밀고, 긴 윗머리는 뒤로 넘겨 민 자리 위로 처마처럼 덮는다 */
+  /** 옆을 민 긴 윗머리(언더컷): 옆·뒤는 살이 보이게 밀고, 긴 윗머리는 뒤로 넘겨 민 자리 위로 덮는다. 윗머리 끝은 가닥마다 길이가 달라 들쭉날쭉하다 */
   undercut: (h, c, F, look) => {
     const skin = skinOf(look), top = sym([[0, 45], [20, 44], [40, 42], [60, 41], [90, 42], [120, 37], [150, 30], [180, 28]]);
+    const low = (yaw) => top(yaw) - 2.4 * sstep(30, 70, Math.abs(yaw)) * (0.5 + 0.5 * noise3(yaw * 0.21, 5.3, 1.9));
     return [
-      ring(F, h, skin, { t: 0.0005, k: 0.58, fade: [-30, 30], fadeK: 0.3 }, { low: M, high: (y) => top(y) + 7 }),
+      ring(F, h, skin, { t: 0.0005, k: 0.7, fade: [-30, 30], fadeK: 0.45 }, { low: M, high: (y) => top(y) + 7 }),
       cap(F, h, skin, {
-        t: { top: 0.018, front: 0.024, side: 0.0065, back: 0.006 }, taper: 5, taperF: 15, edgeK: 0.85,
+        t: { top: 0.018, front: 0.024, side: 0.0065, back: 0.006 }, tMin: 0.0011, taper: 7, taperF: 15, edgeK: 0.75, noise: 0.0025, noiseF: 75,
         sweep: (yaw, pitch, z) => [0, 0.003 * z.front, 0.009 * (z.top + z.front)]
-      }, { low: top, skirt: true }),
+      }, { low }),
       ...burns(F, h, skin, { t: 0.0004, k: 0.3, bottom: -8 })
     ];
   },
@@ -611,7 +697,7 @@ const STYLES = {
   /** 크롭: 짧은 윗머리와 이마에 반듯하게 자른 일자 앞머리, 옆은 낮게 페이드 */
   crop: (h, c, F, look) => {
     const skin = skinOf(look);
-    const low = sym([[0, 39], [18, 39.5], [32, 39], [44, 35], [54, 30], [62, 24], [72, 21], [84, 19], [95, 19], [104, 15], [112, 8], [120, -9], [128, -28], [138, -37], [150, -42], [165, -45], [180, -46]]);
+    const low = sym([[0, 39], [18, 39.5], [32, 39], [44, 35], [54, 30], [62, 24], ...EAR_TAIL]);
     return [
       cap(F, h, skin, {
         t: { top: 0.014, front: 0.011, side: 0.004, back: 0.005 }, fade: [-25, 18], fadeT: 0.001, fadeK: 0.55, taper: 1.2, edgeK: 0.95, noise: 0.002, noiseF: 90,
@@ -620,7 +706,7 @@ const STYLES = {
       ...burns(F, h, skin, { t: 0.001, k: 0.6 })
     ];
   },
-  /** 하얗게 물들인 짧은 머리: 옆에 검게 물들인 줄무늬 둘씩(백호), 윗머리는 짧고 결이 있다 */
+  /** 하얗게 물들인 짧은 머리: 옆에 검게 물들인 줄무늬 셋씩(백호, 머리카락 위에 얹은 띠), 윗머리는 짧고 결이 있다 */
   striped: (h, c, F, look) => {
     const skin = skinOf(look), INK = 0x17181b;
     const stripes = [
@@ -628,20 +714,17 @@ const STYLES = {
       { poly: [[80, 44], [100, 36], [122, 26], [138, 12]], w: 2.3, hex: INK },
       { poly: [[96, 56], [118, 49], [140, 38], [156, 24]], w: 2, hex: INK }
     ];
-    return [
-      cap(F, h, skin, {
-        t: { top: 0.016, front: 0.012, side: 0.0035, back: 0.004 }, fade: [-25, 20], fadeT: 0.0014, fadeK: 0.85, taper: 3, edgeK: 0.75, noise: 0.003, noiseF: 80,
-        stripes
-      }, { low: M, skirt: true }),
-      ...burns(F, h, skin, { t: 0.0012, k: 0.8 })
-    ];
+    const g = cap(F, h, skin, {
+      t: { top: 0.016, front: 0.012, side: 0.0035, back: 0.004 }, fade: [-25, 20], fadeT: 0.0014, fadeK: 0.85, taper: 3, edgeK: 0.75, noise: 0.003, noiseF: 80
+    }, { low: M, skirt: true });
+    return [g, ribbons(F, g, stripes, h.c), ...burns(F, h, skin, { t: 0.0012, k: 0.8 })];
   },
   /** 상투(맨 번): 옆을 짧게 밀고 긴 윗머리를 뒤로 모아 정수리 뒤에 묶는다 */
   topKnot: (h, c, F, look) => {
     const skin = skinOf(look), top = sym([[0, 45], [25, 45], [55, 46], [85, 46], [120, 41], [150, 36], [180, 34]]);
     return [
-      ring(F, h, skin, { t: 0.0006, k: 0.4 }, { low: M, high: (y) => top(y) + 6 }),
-      cap(F, h, skin, { t: { top: 0.01, front: 0.011, side: 0.008, back: 0.009 }, taper: 3, edgeK: 0.8, sweep: (yaw, pitch, z) => [0, 0, 0.003 * z.top] }, { low: top, skirt: true }),
+      ring(F, h, skin, { t: 0.0006, k: 0.5 }, { low: M, high: (y) => top(y) + 6 }),
+      cap(F, h, skin, { t: { top: 0.01, front: 0.011, side: 0.008, back: 0.009 }, tMin: 0.0012, taper: 3, edgeK: 0.8, sweep: (yaw, pitch, z) => [0, 0, 0.003 * z.top] }, { low: top, skirt: true }),
       ...bun(F, h, 180, 50, 0.008, [0.04, 0.036, 0.038], TIE),
       ...burns(F, h, skin, { t: 0.0006, k: 0.45 })
     ];
@@ -659,7 +742,7 @@ const STYLES = {
     return [
       cap(F, h, skin, { t: { top: 0.009, front: 0.01, side: 0.007, back: 0.008 }, taper: 3, edgeK: 0.7, part: { yaw: 0, w: 3 } }, { low: FL }),
       ...bun(F, h, 180, -22, 0.006, [0.048, 0.04, 0.034], TIE),
-      ...[1, -1].map((s) => tube([off(F, s * 60, 26, 0.004), off(F, s * 66, 12, 0.005), off(F, s * 68, -2, 0.004), off(F, s * 67, -12, 0.003)], [0.003, 0.0035, 0.003, 0.0012], 5, h, 0.6))
+      ...[1, -1].map((s) => tube([off(F, s * 68, 26, 0.004), off(F, s * 74, 12, 0.005), off(F, s * 77, -2, 0.004), off(F, s * 76, -12, 0.003)], [0.003, 0.0035, 0.003, 0.0012], 5, h, 0.6))
     ];
   },
   /** 땋아 내린 머리: 오른쪽 가르마, 뒤통수에서 등까지 한 갈래로 땋는다 */
@@ -677,6 +760,18 @@ const STYLES = {
       tube(pts, rad, 8, h, 0.85),
       cyl(0.008, 0.008, 0.014, 8, pts[12][0], pts[12][1] - 0.004, pts[12][2], TIE),
       tube([pts[12], [pts[12][0], pts[12][1] - 0.035, pts[12][2] + 0.004]], [0.009, 0.004], 6, h)
+    ];
+  },
+  /** 높이 묶은 꽁지머리: 오른쪽 가르마, 뒤로 빗어 뒤통수 높이 묶고 꼬리는 목덜미를 지나 어깨뼈 사이까지 늘어진다(망토 위로 지나간다) */
+  ponytail: (h, c, F, look) => {
+    const skin = skinOf(look);
+    const tie = off(F, 180, 34, 0.012);
+    const pts = [tie, [0, tie[1] - 0.016, tie[2] + 0.014], [0, 1.645, 0.06], [0, 1.58, 0.068], [0, 1.51, 0.08], [0, 1.45, 0.1], [0.002, 1.39, 0.122], [0.004, 1.345, 0.135]];
+    const along = (k) => pts[0].map((v, i) => v + (pts[1][i] - v) * k);
+    return [
+      cap(F, h, skin, { t: { top: 0.01, front: 0.011, side: 0.008, back: 0.009 }, taper: 3, edgeK: 0.7, part: { yaw: 32, w: 3 }, sweep: (yaw, pitch, z) => [0, 0.002 * z.back, 0.002 * z.top] }, { low: FL }),
+      tube(pts, [0.017, 0.02, 0.022, 0.021, 0.019, 0.016, 0.011, 0.005], 8, h, 0.85),
+      tube([along(0.15), along(0.7)], 0.021, 8, TIE)
     ];
   },
   /** 높이 묶은 쪽머리: 머리를 위로 빗어 정수리 뒤에 단단히 묶는다(헤드셋 띠가 그 앞을 지난다) */
@@ -719,8 +814,9 @@ const STYLES = {
   /** 짧은 픽시: 옆은 짧고 윗머리는 바람에 날린 듯 뒤로, 앞머리는 오른쪽으로 비스듬히 */
   pixie: (h, c, F, look) => {
     const skin = skinOf(look);
-    const low = asym([[0, 38], [20, 35], [40, 31], [55, 26], [64, 18], [71, 6], [75, 2], [79, 9], [88, 17], [100, 17], [108, 12], [114, 4], [121, -12], [128, -26], [150, -36], [180, -40]],
-      [[0, 41], [20, 42], [36, 39], [48, 34], [58, 26], [66, 12], [72, 4], [77, 2], [80, 9], [88, 17], [100, 17], [108, 12], [114, 4], [121, -12], [128, -26], [150, -36], [180, -40]]);
+    const back = [[84, 9], [90, 12], [98, 13], [104, 10], [110, 3], [116, -10], [124, -24], [146, -35], [180, -40]];
+    const low = asym([[0, 38], [20, 35], [40, 31], [55, 26], [66, 18], [74, 8], [79, 2], [82, 4], ...back],
+      [[0, 41], [20, 42], [36, 39], [48, 34], [58, 26], [68, 14], [75, 5], [80, 2], ...back]);
     return [cap(F, h, skin, {
       t: { top: 0.02, front: 0.016, side: 0.006, back: 0.008 }, taper: 2.5, edgeK: 0.85, noise: 0.004, noiseF: 75,
       sweep: (yaw, pitch, z) => [0.004 * z.front, 0.004 * z.top, 0.01 * z.top]
@@ -732,32 +828,24 @@ export const HAIR_STYLES = Object.freeze(Object.keys(STYLES));
 
 /* ---------------- 얼굴 꾸밈 ---------------- */
 
-/** 입술(남녀): 얼굴 겉면을 따라 붙인 얇은 판. 윗입술·아랫입술과 그 사이의 어두운 선. 여성은 조금 더 붉고 또렷하다 */
+/**
+ * 입술(남녀): 얼굴 겉면을 따라 붙인 얇은 판. 윗입술·아랫입술과 그 사이의 어두운 선. 여성은 조금 더 붉고 또렷하다.
+ * 눈썹·눈은 맨머리 메시(남녀 따로)에 있다. 입술 자리는 수염 표의 MOUTH(pitch -28 ~ -38.5, 입술 사이 -33)와 같다
+ */
 function lips(F, look, female) {
   const skin = look.skin || FIXED_COLORS.skin;
-  const lip = new THREE.Color(skin).lerp(new THREE.Color(0xa23a3a), female ? 0.45 : 0.24).getHex();
-  const line = new THREE.Color(skin).lerp(new THREE.Color(0x3a1d18), female ? 0.6 : 0.55).getHex();
-  const half = female ? 14 : 15.5;
+  const lip = new THREE.Color(skin).lerp(new THREE.Color(0xa23a3a), female ? 0.4 : 0.2).getHex();
+  const line = new THREE.Color(skin).lerp(new THREE.Color(0x3a1d18), female ? 0.55 : 0.5).getHex();
+  const half = female ? 12.5 : 13.5;
   return shell(F, {
-    cols: [-half - 1.5, -half * 0.66, -half * 0.33, 0, half * 0.33, half * 0.66, half + 1.5], wrap: false, low: () => -48.6, high: () => -40.2,
+    cols: [-half - 1.5, -half * 0.66, -half * 0.33, 0, half * 0.33, half * 0.66, half + 1.5], wrap: false, low: () => MOUTH.bottom, high: () => MOUTH.top,
     rows: [0, 0.14, 0.32, 0.46, 0.54, 0.68, 0.86, 1], hair: lip, skin,
     field: (yaw, pitch, v) => {
       const a = Math.abs(yaw), w = sstep(half + 1.5, half - 3, a) * sstep(0, 0.14, v) * sstep(1, 0.86, v);
       const seam = v > 0.42 && v < 0.58;
-      return { t: 0.0004 + 0.0008 * w, k: w, hex: seam && w > 0.5 ? line : undefined, fx: FX.SKIN, cull: w <= 0 };
+      return { t: 0.0004 + 0.0006 * w, k: w, hex: seam && w > 0.5 ? line : undefined, fx: FX.SKIN, cull: w <= 0 };
     }
   });
-}
-
-/** 여성 얼굴 꾸밈: 가는 눈썹, 속눈썹(맨머리의 굵은 눈썹 부품 대신. 원본 맨머리에 맞춘 자리) */
-function faceF(look) {
-  const brow = browColorOf(look);
-  const out = [];
-  for (const s of [1, -1]) {
-    out.push(rbox(0.042, 0.0055, 0.008, s * 0.037, 1.653, -0.161, 0, s * -0.32, s * -0.16, brow, 0));
-    out.push(rbox(0.032, 0.005, 0.008, s * 0.036, 1.6425, -0.152, 0, s * -0.3, s * -0.06, 0x120f0e, 0));
-  }
-  return out;
 }
 
 /**
@@ -776,7 +864,6 @@ export function hairOf(look, colors, head = null) {
   if (style) parts.push(...style(h, colors, F, look));
   if (beard) parts.push(beard(F, hex, skinOf(look)));
   if (look.head === 'bareF' || look.head === 'bare') parts.push(lips(F, look, look.head === 'bareF'));
-  if (look.head === 'bareF') parts.push(...faceF(look));
   return parts.length ? [['Head', merge(parts.map(ensure))]] : [];
 }
 
@@ -798,6 +885,7 @@ const HAIR_DEPTH = {
   crop: { top: 0.015, front: 0.012, side: 0.004, back: 0.005 }, striped: { top: 0.018, front: 0.013, side: 0.004, back: 0.004 },
   topKnot: { top: 0.011, front: 0.011, side: 0.002, back: 0.009 }, shaved: { top: 0, front: 0, side: 0, back: 0 },
   lowBun: { top: 0.01, front: 0.01, side: 0.008, back: 0.009 }, braid: { top: 0.012, front: 0.012, side: 0.009, back: 0.01 },
+  ponytail: { top: 0.011, front: 0.012, side: 0.009, back: 0.01 },
   highBun: { top: 0.009, front: 0.009, side: 0.008, back: 0.009 }, bob: { top: 0.018, front: 0.016, side: 0.016, back: 0.016 },
   pixie: { top: 0.024, front: 0.018, side: 0.007, back: 0.009 }
 };

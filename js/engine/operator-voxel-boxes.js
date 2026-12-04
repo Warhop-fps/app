@@ -2,19 +2,19 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 좀비 모드의 블록 대원(상자로 쌓은 대원) 모양 표와 정점 배열(순수 데이터). 대원마다 큰 살색 정육면체 머리(얼굴이 드러난 맨머리), 몸통, 팔다리 상자에
- *          머리카락·수염·헤드셋 상자와 등 장비 상자를 얹고, 팀 표식(완장·허리띠·허벅지 띠)은 팀 색 칸으로 남긴다.
+ *          머리카락·수염·헤드셋·안경 상자와 몸·등 장비 상자를 얹고, 팀 표식(완장·허리띠·허벅지 띠)은 팀 색 칸으로 남긴다.
  *          three.js에 의존하지 않아 node 시험에서 바로 잰다. 지오메트리로 감싸는 일은 engine/operator-voxel.js가 한다.
  */
 /*
  *   voxelBoxes(id, joints)                 → [{ bone, min:[x,y,z], max:[x,y,z], hex, fx, tm }]   (바인드 자세 상자 목록)
- *   voxelArrays(id, joints, boneIndex)     → { position, normal, color, fx, tm, skinIndex, skinWeight, index, boxes, triangles }
+ *   voxelArrays(id, joints, boneIndex)     → { position, normal, color, fx, tm, skinIndex, skinWeight, index, boxes, triangles, uniforms }
  *   voxelTeamColors(arrays, team)          → 그 팀 색으로 칠한 color 배열(선형 RGB). team = 'owner' | 'charterer' | 'neutral'
  *
  * 좌표: 대원 모양(operator-model.js shapeOf)과 같은 바인드 공간이다. 아바타 공간(밀기 전), 발바닥 y 0, 정면 -Z, T자세.
  *   joints = { 뼈 이름: [x, y, z] } 쉬는 자세의 뼈 위치(tpl.rest의 pos). 팔·다리 상자를 뼈 자리에 맞춰 놓는 데 쓴다.
  * 상자 하나는 뼈 하나에 통째로 붙는다(무게 1). 그래서 같은 뼈대·동작 클립·조준 자세·이모트를 그대로 쓴다.
  * 색: hex는 sRGB이고 배열의 color는 선형 RGB다(three.js Color가 hex를 읽을 때와 같은 변환).
- * tm(팀 칸): 0 = 고정 색, 1 = 팀 강조색 표식, 2 = 전투복(어두운 팀 색), 3 = 표시등(강조색을 밝힌 색). 팀을 바꿀 때 이 칸만 다시 칠한다.
+ * tm(팀 칸): 0 = 고정 색, 1 = 팀 강조색 표식, 2 = 전투복(대원 전투복 색에 팀 전투복 색을 섞은 색), 3 = 표시등(강조색을 밝힌 색). 팀을 바꿀 때 이 칸만 다시 칠한다.
  */
 import { lookOf, OPERATOR_IDS, colorOf, teamLookOf, FIXED_COLORS, HAIR_COLORS } from './operator-look.js';
 
@@ -22,7 +22,7 @@ import { lookOf, OPERATOR_IDS, colorOf, teamLookOf, FIXED_COLORS, HAIR_COLORS } 
 export const VOXEL_FX = Object.freeze({ PLAIN: 0, CLOTH: 1, GLOSS: 2, GLOW: 3, SKIN: 4, HAIR: 5, METAL: 6, WEAVE: 7 });
 /** 팀 칸 */
 export const VOXEL_TM = Object.freeze({ NONE: 0, MARK: 1, UNIFORM: 2, STROBE: 3 });
-/** 블록 머리: 한 변(m)과 가운데(engine/operator-gear.js HEAD_CENTER와 같은 자리). 히트박스 머리 구(1.62 m, 반지름 0.14)를 덮는다 */
+/** 블록 머리: 한 변(m)과 가운데. 히트박스 머리 구(1.62 m, 반지름 0.14)를 덮는 자리다(맨머리 메시의 머리 중심 HEAD_CENTER보다 3 cm 뒤라 블록 얼굴이 목 앞으로 튀어나오지 않는다) */
 export const VOXEL_HEAD = Object.freeze({ size: 0.36, center: Object.freeze([0, 1.632, -0.058]) });
 /** 대원 한 명의 삼각형 상한 */
 export const VOXEL_TRIANGLE_BUDGET = 1500;
@@ -183,6 +183,11 @@ function hairVoxels(S, c, H, look) {
       top(0.022); fringe(H.y1 - 0.05, 0.014, H.x0 - 0.008, -0.012); fringe(H.y1 - 0.05, 0.014, 0.012, H.x1 + 0.008);
       sides(H.y0 + 0.08, 0.012, h, H.z0 + 0.06); nape(H.y0 + 0.05, 0.014);
       add('Head', -0.06, 0.06, H.y0 + 0.02, H.y0 + 0.11, H.z1 + 0.014, H.z1 + 0.08, h, F); break;
+    case 'ponytail':    // 뒤통수 높이 묶어 등으로 늘어뜨린 꽁지머리
+      top(0.024); fringe(H.y1 - 0.04, 0.014, H.x0 - 0.008, -0.01); fringe(H.y1 - 0.03, 0.014, -0.01, H.x1 + 0.008);
+      sides(H.cy - 0.02, 0.012, h, H.z0 + 0.06); nape(H.cy - 0.04, 0.014);
+      add('Head', -0.03, 0.03, H.y0 - 0.12, H.y1 - 0.04, H.z1 + 0.014, H.z1 + 0.055, h, F);
+      add('Head', -0.035, 0.035, H.y1 - 0.06, H.y1 - 0.04, H.z1 + 0.01, H.z1 + 0.06, 0x1d1e21, PLAIN); break;
     case 'braid':       // 등으로 내려온 땋은 머리
       top(0.024); fringe(H.y1 - 0.05, 0.014, H.x0 - 0.008, 0.06); fringe(H.y1 - 0.03, 0.014, 0.06, H.x1 + 0.008);
       sides(H.y0 + 0.07, 0.012, h, H.z0 + 0.06); nape(H.y0 + 0.04, 0.014);
@@ -251,123 +256,226 @@ function headsetVoxels(S, H, topY, { cup, r = 0.05, mark = null, mic = 0 }) {
   }
 }
 
+/**
+ * 안경: 눈 둘레 네모 테(눈과 눈 반짝임은 가리지 않는다), 콧등 다리, 머리 옆 모서리를 돌아 옆머리 앞까지 가는 다리.
+ * 테는 얼굴 면보다 1~1.6 cm 앞이다(눈 반짝임 앞). 눈 칸은 x 0.035~0.085, 높이 눈 ± 0.02~0.025(face 참고)
+ */
+function glassesVoxels(S, H, hex) {
+  const { add, sym } = S;
+  const ey = H.cy + 0.005, z0 = H.z0 - 0.016, z1 = H.z0 - 0.01;
+  sym('Head', 'Head', 0.027, H.x1 + 0.006, ey + 0.025, ey + 0.032, z0, z1, hex, GLOSS);              // 테 윗단과 앞 다리
+  sym('Head', 'Head', 0.027, 0.093, ey - 0.027, ey - 0.02, z0, z1, hex, GLOSS);                      // 테 아랫단
+  sym('Head', 'Head', 0.085, 0.093, ey - 0.02, ey + 0.025, z0, z1, hex, GLOSS);                      // 테 바깥
+  sym('Head', 'Head', 0.027, 0.035, ey - 0.02, ey + 0.025, z0, z1, hex, GLOSS);                      // 테 안
+  add('Head', -0.027, 0.027, ey + 0.018, ey + 0.025, z0, z1, hex, GLOSS);                            // 콧등 다리
+  sym('Head', 'Head', H.x1, H.x1 + 0.006, ey + 0.025, ey + 0.032, z0, H.z0 + 0.09, hex, GLOSS);      // 옆 다리
+}
+
 /** 지금까지 쌓은 머리 상자의 가장 높은 곳 */
 const headTop = (S, H) => Math.max(H.y1, ...S.list.filter((b) => b.bone === 'Head').map((b) => b.max[1]));
 
-/* ---------------- 대원별 등·몸 장비 ----------------
- * 머리는 위의 머리카락·수염이 맡는다(docs/art/CHARACTER_ART.md 2절 1번). 여기서는 헤드셋과 몸 장비(배낭·무전기·갑옷)를 얹는다.
- * 빛나는 부분은 표시등 칸(tm 3)만 쓴다. 등을 가리는 배낭에는 팀 색 띠(tm 1)를 둔다.
+/* ---------------- 대원별 머리 장비·몸 장비 ----------------
+ * 머리 윤곽은 위의 머리카락·수염이 맡는다(docs/art/CHARACTER_ART.md 2절 1번). 여기서는 헤드셋·안경·머리띠와 몸 장비(조끼·배낭·망토·숄·외골격)를 얹는다.
+ * 소유자 시안을 받은 14명은 보통 몸 장비(operator-gear.js·operator-kits.js)의 윤곽과 색 덩어리를 상자로 줄여 옮긴다.
+ * 빛나는 부분은 기계병 상태등(tm 3) 하나뿐이다. 등을 가리는 배낭·망토·숄에는 팀 색 띠(tm 1)를 둔다.
+ * 몸통 상자: 가슴 앞면 z -0.18(그 아래 배 -0.165), 등 0.07, 조끼 판 앞 -0.198·뒤 0.084. 가슴 장비 판은 배 앞면(-0.165)까지 채워 옆에서 뜨지 않게 한다.
  */
+/** 무릎 보호대(정강이 뼈): 무릎 마디(0.51 m) 위아래를 덮는다 */
+const kneePadVoxels = (S, hex) => S.sym('LowerLegR', 'LowerLegL', 0.045, 0.19, 0.46, 0.58, -0.19, -0.15, hex, WEAVE);
+/** 어깨 위로 앞뒤를 잇는 멜빵 둘(y0 = 앞뒤 아래 끝) */
+const strapVoxels = (S, hex, y0 = 1.15, x0 = 0.07, x1 = 0.105) => S.sym('Chest', 'Chest', x0, x1, y0, 1.462, -0.2, 0.09, hex, WEAVE);
+
 const KITS = {
   trooper(S, c, H) {
     const { add } = S;
-    add('Chest', -0.15, -0.1, 1.28, 1.38, -0.215, -0.198, c.gearDark, WEAVE);                                                   // 무전기(왼쪽 가슴)
-    add('Chest', -0.135, -0.125, 1.38, 1.56, -0.215, -0.205, 0x161819, PLAIN);                                                  // 짧은 안테나
-    add('Hips', -0.09, 0.09, 0.88, 1.0, 0.06, 0.12, c.gear, WEAVE);                                                             // 허리 뒤 주머니
+    headsetVoxels(S, H, headTop(S, H), { cup: 0x3b3f36, r: 0.045, mark: c.accent, mic: 1 });              // 올리브 헤드셋과 오른쪽 마이크
+    add('Chest', -0.16, 0.16, 1.15, 1.42, -0.212, -0.165, c.gear, WEAVE);                                   // 검은 판 조끼 앞판
+    add('Chest', -0.16, 0.16, 1.15, 1.42, 0.055, 0.098, c.gear, WEAVE);                                     //   뒤판
+    add('Chest', -0.07, 0.07, 1.24, 1.32, 0.098, 0.104, c.accent, WEAVE, 1);                                //   등 표식
+    for (const x of [-0.07, 0, 0.07]) add('Chest', x - 0.03, x + 0.03, 1.15, 1.24, -0.236, -0.212, c.gearDark, WEAVE);   // 탄창 주머니 셋
+    add('Chest', -0.15, -0.1, 1.28, 1.38, -0.236, -0.212, c.gearDark, WEAVE);                               // 무전기(왼쪽 가슴)
+    add('Chest', -0.135, -0.125, 1.38, 1.52, -0.228, -0.218, 0x161819, PLAIN);                              //   짧은 안테나
+    add('Hips', -0.13, -0.03, 0.88, 0.98, 0.06, 0.11, c.gearDark, WEAVE);                                   // 허리 뒤 왼쪽 주머니
+    add('UpperLegR', 0.196, 0.25, 0.745, 0.885, -0.11, -0.01, c.gearDark, WEAVE);                           // 오른 허벅지 권총집
+    kneePadVoxels(S, c.gearDark);
   },
   scout(S, c, H) {
     const { add } = S;
-    add('Chest', -0.12, 0.12, 1.12, 1.4, 0.07, 0.15, c.gear, WEAVE);                                                            // 물주머니
-    add('Chest', -0.122, 0.122, 1.28, 1.32, 0.068, 0.155, c.accent, WEAVE, 1);
-    add('Chest', -0.06, 0.06, 1.26, 1.32, -0.24, -0.195, 0x232628, PLAIN);                                                      // 쌍안경
-    add('Chest', -0.2, 0.2, 1.44, 1.5, -0.16, 0.08, c.gear, WEAVE);                                                             // 목에 내린 넥 게이터
+    add('Chest', -0.125, 0.125, 1.13, 1.23, -0.212, -0.165, c.gear, WEAVE);                                 // 연한 카키 가슴 장비 판
+    add('Chest', -0.055, 0.055, 1.15, 1.25, -0.236, -0.212, c.gearDark, WEAVE);                             //   가운데 쌍안경 주머니
+    add('Chest', -0.048, 0.048, 1.25, 1.32, -0.232, -0.208, 0x232628, PLAIN);                               //   세워 꽂은 쌍안경
+    for (const s of [1, -1]) add('Chest', s * 0.08, s * 0.122, 1.14, 1.21, -0.226, -0.212, c.gearDark, WEAVE);   //   양옆 주머니
+    strapVoxels(S, c.gearDark, 1.23);                                                                         // 어깨 끈
+    add('Chest', -0.085, 0.085, 1.1, 1.4, 0.07, 0.118, c.gear, WEAVE);                                      // 가는 물주머니
+    add('Chest', -0.087, 0.087, 1.1, 1.145, 0.068, 0.12, c.accent, WEAVE, 1);                               //   아래·위 팀 색 띠
+    add('Chest', -0.087, 0.087, 1.37, 1.4, 0.068, 0.12, c.accent, WEAVE, 1);
+    add('Hips', -0.2, -0.17, 0.88, 0.98, -0.11, -0.03, c.gearDark, WEAVE);                                  // 왼쪽 허리 주머니
   },
   sapper(S, c, H) {
     const { add, sym } = S;
-    headsetVoxels(S, H, headTop(S, H), { cup: c.gearDark, r: 0.06, mark: c.accent });                                         // 큰 귀마개
-    sym('Hips', 'Hips', 0.14, 0.23, 0.82, 0.97, -0.12, 0.02, c.gear, WEAVE);                                                   // 공구 주머니
-    sym('LowerLegR', 'LowerLegL', 0.05, 0.18, 0.24, 0.48, -0.2, -0.172, c.gearDark, WEAVE);                                     // 정강이 보호판
-    add('Chest', -0.1, 0.1, 1.08, 1.18, 0.084, 0.14, 0x5f6a4e, PLAIN);                                                         // 폭약 상자
+    const LEATHER = 0x6b4a32, HIVIS = 0xd9a520;
+    sym('Chest', 'Chest', 0.055, 0.13, 1.385, 1.462, -0.222, -0.15, 0x2a2c2f, PLAIN);                       // 목에 건 귀마개
+    add('Hips', -0.192, 0.192, 0.89, 0.94, -0.178, 0.068, 0x4a3324, WEAVE);                                 // 가죽 공구 벨트
+    sym('Hips', 'Hips', 0.085, 0.165, 0.8, 0.93, -0.205, -0.17, LEATHER, WEAVE);                            //   앞 공구 주머니
+    sym('Hips', 'Hips', 0.1, 0.115, 0.93, 0.975, -0.195, -0.18, 0x9aa3ad, METAL);                           //   주머니에 꽂은 공구 손잡이
+    add('Hips', 0.03, 0.078, 0.875, 0.925, -0.2, -0.178, HIVIS, PLAIN);                                     //   줄자
+    add('Hips', -0.13, -0.03, 0.83, 0.93, 0.06, 0.11, LEATHER, WEAVE);                                      //   허리 뒤 왼쪽 주머니
+    add('Hips', 0.185, 0.21, 0.76, 0.89, -0.1, -0.04, HIVIS, WEAVE);                                        // 오른 허리에 건 노란 작업 장갑
+    add('Chest', -0.1, 0.1, 1.21, 1.33, 0.084, 0.09, c.accent, WEAVE, 1);                                   // 작업복 등의 팀 색 표식
+    kneePadVoxels(S, 0x1e1f21);                                                                             // 검은 무릎 보호대
   },
   signal(S, c, H) {
     const { add, sym } = S;
-    headsetVoxels(S, H, headTop(S, H), { cup: 0x1f2226, r: 0.045, mark: c.accent, mic: -1 });                                 // 헤드셋과 왼쪽 마이크
-    add('Chest', -0.13, 0.13, 1.08, 1.4, 0.07, 0.2, c.gear, WEAVE);                                                             // 등 무전기
-    add('Chest', -0.132, 0.132, 1.1, 1.14, 0.068, 0.205, c.accent, WEAVE, 1);
-    add('Chest', 0.04, 0.09, 1.36, 1.4, 0.2, 0.21, 0x6ef08a, GLOW);                                                             // 무전기 표시등
-    add('Chest', -0.105, -0.085, 1.4, 1.85, 0.14, 0.16, 0x161819, PLAIN);                                                       // 긴 안테나
-    sym('Chest', 'Chest', 0.07, 0.11, 1.15, 1.462, -0.205, 0.075, c.gearDark, WEAVE);                                          // 멜빵
+    headsetVoxels(S, H, headTop(S, H), { cup: 0x3a3f33, r: 0.045, mark: c.accent, mic: -1 });              // 올리브 헤드셋과 왼쪽 마이크
+    glassesVoxels(S, H, 0x1d1f22);                                                                          // 안경
+    strapVoxels(S, c.gearDark);                                                                             // H자 멜빵
+    add('Chest', -0.1, 0.1, 1.315, 1.343, -0.21, -0.198, c.gearDark, WEAVE);                                //   가슴 끈
+    add('Chest', -0.13, 0.13, 1.07, 1.39, 0.07, 0.185, c.gear, WEAVE);                                      // 무전기 배낭
+    add('Chest', -0.132, 0.132, 1.08, 1.15, 0.068, 0.188, c.accent, WEAVE, 1);                              //   아래 팀 색 띠
+    add('Chest', -0.06, 0.06, 1.33, 1.39, 0.185, 0.21, c.gearDark, WEAVE);                                  //   위 주머니
+    add('Chest', 0.066, 0.1, 1.39, 1.42, 0.135, 0.17, c.gearDark, WEAVE);                                   //   안테나 받침(오른쪽 위)
+    add('Chest', 0.077, 0.089, 1.42, 1.86, 0.146, 0.158, 0x161819, PLAIN);                                  // 곧게 선 긴 안테나(뒤통수 뒤)
+    sym('Hips', 'Hips', 0.15, 0.2, 0.88, 0.98, -0.11, -0.03, c.gearDark, WEAVE);                            // 허리 양쪽 주머니
   },
   ranger(S, c, H) {
-    const { add } = S;
-    add('Chest', -0.21, 0.21, 1.4, 1.5, -0.2, 0.085, mixHex(0xc9b089, c.gear, 0.2), WEAVE);                                    // 목에 두른 스카프
-    add('Chest', 0.03, 0.09, 1.31, 1.35, -0.22, -0.205, 0x14171a, GLOSS);                                                      // 깃에 건 선글라스
-    add('Chest', -0.14, 0.14, 1.06, 1.4, 0.07, 0.19, c.gear, WEAVE);                                                            // 배낭
-    add('Chest', -0.142, 0.142, 1.28, 1.32, 0.068, 0.194, c.accent, WEAVE, 1);
-    add('Chest', -0.16, 0.16, 1.4, 1.48, 0.08, 0.17, 0x6b6a52, WEAVE);                                                          // 침낭
-    add('Hips', 0.16, 0.24, 0.84, 0.98, -0.02, 0.08, 0x4c5338, PLAIN);                                                          // 수통
+    const { add, sym } = S;
+    add('Chest', -0.21, 0.21, 1.4, 1.5, -0.2, 0.085, 0xc9b089, WEAVE);                                      // 목에 두른 모래색 스카프
+    add('Chest', -0.08, 0.0, 1.3, 1.4, -0.214, -0.198, 0x8a6d48, WEAVE);                                    //   앞으로 늘어진 끝
+    add('Chest', -0.13, 0.13, 1.07, 1.19, -0.212, -0.165, c.gear, WEAVE);                                   // 가슴 장비
+    for (const x of [-0.09, -0.03, 0.03, 0.09]) add('Chest', x - 0.026, x + 0.026, 1.085, 1.165, -0.232, -0.212, c.gearDark, WEAVE);   //   탄창 주머니 넷
+    strapVoxels(S, c.gearDark, 1.19);                                                                         // H자 멜빵
+    add('Chest', -0.11, 0.11, 1.225, 1.275, 0.084, 0.096, c.accent, WEAVE, 1);                              //   등 멜빵 가로 띠(팀 색)
+    add('Chest', 0.03, 0.09, 1.31, 1.35, -0.22, -0.2, 0x14171a, GLOSS);                                     // 조끼에 건 선글라스
+    sym('Hips', 'Hips', 0.16, 0.235, 0.85, 0.99, -0.02, 0.07, 0x9c8a68, WEAVE);                             // 허리 양쪽 수통
   },
   night(S, c, H) {
     const { add, sym } = S;
-    add('Chest', -0.17, 0.17, 1.12, 1.44, -0.215, -0.18, c.gearDark, WEAVE);                                                   // 가슴판
-    add('Chest', -0.17, 0.17, 1.12, 1.44, 0.07, 0.1, c.gearDark, WEAVE);                                                       // 등판
-    add('Chest', -0.06, 0.06, 1.3, 1.36, 0.1, 0.106, c.accent, WEAVE, 1);                                                      // 등 표식
-    add('Chest', 0.0, 0.11, 1.2, 1.26, -0.26, -0.215, 0x2c3035, PLAIN);                                                        // 가슴에 건 투시경
-    add('Chest', -0.11, -0.08, 1.46, 1.49, -0.08, -0.05, 0, GLOW, 3);                                                          // 어깨 적외선 표시등
-    sym('LowerLegR', 'LowerLegL', 0.05, 0.18, 0.24, 0.48, -0.2, -0.172, c.gearDark, WEAVE);
+    add('Chest', -0.17, 0.17, 1.12, 1.44, -0.215, -0.165, c.gearDark, WEAVE);                               // 민 판 조끼 앞판
+    add('Chest', -0.17, 0.17, 1.12, 1.44, 0.055, 0.1, c.gearDark, WEAVE);                                   //   뒤판
+    add('Chest', -0.07, 0.07, 1.3, 1.36, 0.1, 0.106, c.accent, WEAVE, 1);                                   //   등 표식
+    for (const y of [1.17, 1.2, 1.23]) add('Chest', -0.16, 0.16, y, y + 0.012, -0.219, -0.215, 0x111214, PLAIN);   //   겉 끈 줄
+    add('Chest', -0.1, -0.045, 1.24, 1.37, -0.252, -0.215, 0x2c3035, PLAIN);                                // 왼쪽 가슴 위 외눈 투시경
+    add('Chest', -0.094, -0.051, 1.228, 1.24, -0.246, -0.221, 0x34505e, GLOSS);                             //   아래로 향한 대물렌즈
+    kneePadVoxels(S, c.gearDark);
+    sym('LowerLegR', 'LowerLegL', 0.05, 0.18, 0.24, 0.46, -0.185, -0.15, c.gearDark, WEAVE);                // 정강이 보호판
   },
   heavy(S, c, H) {
     const { add, sym } = S;
-    add('Chest', -0.21, 0.21, 1.42, 1.52, -0.16, 0.09, c.gearDark, METAL);                                                      // 세운 방탄 깃
-    add('Chest', -0.18, 0.18, 1.12, 1.44, -0.22, -0.18, c.gear, METAL);                                                         // 가슴판
-    add('Chest', -0.18, 0.18, 1.12, 1.44, 0.07, 0.11, c.gear, METAL);                                                           // 등판
-    add('Chest', -0.07, 0.07, 1.3, 1.37, 0.11, 0.116, c.accent, WEAVE, 1);
-    sym('UpperArmR', 'UpperArmL', 0.15, 0.31, 1.36, 1.5, -0.14, 0.03, c.gear, METAL);                                          // 어깨 장갑
-    sym('LowerLegR', 'LowerLegL', 0.05, 0.18, 0.24, 0.5, -0.2, -0.172, c.gear, METAL);                                          // 정강이 보호판
+    const shell = mixHex(c.gear, 0x000000, 0.3);                                                            // 무광 플라스틱 어깨 장갑(금속 반사로 밝게 뜨지 않게)
+    add('Chest', -0.21, 0.21, 1.42, 1.52, -0.16, 0.09, c.gear, WEAVE);                                      // 세운 방탄 깃
+    add('Chest', -0.18, 0.18, 1.12, 1.44, -0.225, -0.165, c.gear, WEAVE);                                   // 두꺼운 앞판
+    add('Chest', -0.125, 0.125, 1.36, 1.385, -0.231, -0.225, c.accent, WEAVE, 1);                           //   앞판 윗단 팀 색 띠
+    add('Chest', -0.18, 0.18, 1.12, 1.44, 0.055, 0.11, c.gear, WEAVE);                                      //   뒤판
+    add('Chest', -0.07, 0.07, 1.3, 1.37, 0.11, 0.116, c.accent, WEAVE, 1);                                  //   등 표식
+    sym('Chest', 'Chest', 0.18, 0.212, 1.12, 1.27, -0.15, 0.04, c.gear, WEAVE);                             //   옆판
+    add('Torso', -0.12, 0.12, 1.04, 1.12, -0.195, -0.16, c.gear, WEAVE);                                    // 배 덮개(허리띠 위)
+    sym('UpperArmR', 'UpperArmL', 0.15, 0.28, 1.36, 1.52, -0.14, 0.03, shell, PLAIN);                       // 둥근 어깨 장갑(완장은 그 아래로 보인다)
+    sym('UpperArmR', 'UpperArmL', 0.148, 0.284, 1.352, 1.372, -0.145, 0.035, c.accent, WEAVE, 1);           //   아래 가장자리 팀 색
+    kneePadVoxels(S, c.gearDark);
+    sym('LowerLegR', 'LowerLegL', 0.05, 0.18, 0.24, 0.46, -0.185, -0.15, c.gear, WEAVE);                    // 정강이 보호판
   },
   medic(S, c, H) {
     const { add } = S;
-    add('Chest', -0.14, 0.14, 1.06, 1.4, 0.07, 0.18, c.gear, WEAVE);                                                            // 구급 배낭
-    add('Chest', -0.142, 0.142, 1.3, 1.35, 0.068, 0.184, 0xe6e9eb, PLAIN);                                                     //   흰 띠
-    add('Chest', -0.142, 0.142, 1.07, 1.11, 0.068, 0.184, c.accent, WEAVE, 1);                                                 //   팀 색 띠
-    add('Chest', -0.07, 0.07, 1.18, 1.21, 0.18, 0.188, 0xe6e9eb, PLAIN);                                                       //   맥박선
+    add('Chest', -0.12, 0.12, 1.12, 1.22, -0.2, -0.165, c.gear, WEAVE);                                     // 세이지색 가슴 장비
+    for (const s of [1, -1]) add('Chest', s * 0.012, s * 0.105, 1.13, 1.21, -0.222, -0.2, c.gearDark, WEAVE);   //   겹 주머니 둘
+    strapVoxels(S, c.gearDark, 1.2, 0.065, 0.098);                                                          // 멜빵
+    add('Chest', -0.14, 0.14, 1.06, 1.4, 0.07, 0.18, c.gear, WEAVE);                                        // 구급 배낭
+    add('Chest', -0.142, 0.142, 1.3, 1.35, 0.068, 0.184, 0xe6e9eb, PLAIN);                                  //   흰 띠
+    add('Chest', -0.142, 0.142, 1.07, 1.11, 0.068, 0.184, c.accent, WEAVE, 1);                              //   팀 색 띠
+    add('Chest', -0.07, 0.07, 1.18, 1.21, 0.18, 0.188, 0xe6e9eb, PLAIN);                                    //   맥박선
     add('Chest', -0.03, 0.0, 1.21, 1.25, 0.18, 0.188, 0xe6e9eb, PLAIN);
-    add('UpperLegR', 0.18, 0.24, 0.66, 0.82, -0.1, 0.0, c.gearDark, WEAVE);                                                    // 허벅지 구급 주머니
+    add('UpperLegR', 0.18, 0.24, 0.66, 0.82, -0.1, 0.0, c.gearDark, WEAVE);                                 // 허벅지 구급 주머니
   },
   marksman(S, c, H) {
-    const { add } = S;
-    add('Chest', -0.25, 0.25, 1.24, 1.46, 0.07, 0.11, mixHex(c.gear, 0x8a8f6a, 0.35), WEAVE);                                   // 짧은 위장 망토
-    add('Chest', -0.252, 0.252, 1.24, 1.27, 0.068, 0.114, c.accent, WEAVE, 1);
-    add('Chest', 0.06, 0.15, 1.3, 1.38, -0.24, -0.195, 0x232628, PLAIN);                                                       // 거리 측정기
+    const { add, sym } = S;
+    const G1 = 0x4d572c, G2 = 0x363e23, G3 = 0x626c37;                                                      // 잎 뭉치 위장 숄의 녹갈색 셋
+    add('Chest', -0.2, 0.2, 1.42, 1.5, -0.16, 0.115, G1, WEAVE);                                            // 위장 숄: 목둘레와 어깨 윗판
+    add('Chest', -0.22, 0.22, 1.13, 1.44, 0.055, 0.115, G2, WEAVE);                                         //   등을 덮는 자락(꽁지머리는 그 뒤로 늘어진다)
+    add('Chest', -0.13, 0.03, 1.14, 1.22, 0.115, 0.126, G3, WEAVE);                                         //   잎 뭉치
+    add('Chest', -0.02, 0.17, 1.27, 1.36, 0.115, 0.126, G1, WEAVE);
+    sym('Chest', 'Chest', 0.065, 0.185, 1.3, 1.44, -0.202, -0.165, G1, WEAVE);                              //   앞으로 늘어진 자락(가운데는 트임)
+    sym('UpperArmR', 'UpperArmL', 0.17, 0.27, 1.4, 1.515, -0.135, 0.02, G2, WEAVE);                         //   어깨를 덮는 자락(완장은 그 바깥)
+    add('Chest', -0.222, 0.222, 1.1, 1.13, 0.053, 0.12, c.accent, WEAVE, 1);                                //   숄 아래 팀 색 띠
+    add('Chest', -0.11, 0.11, 1.15, 1.21, -0.21, -0.165, c.gear, WEAVE);                                    // 가슴 장비 띠
+    add('Chest', -0.105, -0.02, 1.16, 1.2, -0.218, -0.21, 0xb08d57, METAL);                                 //   왼쪽 탄 꽂이
+    add('Chest', 0.03, 0.1, 1.15, 1.225, -0.228, -0.21, c.gearDark, WEAVE);                                 //   오른쪽 주머니
   },
   pilot(S, c, H) {
     const { add, sym } = S;
-    sym('Chest', 'Chest', 0.05, 0.11, 1.4, 1.47, -0.2, -0.13, 0x2a2d31, PLAIN);                                                // 목에 건 헤드셋 귀덮개
-    add('Chest', -0.11, 0.11, 1.47, 1.5, -0.13, 0.08, 0x17191c, PLAIN);                                                         //   목 뒤 띠
-    add('Chest', -0.16, 0.16, 0.98, 1.4, 0.07, 0.2, c.gear, WEAVE);                                                             // 낙하산 팩
-    add('Chest', -0.162, 0.162, 1.0, 1.04, 0.068, 0.204, c.accent, WEAVE, 1);
-    add('Chest', 0.04, 0.1, 1.14, 1.18, 0.2, 0.21, 0xc0453a, PLAIN);                                                            //   당김 손잡이
-    add('UpperLegR', 0.07, 0.17, 0.7, 0.84, -0.17, -0.14, c.gearDark, WEAVE);                                                   // 무릎판
+    add('Chest', -0.2, 0.2, 1.43, 1.51, -0.17, 0.1, 0xd8ccb2, WEAVE);                                       // 크림색 털 깃
+    sym('Chest', 'Chest', 0.05, 0.115, 1.385, 1.455, -0.222, -0.16, 0x4a5040, PLAIN);                       // 목에 건 올리브 헤드셋 귀덮개
+    strapVoxels(S, c.gearDark, 1.15, 0.07, 0.102);                                                          // 낙하산 하네스 세로 끈
+    add('Chest', -0.1, 0.1, 1.318, 1.342, -0.208, -0.196, c.gearDark, WEAVE);                               //   가슴 끈
+    add('Chest', -0.02, 0.02, 1.312, 1.348, -0.214, -0.206, 0x8c9196, METAL);                               //   버클
+    add('Chest', -0.1, 0.1, 1.13, 1.35, 0.07, 0.13, c.gear, WEAVE);                                         // 작은 등 팩
+    add('Chest', -0.102, 0.102, 1.13, 1.175, 0.068, 0.132, c.accent, WEAVE, 1);                             //   팩의 팀 색 띠
+    add('UpperLegR', 0.06, 0.15, 0.78, 0.92, -0.176, -0.16, c.gearDark, WEAVE);                             // 오른 허벅지 무릎판
+    add('UpperLegR', 0.068, 0.142, 0.79, 0.91, -0.179, -0.176, 0xe8e8e2, PLAIN);                            //   종이
   },
   specter(S, c, H) {
     const { add } = S;
-    add('Chest', -0.2, 0.2, 1.44, 1.52, -0.15, 0.09, c.gear, WEAVE);                                                            // 세운 재킷 깃
-    add('Hips', -0.17, -0.01, 0.56, 0.98, 0.06, 0.09, c.gear, WEAVE);                                                           // 갈라진 재킷 자락
-    add('Hips', 0.01, 0.17, 0.6, 0.98, 0.06, 0.09, c.gear, WEAVE);
-    add('Hips', -0.172, 0.172, 0.95, 0.98, 0.058, 0.094, c.accent, WEAVE, 1);
+    const CAPE = 0x383c3e;
+    add('Chest', -0.2, 0.2, 1.44, 1.52, -0.15, 0.09, c.gear, WEAVE);                                        // 세운 깃
+    add('Chest', -0.125, 0.125, 1.18, 1.41, -0.214, -0.178, c.gearDark, WEAVE);                             // 가슴 위쪽 짧은 판 조끼
+    for (const y of [1.3, 1.33, 1.36]) add('Chest', -0.115, 0.115, y, y + 0.01, -0.218, -0.214, 0x101215, PLAIN);   //   겉 끈 줄
+    add('Torso', -0.1, 0.1, 1.04, 1.13, -0.19, -0.16, c.gearDark, WEAVE);                                   // 배 판
+    // 왼 어깨(-X)에 걸쳐 등과 왼쪽 옆으로 늘어진 어두운 망토
+    add('UpperArmL', -0.27, -0.16, 1.42, 1.515, -0.15, 0.1, CAPE, WEAVE);                                   // 왼 어깨 덮개(완장은 그 바깥)
+    add('Chest', -0.215, 0.06, 1.12, 1.47, 0.07, 0.1, CAPE, WEAVE);                                         // 등 자락
+    add('Chest', -0.215, -0.2, 1.12, 1.47, -0.14, 0.1, CAPE, WEAVE);                                        // 왼쪽 옆 자락
+    add('Hips', -0.215, 0.06, 0.8, 1.12, 0.06, 0.09, CAPE, WEAVE);                                          // 엉덩이 아래까지 늘어진 아랫자락
+    add('Hips', -0.217, 0.062, 0.8, 0.84, 0.058, 0.092, c.accent, WEAVE, 1);                                //   아래 끝 팀 색 테
+    add('Chest', -0.16, -0.04, 1.24, 1.34, 0.1, 0.106, c.accent, WEAVE, 1);                                 //   망토 등 표식
   },
   mech(S, c, H) {
     const { add, sym } = S;
-    add('Chest', -0.17, 0.17, 1.14, 1.44, -0.215, -0.18, c.gearDark, METAL);                                                   // 가슴 장갑판
-    add('Chest', -0.15, 0.15, 1.1, 1.42, 0.07, 0.19, c.gear, METAL);                                                            // 등 동력 팩
-    add('Chest', -0.152, 0.152, 1.12, 1.16, 0.068, 0.194, c.accent, WEAVE, 1);
-    add('Chest', 0.06, 0.1, 1.33, 1.36, 0.19, 0.196, 0, GLOW, 3);                                                               //   작은 상태등
-    add('Chest', -0.2, 0.2, 1.43, 1.47, -0.15, 0.08, c.gearDark, METAL);                                                        // 목 아래 고리
-    sym('UpperArmR', 'UpperArmL', 0.13, 0.22, 1.33, 1.47, -0.11, 0.0, c.gearDark, METAL);                                      // 어깨 축
-    sym('LowerArmR', 'LowerArmL', 0.3, 0.35, 1.34, 1.44, -0.1, -0.0, c.gearDark, METAL);                                       // 팔꿈치 축
-    sym('LowerLegR', 'LowerLegL', 0.04, 0.19, 0.47, 0.56, -0.16, 0.03, c.gearDark, METAL);                                     // 무릎 축
-    sym('UpperLegR', 'UpperLegL', 0.19, 0.21, 0.56, 0.9, -0.08, -0.02, c.gearDark, METAL);                                     // 허벅지 지지대
+    const FRAME = mixHex(c.gear, 0xffffff, 0.25), DK = mixHex(c.gear, 0x000000, 0.55);                      // 은색 외골격 틀과 어두운 구동기
+    add('Chest', -0.17, 0.17, 1.14, 1.44, -0.215, -0.165, c.gearDark, METAL);                               // 어두운 가슴 장갑판
+    add('Torso', -0.1, 0.1, 1.06, 1.14, -0.19, -0.16, c.gearDark, METAL);                                   //   배 판
+    add('Chest', -0.11, 0.11, 1.32, 1.345, -0.221, -0.215, c.accent, WEAVE, 1);                             //   가슴 팀 색 띠
+    add('Chest', -0.08, 0.08, 1.15, 1.39, 0.084, 0.154, 0x2b2f33, PLAIN);                                   // 등의 작은 동력 팩(무광 검회색)
+    add('Chest', -0.083, 0.083, 1.15, 1.195, 0.082, 0.157, c.accent, WEAVE, 1);                             //   아래·윗단 팀 색 띠
+    add('Chest', -0.083, 0.083, 1.355, 1.39, 0.082, 0.157, c.accent, WEAVE, 1);
+    add('Chest', -0.015, 0.015, 1.195, 1.355, 0.154, 0.16, c.accent, WEAVE, 1);                             //   팩 겉의 I자 돋을새김(팀 색)
+    add('Chest', -0.045, 0.045, 1.321, 1.345, 0.154, 0.16, c.accent, WEAVE, 1);
+    add('Chest', -0.045, 0.045, 1.205, 1.229, 0.154, 0.16, c.accent, WEAVE, 1);
+    add('Chest', 0.05, 0.07, 1.362, 1.382, 0.157, 0.163, 0, GLOW, 3);                                       //   상태등(작은 팀 색)
+    sym('Chest', 'Chest', 0.05, 0.15, 1.39, 1.475, 0.07, 0.11, FRAME, METAL);                               // 팩에서 어깨로 넘어가는 틀
+    add('Torso', -0.02, 0.02, 0.95, 1.15, 0.05, 0.09, FRAME, METAL);                                        // 척추 틀
+    add('Chest', -0.2, 0.2, 1.43, 1.47, -0.15, 0.08, c.gearDark, METAL);                                    // 목 아래 고리
+    sym('UpperArmR', 'UpperArmL', 0.13, 0.22, 1.33, 1.47, -0.11, 0.0, c.gearDark, METAL);                  // 어깨 축
+    sym('UpperArmR', 'UpperArmL', 0.22, 0.42, 1.498, 1.512, -0.075, -0.035, FRAME, METAL);                  //   위팔 지지대
+    sym('LowerArmR', 'LowerArmL', 0.3, 0.35, 1.34, 1.44, -0.1, -0.0, c.gearDark, METAL);                    // 팔꿈치 축
+    sym('LowerArmR', 'LowerArmL', 0.47, 0.65, 1.491, 1.503, -0.085, -0.05, FRAME, METAL);                   //   아래팔 지지대
+    sym('UpperLegR', 'UpperLegL', 0.2, 0.226, 0.87, 0.95, -0.1, -0.01, DK, METAL);                         // 엉덩이 구동기
+    sym('UpperLegR', 'UpperLegL', 0.226, 0.232, 0.885, 0.935, -0.08, -0.03, c.accent, WEAVE, 1);            //   바깥 팀 색 덮개
+    sym('UpperLegR', 'UpperLegL', 0.204, 0.22, 0.56, 0.87, -0.075, -0.03, FRAME, METAL);                    // 허벅지 지지대
+    sym('LowerLegR', 'LowerLegL', 0.03, 0.205, 0.47, 0.56, -0.16, 0.03, c.gearDark, METAL);                 // 무릎 축
+    sym('LowerLegR', 'LowerLegL', 0.205, 0.211, 0.49, 0.54, -0.1, -0.04, c.accent, WEAVE, 1);               //   바깥 팀 색 덮개
+    sym('LowerLegR', 'LowerLegL', 0.198, 0.214, 0.2, 0.47, -0.085, -0.05, FRAME, METAL);                    // 정강이 지지대
   },
   nova(S, c, H) {
-    const { add } = S;
-    add('Head', H.x1 + 0.025, H.x1 + 0.04, H.cy - 0.03, H.cy + 0.03, H.z0 + 0.15, H.z0 + 0.21, c.gear, METAL);                // 오른쪽 귀 통신 모듈
-    add('Chest', -0.2, 0.2, 1.44, 1.51, -0.15, 0.09, c.gear, METAL);                                                            // 높은 깃
-    add('Chest', -0.17, 0.17, 1.16, 1.42, -0.21, -0.18, c.gear, METAL);                                                         // 얇은 판 조끼
-    add('Chest', -0.1, 0.1, 1.2, 1.22, -0.215, -0.21, c.accent, WEAVE, 1);
-    add('Chest', -0.09, 0.09, 1.14, 1.38, 0.07, 0.12, c.gear, METAL);                                                           // 등 팩
-    add('Chest', -0.092, 0.092, 1.14, 1.17, 0.068, 0.124, c.accent, WEAVE, 1);
-    add('Chest', 0.04, 0.07, 1.32, 1.34, 0.12, 0.125, 0, GLOW, 3);                                                              //   작은 표시등
-    add('Hips', -0.2, -0.08, 0.6, 1.0, -0.17, 0.07, mixHex(c.gear, 0xffffff, 0.25), WEAVE);                                     // 왼쪽 허리 자락
+    const { add, sym } = S;
+    const W = c.gear, ey = H.cy + 0.005, z0 = H.z0 - 0.016, z1 = H.z0 - 0.01;
+    // 왼 눈(-X)의 HUD 외알 안경: 눈을 가리지 않는 네모 테, 테 위 HUD 조각, 관자놀이 쪽 본체로 가는 다리
+    add('Head', -0.093, -0.027, ey + 0.025, ey + 0.032, z0, z1, W, METAL);
+    add('Head', -0.093, -0.027, ey - 0.027, ey - 0.02, z0, z1, W, METAL);
+    add('Head', -0.093, -0.085, ey - 0.02, ey + 0.025, z0, z1, W, METAL);
+    add('Head', -0.035, -0.027, ey - 0.02, ey + 0.025, z0, z1, W, METAL);
+    add('Head', -0.075, -0.05, ey + 0.032, ey + 0.038, z0, z1, 0x6fb8d0, GLOSS);                            //   HUD 조각
+    add('Head', H.x0 - 0.033, -0.093, ey + 0.012, ey + 0.02, z0, z1, W, METAL);                             //   다리
+    add('Head', H.x0 - 0.033, H.x0 - 0.025, ey - 0.005, ey + 0.035, z0, H.z0 + 0.06, W, METAL);             //   관자놀이 본체
+    add('Chest', -0.2, 0.2, 1.44, 1.51, -0.15, 0.09, W, METAL);                                             // 높은 깃
+    add('Chest', -0.15, 0.15, 1.16, 1.4, -0.21, -0.165, W, METAL);                                          // 몸에 맞는 흰 가슴판
+    add('Chest', -0.1, 0.1, 1.2, 1.4, 0.055, 0.1, W, METAL);                                                //   등판
+    add('Chest', -0.102, 0.102, 1.155, 1.205, 0.053, 0.104, c.accent, WEAVE, 1);                            //   등판 아래 팀 색 띠
+    add('Hips', -0.178, 0.178, 0.885, 0.93, -0.18, 0.068, W, METAL);                                        // 흰 허리띠
+    add('UpperLegR', 0.19, 0.24, 0.75, 0.88, -0.1, -0.02, W, METAL);                                        // 오른 허벅지 권총집
+    sym('UpperArmR', 'UpperArmL', 0.15, 0.26, 1.395, 1.52, -0.13, 0.017, W, METAL);                         // 둥근 어깨 덮개
+    sym('UpperArmR', 'UpperArmL', 0.152, 0.262, 1.383, 1.397, -0.132, 0.019, c.accent, WEAVE, 1);           //   덮개 아래 팀 색 테
+    sym('LowerArmR', 'LowerArmL', 0.47, 0.6, 1.372, 1.495, -0.128, -0.005, W, METAL);                       // 팔 보호대
+    sym('LowerArmR', 'LowerArmL', 0.455, 0.47, 1.37, 1.497, -0.13, -0.003, c.accent, WEAVE, 1);             //   보호대 팔꿈치 쪽 팀 색 테
+    sym('LowerLegR', 'LowerLegL', 0.05, 0.18, 0.24, 0.48, -0.185, -0.145, W, METAL);                        // 정강이 보호대
   },
   baekho(S, c, H) {
     const { add, sym } = S;
@@ -380,12 +488,21 @@ const KITS = {
     sym('UpperArmR', 'UpperArmL', 0.16, 0.31, 1.34, 1.38, -0.15, 0.05, 0x8c6a3f, METAL);
   },
   gust(S, c, H) {
-    const { add } = S;
-    add('Chest', -0.2, 0.2, 1.44, 1.5, -0.15, 0.08, 0x474c52, WEAVE);                                                           // 목 스카프
-    add('Chest', -0.202, 0.202, 1.46, 1.48, -0.152, 0.082, c.accent, WEAVE, 1);                                                 //   팀 색 줄
-    add('Chest', 0.04, 0.2, 1.3, 1.46, 0.085, 0.1, 0x474c52, WEAVE);                                                            //   나부끼는 끝
-    add('Chest', -0.15, 0.15, 1.12, 1.24, -0.205, -0.18, c.gear, WEAVE);                                                        // 가벼운 조끼(낮게)
-    add('UpperLegR', 0.18, 0.24, 0.68, 0.84, -0.08, 0.02, c.gearDark, WEAVE);                                                  // 허벅지 권총집
+    const { add, sym } = S;
+    const SCARF = 0xc9c6bf, by = H.y1 - 0.06;
+    // 팀 색 머리띠(머리카락 위로 한 바퀴)와 이마에 올린 고글
+    add('Head', H.x0 - 0.022, H.x1 + 0.022, by, by + 0.024, H.z0 - 0.028, H.z0 - 0.018, c.accent, WEAVE, 1);
+    sym('Head', 'Head', H.x1 + 0.012, H.x1 + 0.022, by, by + 0.024, H.z0 - 0.028, H.z1 + 0.022, c.accent, WEAVE, 1);
+    add('Head', H.x0 - 0.022, H.x1 + 0.022, by, by + 0.024, H.z1 + 0.012, H.z1 + 0.022, c.accent, WEAVE, 1);
+    sym('Head', 'Head', 0.02, 0.1, by + 0.018, by + 0.062, H.z0 - 0.046, H.z0 - 0.02, 0x2a2d31, PLAIN);     //   고글 테
+    sym('Head', 'Head', 0.03, 0.09, by + 0.026, by + 0.054, H.z0 - 0.05, H.z0 - 0.046, 0x5d8fa8, GLOSS);    //   고글 알
+    add('Chest', -0.2, 0.2, 1.44, 1.5, -0.15, 0.08, SCARF, WEAVE);                                          // 목에 감은 연회색 스카프
+    add('Chest', -0.17, -0.06, 1.2, 1.46, 0.08, 0.095, SCARF, WEAVE);                                       //   왼쪽 등으로 날리는 두 자락
+    add('Chest', -0.23, -0.15, 1.28, 1.46, 0.095, 0.11, SCARF, WEAVE);
+    add('Chest', -0.12, 0.12, 1.12, 1.23, -0.205, -0.165, c.gear, WEAVE);                                   // 가벼운 가슴 장비
+    for (const x of [-0.065, 0, 0.065]) add('Chest', x - 0.025, x + 0.025, 1.13, 1.205, -0.218, -0.205, c.gearDark, WEAVE);   //   탄창 주머니 셋
+    strapVoxels(S, c.gearDark, 1.22, 0.065, 0.097);                                                         // H자 멜빵
+    add('UpperLegR', 0.18, 0.24, 0.745, 0.88, -0.08, 0.02, c.gearDark, WEAVE);                              // 오른 허벅지 권총집
   },
   vector(S, c, H) {
     const { add } = S;
@@ -420,7 +537,7 @@ function colorsOf(look) {
   const gear = C('gear');
   return {
     uniform: C('uniform'), accent: C('accent'), gear, gearDark: mixHex(gear, 0x000000, 0.35),
-    skin: C('skin'), glove: C('glove'), boot: hexOf(FIXED_COLORS.boot),
+    skin: C('skin'), glove: C('glove'), boot: C('boot'),
     hair: hexOf(HAIR_COLORS[look.hairColor] || HAIR_COLORS.brown),
     suitFx: look.suit === 'metal' ? METAL : look.suit === 'sleek' ? PLAIN : CLOTH
   };
@@ -451,7 +568,7 @@ const FACES = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
 /**
  * 상자 목록 → 정점 배열. boneIndex = Map(뼈 이름 → 뼈 번호) 또는 { 이름: 번호 }.
  * 돌려줌: position·normal·color(선형, owner 팀)·fx·tm(Float32Array), skinIndex(Uint8Array, 4칸)·skinWeight(Float32Array, 4칸),
- *         index(Uint16Array), boxes(상자 수), triangles, list(상자 목록)
+ *         index(Uint16Array), boxes(상자 수), triangles, list(상자 목록), uniforms({ owner, charterer } 팀별 전투복 색, 선형)
  */
 export function voxelArrays(id, joints, boneIndex) {
   const list = voxelBoxes(id, joints);
@@ -489,11 +606,17 @@ export function voxelArrays(id, joints, boneIndex) {
       index[k++] = o; index[k++] = o + 2; index[k++] = o + 3;
     }
   }
+  // 전투복 칸의 팀별 색: 대원별 전투복 색에 팀 전투복 색을 섞은 색(operator-look.js colorOf, operator-model.js geometryOf와 같다)
+  const look = lookOf(id);
+  const uniforms = { owner: linearOf(colorOf(look, 'owner', 'uniform')), charterer: linearOf(colorOf(look, 'charterer', 'uniform')) };
   // 기본 색은 블루 팀(표시등처럼 모양 표에 색이 없는 칸도 여기서 채운다)
-  return { position, normal, color: voxelTeamColors({ color, tm }, 'owner'), fx, tm, skinIndex, skinWeight, index, boxes: list.length, triangles: ni / 3, list };
+  return { position, normal, color: voxelTeamColors({ color, tm, uniforms }, 'owner'), fx, tm, skinIndex, skinWeight, index, boxes: list.length, triangles: ni / 3, list, uniforms };
 }
 
-/** 그 팀의 색으로 칠한 color 배열. 팀 칸이 0인 정점은 그대로 둔다. 'neutral'은 기준 사진용 중립 색 */
+/**
+ * 그 팀의 색으로 칠한 color 배열. 팀 칸이 0인 정점은 그대로 둔다. 'neutral'은 기준 사진용 중립 색.
+ * arrays.uniforms(voxelArrays가 준다)가 있으면 전투복 칸은 그 대원의 팀별 전투복 색, 없으면 팀 전투복 색이다
+ */
 export function voxelTeamColors(arrays, team) {
   const out = new Float32Array(arrays.color);
   let slots;
@@ -502,7 +625,9 @@ export function voxelTeamColors(arrays, team) {
     const T = teamLookOf(team);
     const accent = linearOf(T.accent);
     // 표시등: 강조색을 흰색 쪽으로 55% 밝힌 색(선형 공간, operator-model.js geometryOf와 같다)
-    slots = { 1: accent, 2: linearOf(T.uniform), 3: accent.map((x) => x + (1 - x) * 0.55) };
+    // 모르는 팀은 teamLookOf처럼 블루 팀 색
+    const uniform = arrays.uniforms ? arrays.uniforms[team] || arrays.uniforms.owner : linearOf(T.uniform);
+    slots = { 1: accent, 2: uniform, 3: accent.map((x) => x + (1 - x) * 0.55) };
   }
   const tm = arrays.tm;
   for (let i = 0; i < tm.length; i++) {

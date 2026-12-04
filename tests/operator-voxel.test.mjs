@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HITBOX } from '../js/core/consts.js';
-import { OPERATOR_IDS, TEAM_LOOK } from '../js/engine/operator-look.js';
+import { OPERATOR_IDS, TEAM_LOOK, colorOf, lookOf } from '../js/engine/operator-look.js';
 import { voxelArrays, voxelBoxes, voxelTeamColors, linearOf, VOXEL_FX, VOXEL_HEAD, VOXEL_TRIANGLE_BUDGET, VOXEL_NEUTRAL } from '../js/engine/operator-voxel-boxes.js';
 
 const src = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -168,7 +168,8 @@ test('팀 색 칸: 모든 대원에 팀 표식과 전투복이 있고, 팀을 �
     const tms = new Set(a.tm);
     assert.ok(tms.has(1) && tms.has(2), id);
     const blue = voxelTeamColors(a, 'owner'), red = voxelTeamColors(a, 'charterer'), neutral = voxelTeamColors(a, 'neutral');
-    const accentR = linearOf(TEAM_LOOK.charterer.accent), uniformR = linearOf(TEAM_LOOK.charterer.uniform), mark = linearOf(VOXEL_NEUTRAL[1]);
+    // 전투복 칸은 그 대원의 전투복 색에 레드 팀 전투복 색을 섞은 색(operator-look.js colorOf)
+    const accentR = linearOf(TEAM_LOOK.charterer.accent), uniformR = linearOf(colorOf(lookOf(id), 'charterer', 'uniform')), mark = linearOf(VOXEL_NEUTRAL[1]);
     for (let i = 0; i < a.tm.length; i++) {
       const same = [0, 1, 2].every((d) => blue[i * 3 + d] === red[i * 3 + d]);
       if (a.tm[i] === 0) assert.ok(same, `${id}: 고정 색 정점 ${i}`);

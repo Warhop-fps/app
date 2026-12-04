@@ -91,6 +91,17 @@ export function box(w, h, d, x, y, z, hex, bevel) {
   return colored(g, hex);
 }
 
+/**
+ * 높이를 hs칸(기본 5 cm마다)으로 나눈 상자(모서리는 깎지 않는다). 조끼 판·배낭처럼 큰 판에 쓴다.
+ * 장비를 실제 몸에 맞춰 옮길 때(engine/operator-fit.js) 높이마다 앞뒤로 다르게 밀리는데, 나눈 판은 그 굴곡을 따라 휘어
+ * 판 위의 띠·주머니가 판 속으로 묻히거나 떠 보이지 않는다
+ */
+export function slab(w, h, d, x, y, z, hex, hs = Math.max(1, Math.round(h / 0.05))) {
+  const g = new THREE.BoxGeometry(w, h, d, 1, hs, 1);
+  g.translate(x, y, z);
+  return colored(g, hex);
+}
+
 /** 정점색 지오메트리 여러 개 → 색인 지오메트리 하나(원본은 버린다). 색·표면 종류(fx)가 없는 것은 0으로 채운다 */
 export function merge(geos) {
   let vc = 0, ic = 0;
@@ -249,6 +260,23 @@ export function sheet(w, h, cols, rows, fn, hex) {
   const back = g.clone();
   flipped(back);
   return colored(merge([colored(g, 0), colored(back, 0)]), hex);
+}
+
+/**
+ * 얼룩 칠(위장 천·잎 뭉치): 정점마다 그 자리로 정한 의사 난수로 hexes의 이웃한 두 색 사이를 고른다. 표면 종류(fx)는 그대로 둔다.
+ * 같은 자리는 같은 색이라 양면 판의 앞뒤가 같은 얼룩이 된다.
+ */
+export function mottled(geo, hexes) {
+  const cs = hexes.map((h) => new THREE.Color(h && h.c !== undefined ? h.c : h)), t = new THREE.Color();
+  const p = geo.attributes.position, col = geo.attributes.color;
+  for (let i = 0; i < p.count; i++) {
+    const v = Math.sin(Math.round(p.getX(i) * 1000) * 12.9898 + Math.round(p.getY(i) * 1000) * 78.233 + Math.round(p.getZ(i) * 1000) * 37.719) * 43758.5453;
+    const r = (v - Math.floor(v)) * (cs.length - 1), k = Math.min(cs.length - 2, Math.floor(r));
+    t.copy(cs[k]).lerp(cs[k + 1], r - k);
+    col.setXYZ(i, t.r, t.g, t.b);
+  }
+  col.needsUpdate = true;
+  return geo;
 }
 
 /** X축(T자 팔)을 감싸는 얇은 띠. 단면은 타원(ry 위아래, rz 앞뒤). t0·tl로 일부만 두르면 휜 판이 된다(t0 = 3π/2 근처가 T자 위 = 팔을 내리면 바깥) */
