@@ -2798,15 +2798,21 @@ describe('최종 보스 사신', () => {
   ]) {
     test(`해골 유도탄: ${difficulty} 체력 ${frac * 100}%면 ${want}개, 체력 50(쏘면 부서짐), 닿으면 피해 70`, () => {
       const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 20], 'skulls', frac, difficulty);
+      if (difficulty === 'hard') d.internals.S.stage = 200;
       pos.p1 = [0, 0, 0]; pos.p2 = [4, 0, 0];
       const skulls = () => [...d.internals.zombies.values()].filter((z) => z.t && z.t.id === 'skull');
       for (let i = 0; i < Math.ceil(3000 / STEP) && !skulls().length; i++) step(d);
       const list = skulls();
       assert.equal(list.length, want);
       assert.ok(list.every((z) => z.maxHp === 50), '스테이지와 상관없이 체력 50');
+      assert.ok(list.every((z) => z.plate === (difficulty === 'hard' ? 25 : 0)), '보스가 소환한 해골도 하드에서 갑옷을 입는다');
       assert.deepEqual([...new Set(list.map((z) => z.prey))].sort(), ['p1', 'p2'], '사람마다 나눠 노린다');
       // 쏘면 부서진다
       d.claimHit({ attackerId: 'p1', victimId: 'z' + list[0].id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 1 });
+      if (difficulty === 'hard') {
+        assert.deepEqual([list[0].plate, list[0].hp], [0, 50], '첫 타격은 갑옷만 부순다');
+        d.claimHit({ attackerId: 'p1', victimId: 'z' + list[0].id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 2 });
+      }
       assert.equal(list[0].state, 'dead');
       // 쏘지 않은 해골의 표적은 맞으면 70 피해를 받는다.
       const target = P(list[1].prey);
@@ -3142,7 +3148,16 @@ describe('난이도(이지·노말·하드)', () => {
     assert.ok(early > 0 && early < 0.015, `1스테이지(0.5%): ${early}`);
     assert.ok(near(mid, 0.25, 0.03), `50스테이지(25%): ${mid}`);
     assert.ok(near(late, 0.5, 0.04), `100스테이지(50%): ${late}`);
-    assert.equal(rate(200), 1, '200스테이지부터 일반 좀비는 모두 갑옷을 입는다');
+    assert.equal(rate(200), 1, '200스테이지부터 비보스 좀비는 모두 갑옷을 입는다');
+  });
+  test('하드 갑옷: 자폭 새를 포함한 모든 비보스 종류에 적용되고 보스는 제외된다', () => {
+    const { d } = makeFlat({ startStage: 200, rules: { difficulty: 'hard' } });
+    const { spawn } = d.internals;
+    for (const type of ZOMBIE_IDS) {
+      const z = spawn({ type }, [400, 0, 0]);
+      assert.equal(z.plate, Math.round(z.maxHp * 0.5), type);
+    }
+    assert.equal(spawn({ boss: 'butcher' }, [400, 0, 0]).plate, 0);
   });
   test('하드 갑옷: 체력보다 먼저 깎이고(깨지는 한 방의 넘친 피해는 버린다), 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
     const { d, pos } = makeFlat({ startStage: 50, rules: { difficulty: 'hard' } });

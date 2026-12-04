@@ -681,9 +681,8 @@ export function createHorde(o = {}) {
       summoned: !!extra.summoned, deadAt: 0, killer: null, exploded: false, airFrom: null,
       plate: 0, plateMax: 0                                      // 갑옷(하드): 체력보다 먼저 깎이는 보호막과 그 최대
     };
-    // 하드: 스테이지에 비례해 갑옷을 입고 나온다(새·해골·소환·보스 제외). 노말·이지는 난수를 쓰지 않는다.
-    if (DIF.armorChancePerStage > 0 && !boss && !t.scheduled && !extra.summoned && !extra.noArmor &&
-        rng() < Math.min(1, stage * DIF.armorChancePerStage)) {
+    // 하드: 보스 외에는 소환된 적도 스테이지에 비례해 갑옷을 입는다. 방장 이전 때는 새로 뽑지 않는다.
+    if (DIF.armorChancePerStage > 0 && !boss && !extra.noArmor && rng() < Math.min(1, stage * DIF.armorChancePerStage)) {
       Z.plate = Z.plateMax = Math.round(maxHp * DIF.armorFrac);
     }
     zombies.set(id, Z);

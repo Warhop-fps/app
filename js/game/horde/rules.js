@@ -101,7 +101,7 @@ export const HORDE = Object.freeze({
  * 좀비 물량 막기 난이도(요청 2026-12-03). normal이 예전 그대로다.
  * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
  * birdDmg = 공중 자폭 새 피해 배율, birdEvery = 새가 이 간격의 배수 스테이지마다 나온다(수는 max(1, 스테이지/10)). 0이면 기본 규칙(HORDE.birdFrom·birdEvery),
- * armorChancePerStage = 스테이지마다 늘어나는 일반 좀비의 갑옷 등장 확률(최대 100%). armorFrac = 갑옷 체력 / 최대 체력.
+ * armorChancePerStage = 스테이지마다 늘어나는 비보스 좀비의 갑옷 등장 확률(최대 100%). armorFrac = 갑옷 체력 / 최대 체력.
  * noAir = 공중 적이 나오지 않는다(자폭 새·비행 좀비·하늘을 나는 보스), noFinal = 최종 보스 사신이 나오지 않는다(그 스테이지는 보통 스테이지가 된다).
  * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
  * autoRevive = 스테이지가 넘어갈 때 쓰러진 사람의 자동 부활(요청 2026-12-03): 'always' 늘(이지), 'stage' HORDE.noAutoReviveStage 전까지(노말), 'never' 늘 안 함(하드)
