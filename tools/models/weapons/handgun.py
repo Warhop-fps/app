@@ -1,8 +1,9 @@
 # Date: 06NOV2026
 # Author: Minkyu Jung
-# Purpose: 권총 계열 생성기(pt_std 자동 권총, pt_magnum 회전식). 콘셉트 그림의 윤곽·비율·색을 따르되 권리 규칙에 따라 슬라이드 홈(넓은 곧은 홈 + 옆 창)과
+# Purpose: 권총 계열 생성기(pt_std 자동 권총, pt_magnum 회전식, pt_inf 무한의 매그넘). 콘셉트 그림의 윤곽·비율·색을 따르되 권리 규칙에 따라 슬라이드 홈(넓은 곧은 홈 + 옆 창)과
 #          손잡이 모양은 고유하게 바꿨다. 손·슬라이드·약실 뭉치·공이치기 자리는 js/weapons/viewmodel.js의 buildPtStd·buildPtMagnum과 같다.
-#          움직이는 부품: pt_std = slide, mag / pt_magnum = cylinder(z축 회전), hammer(x축 회전).
+#          움직이는 부품: pt_std = slide, mag / pt_magnum·pt_inf = cylinder(z축 회전), hammer(x축 회전).
+#          pt_inf(좀비 전설 증강 전용)는 pt_magnum과 같은 모양에 금빛 뼈대·검은 손잡이·금빛 탄 밑동이다.
 
 import math
 
@@ -63,8 +64,9 @@ def _auto(out):
     kit.bake_and_export('pt_std', out, size=1024, parts=('slide', 'mag'))
 
 
-def _revolver(out):
-    FRM, CYL, GR, ST, BRS = finish('olive'), finish('blued'), finish('grip'), finish('steel'), finish('brass')
+def _revolver(out, wid='pt_magnum'):
+    inf = wid == 'pt_inf'
+    FRM, CYL, GR, ST, BRS = finish('gold' if inf else 'olive'), finish('blued'), finish('lacquer' if inf else 'grip'), finish('steel'), finish('gold' if inf else 'brass')
     TRI = plain('tritium', (0.45, 1.0, 0.30), emit=4.0)
     BY = 0.018
     # ── 총열 덮개(위아래 레일이 달린 각진 통)와 총구 ──
@@ -107,9 +109,12 @@ def _revolver(out):
             holes=[[(-0.0235, -0.017), (0.0115, -0.017), (0.0132, -0.03), (0.007, -0.0422), (-0.009, -0.0465), (-0.022, -0.039)]])
     profile('trigger', [(-0.009, -0.016), (-0.002, -0.016), (-0.003, -0.026), (-0.006, -0.034), (-0.0105, -0.038), (-0.013, -0.036), (-0.0095, -0.03)], 0.0048, ST, bev=0.0006, seg=1)
     empty('muzzle', (0, BY, -0.258))
-    kit.bake_and_export('pt_magnum', out, size=1024, parts=('cylinder', 'hammer'))
+    kit.bake_and_export(wid, out, size=1024, parts=('cylinder', 'hammer'))
 
 
 def build(wid, out):
     kit.reset()
-    (_auto if wid == 'pt_std' else _revolver)(out)
+    if wid == 'pt_std':
+        _auto(out)
+    else:
+        _revolver(out, wid)
