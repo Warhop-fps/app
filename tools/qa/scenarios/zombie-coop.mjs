@@ -305,7 +305,8 @@ export default {
         () => t.check(true, `손님이 [확인]으로 고른 카드(${guestCard})가 방장 시뮬레이션에 들어간다`),
         (err) => t.check(false, '손님이 고른 카드가 방장 시뮬레이션에 들어간다', err.message));
       const inv = await host.eval(`({ left: ${PL(gid)}.invulnUntil - ${DIRECTOR}.internals.S.clock, hp: ${PL(gid)}.hp })`);
-      t.check(inv.left > HORDE.pickInvulnMs - 1200 && inv.left <= HORDE.pickInvulnMs, `손님은 고른 직후 ${HORDE.pickInvulnMs / 1000}초 무적(방장)`, inv);
+      // 방장 시계(S.clock)는 틱마다 더한 실수라 끝 자리가 조금 넘칠 수 있다(2000.0000000000018): 1 ms 여유
+      t.check(inv.left > HORDE.pickInvulnMs - 1200 && inv.left <= HORDE.pickInvulnMs + 1, `손님은 고른 직후 ${HORDE.pickInvulnMs / 1000}초 무적(방장)`, inv);
       await host.waitFor(`(${DIRECTOR}.internals.zombies.get(${pz}) || {}).target === ${JSON.stringify(gid)}`, 3000, { label: '좀비가 손님을 다시 노림' }).then(
         () => t.check(true, '다 고른 손님을 좀비가 다시 노린다'), (err) => t.check(false, '다 고른 손님을 좀비가 다시 노린다', err.message));
       await guest.waitFor(`/무적/.test(__qa.text('.sk-hz-warn') || '')`, 3000, { label: '손님 무적 표시' }).then(
@@ -352,6 +353,23 @@ export default {
       t.check(md.id === gid && md.name === '손님' && Math.hypot(md.pos[0] - down.pos[0], md.pos[2] - down.pos[2]) < 0.05 && !md.by && md.progress === 0, '방장 화면: 쓰러진 자리에 손님 표식(아직 살리는 사람 없음)', mark.downs);
       t.check(mark.stats.downs === 1, '쓰러진 동료 표시 하나', mark.stats);
       t.check(mark.team.some((x) => /💀 손님/.test(x) && /곁에서 3초 눌러 살리기/.test(x)), '방장 HUD 동료 줄: 💀 손님 · 곁에서 3초 눌러 살리기', mark.team);
+      // 쓰러진 손님: E로 관전하기(동료 시점, 내 몸은 멈춘다) → 다시 E로 관전 취소(내 눈으로 기어 다니기)
+      await guest.bringToFront();
+      t.page = guest;
+      await lockPointer(guest);
+      await guest.waitFor(`/관전하기/.test(__qa.text('.sk-hint') || '')`, 4000, { label: '관전하기 안내' }).then(
+        () => t.check(true, '쓰러진 손님 안내: E 관전하기'), async (err) => t.check(false, '쓰러진 손님 안내: E 관전하기', { err: err.message, hint: await guest.eval(`__qa.text('.sk-hint')`) }));
+      await guest.press('KeyE');
+      await guest.waitFor(`__qa.world.crawlSpectating && /방장/.test(__qa.text('.sk-spec') || '')`, 4000, { label: '관전 중' }).then(
+        () => t.check(true, 'E를 누르면 방장 시점으로 관전(관전 이름 줄에 방장)'), async (err) => t.check(false, 'E를 누르면 방장 시점으로 관전', { err: err.message, spec: await guest.eval(`__qa.text('.sk-spec')`) }));
+      const watchCam = await guest.eval(`(() => { const c = __qa.ctx.renderer.camera.position, p = __qa.ctx.player.state.pos; return { d: Math.hypot(c.x - p[0], c.z - p[2]), hint: __qa.text('.sk-hint') }; })()`);
+      t.check(watchCam.d > 1.5 && /관전 취소/.test(watchCam.hint), '관전 중: 카메라가 내 몸을 떠나 동료를 따라가고 안내는 E 관전 취소', watchCam);
+      await t.shot('crawl-spectate');
+      await guest.press('KeyE');
+      await guest.waitFor(`!__qa.world.crawlSpectating && __qa.world.localCrawling && !__qa.visible('.sk-spec')`, 4000, { label: '관전 취소' }).then(
+        () => t.check(true, '다시 E를 누르면 관전 취소: 다시 기어 다닌다'), (err) => t.check(false, '다시 E를 누르면 관전 취소', err.message));
+      t.errorsOk('손님: 쓰러진 채 관전');
+      t.page = host;
       // 방장이 쓰러진 자리 1 m 옆으로 가서 그쪽을 본다
       await host.bringToFront();
       await lockPointer(host);
@@ -407,7 +425,7 @@ export default {
       t.check(took >= HORDE.reviveHoldMs - 300 && took < HORDE.reviveHoldMs + 2500, `살리는 데 걸린 시간이 ${HORDE.reviveHoldMs / 1000}초쯤`, took);
       const up = await host.eval(`({ hp: ${PL(gid)}.hp, inv: ${PL(gid)}.invulnUntil - ${DIRECTOR}.internals.S.clock, downPos: ${PL(gid)}.downPos, revives: ${DIRECTOR}.internals.revives.size })`);
       up.invAtUp = invAtUp;
-      t.check(up.hp === HORDE.reviveHp && invAtUp > 0 && invAtUp <= HORDE.reviveInvulnMs && !up.downPos && up.revives === 0, `살아난 손님: 체력 ${HORDE.reviveHp} · ${HORDE.reviveInvulnMs / 1000}초 무적(방장)`, up);
+      t.check(up.hp === HORDE.reviveHp && invAtUp > 0 && invAtUp <= HORDE.reviveInvulnMs + 1 && !up.downPos && up.revives === 0, `살아난 손님: 체력 ${HORDE.reviveHp} · ${HORDE.reviveInvulnMs / 1000}초 무적(방장)`, up);
       await guest.waitFor(`__qa.world.localAlive && __qa.ctx.player.state.hp === ${HORDE.reviveHp}`, 5000, { label: '손님 화면에서 일어남' }).then(
         () => t.check(true, `손님 화면도 그 자리에서 체력 ${HORDE.reviveHp}으로 일어난다`), (err) => t.check(false, '손님 화면도 일어난다', err.message));
       const gup = await guest.eval(`({ pos: __qa.ctx.player.state.pos.slice(), main: __qa.text('.sk-center-main'), sub: __qa.text('.sk-center-sub') })`);

@@ -307,6 +307,9 @@ function buildWorld(ctx, opts) {
   // ammoBank: 좀비 물량 막기에서 바꿔 넣었던 무기의 남은 탄/투척 횟수(무기 id → { mag, reserve } | { count })
   const local = { id: String(ctx.session.id), name: String(ctx.session.name || ''), team: 'owner', alive: false, spawned: false, deadAt: 0, loadout: null, ownDrops: new Set(), ammoBank: new Map() };
   const spec = { id: null, idx: 0, yaw: 0, name: '' };
+  // 좀비 멀티에서 쓰러져 기어 다니는 동안 동료 시점으로 관전 중인가(setCrawlSpectate). 관전 중에는 내 몸이 멈추고 카메라가 동료를 따라간다
+  let crawlWatch = false;
+  const crawlWatching = () => crawlWatch && local.spawned && !local.alive && !!player.state.crawl;
   /** 운영자 몰래 관전(멀티 세션 setObserver): 내 몸 없이 살아 있는 모든 사람을 따라가며 본다. unloadMap이 끈다 */
   let observer = false;
   const actors = new Map();
@@ -333,6 +336,7 @@ function buildWorld(ctx, opts) {
   // 좀비 물량 막기 상호작용(쓰러진 동료 살리기): HUD 안내 줄과 휴대폰 '살리기' 버튼(touch:use). horde/client.js가 setHordeInteract로 정한다
   let hordeHint = '';
   let hordeTouch = false;
+  let hordeTouchLabel = '';
   let pauseOpts = { leaveLabel: t('game.world.leave'), note: undefined };
   let pauseDetailsProvider = null;                // 좀비 모드: ESC에서 현재 카드·능력치 보여 주기
   let scoreboardProvider = null, scoreboardOpen = false, sbRefresh = 0;
@@ -904,6 +908,7 @@ function buildWorld(ctx, opts) {
     if (!map) throw new Error('spawnLocal: 먼저 loadMap()을 부르세요');   // i18n-ok: 개발자용 오류
     if (observer) return;   // 운영자 관전: 몸이 없다(라운드 시작이 모두를 스폰해도 나는 보기만 한다)
     cancelLocalEmote('spawn');
+    crawlWatch = false;
     swordHold = null; swordLook = null;
     hookPull = null;
     if (o.id != null && String(o.id)) { local.id = String(o.id); player.state.id = local.id; }
@@ -1083,16 +1088,31 @@ function buildWorld(ctx, opts) {
   }
 
   /**
-   * 좀비 물량 막기 상호작용 안내: o = { hint, touch } | null. hint는 HUD 안내 줄(잠금 안내 다음으로 먼저 보인다),
-   * touch가 켜지면 휴대폰 설치/해체 버튼을 '살리기'로 보인다(누르는 동안 input:use).
+   * 좀비 물량 막기 상호작용 안내: o = { hint, touch, label? } | null. hint는 HUD 안내 줄(잠금 안내 다음으로 먼저 보인다),
+   * touch가 켜지면 휴대폰 설치/해체 버튼을 label(기본 '살리기')로 보인다(누르는 동안 input:use). 쓰러져 기어 다니는 동안은 '관전'·'관전 취소'.
    * loadMap·unloadMap이 지운다
    */
   function setHordeInteract(o) {
     hordeHint = o && o.hint ? String(o.hint) : '';
     const on = !!(o && o.touch);
-    if (on === hordeTouch) return;
+    const label = on ? String((o && o.label) || t('game.world.revive')) : '';
+    if (on === hordeTouch && label === hordeTouchLabel) return;
     hordeTouch = on;
-    bus.emit('touch:use', { on, label: t('game.world.revive') });
+    hordeTouchLabel = label;
+    bus.emit('touch:use', { on, label: label || t('game.world.revive') });
+  }
+  /**
+   * 좀비 멀티: 쓰러져 기어 다니는 동안 동료 시점 관전을 켜고 끈다. 켜면 내 몸은 그 자리에 멈추고 카메라가 살아 있는 동료를 따라간다
+   * (클릭하면 다음 동료, 기어 다닐 때처럼 바로 보인다). 끄면 다시 내 눈으로 기어 다닌다. 기어 다니는 중이 아니면 꺼진 채로 둔다 → 지금 관전 중인가
+   */
+  function setCrawlSpectate(on) {
+    const want = !!on && local.spawned && !local.alive && !!player.state.crawl;
+    if (want === crawlWatch) return crawlWatch;
+    crawlWatch = want;
+    spec.id = null; spec.name = '';
+    if (want) spec.yaw = player.state.yaw;
+    syncFrozen();                                // 관전 중에는 내 몸이 멈춘다(localCanMove)
+    return crawlWatch;
   }
   /** 내 보호(무적) 표시: ms(>0) 동안 · true = 끌 때까지 · false/0 = 끔 */
   function setProtect(v) {
@@ -1307,6 +1327,7 @@ function buildWorld(ctx, opts) {
     vm.setVisible(false);
     if (ui) ui.scope.set(0);
     spec.id = null; spec.idx = 0; spec.name = '';
+    crawlWatch = false;
     spec.yaw = player.state.yaw;
     emit('localDeath', { id: local.id, info: info || {} });
   }
@@ -2434,7 +2455,7 @@ function buildWorld(ctx, opts) {
     player.state.pitch = clamp(Math.asin(dy / len), -1.45, 1.45);
   }
   /** 내 몸을 움직일 수 있는가. 좀비 멀티에서 쓰러져 기어 다니는 동안(player.state.crawl)도 움직인다 */
-  const localCanMove = () => !swordHold && !hookPull && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && (local.alive || !!player.state.crawl) && !(stunUntil > performance.now());
+  const localCanMove = () => !swordHold && !hookPull && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && (local.alive || (!!player.state.crawl && !crawlWatch)) && !(stunUntil > performance.now());
   /** 무기 입력을 받을 수 있는가: 살아서 움직일 수 있고, 입력이 켜져 있고, 커서가 필요한 화면·이모트·휠이 없을 때 */
   const localCanAct = () => local.alive && localCanMove() && input.enabled && !(ui && ui.needsCursor()) && !emoteLocal && !wheel.open;
   /**
@@ -2516,7 +2537,7 @@ function buildWorld(ctx, opts) {
     const cam = R.camera;
     // 개인전: 아군이 없다 → 쓰러진 시점 그대로 부활 대기. 배틀로얄은 부활이 없어 살아 있는 아무나(먼저 royale.watch) 따라가며 본다
     if (mode === 'ffa' && !royale && !observer) { spec.name = ''; return; }
-    if (!observer && performance.now() - local.deadAt < SPECTATE_DELAY_MS) { spec.name = ''; return; }
+    if (!observer && !crawlWatching() && performance.now() - local.deadAt < SPECTATE_DELAY_MS) { spec.name = ''; return; }
     const mine = (x) => observer || !!royale || x.team === local.team;
     const list = [];
     for (const a of actors.values()) if (a.alive && a.state && mine(a)) list.push(a);
@@ -2573,8 +2594,8 @@ function buildWorld(ctx, opts) {
       if (Math.abs(cam.fov - baseFov) > 1e-3) R.setFov(baseFov);
       input.setLookScale(1);
       if (ui) ui.scope.set(0);
-      // 기어 다니는 동안은 관전하지 않는다(카메라는 player.frame이 내 눈에 세운다)
-      if ((local.spawned || observer) && !player.state.crawl) updateSpectate(dt);
+      // 기어 다니는 동안은 내 눈으로 본다(카메라는 player.frame이 세운다). 관전하기를 누르면 동료를 따라간다
+      if ((local.spawned || observer) && (!player.state.crawl || crawlWatching())) updateSpectate(dt);
     }
     // 폭발 흔들림: 설정의 화면 흔들림 배율(0 끔 ~ 1 기본)만큼 더한다
     const sh = fx.getShake(), shk = num(settings.get('shake'), 1);
@@ -2823,8 +2844,12 @@ function buildWorld(ctx, opts) {
     hordeEvent: (ev) => horde.event(ev),
     /** 증강 효과(내 화면 몫): { mods, speed, maxSpeed, jump, pierce, maxHp, nadeMulti, nadeRadiusOf(owner), sticky, waveRange, waveRangeOf(owner) } | null */
     setHordePerks,
-    /** 좀비 물량 막기 상호작용 안내 { hint, touch } | null — HUD 안내 줄(잠금 안내 다음 순서)과 휴대폰 '살리기' 버튼(touch:use) */
+    /** 좀비 물량 막기 상호작용 안내 { hint, touch, label? } | null — HUD 안내 줄(잠금 안내 다음 순서)과 휴대폰 버튼(touch:use, 기본 '살리기') */
     setHordeInteract,
+    /** 좀비 멀티: 쓰러져 기어 다니는 동안 동료 시점 관전 켜기·끄기(on) → 지금 관전 중인가. 기어 다니는 중이 아니면 꺼진다 */
+    setCrawlSpectate,
+    /** 쓰러져 기어 다니면서 동료 시점으로 관전 중인가 */
+    get crawlSpectating() { return crawlWatching(); },
     /** 좀비에게 준 피해 숫자를 pos에 띄운다. kind = 'head' | 'body' | 'legs' | 'melee' | 'nade' */
     hordeDamageNumber: (pos, amount, kind) => horde.damageNumber(pos, amount, kind),
     /** 카드 전용 주무기는 좀비 모드에서만 즉시 장비한다. */
