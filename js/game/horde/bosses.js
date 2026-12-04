@@ -143,7 +143,7 @@ const BOSS_TABLE = [
     color: 0x4a6a8a, accent: 0xbfe8ff, hp: 2600, speed: 2.6, scale: 1.95, radius: 0.5, damage: 22, attackMs: 1200, windupMs: 420, range: 2.1,
     skills: [
       { kind: 'volley', cd: 4500, windup: 650, count: 5, fan: 0.18, speed: 22, dmg: 12, proj: 'shard', slow: { mul: 0.3, ms: 1500 } },
-      { kind: 'pool', cd: 10000, windup: 900, speed: 13, proj: 'ice', hazard: { kind: 'frost', r: 4, ms: 5500, dps: 6, slow: 0.4 } }
+      { kind: 'pool', cd: 10000, windup: 900, speed: 13, proj: 'ice', hazard: { kind: 'frost', r: 4, ms: 5500, dps: 6 } }
     ],
     enrage: { at: 0.4, speed: 1.2, dmg: 1.2, cd: 0.7 }
   },

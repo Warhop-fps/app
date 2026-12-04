@@ -37,6 +37,9 @@ export const HORDE = Object.freeze({
   flowMs: 400,            // 흐름장(길찾기)을 다시 만드는 간격
   spawnSafeM: 16,         // 좀비가 나오는 자리는 살아 있는 사람에게서 이만큼 떨어져야 한다
   grabSlow: 0.72,         // 좀비 몸에 붙잡히면 이동 속도 배율(화면마다 자기 몸으로 잰다)
+  // 빙결 장판 디버프(발밑 빙결 장판, 하드는 벗어난 뒤 남은 빙결 디버프도): 이동은 느려지지 않고, 무기 교체(꺼내기) 시간 ×3(+200%)과 공격 속도 ×0.5(−50%, 총·칼 모두)
+  frostSwapTime: 3,
+  frostAttack: 0.5,
   grabRadius: 0.75,
   maxSummons: 16,         // 보스가 불러낸 좀비 상한
   maxProjectiles: 40,
@@ -106,7 +109,7 @@ export const HORDE = Object.freeze({
  * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
  * autoRevive = 스테이지가 넘어갈 때 쓰러진 사람의 자동 부활(요청 2026-12-03): 'always' 늘(이지), 'stage' HORDE.noAutoReviveStage 전까지(노말), 'never' 늘 안 함(하드)
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
- * fieldLingerMs = 장판을 밟으면 그 종류의 디버프(0.5초마다 장판 피해·받는 회복 절반·거미줄과 빙결은 느려짐)가 장판을 벗어난 뒤에도 이어지는 시간
+ * fieldLingerMs = 장판을 밟으면 그 종류의 디버프(0.5초마다 장판 피해·받는 회복 절반·거미줄은 느려짐·빙결은 무기 교체와 공격이 느려짐)가 장판을 벗어난 뒤에도 이어지는 시간
  * (0이면 장판 안에서만, 요청 2026-12-04 하드 10초). 장판 피해 자체는 모든 난이도가 같다(하드 2배는 요청 2026-12-04에 되돌렸다)
  */
 export const HORDE_DIFFICULTY = Object.freeze({

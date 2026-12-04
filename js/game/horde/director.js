@@ -2381,7 +2381,8 @@ export function createHorde(o = {}) {
   const fieldDmgMul = (P) => 1 - Math.min(0.9, Math.max(0, P.perks.fieldGuard || 0));
   /**
    * 하드: 장판을 밟으면 그 종류의 디버프를 DIF.fieldLingerMs(10초) 동안 건다(밟고 있는 동안은 계속 새로 건다). 디버프가 남은 동안
-   * 0.5초마다 그 장판의 피해(stepFieldDebuffs, 같은 종류는 몇 겹을 밟아도 한 번), 받는 회복 절반, 거미줄·빙결은 느려짐(slow, 1초마다 다시 알린다)
+   * 0.5초마다 그 장판의 피해(stepFieldDebuffs, 같은 종류는 몇 겹을 밟아도 한 번), 받는 회복 절반, 거미줄은 느려짐(slow, 1초마다 다시 알린다).
+   * 빙결의 무기 교체·공격 속도 디버프는 각 화면이 스냅샷 fd로 건다(client.js frostNow)
    */
   function lingerField(P, h, ev) {
     const until = S.clock + DIF.fieldLingerMs;

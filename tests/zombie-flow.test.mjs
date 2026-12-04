@@ -751,3 +751,27 @@ describe('디버프 화면 효과', () => {
     assert.deepEqual(sets.at(-1), [], '쓰러지면 끈다');
   });
 });
+
+describe('빙결 디버프', () => {
+  test('빙결 장판을 밟거나 하드의 빙결 디버프가 남은 동안 무기 교체 시간 ×3, 공격 속도 절반이고, 풀리면 되돌린다', (t) => {
+    const env = rig(t);
+    const mods = () => env.world.last('setHordePerks').mods;
+    env.apply([player('me')]);
+    env.frame(16);
+    assert.equal(mods().fire, 1);
+    assert.equal(mods().draw, 1);
+    const frost = { id: 1, kind: HAZARD_KINDS.frost, pos: [0, 0, 0], r: 4, leftMs: 5000, ms: 5500 };
+    env.apply([player('me')], [], { hazards: [frost] });
+    env.frame(16);
+    assert.equal(mods().fire, HORDE.frostAttack, '공격 속도 −50%');
+    assert.ok(Math.abs(mods().draw - 1 / HORDE.frostSwapTime) < 1e-9, '꺼내는 시간 3배(+200%)');
+    env.apply([player('me')], [], { hazards: [] });
+    env.frame(16);
+    assert.equal(mods().fire, 1, '장판을 벗어나면(노말) 바로 풀린다');
+    env.apply([player('me', { fields: [{ kind: HAZARD_KINDS.frost, leftMs: 1000, dps: 6, slow: 0 }] })]);
+    env.frame(16);
+    assert.equal(mods().fire, HORDE.frostAttack, '하드: 벗어난 뒤 남은 빙결 디버프 동안');
+    env.frame(1100);
+    assert.equal(mods().fire, 1, '남은 시간이 끝나면 풀린다');
+  });
+});
