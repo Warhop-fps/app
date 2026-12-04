@@ -8,6 +8,8 @@
  *          --filter shop이면 상점 캐릭터 탭의 등급 표시·특전 설명·코인 전용 카드만 본다.
  *          --filter voxel 또는 voxel:<대원 id>면 좀비 모드의 블록 대원(engine/operator-voxel.js) 사진만 찍는다: 줄 세운 앞·뒤, 대원마다 앞·뒤·옆,
  *          걷기·앉기·쓰러짐·이모트 자세, 블록을 끄면 보통 몸으로 돌아오는지.
+ *          --filter gait 또는 gait:<모드>(예: gait:run)면 절차 걸음(engine/gait.js)만: 모드마다 한 걸음 주기를 8컷으로 옆·앞에서 찍고
+ *          (몸이 바닥 격자 위를 실제로 가며 카메라가 따라간다), 디딘 발이 미끄러진 거리와 옆걸음에서 두 발이 엇갈리지 않는지 잰다.
  *          전투 분석 절은 연습장에서 그 특전이 있는 캐릭터와 없는 캐릭터로 봇을 한 번씩 쏴 HUD 표시가 뜨는지·안 뜨는지 본다.
  */
 import { AVATARS, AVATAR_IDS } from '../../../js/core/avatar-defs.js';
@@ -105,6 +107,38 @@ async function emoteSection(t, page, only) {
     await page.eval(`${D}.strip(0), ${D}.emote(0), ${D}.step(0.3, 2)`);
   }
   await page.eval(`${D}.pause(false), ${D}.only(null)`);
+}
+
+/** 걸음 모드(데모 MODES): 서기, Shift 걷기 2.4 m/s, 5.2 m/s 앞·뒤·옆·대각선, 앉아 걷기·옆, 제자리에서 돌기 */
+const GAIT_MODES = ['idle', 'walk', 'run', 'back', 'left', 'right', 'diag', 'diagBack', 'crouchWalk', 'crouchSide', 'turn'];
+
+/**
+ * 절차 걸음: 모드마다 한 걸음 주기를 8컷으로 옆·앞에서 한 장씩 찍는다. 몸이 바닥 격자 위를 실제로 가고 카메라가 따라간다
+ * (디딘 발이 격자에 대해 움직이면 미끄러지는 것). 디딘 발이 땅에서 미끄러진 거리와 옆걸음에서 두 발이 엇갈리지 않는지도 잰다
+ */
+async function gaitSection(t, page, only) {
+  t.setSection('걸음 동작 사진');
+  const who = `${JSON.stringify('av_trooper')}, 'owner'`;
+  await page.eval(`${D}.only(${who}), ${D}.emote(0), ${D}.pitch(0), ${D}.grid(true), ${D}.follow(${who}), ${D}.pause(true)`);
+  for (const m of GAIT_MODES.filter((x) => !only || x === only)) {
+    const moving = m !== 'idle' && m !== 'turn';
+    await page.eval(`${D}.mode('${m}'), ${D}.travel(${moving}), ${D}.home(), ${D}.step(1 / 60, 90)`);
+    if (moving) {
+      const r = await page.eval(`${D}.footSlide(${who}, 2)`);
+      t.check(r.stances >= 3 && r.slide < 0.03, `${m}: 디딘 발이 땅에서 미끄러진 거리 ${(r.slide * 100).toFixed(1)} cm(3 cm 아래), 디딤 ${r.stances}번`, r);
+      if (m === 'left' || m === 'right' || m === 'crouchSide') t.check(r.cross > 0.05, `${m}: 옆걸음에서 두 발이 엇갈리지 않는다(가로 틈 최소 ${(r.cross * 100).toFixed(1)} cm)`, r);
+    }
+    const cyc = await page.eval(`(() => { const g = ${D}.bodyOf(${who}).gait; return g.clock && g.freq > 0 ? 1 / g.freq : 0; })()`);
+    const len = m === 'idle' ? 6 : cyc > 0 ? cyc : 1.2;
+    for (const [view, angle] of [['side', Math.PI / 2], ['front', 0.4]]) {
+      await look(page, angle, 3.4, 1.0, [0, 0.78, 0], 40);
+      await page.eval(`${D}.strip(8, ${len.toFixed(3)}, 0)`);
+      await sleep(80);
+      await t.shot(`gait-${m}-${view}`);
+      await page.eval(`${D}.strip(0)`);
+    }
+  }
+  await page.eval(`${D}.mode('idle'), ${D}.travel(false), ${D}.follow(null), ${D}.grid(false), ${D}.pause(false), ${D}.only(null)`);
 }
 
 /** 좀비 모드 블록 대원: 같은 뼈대에 상자 몸을 입혀 줄 세운 사진, 대원마다 앞·뒤·옆, 동작 자세를 찍는다 */
@@ -335,6 +369,7 @@ export default {
     if (!f || f === 'lineup') await lineupSection(t, page);
     if (!f || f.startsWith('av_')) await operatorSection(t, page, f.startsWith('av_') ? f : '');
     if (!f || f.startsWith('emote')) await emoteSection(t, page, f.includes(':') ? f.split(':')[1] : '');
+    if (!f || f.startsWith('gait')) await gaitSection(t, page, f.includes(':') ? f.split(':')[1] : '');
     t.check((await err()) === '', '데모 오류 칸이 비어 있다', await err());
     t.errorsOk('대원 데모');
     if (!f) { await shopSection(t); await intelSection(t); }

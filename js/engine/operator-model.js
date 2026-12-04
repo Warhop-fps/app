@@ -2,7 +2,8 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 대원 GLB를 한 번 불러와 대원 × 팀 몸 지오메트리를 굽고, 아바타마다 뼈대를 복제해 움직인다(OperatorBody).
- *          이동은 모델의 동작 클립을 섞고, 조준(상체 위아래)·총 든 팔·앉기·이모트·칼 휘두르기·반동·재장전·투척은 뼈를 직접 돌린다.
+ *          이동·서 있기·앉아 걷기는 절차 걸음(engine/gait.js)으로 골반·다리·발을 놓고(쓰러짐만 모델의 동작 클립),
+ *          조준(상체 위아래)·총 든 팔·이모트·칼 휘두르기·반동·재장전·투척은 뼈를 직접 돌린다.
  */
 /*
  *   await loadOperators()                 // 처음 한 번만 받는다. 실패하면 같은 오류로 계속 거부(OPERATOR_MODEL_URL을 알려 준다)
@@ -10,9 +11,11 @@
  *   const body = new OperatorBody(tpl, avatarId, team)
  *   scene.add(body.root)                  // root = 아바타 공간(발바닥 원점, 정면 -Z). 위치·yaw는 부르는 쪽이 root에 넣는다
  *   body.update(dt, { moveX, moveZ, crouch, pitch, emote })   // moveX·moveZ = 로컬 속도(m/s, -Z = 앞), crouch 0..1, emote = 번호(0 = 없음)
+ *     걸음은 root가 월드에서 실제로 간 거리·돈 각으로 발을 땅에 붙여 옮긴다(발이 미끄러지지 않는다). root가 한자리에 서 있는
+ *     몸(데모·무대)만 moveX·moveZ를 러닝머신처럼 쓴다. 한 번에 2.5 m 넘게 옮기면 순간이동으로 보고 서 있는 자세로 다시 시작한다
  *   body.setLook(id, team) / setHeldKey(key) / setHeld(obj) / setAiGlasses(on)
  *   body.setVoxel(VOXEL_KIT | null)       // 좀비 모드의 블록 대원(engine/operator-voxel.js). 같은 뼈대에 지오메트리·재질만 바꾼다
- *   body.swing(kind) / recoil() / reload(sec) / throwNade() / kill(dirLocal) / revive()
+ *   body.swing(kind) / recoil() / reload(sec) / throwNade() / kill(dirLocal) / revive() / resetMotion()(걷지 않고 옮겼을 때)
  *
  * 좌표: GLB 원본은 +Z를 보고 1.85 m다. 모델 묶음(model)을 Y축으로 π 돌리고 MODEL_SCALE배 해서 아바타 공간에 맞춘다
  *   → 머리 중심 1.632 m(히트박스 머리 구 1.62), 키 약 1.78 m(헬멧 끝). 굽는 지오메트리는 이 아바타 공간의 바인드 자세(T자)다.
@@ -30,6 +33,7 @@ import { FX } from './operator-prims.js';
 import { morphPositions } from './operator-build.js';
 import { hairOf } from './operator-hair.js';
 import { solveTwoBone } from './limb-ik.js';
+import { Gait, gaitRig } from './gait.js';
 import { sampleEmote, fk, sideRot, emoteEvents, emoteProp } from './emoteanim.js';
 
 import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, hasPaint, usePaintThree } from './operator-paint.js';
@@ -55,7 +59,12 @@ const HOLD_L = Object.freeze([0.055, 1.21, -0.43]);
 /** 손바닥 쥐는 점 ← 손목(손 틀 H 기준: 손가락 = -Y, 오른손 손바닥 = -X) */
 const PALM_IN_HAND = 0.085, PALM_INSET = 0.02;
 const STANCE_TWIST = -0.12;   // 상체를 조금 오른쪽으로(왼 어깨가 앞으로 나와 왼손이 총몸에 닿게)
+/** 앉기: 골반을 내리는 높이·뒤로 빼는 거리(걸음이 쓴다), 가슴을 숙이는 각 */
 const SQUAT_DROP = 0.43, SQUAT_BACK = 0.11, SQUAT_LEAN = 0.38;
+/** 한 갱신에 몸이 이보다 멀리 옮겨지면(부활·순간이동) 걷지 않고 서 있는 자세로 다시 시작한다(m) */
+const TELEPORT = 2.5;
+/** root가 이만큼(s) 한자리에 있으면 넘겨받은 속도(moveX·moveZ)로 러닝머신처럼 걷는다(데모·무대 몸) */
+const TREADMILL_AFTER = 0.6;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 /** 손가락 한 개의 마디별 굽힘(라디안, 뿌리 → 끝) */
 const CURL = Object.freeze({ fist: [0.25, 1.25, 1.2], grip: [0.2, 1.05, 1.1], hold: [0.1, 0.6, 0.7], flat: [0.03, 0.06, 0.05], relax: [0.12, 0.42, 0.36] });
@@ -493,6 +502,46 @@ function segQuat(dir, hinge, out) {
   BZ.crossVectors(BX, BY);
   return out.setFromRotationMatrix(BM.makeBasis(BX, BY, BZ));
 }
+const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
+
+/* ---------------- 걸음 틀(템플릿마다 한 번) ---------------- */
+
+const GAIT_RIGS = new WeakMap();
+/**
+ * 쉬는 자세의 뼈 위치와 발 정점으로 걸음 틀(engine/gait.js gaitRig)을 만든다. 몸 메시를 바꿔도(뼈 이름이 같으면) 따라간다.
+ *   발 길이: 발 뼈에 반 넘게 붙은 정점이 발목보다 앞(발끝)·뒤(뒤꿈치)로 나간 거리(이상한 값이면 다리 길이 비율).
+ *   다리 맞춤 회전 A는 마디마다 따로: 쉬는 자세 무릎이 조금 굽어 있어 넓적다리 A를 정강이에 쓰면 정강이가 IK 방향에서 8°쯤 비껴 선다.
+ */
+function gaitRigOf(tpl) {
+  let g = GAIT_RIGS.get(tpl);
+  if (g) return g;
+  const P = (n) => tpl.rest.get(n).pos;
+  const at = (n) => P(n).toArray();
+  const L = P('UpperLegR').distanceTo(P('LowerLegR')) + P('LowerLegR').distanceTo(P('FootR'));
+  let toe = 0, heel = 0;
+  for (const s of ['R', 'L']) {
+    const bi = tpl.boneIndex.get('Foot' + s), az = P('Foot' + s).z;
+    for (const p of tpl.parts.values()) {
+      for (let i = 0; i < p.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (p.si[i * 4 + k] === bi) w += p.sw[i * 4 + k];
+        if (w <= 0.5) continue;
+        const dz = p.pos[i * 3 + 2] - az;
+        toe = Math.max(toe, -dz);
+        heel = Math.max(heel, dz);
+      }
+    }
+  }
+  const foot = { toe: toe > 0.08 * L && toe < 0.4 * L ? toe : 0, heel: heel > 0.02 * L && heel < 0.15 * L ? heel : 0 };
+  const rig = gaitRig({
+    hipR: at('UpperLegR'), hipL: at('UpperLegL'), kneeR: at('LowerLegR'), kneeL: at('LowerLegL'),
+    ankleR: at('FootR'), ankleL: at('FootL'), pelvis: at('Body')
+  }, foot);
+  const segA = (a, b) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3().subVectors(P(b), P(a)).normalize(), DOWN);
+  g = { rig, thigh: [segA('UpperLegR', 'LowerLegR'), segA('UpperLegL', 'LowerLegL')], shin: [segA('LowerLegR', 'FootR'), segA('LowerLegL', 'FootL')] };
+  GAIT_RIGS.set(tpl, g);
+  return g;
+}
 
 /* ---------------- 아바타 하나의 몸 ---------------- */
 
@@ -517,28 +566,24 @@ export class OperatorBody {
       if (tpl.driven.has(name)) this.animBones.push(b); else this.restBones.push({ b, r });
     }
     this.animPose = new Float32Array(this.animBones.length * POSE_STRIDE);   // 뼈마다 위치 3 · 회전 4 · 크기 3
-    this.animBones.forEach((b, i) => {
-      const r = tpl.rest.get(b.name), o = i * POSE_STRIDE;
-      r.lpos.toArray(this.animPose, o); r.lq.toArray(this.animPose, o + 3); r.lscale.toArray(this.animPose, o + 7);
-    });
+    this.restAnimPose();
     this.avatarId = null; this.team = null;
     this.voxel = voxel || null;   // 블록 대원 묶음(setVoxel). null이면 보통 몸. 처음부터 블록이면 쓰지 않을 실사 무늬를 받지 않는다
     this.setLook(avatarId, team);
 
+    // 동작 클립은 쓰러짐만. 쓰러질 때(kill) 틀기 시작해서, 그 순간의 자세에서 쓰러짐으로 섞인다(믹서가 그때 자세를 원래 값으로 잡는다)
     this.mixer = new THREE.AnimationMixer(this.model);
-    this.act = {};
-    for (const [k, clip] of Object.entries(tpl.clips)) {
-      const a = this.mixer.clipAction(clip);
-      a.setEffectiveWeight(0);
-      if (k === 'death') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
-      else a.timeScale = 0;   // 이동 클립은 시간을 직접 넣는다(걸음 위상을 맞춘다)
-      a.play();
-      this.act[k] = a;
-    }
+    const death = this.mixer.clipAction(tpl.clips.death);
+    death.setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true;
+    this.act = { death };
+    // 걸음(engine/gait.js): 골반·다리·발. idleT = 서 있는 숨쉬기·무게 옮기기 시계(초상은 정해 둔 값으로 그린다)
+    this.gaitRig = gaitRigOf(tpl);
+    this.gait = new Gait(this.gaitRig.rig, { crouchDrop: SQUAT_DROP, crouchBack: SQUAT_BACK });
     this.idleT = 0;
-    this.gait = 0;            // 이동 걸음 위상 0..1
-    this.crouchGait = 0;      // 앉아 걷기 위상(라디안)
-    this.weights = { idle: 1, walk: 0, run: 0, back: 0, left: 0, right: 0 };
+    this.lastSpace = [0, 0, 0, 0]; this.hasLast = false; this.still = 0;   // 지난 갱신의 몸 위치·yaw(월드), root가 서 있던 시간
+    this.mdx = 0; this.mdz = 0; this.mdyaw = 0;                         // 이번 갱신에 몸이 간 거리·돈 각(몸 공간)
+    this.toRoot = new THREE.Matrix4();
+    this.steady = new THREE.Vector3();
 
     // 손 소켓(오른손목)·등 소켓(가슴)
     this.socket = new THREE.Group(); this.socket.name = 'operator:hand';
@@ -640,9 +685,27 @@ export class OperatorBody {
   revive() {
     this.dead = false;
     this.deathW = 0;
-    this.act.death.setEffectiveWeight(0);
+    this.act.death.stop();
     this.model.rotation.y = Math.PI;
     this.emote = 0; this.emoteW = 0;
+    // 쓰러진 자세가 남지 않게 클립 자세 기록을 쉬는 자세로, 걸음은 서 있는 자세로 새로(부활 자리로 옮겨 온 거리는 걷지 않는다)
+    this.restAnimPose();
+    this.gait.reset();
+    this.hasLast = false;
+  }
+
+  /** 걷지 않고 옮겼을 때(순간이동·데모 되돌리기): 걸음을 서 있는 자세로 새로 시작하고 다음 갱신의 자리를 기준으로 삼는다 */
+  resetMotion() {
+    this.gait.reset(this.gait.crouch);
+    this.hasLast = false;
+  }
+
+  /** 클립 자세 기록(restorePose가 쓴다)을 쉬는 자세로 */
+  restAnimPose() {
+    this.animBones.forEach((b, i) => {
+      const r = this.tpl.rest.get(b.name), o = i * POSE_STRIDE;
+      r.lpos.toArray(this.animPose, o); r.lq.toArray(this.animPose, o + 3); r.lscale.toArray(this.animPose, o + 7);
+    });
   }
 
   /** 지금 들고 있는 것을 등(이모트)·손 중 어디에 둘지, 투척 중이면 잠깐 숨긴다 */
@@ -683,7 +746,6 @@ export class OperatorBody {
   /* ---- 매 갱신 ---- */
 
   update(dt, inp = {}) {
-    const tpl = this.tpl;
     this.root.updateMatrixWorld(true);
     const ck = this.dead ? 0 : Math.min(1, Math.max(0, inp.crouch || 0));
     this.lastDt = dt;
@@ -692,44 +754,25 @@ export class OperatorBody {
     this.deathW = this.dead ? Math.min(1, this.deathW + dt / 0.18) : 0;
     const live = 1 - this.deathW;
 
-    // 이동 클립 섞기
-    const mx = inp.moveX || 0, mz = inp.moveZ || 0;
-    const speed = Math.hypot(mx, mz);
-    const move = this.dead ? 0 : smooth(0.25, 1.1, speed) * (1 - ck);
-    const W = this.weights;
-    let f = 0, b = 0, l = 0, r = 0;
-    if (speed > 1e-3) { f = Math.max(0, -mz) / speed; b = Math.max(0, mz) / speed; r = Math.max(0, mx) / speed; l = Math.max(0, -mx) / speed; }
-    const sum = f + b + l + r || 1;
-    f /= sum; b /= sum; l /= sum; r /= sum;
-    const runK = smooth(2.4, 4.4, speed);
-    const k = Math.min(1, dt * 10);
-    const ease = (key, target) => { W[key] += (target - W[key]) * k; return W[key]; };
-    ease('idle', 1 - move); ease('walk', move * f * (1 - runK)); ease('run', move * f * runK);
-    ease('back', move * b); ease('left', move * l); ease('right', move * r);
-    // 걸음 위상: 가장 큰 클립의 원래 속도에 맞춘다
-    let dom = 'run', dw = -1;
-    for (const key of ['walk', 'run', 'back', 'left', 'right']) if (W[key] > dw) { dw = W[key]; dom = key; }
-    const scale = Math.min(2.2, Math.max(0.5, speed / tpl.speeds[dom]));
-    if (speed > 0.05) this.gait = (this.gait + (dt * scale) / tpl.clips[dom].duration) % 1;
-    this.idleT = (this.idleT + dt) % tpl.clips.idle.duration;
-    for (const key of ['idle', 'walk', 'run', 'back', 'left', 'right']) {
-      const a = this.act[key];
-      a.time = key === 'idle' ? this.idleT : this.gait * tpl.clips[key].duration;
-      a.setEffectiveWeight(W[key] * live);
+    // 걸음: 이번 갱신에 몸이 간 만큼 디딘 발을 땅에 붙여 둔 채 다음 걸음을 정한다
+    this.measureMove(dt, inp);
+    if (!this.dead) {
+      const g = this.gait;
+      g.t = this.idleT;
+      g.update(dt, this.mdx, this.mdz, this.mdyaw, ck);
+      this.idleT = g.t;
     }
-    this.act.death.setEffectiveWeight(this.deathW);
     this.restorePose();
-    this.mixer.update(this.dead ? dt : 0);
-    this.saveAnimPose();
+    if (this.dead) {
+      this.act.death.setEffectiveWeight(this.deathW);
+      this.mixer.update(dt);
+      this.saveAnimPose();
+    }
 
     if (live > 0.001) {
+      if (we < 0.999) this.applyGait(live);
       const ow = live * (1 - we);
-      if (ow > 0.001) {
-        const cw = ck * ow;
-        if (cw > 0.001) this.crouchDrop(cw);
-        this.poseAim(inp, ck, ow);
-        if (cw > 0.001) this.crouchLegs(cw, speed > 0.3 ? [mx, mz] : null, dt);
-      }
+      if (ow > 0.001) this.poseAim(inp, ck, ow);
       if (we > 0.001) this.poseEmote(we * live);
     }
     if (we <= 0.001 || live <= 0.001) { if (this.propMesh) this.propMesh.visible = false; this.fxPending.length = 0; }
@@ -757,6 +800,64 @@ export class OperatorBody {
       const b = list[i], o = i * POSE_STRIDE;
       b.position.toArray(P, o); b.quaternion.toArray(P, o + 3); b.scale.toArray(P, o + 7);
     }
+  }
+
+  /**
+   * 지난 갱신부터 몸(operator:space)이 월드에서 간 거리·돈 각을 몸 공간으로 → mdx·mdz·mdyaw.
+   * 남의 대원은 보간한 위치라 조금 흔들려도 그대로 쓴다(디딘 발이 월드에 정확히 붙는다. 걸음 크기는 gait가 속도를 걸러 정한다).
+   * root가 한동안 서 있는데 속도를 받으면(데모·무대) 그 속도로 러닝머신처럼 걷는다. 멀리 옮겨지면 서 있는 자세로 다시 시작한다
+   */
+  measureMove(dt, inp) {
+    const m = this.space.matrixWorld.elements, last = this.lastSpace;
+    const sc = Math.hypot(m[8], m[9], m[10]) || 1, yaw = Math.atan2(m[8], m[10]);
+    let dx = 0, dz = 0, dyaw = 0;
+    if (this.hasLast) {
+      const wx = m[12] - last[0], wz = m[14] - last[2], dist = Math.hypot(wx, wz);
+      if (dist > TELEPORT) this.gait.reset(this.gait.crouch);
+      else {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        dx = (wx * c - wz * s) / sc; dz = (wx * s + wz * c) / sc;
+        dyaw = wrapAngle(yaw - last[3]);
+      }
+      this.still = dist > 1e-5 ? 0 : this.still + dt;
+      if (this.still > TREADMILL_AFTER) { dx = ((inp.moveX || 0) * dt) / sc; dz = ((inp.moveZ || 0) * dt) / sc; }
+    }
+    last[0] = m[12]; last[2] = m[14]; last[3] = yaw; this.hasLast = true;
+    this.mdx = dx; this.mdz = dz; this.mdyaw = dyaw;
+  }
+
+  /**
+   * 걸음 결과를 뼈에 놓는다(무게 w로 섞음): 골반 = Body 뼈 위치·회전, 넓적다리·정강이 = 두 마디 IK(무릎은 늘 앞으로),
+   * 발 = 발목 위치와 땅 위 방향·앞뒤 기울기(뒤꿈치 디딤 → 발바닥 → 발끝 떼기). Body와 발 뼈는 Root 바로 아래라 위치도 넣는다
+   */
+  applyGait(w) {
+    const B = this.bones, rest = this.tpl.rest, g = this.gait, gr = this.gaitRig, P = g.pelvis;
+    const [v0, v1, v2, v3, v4, v5] = this.v, [q0, q1] = this.q;
+    B.Root.updateWorldMatrix(true, false);
+    this.toRoot.copy(B.Root.matrixWorld).invert().multiply(this.space.matrixWorld);   // 몸 공간 → Root 로컬
+    // 골반: 쉬는 회전 위에 방향·숙임·옆 기울기(YXZ)
+    q0.setFromEuler(EUL.set(P.pitch, P.yaw, P.roll, 'YXZ'));
+    this.setAv(B.Body, q1.copy(q0).multiply(rest.get('Body').q), w);
+    this.putBone(B.Body, v0.set(P.x, P.y, P.z), w);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 'L' : 'R', F = g.feet[i];
+      const hip = v0.fromArray(F.hip), knee = v1.fromArray(F.knee), ankle = v2.fromArray(F.ankle);
+      const u = v3.subVectors(knee, hip).normalize(), f = v4.subVectors(ankle, knee).normalize();
+      // 무릎 경첩 = 정강이 × 넓적다리(무릎이 앞으로 굽으면 다리 기준 +X). 다리가 곧으면 발 방향으로
+      const hinge = v5.crossVectors(f, u);
+      if (hinge.lengthSq() < 1e-10) hinge.set(Math.cos(F.yaw), 0, -Math.sin(F.yaw));
+      this.setAv(B['UpperLeg' + s], this.restRot('UpperLeg' + s, segQuat(u, hinge, q0), gr.thigh[i], q1), w);
+      this.setAv(B['LowerLeg' + s], this.restRot('LowerLeg' + s, segQuat(f, hinge, q0), gr.shin[i], q1), w);
+      const fb = B['Foot' + s];
+      q0.setFromEuler(EUL.set(F.pitch, F.yaw, 0, 'YXZ'));
+      this.setAv(fb, q1.copy(q0).multiply(rest.get('Foot' + s).q), w);
+      this.putBone(fb, ankle, w);
+    }
+  }
+  /** 몸 공간 점 p를 Root 바로 아래 뼈의 위치로(무게 w). p는 바뀐다 */
+  putBone(bone, p, w) {
+    p.applyMatrix4(this.toRoot);
+    if (w >= 0.999) bone.position.copy(p); else bone.position.lerp(p, w);
   }
 
   stepTimers(dt, inp) {
@@ -802,9 +903,9 @@ export class OperatorBody {
     const kick = this.recoilT >= 0 ? Math.sin(Math.PI * Math.min(1, this.recoilT * 1.6)) * (1 - this.recoilT) : 0;
     const lean = -SQUAT_LEAN * ck;
 
-    // 몸통: 엉덩이(클립) 회전에서 가슴 목표 회전으로 나눠 굽힌다
+    // 몸통: 엉덩이(걸음이 돌린 골반) 회전에서 가슴 목표 회전으로 나눠 굽힌다. 가슴은 걸음의 숙임·숨쉬기를 더한다
     const Rh = this.avQ(B.Hips, q0).multiply(q1.copy(tpl.rest.get('Hips').q).invert());
-    const Rc = qe(aim * 0.35 + lean, STANCE_TWIST + swTwist, 0, q1);
+    const Rc = qe(aim * 0.35 + lean + this.gait.chest.pitch, STANCE_TWIST + swTwist, 0, q1);
     this.setAv(B.Abdomen, this.restRot('Abdomen', q2.copy(Rh).slerp(Rc, 0.35), null, q3), w);
     this.setAv(B.Torso, this.restRot('Torso', q2.copy(Rh).slerp(Rc, 0.7), null, q3), w);
     this.setAv(B.Chest, this.restRot('Chest', Rc, null, q3), w);
@@ -820,7 +921,9 @@ export class OperatorBody {
     const S = qe(swRx, swRy, swRz, q0);
     const chest = this.avPos(B.Chest, v0);
     const restChest = tpl.rest.get('Chest').pos;
-    const palm = (hold, out) => out.set(hold[0] - restChest.x, hold[1] - restChest.y, hold[2] - restChest.z + swZ + 0.035 * kick).applyQuaternion(S).applyQuaternion(G).add(chest);
+    // 총은 가슴을 따라가되 걸음의 위아래·옆 출렁임 반은 팔이 받는다(총구가 몸통만큼 흔들리지 않게)
+    const steady = this.steady.fromArray(this.gait.steady);
+    const palm = (hold, out) => out.set(hold[0] - restChest.x, hold[1] - restChest.y, hold[2] - restChest.z + swZ + 0.035 * kick).applyQuaternion(S).applyQuaternion(G).add(chest).sub(steady);
     const palmR = palm(HOLD_R, v1), palmL = palm(HOLD_L, v2);
     let gripR = 'grip', gripL = 'hold';
     // 손 틀(손가락이 앞): 오른손 손바닥 = 안쪽(-X), 왼손은 총몸을 받치게 조금 위로 돌린다
@@ -896,48 +999,6 @@ export class OperatorBody {
     const thumb = hs[4];
     R.copy(H).multiply(qe(0, 0, sign * thumb * 0.5, c));
     this.setAv(B['Thumb2' + s], this.restRot('Thumb2' + s, R, A, out), w);
-  }
-
-  /** 앉은 자세 1: Body 뼈(엉덩이·다리의 부모)를 아바타 공간에서 낮추고 뒤로 뺀다 → 상체·손 목표가 따라 내려간다 */
-  crouchDrop(w) {
-    const B = this.bones, rest = this.tpl.rest;
-    const drop = this.v[0].set(0, -SQUAT_DROP * w, SQUAT_BACK * w);
-    const rootQ = this.avQ(B.Root, this.q[0]).invert();
-    drop.applyQuaternion(rootQ).divideScalar(rest.get('Root').scale);
-    B.Body.position.add(drop);
-    this.model.updateMatrixWorld(true);
-  }
-
-  /** 앉은 자세 2: 두 다리를 IK로 접어 발을 땅에 둔다. move = 로컬 이동 [x, z](앉아 걷기) */
-  crouchLegs(w, move, dt) {
-    const B = this.bones, tpl = this.tpl, rest = tpl.rest;
-    this.model.updateMatrixWorld(true);
-    if (move) this.crouchGait += dt * Math.hypot(move[0], move[1]) * 7;
-    const amp = move ? 1 : 0;
-    const mdir = move ? this.v[1].set(move[0], 0, move[1]).normalize() : this.v[1].set(0, 0, 0);
-    for (const s of ['R', 'L']) {
-      const hip = this.avPos(B['UpperLeg' + s], this.v[2]);
-      const ph = this.crouchGait + (s === 'R' ? 0 : Math.PI);
-      const foot = this.v[3].copy(rest.get('Foot' + s).pos);
-      foot.z -= 0.06;
-      foot.addScaledVector(mdir, 0.13 * amp * Math.sin(ph));
-      foot.y += 0.07 * amp * Math.max(0, Math.cos(ph));
-      const ik = solveTwoBone(hip.toArray(), foot.toArray(), tpl.limbs.thigh, tpl.limbs.shin, [s === 'R' ? 0.15 : -0.15, 0, -1]);
-      const u = this.v[4].fromArray(ik.mid).sub(hip).normalize();
-      const f = this.v[5].fromArray(ik.end).sub(this.v[6].fromArray(ik.mid)).normalize();
-      const hinge = this.v[6].crossVectors(f, u);
-      if (hinge.lengthSq() < 1e-6) hinge.set(1, 0, 0);
-      const A = tpl.align['leg' + s];
-      this.setAv(B['UpperLeg' + s], this.restRot('UpperLeg' + s, segQuat(u, hinge, this.q[1]), A, this.q[2]), w);
-      this.setAv(B['LowerLeg' + s], this.restRot('LowerLeg' + s, segQuat(f, hinge, this.q[1]), A, this.q[2]), w);
-      // 발: 땅에 평평하게(쉬는 회전), 위치는 IK 끝
-      const fb = B['Foot' + s];
-      this.setAv(fb, this.q[3].copy(rest.get('Foot' + s).q), w);
-      const p = this.v[7].fromArray(ik.end);
-      this.space.localToWorld(p);
-      fb.parent.worldToLocal(p);
-      fb.position.lerp(p, w);
-    }
   }
 
   /** 이모트 포즈(emoteanim, 리그 약속) → 온몸 뼈. 손이 머리·다른 손에 닿는 자세는 이 모델 몸에 맞게 손목 목표를 고쳐 IK로 놓는다 */
