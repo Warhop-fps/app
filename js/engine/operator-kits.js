@@ -349,7 +349,27 @@ export function makeEliteKits({ BODY, teamMarks, shinGuards, kneePads, KNEE_PAD_
       ];
     },
 
-    /* 타이탄(큰 키): 두꺼운 판 조끼와 세운 방탄 깃(얼굴은 드러난다), 둥글게 겹친 어깨 갑옷, 팔 보호대, 배 겹판과 허벅지 판, 등의 탄약 상자 */
+    /* 에이스·아리아(무대 차림): 몸에 붙는 전투복 위 얇은 판 조끼(가슴 가운데 팀 색 줄), 왼쪽 귀의 작은 이어피스, 오른 허벅지 납작한 권총집 */
+    idol: (c, look, H) => {
+      const cloth = weave(c.gear), dark = weave(c.gearDark), EAR = gloss(0x1b1e22);
+      const pc = carrier({ hex: cloth, dark, w: 0.24, h: 0.22, d: 0.022 });
+      const e = H.ear(-1);
+      return [
+        ['Head', merge([
+          ball(0.011, 0.013, 0.011, e.p[0] + 0.004, e.p[1] - 0.002, e.p[2] - 0.004, EAR, 8, 6),            // 이어피스(귓바퀴 바깥)
+          tube([[e.p[0] + 0.004, e.p[1] - 0.012, e.p[2] - 0.004], [e.p[0] + 0.006, e.p[1] - 0.05, e.p[2] + 0.006]], 0.0018, 4, EAR)   // 목으로 내려가는 선
+        ])],
+        ['Chest', merge([
+          ...pc.parts,
+          box(0.03, 0.16, 0.006, 0, 1.28, pc.frontZ - 0.002, c.accent, 0),                               // 가슴 가운데 팀 색 줄
+          ...pouches([-0.075, 0.075], 1.17, pc.frontZ, dark, cloth, { w: 0.05, h: 0.06, d: 0.018 })
+        ])],
+        ['UpperLegR', merge([box(0.045, 0.12, 0.075, 0.17, 0.78, -0.06, dark, 0.006)])],                   // 납작한 권총집
+        ...teamMarks(c, { chestZ: pc.frontZ - 0.004, backZ: pc.backZ + 0.012 })
+      ];
+    },
+
+    /* 타이탄(큰 키):두꺼운 판 조끼와 세운 방탄 깃(얼굴은 드러난다), 둥글게 겹친 어깨 갑옷, 팔 보호대, 배 겹판과 허벅지 판, 등의 탄약 상자 */
     titan: (c, look, H) => {
       const plate = metal(c.gear), dark = metal(c.gearDark), light = metal(mix(c.gear, '#ffffff', 0.14)), pad = weave(c.gearDark);
       const pc = carrier({ hex: plate, dark: pad, w: 0.34, h: 0.32, d: 0.06, lift: 0.006 });

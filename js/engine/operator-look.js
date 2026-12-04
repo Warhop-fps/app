@@ -80,77 +80,87 @@ export function browColorOf(look) {
 }
 
 /**
- * 몸 부품 묶음(실제 비율 사람 몸, MakeHuman CC0). 'f' = 여성 몸(체형 'f'인 대원), 'm' = 남성 몸(나머지).
- * 전투복(셔츠·바지 한 벌)·신발·손. 손은 glove 칸이라 장갑 색이 없으면 기본 장갑 색이고, 맨손 대원(bareHands)은 살색이다
+ * 몸 부품 묶음(실제 사람 몸, MakeHuman CC0 자산, UV와 무늬가 있다). 'f' = 여성 몸(체형 'f'인 대원), 'm' = 남성 몸(나머지).
+ * 윗옷(야전 상의·셔츠)과 건빵 바지는 둘 다 전투복(uniform) 칸이고, 군화는 boot 칸이다. 손은 장갑(glove) 아니면 맨손(hand, 살) 하나를 고른다(handPartOf)
  */
 export const BODY_PARTS = Object.freeze({
-  m: Object.freeze([['Male_Body', 'Male_Uniform', 'uniform'], ['Male_Body', 'Male_Boot', 'boot'], ['Male_Body', 'Male_Hand', 'glove']]),
-  f: Object.freeze([['Female_Body', 'Female_Uniform', 'uniform'], ['Female_Body', 'Female_Boot', 'boot'], ['Female_Body', 'Female_Hand', 'glove']])
+  m: Object.freeze([['Male_Body', 'Male_Top', 'uniform'], ['Male_Body', 'Male_Pants', 'uniform'], ['Male_Body', 'Male_Boot', 'boot']]),
+  f: Object.freeze([['Female_Body', 'Female_Top', 'uniform'], ['Female_Body', 'Female_Pants', 'uniform'], ['Female_Body', 'Female_Boot', 'boot']])
 });
 
-/** 얼굴을 드러낸 머리: 살·짧게 깎은 머리·눈썹·눈동자·흰자 */
-const face = (who) => Object.freeze([
-  [who + '_Head', who + '_Skin', 'skin'], [who + '_Head', who + '_Scalp', 'hair'], [who + '_Head', who + '_Brow', 'brow'],
-  [who + '_Head', who + '_Eye', 'eye'], [who + '_Head', who + '_Sclera', 'sclera']
-]);
-
-/** 머리 부품 묶음. 남녀 머리는 같은 자리·거의 같은 크기라(여성이 조금 작다) 모자·머리 장비 하나가 둘 다 맞는다 */
-export const HEAD_PARTS = Object.freeze({
-  // 예전 헬멧·복면 머리(swat)는 헬멧 없이 얼굴을 드러낸 남성 머리로 바뀌었다
-  swat: face('Male'),
-  bare: face('Male'),
-  // 복면: 머리 전체를 장비 색으로 칠하고 눈 둘레만 살색으로 둔다(눈썹은 복면 안이라 뺀다)
-  balaclava: Object.freeze([
-    ['Male_Head', 'Male_Skin', 'balaclava'], ['Male_Head', 'Male_Scalp', 'balaclava'], ['Male_Head', 'Male_Eye', 'eye'], ['Male_Head', 'Male_Sclera', 'sclera']
-  ]),
-  bareF: face('Female'),
-  // 머리 없음: 기계 머리처럼 장비가 머리를 통째로 대신한다
-  none: Object.freeze([])
-});
-
-/** 모자 부품 묶음(같은 팩의 다른 인물에서 가져와 새 머리 크기에 맞춘 것). 남녀 머리 둘 다에 맞는다 */
-export const HAT_PARTS = Object.freeze({
-  hardhat: Object.freeze([['Hardhat', 'Hardhat_Worker_Yellow', 'hat']]),
-  brim: Object.freeze([['Brim_Hat', 'Brim_Hat_Beige', 'hat'], ['Brim_Hat', 'Brim_Hat_Red', 'accent']])
-});
+/** 장갑 낀 손 또는 맨손(look.bareHands) */
+export function handPartOf(look) {
+  const who = bodyOf(look) === 'f' ? 'Female' : 'Male';
+  return look.bareHands ? [who + '_Body', who + '_Hand', 'hand'] : [who + '_Body', who + '_Glove', 'glove'];
+}
 
 /**
- * 대원 17명(PRODUCT_PLAN.md 4.4). 모두 맨얼굴이다: head는 맨머리('bare' 남성 · 'bareF' 여성 얼굴), hat은 없다(null).
- * 헬멧·모자·후드·복면·가면·얼굴 가리개를 씌우지 않는다(2026-12-04 소유자 결정). 대원은 머리 모양·머리카락 색·수염·살색과 몸 장비로 가른다.
+ * 얼굴(tools/models/operators/build_humans.py FACES). 모두 같은 자리·크기의 머리라 머리카락·머리 장비 하나가 다 맞는다.
+ * M1 각진 얼굴, M2 갸름한 얼굴, M3 굵은 30대 얼굴, MI 무대 차림(잘생긴 젊은 남성), F1 부드러운 얼굴, F2 광대가 선 얼굴, F3 둥근 얼굴, FI 무대 차림(아름다운 젊은 여성).
+ * 실제 인물을 본뜨지 않은 조절값 조합이다
+ */
+export const FACES = Object.freeze({ m: Object.freeze(['M1', 'M2', 'M3', 'MI']), f: Object.freeze(['F1', 'F2', 'F3', 'FI']) });
+
+/** 얼굴 부품: 살(머리·목, 짧은 머리 자국을 칠한 무늬)·눈·눈썹·속눈썹 */
+export function facePartsOf(face) {
+  return [[face + '_Head', face + '_Skin', 'skin'], [face + '_Head', face + '_Eye', 'eye'], [face + '_Head', face + '_Brow', 'brow'], [face + '_Head', face + '_Lash', 'lash']];
+}
+
+/** 머리카락 메시(MakeHuman CC0, 몸마다 그 몸 머리에 맞췄다). hairMesh가 null이면 바짝 민 머리(살 무늬의 짧은 머리 자국만) */
+export const HAIR_MESHES = Object.freeze({ m: Object.freeze(['short01', 'short02', 'short04']), f: Object.freeze(['ponytail01', 'bob02', 'long01', 'short03']) });
+
+/** 예전 머리 부품 이름(모양 표의 head). 얼굴을 드러낸 남녀 맨머리뿐이다. 실제 부품은 face가 정한다 */
+export const HEAD_PARTS = Object.freeze({ bare: 'm', bareF: 'f' });
+
+/**
+ * 대원 17명 + 무대 차림 2명(PRODUCT_PLAN.md 4.4). 모두 맨얼굴이다: head는 맨머리('bare' 남성 · 'bareF' 여성), hat은 없다(null).
+ * 헬멧·모자·후드·복면·가면·얼굴 가리개를 씌우지 않는다(2026-12-04 소유자 결정). 대원은 얼굴·머리카락·살색·수염과 몸 장비로 가른다.
+ * face = 얼굴(FACES), hairMesh = 머리카락 메시(HAIR_MESHES, null = 바짝 민 머리), hairColor = 머리카락 색, beard = 수염(있으면 얼굴 살에 수염 자국 판을 쓴다).
+ * hair = 좀비 모드 블록 대원의 머리 모양 이름(engine/operator-voxel-boxes.js, 실사 몸은 hairMesh를 쓴다).
  * gear = 장비 색, kit = engine/operator-gear.js·operator-kits.js의 직접 만든 장비 묶음 이름.
- * build = 체형(engine/operator-build.js, 없으면 원본), hair = 머리 모양·hairColor = 머리카락 색·beard = 수염(engine/operator-hair.js), brow = 눈썹 색(없으면 머리카락 색에서),
- * skin = 살색(없으면 기본), glove = 장갑(손) 색, bareHands = 맨손(장갑 대신 살색), boot = 신발 색(없으면 기본 검정),
+ * build = 체형('f' = 여성 몸), brow = 눈썹 색(없으면 머리카락 색에서),
+ * skin = 살색(없으면 기본), glove = 장갑 색, bareHands = 맨손, boot = 군화 색(없으면 기본 검정),
  * uniform = 대원별 전투복 색(소유자 시안에서 딴 색). 그리는 색은 팀 전투복 색의 색조를 UNIFORM_TEAM_MIX만큼 섞은 색이다(colorOf·tintHex). 없으면 팀 전투복 색 그대로.
- * suit = 전투복 표면('metal' 칠한 장갑 · 'sleek' 무늬 없는 옷 · 없으면 얼룩 무늬 천).
+ *   옷 무늬(주름·솔기·주머니)는 이 색에 곱한다.
+ * suit = 직접 만든 전투복 조각의 표면('metal' 칠한 장갑 · 'sleek' 무늬 없는 옷 · 없으면 얼룩 무늬 천).
  * height = 보이는 키 배율(없으면 1). 그려지는 몸 전체(장비, 든 무기 포함)를 발바닥 기준으로 똑같이 키우거나 줄인다(operator-model.js OperatorBody.setLook).
  *   보이는 모습만 바뀐다. 판정은 모두 같은 히트박스(core/consts.js HITBOX)라 키 작은 대원을 사도 맞는 넓이는 그대로다.
  *   그래서 배율은 보이는 머리 중심이 히트박스 머리 구 안에 남는 0.93~1.05 사이로 둔다(tests/operators.test.mjs).
- * 앞의 14명은 소유자 시안(앞뒤 전신 그림)의 장비 윤곽·머리 모양·수염·전투복과 장비 색을 따른다. 벡터·백호·타이탄은 시안이 오기 전 설계 그대로다.
+ * 앞의 14명은 소유자 시안(앞뒤 전신 그림)의 얼굴 인상·머리 모양·수염·전투복과 장비 색을 따른다.
  */
 export const OPERATOR_LOOK = Object.freeze({
-  av_trooper: Object.freeze({ head: 'bare', hat: null, gear: 'black', kit: 'trooper', hair: 'highTight', hairColor: 'black', skin: '#D6AD92', uniform: '#232838' }),
-  av_scout: Object.freeze({ head: 'bare', hat: null, gear: 'khaki', kit: 'scout', hair: 'sidePart', hairColor: 'darkBrown', skin: '#DDB59A', uniform: '#626350', glove: '#56553F', boot: '#4A3A2A' }),
-  av_sapper: Object.freeze({ head: 'bare', hat: null, gear: 'coyote', kit: 'sapper', hair: 'buzz', hairColor: 'black', beard: 'short', skin: '#D2A78C', uniform: '#6A5338', bareHands: true, boot: '#4A3A2C' }),
-  av_signal: Object.freeze({ head: 'bare', hat: null, gear: 'olive', kit: 'signal', hair: 'sidePart', hairColor: 'black', skin: '#D2A98E', uniform: '#5A5843', glove: '#4F4D3B' }),
-  av_ranger: Object.freeze({ head: 'bare', hat: null, gear: 'sand', kit: 'ranger', hair: 'textured', hairColor: 'black', beard: 'short', skin: '#A87656', uniform: '#978873', glove: '#9C8466', boot: '#8C7A5E' }),
-  av_night: Object.freeze({ head: 'bare', hat: null, gear: 'black', kit: 'night', hair: 'slickBack', hairColor: 'jet', skin: '#D9B29A', uniform: '#202221' }),
-  av_heavy: Object.freeze({ head: 'bare', hat: null, gear: 'darkGray', kit: 'heavy', hair: 'shaved', hairColor: 'black', beard: 'short', skin: '#B7896C', uniform: '#38393A' }),
-  av_medic: Object.freeze({ head: 'bareF', hat: null, gear: 'sage', kit: 'medic', build: 'f', hair: 'lowBun', hairColor: 'brown', skin: '#E0B9A0', uniform: '#6E7766', glove: '#5E6A55' }),
-  av_marksman: Object.freeze({ head: 'bareF', hat: null, gear: 'olive', kit: 'marksman', build: 'f', hair: 'ponytail', hairColor: 'auburn', skin: '#DDB298', uniform: '#4F4D35', glove: '#4A4934', boot: '#5A4430' }),
-  av_pilot: Object.freeze({ head: 'bareF', hat: null, gear: 'coyote', kit: 'pilot', build: 'f', hair: 'highBun', hairColor: 'black', skin: '#DDB79E', uniform: '#6E5C42', bareHands: true, boot: '#5A4634' }),
-  av_specter: Object.freeze({ head: 'bare', hat: null, gear: 'graphite', kit: 'specter', suit: 'sleek', hair: 'undercut', hairColor: 'jet', skin: '#DCB49C', uniform: '#404547' }),
-  av_mech: Object.freeze({ head: 'bare', hat: null, gear: 'steel', kit: 'mech', hair: 'buzz', hairColor: 'black', beard: 'stubble', skin: '#C99E82', uniform: '#5F6669', glove: '#3A3F47' }),
-  av_nova: Object.freeze({ head: 'bareF', hat: null, gear: 'white', kit: 'nova', build: 'f', suit: 'sleek', hair: 'bob', hairColor: 'platinum', brow: '#6A5E52', skin: '#E3C1AA', uniform: '#C3C7CC', glove: '#E4E7EA', boot: '#D5DAE0' }),
-  av_gust: Object.freeze({ head: 'bareF', hat: null, gear: 'tan', kit: 'gust', build: 'f', hair: 'pixie', hairColor: 'ash', skin: '#D0A68A', uniform: '#937F68', glove: '#8E7A5E', boot: '#9A8A70', height: 0.93 }),
-  av_vector: Object.freeze({ head: 'bare', hat: null, gear: 'slate', kit: 'vector', hair: 'crop', hairColor: 'black', skin: '#B98364', glove: '#1E2226', height: 1 }),
-  av_baekho: Object.freeze({ head: 'bare', hat: null, gear: 'white', kit: 'baekho', hair: 'striped', hairColor: 'platinum', brow: '#2A211C', skin: '#D9A882', glove: '#22242A' }),
-  av_titan: Object.freeze({ head: 'bare', hat: null, gear: 'olive', kit: 'titan', hair: 'topKnot', hairColor: 'black', beard: 'full', skin: '#8D5A3E', height: 1.05 })
+  av_trooper: Object.freeze({ head: 'bare', hat: null, face: 'M1', hairMesh: 'short04', gear: 'black', kit: 'trooper', hair: 'highTight', hairColor: 'black', skin: '#D6AD92', uniform: '#232838' }),
+  av_scout: Object.freeze({ head: 'bare', hat: null, face: 'M2', hairMesh: 'short02', gear: 'khaki', kit: 'scout', hair: 'sidePart', hairColor: 'darkBrown', skin: '#DDB59A', uniform: '#626350', glove: '#56553F', boot: '#4A3A2A' }),
+  av_sapper: Object.freeze({ head: 'bare', hat: null, face: 'M3', hairMesh: null, gear: 'coyote', kit: 'sapper', hair: 'buzz', hairColor: 'black', beard: 'short', skin: '#D2A78C', uniform: '#6A5338', bareHands: true, boot: '#4A3A2C' }),
+  av_signal: Object.freeze({ head: 'bare', hat: null, face: 'M1', hairMesh: 'short04', gear: 'olive', kit: 'signal', hair: 'sidePart', hairColor: 'black', skin: '#D2A98E', uniform: '#5A5843', glove: '#4F4D3B' }),
+  av_ranger: Object.freeze({ head: 'bare', hat: null, face: 'M3', hairMesh: 'short02', gear: 'sand', kit: 'ranger', hair: 'textured', hairColor: 'black', beard: 'short', skin: '#A87656', uniform: '#978873', glove: '#9C8466', boot: '#8C7A5E' }),
+  av_night: Object.freeze({ head: 'bare', hat: null, face: 'M2', hairMesh: 'short04', gear: 'black', kit: 'night', hair: 'slickBack', hairColor: 'jet', skin: '#D9B29A', uniform: '#202221' }),
+  av_heavy: Object.freeze({ head: 'bare', hat: null, face: 'M1', hairMesh: null, gear: 'darkGray', kit: 'heavy', hair: 'shaved', hairColor: 'black', beard: 'short', skin: '#CFA488', uniform: '#38393A' }),
+  av_medic: Object.freeze({ head: 'bareF', hat: null, face: 'F1', hairMesh: 'ponytail01', gear: 'sage', kit: 'medic', build: 'f', hair: 'lowBun', hairColor: 'brown', skin: '#E0B9A0', uniform: '#6E7766', glove: '#5E6A55' }),
+  av_marksman: Object.freeze({ head: 'bareF', hat: null, face: 'F2', hairMesh: 'ponytail01', gear: 'olive', kit: 'marksman', build: 'f', hair: 'ponytail', hairColor: 'auburn', skin: '#DDB298', uniform: '#4F4D35', glove: '#4A4934', boot: '#5A4430' }),
+  av_pilot: Object.freeze({ head: 'bareF', hat: null, face: 'F3', hairMesh: 'ponytail01', gear: 'coyote', kit: 'pilot', build: 'f', hair: 'highBun', hairColor: 'black', skin: '#DDB79E', uniform: '#6E5C42', bareHands: true, boot: '#5A4634' }),
+  av_specter: Object.freeze({ head: 'bare', hat: null, face: 'M3', hairMesh: 'short04', gear: 'graphite', kit: 'specter', suit: 'sleek', hair: 'undercut', hairColor: 'jet', skin: '#DCB49C', uniform: '#404547' }),
+  av_mech: Object.freeze({ head: 'bare', hat: null, face: 'M2', hairMesh: null, gear: 'steel', kit: 'mech', hair: 'buzz', hairColor: 'black', beard: 'stubble', skin: '#C99E82', uniform: '#5F6669', glove: '#3A3F47' }),
+  av_nova: Object.freeze({ head: 'bareF', hat: null, face: 'F3', hairMesh: 'bob02', gear: 'white', kit: 'nova', build: 'f', suit: 'sleek', hair: 'bob', hairColor: 'platinum', brow: '#6A5E52', skin: '#E3C1AA', uniform: '#C3C7CC', glove: '#E4E7EA', boot: '#D5DAE0' }),
+  av_gust: Object.freeze({ head: 'bareF', hat: null, face: 'F2', hairMesh: 'short03', gear: 'tan', kit: 'gust', build: 'f', hair: 'pixie', hairColor: 'ash', skin: '#D0A68A', uniform: '#937F68', glove: '#8E7A5E', boot: '#9A8A70', height: 0.93 }),
+  av_vector: Object.freeze({ head: 'bare', hat: null, face: 'M1', hairMesh: 'short02', gear: 'slate', kit: 'vector', hair: 'crop', hairColor: 'black', skin: '#B98364', glove: '#1E2226', height: 1 }),
+  av_baekho: Object.freeze({ head: 'bare', hat: null, face: 'M2', hairMesh: 'short02', gear: 'white', kit: 'baekho', hair: 'striped', hairColor: 'platinum', brow: '#2A211C', skin: '#D9A882', glove: '#22242A' }),
+  av_titan: Object.freeze({ head: 'bare', hat: null, face: 'M1', hairMesh: 'short04', gear: 'olive', kit: 'titan', hair: 'topKnot', hairColor: 'black', beard: 'full', skin: '#8D5A3E', height: 1.05 }),
+  // 무대 차림(코인 전용): 결이 가지런한 앞머리를 내린 젊은 남성, 윤기 나는 긴 머리의 젊은 여성. 몸에 맞는 무대풍 전투복, 얇은 판 조끼, 작은 이어피스
+  av_idol_m: Object.freeze({ head: 'bare', hat: null, face: 'MI', hairMesh: 'short02', gear: 'graphite', kit: 'idol', hair: 'crop', hairColor: 'jet', brow: '#1E1714', skin: '#E2BBA2', uniform: '#2E3440', glove: '#1C1E22', boot: '#1C1E22' }),
+  av_idol_f: Object.freeze({ head: 'bareF', hat: null, face: 'FI', hairMesh: 'long01', gear: 'graphite', kit: 'idol', build: 'f', hair: 'braid', hairColor: 'jet', brow: '#1E1714', skin: '#E6C3AC', uniform: '#1E2024', glove: '#1C1E22', boot: '#1C1E22' })
 });
 
 export const OPERATOR_IDS = Object.freeze(Object.keys(OPERATOR_LOOK));
 
 /** 대원 id → 모양(모르는 id는 기본 대원) */
-export function lookOf(id) { return OPERATOR_LOOK[avatarIdOf(id)] || OPERATOR_LOOK[DEFAULT_AVATAR]; }
+export function lookOf(id) { return OPERATOR_LOOK[id] || OPERATOR_LOOK[avatarIdOf(id)] || OPERATOR_LOOK[DEFAULT_AVATAR]; }
+
+/** 대원 id → 모양 표의 열쇠(모양이 같은 대원끼리 같은 지오메트리를 쓴다) */
+export function lookKeyOf(id) {
+  const look = lookOf(id);
+  return OPERATOR_IDS.find((k) => OPERATOR_LOOK[k] === look);
+}
 
 /** 대원 id → 보이는 키 배율(모르는 id는 기본 대원 = 1). 판정 히트박스와 1인칭 눈높이는 바꾸지 않는다 */
 export function heightOf(id) { return lookOf(id).height || 1; }
@@ -167,9 +177,12 @@ export function bodyOf(look) { return look.build === 'f' ? 'f' : 'm'; }
  */
 export function meshBuildOf(look) { return bodyOf(look) === 'f' ? null : look.build || null; }
 
-/** 대원 모양이 쓰는 GLB 부품 목록 */
+/** 대원 모양이 쓰는 GLB 부품 목록: 몸(옷·군화) + 손 + 얼굴 + 머리카락 메시 */
 export function partsOf(look) {
-  return [...BODY_PARTS[bodyOf(look)], ...HEAD_PARTS[look.head], ...(look.hat ? HAT_PARTS[look.hat] : [])];
+  const g = bodyOf(look), who = g === 'f' ? 'Female' : 'Male';
+  const face = look.face || FACES[g][0];
+  const hair = look.hairMesh ? [[who + '_Hair', who + '_Hair_' + look.hairMesh, 'hairmesh']] : [];
+  return [...BODY_PARTS[g], handPartOf(look), ...facePartsOf(face), ...hair];
 }
 
 /**
@@ -185,7 +198,10 @@ export function colorOf(look, team, slot) {
     case 'hat': return look.hatColor || GEAR_COLORS[look.gear];
     case 'mask': return look.mask || GEAR_COLORS[look.gear];
     case 'helmet': return look.helmet || GEAR_COLORS[look.gear];
-    case 'skin': return look.skin || FIXED_COLORS.skin;
+    case 'skin': case 'hand': return look.skin || FIXED_COLORS.skin;
+    case 'hairmesh': return HAIR_COLORS[look.hairColor] || FIXED_COLORS.hair;
+    case 'lash': return '#17110E';
+    case 'eye': return '#FFFFFF';   // 눈은 무늬 색을 그대로 쓴다(무늬가 오기 전에는 흰자 색)
     case 'brow': return browColorOf(look);
     case 'glove': return look.bareHands ? look.skin || FIXED_COLORS.skin : look.glove || FIXED_COLORS.glove;
     case 'boot': return look.boot || FIXED_COLORS.boot;

@@ -31,7 +31,8 @@ test('아트 바이블 색: 팀 전투복·강조색과 대원 장비 색', () =
   assert.deepEqual(TEAM_LOOK.owner, { uniform: '#2B3A55', accent: '#3F8CFF' });
   assert.deepEqual(TEAM_LOOK.charterer, { uniform: '#5A2A2E', accent: '#FF4F5E' });
   const gear = { av_trooper: 'black', av_scout: 'khaki', av_sapper: 'coyote', av_signal: 'olive', av_ranger: 'sand', av_night: 'black', av_heavy: 'darkGray',
-    av_medic: 'sage', av_marksman: 'olive', av_pilot: 'coyote', av_specter: 'graphite', av_mech: 'steel', av_nova: 'white', av_gust: 'tan', av_vector: 'slate', av_baekho: 'white', av_titan: 'olive' };
+    av_medic: 'sage', av_marksman: 'olive', av_pilot: 'coyote', av_specter: 'graphite', av_mech: 'steel', av_nova: 'white', av_gust: 'tan', av_vector: 'slate', av_baekho: 'white', av_titan: 'olive',
+    av_idol_m: 'graphite', av_idol_f: 'graphite' };
   assert.deepEqual(Object.keys(gear), [...OPERATOR_IDS], '모든 대원의 장비 색을 본다');
   for (const [id, g] of Object.entries(gear)) assert.equal(OPERATOR_LOOK[id].gear, g, id);
   for (const id of OPERATOR_IDS) {
@@ -44,8 +45,9 @@ test('모든 캐릭터(core/avatar-defs.js)에 대원 모양이 있고 순서도
   assert.deepEqual([...OPERATOR_IDS], [...AVATAR_IDS]);
 });
 
-test('대원 GLB: 1 MB 이하, 디코더가 필요 없는 압축, 단색, 뼈대 하나, 필요한 동작과 부품', () => {
-  assert.ok(statSync(GLB).size <= 1024 * 1024, `${statSync(GLB).size} bytes`);
+test('대원 GLB: 1.5 MB 이하, 디코더가 필요 없는 압축, 무늬는 따로(GLB 안에 그림 없음), 뼈대 하나, 필요한 동작과 부품', () => {
+  // 얼굴 여덟·머리카락 일곱·UV가 들어 1 MB를 넘는다. 무늬 세 장(assets/models/operators/tex)은 따로 받는다
+  assert.ok(statSync(GLB).size <= 1.5 * 1024 * 1024, `${statSync(GLB).size} bytes`);
   const j = readGlb();
   assert.deepEqual(j.extensionsRequired || [], ['KHR_mesh_quantization'].filter((e) => (j.extensionsRequired || []).includes(e)));
   for (const e of j.extensionsUsed || []) assert.ok(['KHR_mesh_quantization'].includes(e), `디코더가 필요한 확장 ${e}`);
@@ -53,7 +55,7 @@ test('대원 GLB: 1 MB 이하, 디코더가 필요 없는 압축, 단색, 뼈대
   assert.equal(j.skins.length, 1, '뼈대 하나를 모든 메시가 함께 쓴다');
   assert.equal(j.skins[0].joints.length, 62);
   assert.deepEqual(j.animations.map((a) => a.name).sort(), ['Death', 'Idle', 'Run', 'Run_Back', 'Run_Left', 'Run_Right', 'Walk']);
-  // 대원마다 쓰는 [메시, 재질] 부품이 모두 있고, 몸 삼각형이 장비를 붙일 여유를 남긴다(장비 포함 1만 개 이하)
+  // 대원마다 쓰는 [메시, 재질] 부품이 모두 있고, 몸 삼각형이 장비를 붙일 여유를 남긴다(얼굴·머리카락 메시 포함 8,600 이하, 장비까지 1만 개 이하는 QA character-art가 잰다)
   const prims = new Map();
   for (const m of j.meshes) for (const p of m.primitives) prims.set(`${m.name}/${j.materials[p.material].name}`, j.accessors[p.indices].count / 3);
   for (const id of OPERATOR_IDS) {
@@ -62,7 +64,7 @@ test('대원 GLB: 1 MB 이하, 디코더가 필요 없는 압축, 단색, 뼈대
       assert.ok(prims.has(`${base}/${mat}`), `${id}: ${base}/${mat}`);
       tris += prims.get(`${base}/${mat}`);
     }
-    assert.ok(tris <= 8000, `${id}: GLB 부품 ${tris} 삼각형`);
+    assert.ok(tris <= 8600, `${id}: GLB 부품 ${tris} 삼각형`);
   }
 });
 
@@ -70,7 +72,7 @@ test('출처 기록: 원본 해시가 빌드 도구와 같고 CC0 문구가 함�
   const notes = readFileSync(new URL('../assets/models/operators/LICENSE.md', import.meta.url), 'utf8');
   const tool = readFileSync(new URL('../tools/models/operators/build-operators.mjs', import.meta.url), 'utf8');
   const hashes = [...tool.matchAll(/'([0-9a-f]{64})'/g)].map((m) => m[1]);
-  assert.equal(hashes.length, 5, 'Quaternius GLB 셋(뼈대·동작·모자) + MakeHuman 압축 둘(몸)');
+  assert.equal(hashes.length, 6, 'Quaternius GLB 하나(뼈대·동작) + MakeHuman 압축 다섯(몸·얼굴·머리카락, 바지, 신발, 장갑)');
   for (const h of hashes) assert.ok(notes.includes(h), h);
   assert.match(notes, /CC0/);
   assert.match(readFileSync(new URL('../assets/models/operators/CC0-1.0.txt', import.meta.url), 'utf8'), /CC0 1\.0 Universal/);
@@ -125,7 +127,7 @@ test('모든 대원은 얼굴을 드러낸 맨머리다(헬멧·모자·후드·
     assert.ok(!styles.has(key), `${id}와 ${styles.get(key)}의 머리 모양·색·수염이 같다`);
     styles.set(key, id);
   }
-  assert.equal(OPERATOR_IDS.filter((id) => OPERATOR_LOOK[id].build === 'f').length, 5, '여성 체형 대원 다섯');
+  assert.equal(OPERATOR_IDS.filter((id) => OPERATOR_LOOK[id].build === 'f').length, 6, '여성 체형 대원 여섯(아리아 포함)');
   // 정예·특수·코인 전용 대원도 팀 표식(밝은 팀 색)을 두른다
   const kitSrc = src('js/engine/operator-kits.js');
   for (const a of AVATARS.filter((x) => x.tier !== 'standard')) {

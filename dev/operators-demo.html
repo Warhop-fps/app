@@ -53,7 +53,7 @@
   <script type="module">
     import * as THREE from 'three';
     import { createRenderer } from '../js/engine/renderer.js';
-    import { loadOperators, OperatorBody, OPERATOR_MODEL_URL } from '../js/engine/operator-model.js';
+    import { loadOperators, OperatorBody, OPERATOR_MODEL_URL, operatorTexReady } from '../js/engine/operator-model.js';
     import { createAvatarPortraits } from '../js/engine/avatars.js';
     import { VOXEL_KIT, voxelGeometry, voxelGlassesGeometry } from '../js/engine/operator-voxel.js';
     import { glassesGeometry } from '../js/engine/operator-gear.js';
@@ -308,6 +308,7 @@
           g.fillStyle = '#e8eef5'; g.font = '12px monospace'; g.fillText(want.toFixed(2) + 's', (k % cols) * cw + 6, Math.floor(k / cols) * ch + 16);
         }
       },
+      texReady: () => operatorTexReady(),
       bodies, tpl, ready: true
     };
     api.mode('idle');

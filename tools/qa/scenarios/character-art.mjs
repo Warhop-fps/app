@@ -24,6 +24,8 @@ async function openDemo(t) {
   const page = await t.newPage();
   await page.open(`${t.base}dev/operators-demo.html`, { width: 960, height: 540 });
   await page.waitFor(`window.${D} && ${D}.ready === true`, 90000, { intervalMs: 300, label: '대원 데모' });
+  // 몸 무늬(살·옷·머리카락) 세 장이 올 때까지 기다린다(오기 전에는 머리카락이 빠진 정점색 몸이다)
+  await page.waitFor(`!${D}.texReady || ${D}.texReady()`, 60000, { intervalMs: 300, label: '대원 몸 무늬' });
   await page.eval(`${D}.panel(false), ${D}.portraits(false), document.getElementById('names') && (document.getElementById('names').style.display = 'none')`);
   return page;
 }
@@ -76,6 +78,8 @@ async function operatorSection(t, page, prefix) {
         await t.shot(`${id}-${tag}-back`);
         await look(page, 0.45, 1.25, 1.62, [p[0], 1.52, 0], 36);
         await t.shot(`${id}-${tag}-face`);
+        await look(page, 0, 0.8, 1.62, [p[0], 1.6, 0], 28);
+        await t.shot(`${id}-${tag}-closeup`);
         await look(page, -1.45, 1.4, 1.6, [p[0], 1.5, 0], 36);
         await t.shot(`${id}-${tag}-side`);
       } else {
