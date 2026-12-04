@@ -1,6 +1,6 @@
 {
   "name": "skala-fps",
-  "version": "2.20.0",
+  "version": "2.21.0",
   "private": true,
   "type": "module",
   "description": "Warhop: browser multiplayer FPS with no build step (three.js + Supabase Realtime)",

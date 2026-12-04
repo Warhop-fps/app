@@ -51,6 +51,14 @@ export function applyHordeSnapshot(s) {
   const players = [];
   // 살리는 사람 번호는 p 줄의 순서다(틀린 줄을 건너뛰어도 어긋나지 않게 원래 줄로 찾는다)
   const rowIds = s.p.map((r) => (Array.isArray(r) ? String(r[0]) : null));
+  // 하드 장판 디버프(fd): [p 줄 번호, 장판 종류 번호, 남은 ms, 초당 피해 ×10, 느려짐 %] → 사람마다 [{ kind, leftMs, dps, slow }]
+  const fieldsOf = new Map();
+  for (const r of Array.isArray(s.fd) ? s.fd : []) {
+    if (!Array.isArray(r) || !rowIds[r[0]] || !(num(r[2]) > 0)) continue;
+    const id = rowIds[r[0]];
+    if (!fieldsOf.has(id)) fieldsOf.set(id, []);
+    fieldsOf.get(id).push({ kind: num(r[1]) | 0, leftMs: num(r[2]) | 0, dps: Math.max(0, num(r[3])) / 10, slow: clamp(num(r[4]) / 100, 0, 1) });
+  }
   for (const r of s.p) {
     if (!Array.isArray(r) || r.length < 12) continue;
     const hurt = Array.isArray(r[16]) ? { x: fromCm(r[16][0]), z: fromCm(r[16][1]), ago: num(r[16][2]) } : null;
@@ -77,7 +85,9 @@ export function applyHordeSnapshot(s) {
       // 탄약 폭주(증강) 남은 ms(0 = 없음). 화면이 이 동안 탄을 줄이지 않고 연사를 2배로 건다
       rushMs: Math.max(0, num(r[30]) | 0),
       // 칭호 id(모르는 값·옛 행은 ''). 이름표 [칭호]와 피해 숫자 미리 보기(칭호 보너스)가 읽는다
-      ttl: normalizeTitleId(r[31])
+      ttl: normalizeTitleId(r[31]),
+      // 하드 장판 디버프(벗어난 뒤에도 남은 것 포함, 없으면 빈 목록)
+      fields: fieldsOf.get(String(r[0])) || []
     });
   }
   const zombies = [];
