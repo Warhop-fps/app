@@ -204,13 +204,14 @@ describe('운영자 명령(hub.js)', () => {
     const b3 = fakeConn();
     hub.attach(b3); hub.receive(b3, joinText('bob'));
     assert.equal(b3.saved.mu, 1);
+    assert.deepEqual(opFrames(b3), [['_opmute', { on: true }]], '다시 들어오면 채팅 금지를 다시 알린다');
     a.take();
     hub.receive(b3, frameText('bob', [[EV.chat, { text: '욕' }]]));
     assert.deepEqual(a.of('broadcast')[0].payload.payload.m, []);
 
     hub.receive(op, opText({ cmd: 'unmute', key: 'bob' }, '31'));
     assert.deepEqual(replyOf(op, '31').payload, { status: 'ok', response: { n: 1 } });
-    assert.deepEqual(opFrames(b3), [['_opmute', { on: false }]]);
+    assert.deepEqual(opFrames(b3).at(-1), ['_opmute', { on: false }]);
     assert.equal(b3.saved.mu, undefined);
     a.take();
     hub.receive(b3, frameText('bob', [[EV.chat, { text: '미안' }]]));
@@ -425,4 +426,18 @@ describe('POST /admin/spectate op', () => {
     const schema = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
     assert.ok(schema.includes("'op.enter'"), 'schema.sql 사본에도 들어 있다');
   });
+});
+
+test('운영자 연결은 연결한 때부터 1시간까지만 명령을 보낸다(열어 둔 탭이 끝없이 힘을 갖지 않게)', () => {
+  let now = NOW;
+  const hub = new Hub(ROOM, { now: () => now });
+  const a = fakeConn(), op = fakeConn();
+  hub.attach(a); hub.receive(a, joinText('alice'));
+  hub.attach(op, null, { hidden: true, op: true }); hub.receive(op, joinText('op1'));
+  hub.receive(op, opText({ cmd: 'say', text: '안내' }, '50'));
+  assert.equal(replyOf(op, '50').payload.status, 'ok');
+  now += OP.SESSION_MS + 1000;
+  hub.receive(op, opText({ cmd: 'kick', key: 'alice' }, '51'));
+  assert.deepEqual(replyOf(op, '51').payload, { status: 'error', response: { reason: 'op_expired' } });
+  assert.ok(hub.conns.has(a), '손님은 그대로');
 });

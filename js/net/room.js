@@ -678,7 +678,8 @@ export class Room extends Emitter {
         if (from === this._hostId) { this._upAck = from; this._schedule(); }
         break;
       case '_kick':
-        if (from === this._hostId && this._ready) this.leave('kicked:' + String((p && p.reason) || 'host'));
+        // 방장이 보낸 이유는 아는 값만 쓴다('op'를 적어 운영자 강퇴처럼 보이게 할 수 없다. 운영자 강퇴는 중계 서버의 _opkick만)
+        if (from === this._hostId && this._ready) this.leave('kicked:' + (['full', 'cheat', 'host'].includes(p && p.reason) ? p.reason : 'host'));
         break;
       default:
         break;

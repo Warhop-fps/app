@@ -163,12 +163,13 @@ function roomsData(r) {
  */
 export function createOpBridge({ api, win = globalThis.window, onActivity = () => {}, onAuthLost = () => {}, onConnect = () => {}, now = Date.now } = {}) {
   let tabs = [];
+  let retired = [];            // 로그아웃 전에 연 탭: 무엇을 물어도 SIGNED_OUT만 답한다(다음에 로그인한 사람의 권한을 쓰지 않게)
   let active = false;
   let listening = false;
   const greeted = new Set();   // 첫 ping을 알린 탭(같은 탭은 한 번만)
 
   const origin = () => gameOriginOf(api && api.config && api.config.gameUrl);
-  const prune = () => { tabs = tabs.filter((w) => w && !w.closed); };
+  const prune = () => { tabs = tabs.filter((w) => w && !w.closed); retired = retired.filter((w) => w && !w.closed); };
   const signedIn = () => active && !!api && api.state().signedIn && api.state().step === 'ready';
 
   async function call(fn, args) {
@@ -243,13 +244,14 @@ export function createOpBridge({ api, win = globalThis.window, onActivity = () =
     if (!event || !gameOrigin || event.origin !== gameOrigin) return false;
     prune();
     const source = event.source;
-    if (!source || !tabs.includes(source)) return false;
+    const isRetired = !!source && !tabs.includes(source) && retired.includes(source);
+    if (!source || (!tabs.includes(source) && !isRetired)) return false;
     const d = event.data;
     if (!isObj(d) || d.wh !== OP_BRIDGE.WH || d.v !== OP_BRIDGE.V || typeof d.id !== 'string' || !d.id || d.id.length > OP_BRIDGE.ID_MAX) return false;
     const reply = (body) => {
       try { source.postMessage({ wh: OP_BRIDGE.WH, v: OP_BRIDGE.V, id: d.id, ...body }, gameOrigin); } catch (_) { /* 탭이 닫힘 */ }
     };
-    if (!signedIn()) { reply({ ok: false, error: 'SIGNED_OUT' }); return true; }
+    if (isRetired || !signedIn()) { reply({ ok: false, error: 'SIGNED_OUT' }); return true; }
     try { onActivity(); } catch (_) { /* 무시 */ }
     const cmd = typeof d.cmd === 'string' ? d.cmd : '';
     let out;
@@ -280,13 +282,15 @@ export function createOpBridge({ api, win = globalThis.window, onActivity = () =
       if (!listening && win && typeof win.addEventListener === 'function') { win.addEventListener('message', listener); listening = true; }
     },
     /** 로그아웃: 명령을 받지 않는다. 리스너는 남겨 열린 운영자 탭에 SIGNED_OUT을 답한다 */
-    stop() { active = false; },
+    // 로그아웃: 다른 관리자가 같은 콘솔 탭에 로그인해도 앞 사람이 연 운영자 탭이 그 권한을 쓰지 않게 탭 목록도 비운다
+    stop() { active = false; retired = retired.concat(tabs); tabs = []; greeted.clear(); },
     /** 리스너까지 떼고 탭 목록을 비운다 */
     dispose() {
       active = false;
       if (listening && win) win.removeEventListener('message', listener);
       listening = false;
       tabs = [];
+      retired = [];
       greeted.clear();
     },
     /** 이 콘솔이 연 운영자 탭을 등록한다(이 창이 보낸 메시지만 받는다) */

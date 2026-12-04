@@ -165,6 +165,8 @@ export default {
   'room.op.auditFailed': ['기록하지 못해 보내지 않았어요: {reason}', 'Could not record it, so nothing was sent: {reason}'],
   'room.op.bridgeFailed': ['콘솔 탭이 거절했어요: {reason}', 'The console tab refused: {reason}'],
   'room.op.relayFailed': ['중계 서버가 거절했어요: {reason}', 'The relay refused: {reason}'],
+  'room.op.expired': ['운영자 시간(1시간)이 끝났어요. 운영 콘솔의 방 탭에서 운영자 탭을 다시 열어 주세요.', 'Operator time (1 hour) is over. Reopen the operator tab from the console Rooms page.'],
+  'room.op.notOpTicket': ['이 탭은 관전 표로 열렸어요. 방 안 명령(강퇴, 채팅 금지, 안내, 방 닫기)은 운영자 단추로 연 탭에서만 돼요.', 'This tab was opened with a watch ticket. Room commands only work in a tab opened with the Operator button.'],
   'room.op.kicked': ['{name} 님을 내보냈어요 (연결 {n}개).', 'Removed {name} ({n} connections).'],
   'room.op.muted': ['{name} 님의 채팅을 막았어요.', 'Muted {name}.'],
   'room.op.unmuted': ['{name} 님의 채팅을 풀었어요.', 'Unmuted {name}.'],

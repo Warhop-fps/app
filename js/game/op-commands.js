@@ -254,16 +254,28 @@ export function renderPlayer(data) {
   return out;
 }
 
-/** 관전 표(서명 확인 없이 내용만)에서 끝나는 시각(ms). 읽지 못하면 0 */
-export function ticketExpMs(ticket) {
+/** 관전 표의 내용(서명 확인 없이). 읽지 못하면 null. 화면 안내에만 쓴다(권한은 중계 서버가 서명으로 판단한다) */
+function ticketClaims(ticket) {
   const body = String(ticket || '').split('.')[0];
-  if (!body) return 0;
+  if (!body) return null;
   try {
     const b64 = body.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((body.length + 3) % 4);
     const bin = typeof atob === 'function' ? atob(b64) : '';
     const claims = JSON.parse(decodeURIComponent(Array.from(bin, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join('')));
-    return Number.isSafeInteger(claims && claims.exp) ? claims.exp * 1000 : 0;
-  } catch (_) { return 0; }
+    return claims && typeof claims === 'object' ? claims : null;
+  } catch (_) { return null; }
+}
+
+/** 관전 표에서 끝나는 시각(ms). 읽지 못하면 0 */
+export function ticketExpMs(ticket) {
+  const c = ticketClaims(ticket);
+  return c && Number.isSafeInteger(c.exp) ? c.exp * 1000 : 0;
+}
+
+/** 관전 표의 범위('op' | 'watch' | ''). 운영자 단추가 아닌 관전 표로 연 탭이면 'watch' */
+export function ticketScope(ticket) {
+  const c = ticketClaims(ticket);
+  return c && typeof c.s === 'string' ? c.s : '';
 }
 
 /** 남은 시간 글: 125000 → '2분 5초' */
@@ -315,7 +327,7 @@ export function createOpRunner(env = {}) {
     if (typeof env.opCommand !== 'function') return { ok: false, reason: 'no_room' };
     try { return (await env.opCommand(cmd, args)) || { ok: false, reason: 'error' }; } catch (e) { return { ok: false, reason: (e && e.message) || 'error' }; }
   }
-  const relayFail = (r) => L(t('room.op.relayFailed', { reason: r.reason || 'error' }), 'err');
+  const relayFail = (r) => L(r.reason === 'op_expired' ? t('room.op.expired') : t('room.op.relayFailed', { reason: r.reason || 'error' }), 'err');
 
   /** 콘솔 탭 조회 */
   async function ask(cmd, args, prefer, cols, render) {
@@ -327,7 +339,9 @@ export function createOpRunner(env = {}) {
     return render ? render(r.data) : renderData(r.data, prefer, cols);
   }
 
-  const roomName = () => { const i = info(); return (i && i.name) || (i && i.hub) || '?'; };
+  // 관리 기록의 대상: 방 이름은 겹칠 수 있어 허브 이름(비밀 값은 가린 것)을 앞에 둔다
+  const roomTag = () => { const i = info(); return `${(i && i.hub) || '?'} ${(i && i.name) || ''}`.trim(); };
+  const auditTarget = (extra) => (extra ? `${roomTag()} ${extra}` : roomTag()).slice(0, 120);
 
   const handlers = {
     help(p) {
@@ -362,7 +376,7 @@ export function createOpRunner(env = {}) {
       if (!r.ok) return [targetError(r, p.args[0])];
       const reason = cleanArg(tail(p.args, 1), 40);
       const { key, name } = r.row;
-      const no = await auditFirst(c.audit, `${roomName()} ${name}`, { reason, key, name });
+      const no = await auditFirst(c.audit, auditTarget(name), { reason, key, name });
       if (no) return [no];
       const res = await relay('kick', { key, reason });
       return [res.ok ? L(t('room.op.kicked', { name, n: res.n | 0 }), 'ok') : relayFail(res)];
@@ -372,7 +386,7 @@ export function createOpRunner(env = {}) {
     async say(p, c) {
       const text = cleanArg(p.rest, 120);
       if (!text) return [L(t('room.op.needText'), 'err'), usage(c)];
-      const no = await auditFirst(c.audit, roomName(), { text });
+      const no = await auditFirst(c.audit, auditTarget(), { text });
       if (no) return [no];
       const res = await relay('say', { text });
       return [res.ok ? L(t('room.op.said', { n: res.n | 0 }), 'ok') : relayFail(res)];
@@ -380,7 +394,7 @@ export function createOpRunner(env = {}) {
     async closeroom(p, c) {
       if (String(p.args[0] || '').toLowerCase() !== 'confirm') return [L(t('room.op.closeConfirm'), 'err'), usage(c)];
       const reason = cleanArg(tail(p.args, 1), 40);
-      const no = await auditFirst(c.audit, roomName(), { reason });
+      const no = await auditFirst(c.audit, auditTarget(), { reason });
       if (no) return [no];
       const res = await relay('close', { reason });
       return [res.ok ? L(t('room.op.closed', { n: res.n | 0 }), 'ok') : relayFail(res)];
@@ -431,10 +445,13 @@ export function createOpRunner(env = {}) {
 
   async function muteCmd(p, c, on) {
     if (!p.args[0]) return [usage(c)];
-    const r = resolveTarget(playersList(), p.args[0]);
+    let r = resolveTarget(playersList(), p.args[0]);
+    // 이미 나간 사람의 채팅 금지도 풀 수 있게, 풀 때는 명단에 없는 키도 받는다(중계 서버가 키 모양을 다시 본다)
+    const raw = String(p.args[0]);
+    if (!r.ok && !on && r.reason === 'none' && /^[A-Za-z0-9_-]{1,40}$/.test(raw) && !raw.startsWith('_op')) r = { ok: true, row: { key: raw, name: raw } };
     if (!r.ok) return [targetError(r, p.args[0])];
     const { key, name } = r.row;
-    const no = await auditFirst(c.audit, `${roomName()} ${name}`, { key, name });
+    const no = await auditFirst(c.audit, auditTarget(name), { key, name });
     if (no) return [no];
     const res = await relay(on ? 'mute' : 'unmute', { key });
     return [res.ok ? L(t(on ? 'room.op.muted' : 'room.op.unmuted', { name }), 'ok') : relayFail(res)];

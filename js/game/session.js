@@ -1390,6 +1390,7 @@ export function createSession(options = {}) {
       });
       opConsole.print(t('room.op.welcome'), 'head');
       if (!opBridge.available()) opConsole.print(t('room.op.noConsoleWarn'), 'err');
+      if (cmds.ticketScope(opReq.ticket) !== 'op') opConsole.print(t('room.op.notOpTicket'), 'err');
       opConsole.open();
     }, (err) => { opMounting = null; report(err, 'op console'); });
   }

@@ -9,7 +9,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseLine, resolveTarget, formatTable, completeCommand, textWidth, clip, findCommand, createOpRunner, renderData, renderPlayer,
-  ticketExpMs, cleanArg, cellText, OP_NAMES
+  ticketExpMs, ticketScope, cleanArg, cellText, OP_NAMES
 } from '../js/game/op-commands.js';
 import { createOpBridge, adminOrigin, isBridgeReply, OP_BRIDGE } from '../js/game/op-bridge.js';
 import { parseSpectateHash, spectateUrl } from '../js/game/spectate-link.js';
@@ -103,6 +103,11 @@ describe('표와 채우기', () => {
   test('표의 끝나는 시각(초 → ms), 못 읽으면 0', () => {
     assert.equal(ticketExpMs(TICKET), 1700000000000);
     assert.equal(ticketExpMs('nope'), 0);
+  });
+  test('표 범위: 운영자 표면 op, 관전 표면 watch(화면 안내용), 못 읽으면 빈 글자', () => {
+    assert.equal(ticketScope(TICKET), 'op');
+    assert.equal(ticketScope(Buffer.from(JSON.stringify({ v: 1, s: 'watch', exp: 1 })).toString('base64url') + '.' + 'A'.repeat(86)), 'watch');
+    assert.equal(ticketScope('nope'), '');
   });
 });
 
@@ -289,7 +294,7 @@ describe('실행기: 기록 먼저', () => {
     const e = env();
     const out = await createOpRunner(e)('kick bra 욕설 도배');
     assert.deepEqual(e.calls, [
-      ['bridge', 'audit', { action: 'op.kick', target: '방1 Bravo', detail: { reason: '욕설 도배', key: 'p2', name: 'Bravo' } }],
+      ['bridge', 'audit', { action: 'op.kick', target: 'skalafps:room:abc123 방1 Bravo', detail: { reason: '욕설 도배', key: 'p2', name: 'Bravo' } }],
       ['relay', 'kick', { key: 'p2', reason: '욕설 도배' }]
     ]);
     assert.equal(out.lines[0].tone, 'ok');

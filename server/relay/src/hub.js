@@ -52,6 +52,7 @@ export const OP = Object.freeze({
   CODE_KICK: 4010,             // 강퇴로 끊을 때의 닫기 코드(이유 'op_kick')
   CODE_CLOSE: 4011,            // 방 닫기로 끊을 때의 닫기 코드(이유 'op_close')
   CLOSE_MS: 10 * 60 * 1000,    // 방을 닫은 뒤 새 보이는 연결을 받지 않는 시간
+  SESSION_MS: 60 * 60 * 1000,  // 운영자 연결이 명령을 보낼 수 있는 시간(연결한 때부터). 지나면 콘솔에서 운영자 탭을 다시 연다
   SAY_CHARS: 120,
   REASON_CHARS: 40
 });
@@ -272,6 +273,8 @@ export class Hub {
     this._save(conn, rt.st);
     this._reply(conn, msg, 'ok', {});
     if (cfg.presence) this._send(conn, presenceStateText(this.topic, this._presenceState()));
+    // 채팅이 막힌 키로 다시 들어오면 다시 알린다(게임이 보낸 채팅이 조용히 사라지지 않게)
+    if (rt.st.mu) this._send(conn, this._opText('_opmute', { on: true }));
   }
 
   _leave(conn, rt, msg) {
@@ -338,6 +341,8 @@ export class Hub {
     const fail = (reason) => this._reply(conn, msg, 'error', { reason });
     if (!rt.st.m) { fail('not_joined'); return; }
     if (msg.joinRef != null && msg.joinRef !== rt.st.m.jr) { fail('stale_join'); return; }
+    // 표는 붙을 때만 확인한다. 열어 둔 운영자 탭이 끝없이 힘을 갖지 않게 연결한 때부터 SESSION_MS까지만 받는다
+    if (this.now() - rt.st.at > OP.SESSION_MS) { fail('op_expired'); return; }
     const p = msg.payload;
     const cmd = typeof p.cmd === 'string' ? p.cmd : '';
     if (!OP.CMDS.includes(cmd)) { fail('bad_op'); return; }
