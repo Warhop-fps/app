@@ -73,9 +73,11 @@ export default {
     await waitTicks(page, 10);
     t.errorsOk('디버그 키');
 
-    t.setSection('?debug 없이는 꺼져 있다');
+    // 로컬 주소(QA의 127.0.0.1 포함)는 ?debug를 붙이지 않아도 디버그가 켜지고 debug=0이면 꺼진다(js/main.js FLAGS.debug, docs/DEBUGGING.md, 12-03부터).
+    // 배포 주소는 로컬이 아니라 붙이지 않으면 꺼져 있다. QA는 로컬에서만 돌므로 끄는 길(debug=0)을 본다
+    t.setSection('?debug=0이면 꺼져 있다');
     page = await t.newPage();
-    await page.open(`${t.base}?sandbox=alley&mode=ffa&bots=1&autoplay=1`, { width: 640, height: 360, clean: true, initScript: qaInit({ profile: richProfile(), settings: LOW_QUALITY }) });
+    await page.open(`${t.base}?sandbox=alley&mode=ffa&bots=1&autoplay=1&debug=0`, { width: 640, height: 360, clean: true, initScript: qaInit({ profile: richProfile(), settings: LOW_QUALITY }) });
     await page.waitFor(`!!document.querySelector('.sk-hud') && !document.querySelector('.sk-hud').hidden`, 30000, { label: 'HUD' });
     t.check(await page.eval('typeof window.__skalafps === "undefined"'), '__skalafps가 없다');
     await page.press('F3');

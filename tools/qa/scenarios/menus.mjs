@@ -2,6 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 시나리오 2. 메인 메뉴, 마이페이지(이름 변경·전적·장비·캐릭터), 상점(구매·포인트 부족·장착·새로고침 유지·이모트 휠·캐릭터), 연습장 설정 시트를 진짜 클릭으로 검사한다.
+ *          마이페이지로 가는 두 길(오른쪽 위 프로필 → 기록 탭, 도감 단추 → 도감 탭)과 프로필을 키보드(Tab, Enter, Space)로 여는 것도 본다.
  *          마이페이지 장비 칸과 무기 선택 화면(카드·빠른 교체 줄)에 상점과 같은 무기 그림이 뜨는지, 그림을 받지 못하면 선 아이콘으로 바뀌는지도 본다.
  */
 import { EMOTES } from '../../../js/core/consts.js';
@@ -12,6 +13,16 @@ import { LOW_QUALITY, NICK, lockPointer, openGame, readyGame, sleep, startPracti
 
 const shown = (page, sel) => page.fn((s) => window.__qa.visible(s), sel);
 const textOf = (page, sel) => page.fn((s) => window.__qa.text(s), sel);
+/**
+ * 마이페이지에서 열린 탭 이름('codex' | 'record'). 고른 탭 단추(aria-selected)와 보이는 탭 칸이 다르면 '단추/칸'으로 둘 다 적는다.
+ * 도감 칸 안에도 작은 탭이 있으므로 마이페이지 탭은 id로 찾는다
+ */
+const myTab = (page) => page.fn(() => {
+  const ids = ['codex', 'record'];
+  const on = ids.filter((id) => document.getElementById(`sk-my-tab-${id}`).getAttribute('aria-selected') === 'true').join();
+  const open = ids.filter((id) => !document.getElementById(`sk-my-panel-${id}`).hidden).join();
+  return on === open ? on : `${on}/${open}`;
+});
 
 /**
  * 페이지에서: 고른 아이콘 칸들의 무기 그림 상태(그림 크기, 선 아이콘이 대신 그려졌는지, 칸의 가로·세로).
@@ -61,6 +72,59 @@ export default {
     t.check((await textOf(page, '.sk-player .sk-points-val')) === '500 P', '메뉴 카드의 포인트', await textOf(page, '.sk-player .sk-points-val'));
     t.check((await textOf(page, '.sk-menu-nav .sk-menu-btn:first-child .sk-menu-label')) === '멀티플레이', '멀티플레이가 맨 위 큰 버튼', await textOf(page, '.sk-menu-btn--main'));
     t.check(!/빠른 시작/.test(await textOf(page, '.sk-menu-nav')), '빠른 시작 버튼이 없다');
+
+    t.setSection('메뉴: 프로필은 기록 탭, 도감은 도감 탭');
+    const player = await page.eval(`(() => {
+      const b = document.querySelector('.sk-player');
+      const desc = (b.getAttribute('aria-describedby') || '').split(' ').map((id) => { const d = document.getElementById(id); return d ? d.textContent : null; });
+      return { tag: b.tagName, type: b.type, disabled: b.disabled, label: b.getAttribute('aria-label'), desc };
+    })()`);
+    t.check(player.tag === 'BUTTON' && player.type === 'button' && !player.disabled, '오른쪽 위 프로필은 누를 수 있는 단추다', player);
+    t.check(player.label === '내 정보 열기', '프로필 단추의 이름은 내 정보 열기', player.label);
+    t.check(player.desc.join() === `${NICK},500 P`, '닉네임과 포인트는 단추 설명으로 읽힌다', player.desc);
+    const backToMenu = async (label) => {
+      await page.press('Escape');
+      await page.waitFor('__qa.ui.isVisible("menu") && !__qa.ui.isVisible("mypage")', 3000, { label });
+    };
+    const at = await page.elementCenter('.sk-player');
+    await page.mouseMove(at.x, at.y);
+    await sleep(250);   // 마우스를 올리면 깔리는 판의 전환(150ms)을 기다린다
+    await t.shot('menu-profile-hover');
+    await page.click('.sk-player');
+    await page.waitFor('__qa.ui.isVisible("mypage") && !__qa.ui.isVisible("menu")', 3000, { label: '프로필로 마이페이지' });
+    t.check((await myTab(page)) === 'record', '프로필을 누르면 마이페이지가 기록 탭으로 열린다', await myTab(page));
+    t.check((await textOf(page, '.sk-my-name')) === NICK, '기록 탭에 지금 닉네임이 보인다', await textOf(page, '.sk-my-name'));
+    await t.shot('mypage-from-profile');
+    await backToMenu('Esc로 메뉴(프로필)');
+    await page.click('.sk-menu-btn--record');
+    await page.waitFor('__qa.ui.isVisible("mypage") && !__qa.ui.isVisible("menu")', 3000, { label: '도감으로 마이페이지' });
+    t.check((await myTab(page)) === 'codex', '도감을 누르면 지금처럼 도감 탭으로 열린다', await myTab(page));
+    await backToMenu('Esc로 메뉴(도감)');
+    // 다시 프로필로 열어도 기록 탭이고, 도감으로 열면 다시 도감 탭이다(앞에서 연 탭이 남지 않는다)
+    await page.click('.sk-player');
+    await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '프로필로 다시 마이페이지' });
+    t.check((await myTab(page)) === 'record', '도감으로 연 뒤에도 프로필은 기록 탭을 연다', await myTab(page));
+    await backToMenu('Esc로 메뉴(프로필 다시)');
+
+    t.setSection('메뉴: 프로필을 키보드로 열기');
+    /** Tab을 눌러 가며 프로필 단추까지 간다. 닿으면 true */
+    const tabToPlayer = async () => {
+      for (let i = 0; i < 20; i++) {
+        if (await page.eval(`document.activeElement === document.querySelector('.sk-player')`)) return true;
+        await page.press('Tab');
+      }
+      return false;
+    };
+    await page.mouseMove(5, 300);   // 마우스를 프로필 밖으로 빼서 사진에 키보드 포커스 표시만 남긴다
+    for (const [code, text, name] of [['Enter', '\r', 'Enter'], ['Space', ' ', 'Space']]) {
+      t.check(await tabToPlayer(), `Tab으로 프로필 단추에 닿는다(${name} 앞)`, await page.eval('document.activeElement && document.activeElement.tagName + "." + document.activeElement.className'));
+      if (code === 'Enter') await t.shot('menu-profile-focus');
+      await page.press(code, { text });
+      await page.waitFor('__qa.ui.isVisible("mypage") && !__qa.ui.isVisible("menu")', 3000, { label: `${name}로 마이페이지` });
+      t.check((await myTab(page)) === 'record', `${name}로 열어도 기록 탭이다`, await myTab(page));
+      await backToMenu(`Esc로 메뉴(${name})`);
+    }
+    t.errorsOk('프로필과 도감 단추');
 
     t.setSection('마이페이지: 이름 변경');
     await page.click('.sk-menu-btn--record');

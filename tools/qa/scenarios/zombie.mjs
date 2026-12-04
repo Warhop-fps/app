@@ -20,9 +20,10 @@ import { CARD_ARM_MS, REROLL_HOLD_MS } from '../../../js/ui/cards.js';
  * 레벨 업에서 고를 카드: 뒤 시험을 흔드는 카드(무기 목록을 여는 교체권, 맞아도 체력이 그대로인 보호막·회피, 뒤에서 따로 주는 검기·부동자세·C4,
  * C4 폭발에 불길·얼음·분신을 붙이거나 여러 개를 던지게 하는 수류탄 증강, 보급품 양(구급 키트·탄띠)·탄창 크기(탄창 확장·드럼 탄창·전술 재장전)·
  * 초당 회복(재생·불굴·회복 주사)을 바꾸는 카드. 바닥 보급품 시험이 기본 값(구급 상자 +10, 탄창 장전 1회분)과 정확히 같은 값을 기대한다)는 피한다.
- * 칼 피해·치명타 같은 능력치는 검기 시험이 내 능력치로 기대 피해를 계산하므로 상관없다
+ * 칼 피해·치명타 같은 능력치는 검기 시험이 내 능력치로 기대 피해를 계산하므로 상관없다.
+ * 휴식(다음 스테이지가 시작할 때 체력을 더 채운다)도 피한다. 스테이지 정리 시험이 25% 회복만 기대한다(12-04: 휴식 II를 골라 50 → 100으로 실패)
  */
-const SHAKY_CARD = /무기 교체권|보호막|회피|행운의 동전|벙커|검기|부동자세|C4 수류탄|화염 수류탄|빙결 수류탄|어그로 수류탄|다연발 투척|구급 키트|탄띠|탄창 확장|드럼 탄창|전술 재장전|재생|불굴|회복 주사/;
+const SHAKY_CARD = /무기 교체권|보호막|회피|행운의 동전|벙커|검기|부동자세|C4 수류탄|화염 수류탄|빙결 수류탄|어그로 수류탄|다연발 투척|구급 키트|탄띠|탄창 확장|드럼 탄창|전술 재장전|재생|불굴|회복 주사|휴식/;
 
 /** 방장 공식(zombieHitDamage)으로 검기 한 번의 피해. 치명타가 있으면 치명타 값도 돌려준다 */
 function expectedHit(perks, weaponId, kind, z, myHpFrac) {
@@ -569,11 +570,12 @@ export default {
     await page.eval(`(() => { __qa.run.director.internals.S.xp = 0; return true; })()`);   // 이 뒤 시험의 처치로 레벨이 올라 멈추지 않게
     const nade0 = await page.eval(`({ ammo: __qa.arsenal.getAmmo('gr_frag'), nades: ${ME}.perks.nades })`);
     const gave = await page.fn(giveCard, 'c4');
-    t.check(gave.ok && gave.perks.stickyNade === 1 && gave.perks.nades === nade0.nades + 2, 'C4 증강: 붙는 수류탄 + 최대 수류탄 +2(방장 능력치)', { gave, before: nade0 });
+    // 수류탄 증강은 수류탄 수를 늘리지 않는다. 수류탄 수는 수류탄 주머니(pouch)로만 는다(js/game/horde/cards.js, 요청 2026-12-03)
+    t.check(gave.ok && gave.perks.stickyNade === 1 && gave.perks.nades === nade0.nades, 'C4 증강: 붙는 수류탄, 최대 수류탄은 그대로(방장 능력치)', { gave, before: nade0 });
     await page.waitFor(`__qa.world.internals.hordePerk.sticky === true`, 3000, { label: '내 화면에 C4 반영' });
     const nade = await page.eval(`__qa.arsenal.getAmmo('gr_frag')`);
-    t.check(nade.magSize === nade0.ammo.magSize + 2, '수류탄 증강은 최대 수류탄을 2개 늘린다', { before: nade0.ammo, after: nade });
-    t.check(nade.mag === nade.magSize, '수류탄 증강을 고르면 수류탄을 새 최대까지 가득 채운다', { before: nade0.ammo, after: nade });
+    t.check(nade.magSize === nade0.ammo.magSize, '수류탄 증강은 최대 수류탄을 늘리지 않는다', { before: nade0.ammo, after: nade });
+    t.check(nade.mag === nade0.ammo.mag, '수류탄 증강을 골라도 가진 수류탄 수는 그대로다(채우기는 수류탄 주머니만)', { before: nade0.ammo, after: nade });
     const lane = await page.fn(findLane, { len: 16 });
     t.check(!!lane, '시험할 곧은 길(16 m)을 찾는다', lane);
     if (!lane) throw new Error('시험할 길을 찾지 못했어요');
@@ -694,11 +696,14 @@ export default {
     t.check(wv.claims.length === 1 && wv.claims[0].id === first && wv.claims[0].kind === 'waveStab', '찌르기 검기는 처음 닿는 4 m 좀비 한 마리에게만 주장(kind waveStab)이 나간다', wv.claims);
     t.check(wv.claims.every((c) => c.weapon === melee), '검기는 칼 무기로 주장한다', wv.claims);
     t.check(wv.claims.every((c) => c.dist > 4 - 1.5 && c.dist < 4), '주장 거리 = 검기가 날아간 거리(좀비 앞 겉면)', wv.claims);
-    const stabWant = expectedHit(my0.perks, melee, 'waveStab', zs0[0], my0.frac).map((v) => Math.min(zs0[0].hp, v));
+    const stabHit = expectedHit(my0.perks, melee, 'waveStab', zs0[0], my0.frac);
+    const stabWant = stabHit.map((v) => Math.min(zs0[0].hp, v));
     t.check(stabWant.includes(zs0[0].hp - wv.zs[0].hp) && [1, 2, 3].every((i) => wv.zs[i].hp === zs0[i].hp),
       `방장: 4 m 좀비만 찌르기 피해(${WEAPONS[melee].melee.stab.damage} · 칼 증강 포함), 뒤의 6 · 8 · 14 m 좀비는 그대로`, { before: zs0, after: wv.zs, want: stabWant });
     const nums = wv.numbers.filter((n) => n.kind === 'melee').map((n) => n.amount);
-    t.check(nums.length === 1 && stabWant.includes(nums[0]), '맞은 좀비 위에 칼 피해 숫자(하늘색)가 하나 뜬다', { numbers: wv.numbers, want: stabWant });
+    // 피해 숫자는 남은 체력으로 자르지 않은 한 방의 피해다(horde/client.js, 방장과 같은 공식). 화력 같은 카드로 한 방이 남은 체력보다 크면
+    // 체력은 남은 만큼만 깎이고 숫자는 한 방 그대로다(12-04: 화력 I, 찌르기 110, 좀비 체력 100)
+    t.check(nums.length === 1 && stabHit.includes(nums[0]), '맞은 좀비 위에 칼 피해 숫자(하늘색)가 하나 뜬다', { numbers: wv.numbers, want: stabHit });
     t.errorsOk('검기');
 
     t.setSection('밀려남: 좀비에게 맞으면 그 반대쪽으로 밀려난다 · 부동자세면 90% 덜 밀린다');
@@ -761,7 +766,7 @@ export default {
     const mag = await page.eval(`({ ammo: __qa.arsenal.getAmmo('ar_std'), nade: __qa.arsenal.getAmmo('gr_frag'), far: __qa.run.director.internals.loot.has(__qa.LOOT_FAR), drawn: __qa.world.horde.loot.map((L) => L.kind) })`);
     // 탄창 보급품은 가진 총의 탄창과 예비 탄을 모두 최대까지 채운다(horde/client.js onLoot → arsenal.refillAmmo)
     t.check(mag.ammo.mag === mag.ammo.magSize && mag.ammo.reserve === mag.ammo.reserveMax && mag.ammo.reserveMax > 20, '닿은 탄창을 주우면 든 총의 탄창과 예비 탄이 최대까지 찬다', mag.ammo);
-    t.check(mag.nade.mag === mag.nade.magSize && mag.nade.magSize >= 3, '탄창을 주우면 수류탄도 최대까지 채운다(0 → 최대)', mag.nade);
+    t.check(mag.nade.mag === mag.nade.magSize && mag.nade.magSize >= 1, '탄창을 주우면 수류탄도 최대까지 채운다(0 → 최대)', mag.nade);
     await page.waitFor(`[...document.querySelectorAll('.sk-callout')].some((e) => /모든 총 탄 가득, 💣 투척 장비 가득/.test(e.textContent))`, 2000, { label: '탄창 알림' }).then(
       () => t.check(true, '알림: 모든 총 탄 가득 · 투척 장비 가득'), async (err) => t.check(false, '알림: 모든 총 탄 가득 · 투척 장비 가득', { err: err.message, callouts: await callouts(page) }));
     t.check(mag.far && mag.drawn.includes('mag'), '닿지 않은 보급품은 그대로 바닥에 그려진다', mag);
@@ -801,12 +806,14 @@ export default {
     // 처치 경험치로 레벨이 올라 증강 고르기로 멈추지 않게 이 시험 동안만 레벨을 높여 둔다(시험용)
     const cl0 = await page.eval(`(() => { const d = __qa.run.director, S = d.internals.S, P = ${ME}; const level = S.level, xp = S.xp; S.level = 50; S.xp = 0; P.hp = Math.round(P.maxHp / 2); S.stageEnd = S.clock + d.rules.stageMs;
       return { stage: S.stage, hp: P.hp, maxHp: P.maxHp, xpTotal: S.xpTotal, level, xp }; })()`);
-    const killed = await page.eval(KILL_ALL);
+    // 앞에서 무작위로 고른 증강이 처치, 적중 회복(피의 갈증 등)이면 처치하는 동안 체력이 더 찬다. 그래서 처치 직후 체력을 같은 평가 안에서 잰다
+    // (스테이지 정리의 25% 회복은 방장의 다음 틱 clearStage에서만 일어난다)
+    const { killed, hp: hpAfterKills } = await page.eval(`(() => { const killed = ${KILL_ALL}; return { killed, hp: ${ME}.hp }; })()`);
     t.check(killed >= 1, '남은 좀비를 쓰러뜨린다(시험용)', killed);
     await page.waitFor(`__qa.run.director.stage === ${cl0.stage + 1}`, 6000, { label: '다음 스테이지' });
     const cl1 = await page.eval(`({ phase: __qa.run.director.phase, hp: ${ME}.hp, xpTotal: __qa.run.director.internals.S.xpTotal })`);
     t.check(cl1.phase === 'wave', '스테이지를 깨면 쉬는 시간 없이 바로 다음 스테이지(카드 화면 없음)', cl1);
-    t.check(Math.abs(cl1.hp - Math.min(cl0.maxHp, cl0.hp + cl0.maxHp * HORDE.clearHealFrac)) < 1, '시간 안에 깨면 최대 체력의 25% 회복', { before: cl0.hp, after: cl1.hp, max: cl0.maxHp });
+    t.check(Math.abs(cl1.hp - Math.min(cl0.maxHp, hpAfterKills + cl0.maxHp * HORDE.clearHealFrac)) < 1, '시간 안에 깨면 최대 체력의 25% 회복', { before: cl0.hp, afterKills: hpAfterKills, after: cl1.hp, max: cl0.maxHp });
     const bonus = cl1.xpTotal - cl0.xpTotal - killed;
     t.check(bonus >= 15 && bonus <= HORDE.stageMs / HORDE.timeXpMs, '남은 시간 2초당 경험치 1(처치 경험치 따로)', { bonus, killed });
     await page.eval(`(() => { const S = __qa.run.director.internals.S; S.level = ${cl0.level}; S.xp = ${cl0.xp}; return true; })()`);   // 시험용 레벨을 되돌린다
@@ -822,9 +829,14 @@ export default {
     s = await page.eval(HUD);
     t.check(s.bosses.length === 1 && /%/.test(s.bosses[0]), '보스 1마리의 이름과 체력', s);
     await lockPointer(page);
+    // 보스가 스킬을 쓸 때까지(최대 40초) 가만히 서 있으면 보스와 좀비에게 쓰러져 판이 끝날 수 있다(12-03: 21초 만에 전멸해 보스가 사라짐).
+    // 이 구역은 보스 화면을 보는 시험이라 그동안 무적으로 둔다(시험용. 다음 구역은 새 페이지로 연다)
+    await page.eval(`(() => { const P = ${ME}; if (P) P.invulnUntil = __qa.run.director.internals.S.clock + 120000; return true; })()`);
     // 보스 쪽을 본다
     await page.eval(`(() => { const b = __qa.world.horde.rendered.find((z) => z.boss); if (b) __qa.aimAt([b.x, b.y + 2, b.z]); })()`);
-    await page.waitFor(`__qa.run.director.internals.zombies.size && [...__qa.run.director.internals.zombies.values()].some((Z) => Z.boss && Z.skill)`, 40000, { label: '보스 스킬' }).catch(() => {});
+    // 스킬이 없는 보스(폭격 하피 등, bosses.js skills: [])는 기다리지 않는다. 40초 내내 기다리면 날아다니는 하피가 아무 데서나 쓰러져
+    // 상자가 줍기 어려운 곳에 떨어진다(12-04: 상자 자리로 옮긴 플레이어가 멀리 떨어져 줍지 못함)
+    await page.waitFor(`__qa.run.director.internals.zombies.size && [...__qa.run.director.internals.zombies.values()].some((Z) => Z.boss && (Z.skill || !(Z.boss.skills && Z.boss.skills.length)))`, 40000, { label: '보스 스킬' }).catch(() => {});
     await waitTicks(page, 20);
     await page.eval(`(() => { const b = __qa.world.horde.rendered.find((z) => z.boss); if (b) __qa.aimAt([b.x, b.y + 2, b.z]); })()`);
     await t.shot('boss');
@@ -838,16 +850,20 @@ export default {
       while (B.state !== 'dead' && g++ < 400) ev.push(...d.claimHit({ attackerId: me, victimId: 'z' + B.id, weaponId: 'sr_heavy', part: 'body', dist: 5, kind: 'shot', count: 1, shotId: ++shot }));
       const chest = [...d.internals.loot.values()].find((L) => L.kind === 'chest');
       d.internals.S.level = 1; d.internals.S.xp = 0;   // 시험용 레벨을 되돌린다(더 잡지 않으므로 레벨이 오르지 않는다)
-      return { dead: B.state === 'dead', down: ev.some((e) => e.type === 'bossDown'), at: B.body.pos.slice(), chest: chest ? { id: chest.id, x: chest.x, y: chest.y, z: chest.z, left: chest.until - d.internals.S.clock } : null };
+      return { boss: B.boss && B.boss.id, dead: B.state === 'dead', down: ev.some((e) => e.type === 'bossDown'), at: B.body.pos.slice(), chest: chest ? { id: chest.id, x: chest.x, y: chest.y, z: chest.z, left: chest.until - d.internals.S.clock } : null };
     })()`);
     t.check(bd && bd.dead && bd.down, '보스를 쓰러뜨린다(시험용)', bd);
     t.check(bd && bd.chest && Math.hypot(bd.chest.x - bd.at[0], bd.chest.z - bd.at[2]) < 0.5 && bd.chest.left > HORDE.chestMs - 2000, `보스가 쓰러진 자리에 보물 상자(${HORDE.chestMs / 1000}초 동안)`, bd);
     if (bd && bd.chest) {
       await page.waitFor(`__qa.world.horde.loot.some((L) => L.kind === 'chest')`, 4000, { label: '보물 상자가 그려진다' }).then(
         () => t.check(true, '화면에도 보물 상자가 그려진다'), (err) => t.check(false, '화면에도 보물 상자가 그려진다', err.message));
-      await page.eval(`(() => { const c = ${JSON.stringify(bd.chest)}; __qa.teleport(c.x + 0.3, c.y + 0.3, c.z, __qa.ctx.player.state.yaw); return true; })()`);
+      // 공중에서 쓰러진 보스(하피)의 상자는 떨어지다 바닥에 닿으면 멈춘다(director.js fallLoot). 닿은 자리로 옮겨야 줍는다
+      const landed = await page.waitFor(`(() => { const L = __qa.run.director.internals.loot.get(${bd.chest.id}); return L && L.fallY == null ? JSON.stringify({ x: L.x, y: L.y, z: L.z }) : ''; })()`, 4000, { label: '보물 상자가 바닥에 닿음' })
+        .then((v) => JSON.parse(v), () => bd.chest);
+      await page.eval(`(() => { const c = ${JSON.stringify(landed)}; __qa.teleport(c.x + 0.3, c.y + 0.3, c.z, __qa.ctx.player.state.yaw); return true; })()`);
       await page.waitFor(`__qa.ui.isVisible('cards')`, 6000, { label: '보물 상자 증강' }).then(
-        () => t.check(true, '보물 상자를 주우면 증강 고르기가 뜬다'), (err) => t.check(false, '보물 상자를 주우면 증강 고르기가 뜬다', err.message));
+        () => t.check(true, '보물 상자를 주우면 증강 고르기가 뜬다'),
+        async (err) => t.check(false, '보물 상자를 주우면 증강 고르기가 뜬다', { err: err.message, boss: bd.boss, at: bd.at, chest: landed, me: await page.eval('__qa.ctx.player.state.pos.slice()') }));
       const ch = await page.eval(`({ ...${CARD_STATE}, phase: __qa.run.director.phase, loot: __qa.run.director.internals.loot.has(${bd.chest.id}), callouts: [...document.querySelectorAll('.sk-callout')].map((e) => e.textContent) })`);
       t.check(/보물 상자/.test(ch.title) && ch.cards.length >= 3 && (ch.tiers[0] === 'epic' || ch.tiers[0] === 'legend'), '보물 상자 제안: 첫 장은 영웅 이상', ch);
       t.check(!ch.loot && ch.phase === 'cards' && ch.callouts.some((x) => /보물 상자! 증강 하나를 고르세요/.test(x)), '주운 상자는 바닥에서 사라지고 알림이 뜬다(혼자는 멈춤)', ch);

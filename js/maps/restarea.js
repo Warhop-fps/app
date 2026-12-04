@@ -4,7 +4,10 @@
  * Purpose: 좀비 물량 막기 전용 맵 '고속도로 휴게소'(Highway Rest Stop). 문 닫은 밤 휴게소의 편의점 앞에서 시작해,
  *          고속도로 갓길·화장실·정비 마당·숲길 여섯 곳에서 몰려오는 좀비를 막는다. 편의점 옥상은 바깥 계단 하나로, 화장실 옥상은 동쪽 벽 사다리로 오른다.
  */
-import { box, cyl, wall, stairs, doorwayWall } from './kit.js';
+import { box, ramp, cyl, wall, stairs, doorwayWall } from './kit.js';
+
+/** 승용차 번호(부술 수 있는 물건 이름 'car' + 번호). 맵 파일 위에서 아래 차례로 매긴다(sedan보다 먼저 선언해야 위쪽 갓길 차가 쓸 수 있다) */
+let carSeq = 0;
 
 // 방위: 북 = -z(고속도로), 남 = +z(숲). 사람은 편의점 앞(z -2)에서 남쪽을 보고 시작한다.
 //
@@ -68,9 +71,8 @@ const store = [
   rect(STORE.x1 - 0.2, STORE.z0 + 0.2, STORE.x1, -14.4, ROOF, ROOF + PARAPET, 'concrete'),
   rect(STORE.x1 - 0.2, -13.4, STORE.x1, STORE.z1 - 0.2, ROOF, ROOF + PARAPET, 'concrete'),
   rect(STORE.x0, -13, STORE.x0 + 0.2, STORE.z1 - 0.2, ROOF, ROOF + PARAPET, 'concrete'),
-  // 옥상 냉방기(앉으면 가려진다)
-  rect(3, -12.5, 6, -10.5, ROOF, ROOF + 1.2, 'steel'),
-  rect(-5, -9, -3, -7.5, ROOF, ROOF + 1, 'steel'),
+  // 옥상 냉방 설비(실외기 둘, 앉으면 가려진다)와 환기통·점검구·난간 덮개
+  ...rooftop(),
   // 앞 차양(출입문 위). 사람 스폰이 이 아래다
   rect(-10, STORE.z1, 10, -3.4, 3.2, 3.4, 'metal_dark'),
   // 안: 진열대 넷(높이 1.6), 계산대, 뒤쪽 냉장고 줄
@@ -84,7 +86,8 @@ const store = [
 ].flat();
 
 /**
- * 편의점 꾸밈: 바깥 밑단 띠·차양 위 브랜드 띠·창틀·문틀, 안의 진열대 상품 줄·냉장고 문살과 조명·계산대 금전 등록기,
+ * 편의점 꾸밈: 바깥 밑단 띠·차양 위 브랜드 띠(흰 테두리)·앞 기둥 타일 마감·창틀과 깨진 유리 조각·문틀, 차양 앞 띠와 매입 조명,
+ * 출입문 옆 현금 인출기, 안의 바닥 타일·천장 조명판·진열대 상품 줄·냉장고 문살과 조명·계산대 금전 등록기와 커피 머신·담배 진열장,
  * 앞의 아이스박스와 쓰레기통. 벽 밖으로 몇 cm만 나와 길과 시야는 예전과 같다
  */
 function storeDetail() {
@@ -95,35 +98,102 @@ function storeDetail() {
     rect(x0 - 0.05, z0, x0, z1, 0, 0.3, 'metal_dark'),
     rect(x1, z0, x1 + 0.05, -11, 0, 0.3, 'metal_dark'), rect(x1, -9, x1 + 0.05, z1, 0, 0.3, 'metal_dark'),
     rect(x0, z0 - 0.05, 4.1, z0, 0, 0.3, 'metal_dark'), rect(5.9, z0 - 0.05, x1, z0, 0, 0.3, 'metal_dark'),
-    // 브랜드 띠(차양 위 앞·옆)
+    // 브랜드 띠(차양 위 앞·옆)와 위아래 흰 테두리
     rect(x0, z1, x1, z1 + 0.06, 3.4, 3.7, 'container_red'),
     rect(x0 - 0.06, z0, x0, z1, 3.3, 3.7, 'container_red'),
     rect(x1, z0, x1 + 0.06, z1, 3.3, 3.7, 'container_red'),
-    // 큰 창 두 개: 가운데 창살과 창턱
+    rect(x0 - 0.08, z1, x1 + 0.08, z1 + 0.09, 3.7, 3.76, 'white'),
+    rect(x0 - 0.08, z0, x0 - 0.06, z1, 3.7, 3.76, 'white'), rect(x1 + 0.06, z0, x1 + 0.08, z1, 3.7, 3.76, 'white'),
+    // 앞 기둥 넷: 짙은 타일 마감(밑단 띠 위부터 차양 밑까지)
+    rect(-10.05, z1, -8.5, z1 + 0.04, 0.3, 3.2, 'tile'), rect(-3.5, z1, -1.8, z1 + 0.04, 0.3, 3.2, 'tile'),
+    rect(1.8, z1, 3.5, z1 + 0.04, 0.3, 3.2, 'tile'), rect(8.5, z1, 10.05, z1 + 0.04, 0.3, 3.2, 'tile'),
+    // 큰 창 두 개: 가운데 창살, 창턱, 위 창틀, 양옆 창틀
     rect(-6.05, FRONT_Z0, -5.95, FRONT_Z1, 1, 2.6, 'metal_dark'), rect(5.95, FRONT_Z0, 6.05, FRONT_Z1, 1, 2.6, 'metal_dark'),
     rect(-8.5, FRONT_Z1, -3.5, FRONT_Z1 + 0.1, 0.95, 1.05, 'metal_dark'), rect(3.5, FRONT_Z1, 8.5, FRONT_Z1 + 0.1, 0.95, 1.05, 'metal_dark'),
+    rect(-8.5, FRONT_Z1, -3.5, FRONT_Z1 + 0.06, 2.54, 2.6, 'metal_dark'), rect(3.5, FRONT_Z1, 8.5, FRONT_Z1 + 0.06, 2.54, 2.6, 'metal_dark'),
+    rect(-8.5, FRONT_Z0, -8.44, FRONT_Z1 + 0.06, 1, 2.6, 'metal_dark'), rect(-3.56, FRONT_Z0, -3.5, FRONT_Z1 + 0.06, 1, 2.6, 'metal_dark'),
+    rect(3.5, FRONT_Z0, 3.56, FRONT_Z1 + 0.06, 1, 2.6, 'metal_dark'), rect(8.44, FRONT_Z0, 8.5, FRONT_Z1 + 0.06, 1, 2.6, 'metal_dark'),
+    // 깨진 창: 창틀에 남은 유리 조각(아래 턱과 위 모서리, 높이가 제각각). 창 가운데로는 여전히 넘나들고 쏠 수 있다
+    rect(-8.44, FRONT_Z0 + 0.13, -7.6, FRONT_Z0 + 0.15, 1.05, 1.42, 'glass'), rect(-6.9, FRONT_Z0 + 0.13, -6.05, FRONT_Z0 + 0.15, 1.05, 1.22, 'glass'),
+    rect(-5.95, FRONT_Z0 + 0.13, -5.3, FRONT_Z0 + 0.15, 2.18, 2.54, 'glass'), rect(-4.2, FRONT_Z0 + 0.13, -3.56, FRONT_Z0 + 0.15, 1.05, 1.6, 'glass'),
+    rect(3.56, FRONT_Z0 + 0.13, 4.5, FRONT_Z0 + 0.15, 2.25, 2.54, 'glass'), rect(5.2, FRONT_Z0 + 0.13, 5.95, FRONT_Z0 + 0.15, 1.05, 1.3, 'glass'),
+    rect(6.05, FRONT_Z0 + 0.13, 6.8, FRONT_Z0 + 0.15, 2.05, 2.54, 'glass'), rect(7.7, FRONT_Z0 + 0.13, 8.44, FRONT_Z0 + 0.15, 1.05, 1.5, 'glass'),
     // 출입문 틀
     rect(-1.8, FRONT_Z1, -1.7, FRONT_Z1 + 0.06, 0, 2.8, 'metal_dark'), rect(1.7, FRONT_Z1, 1.8, FRONT_Z1 + 0.06, 0, 2.8, 'metal_dark'),
     rect(-1.8, FRONT_Z1, 1.8, FRONT_Z1 + 0.06, 2.7, 2.8, 'metal_dark'),
+    // 차양: 앞 끝 흰 띠와 밑면 매입 조명 넷(빛나는 판)
+    rect(-10.05, -3.45, 10.05, -3.35, 3.15, 3.45, 'white'),
+    ...[-7.5, -2.5, 2.5, 7.5].map((x) => rect(x - 0.35, -4.45, x + 0.35, -3.95, 3.17, 3.2, 'paper')),
+    // 출입문 서쪽의 현금 인출기(몸통·화면·자판)
+    rect(-5.3, -4.95, -4.4, -4.45, 0, 1.65, 'metal_dark'),
+    rect(-5.15, -4.45, -4.55, -4.42, 1.15, 1.5, 'neon_cyan'),
+    rect(-5.1, -4.45, -4.6, -4.35, 0.95, 1.05, 'steel'),
+    // 안: 바닥 타일, 천장 조명판 여섯(창 너머로 밝게 보인다)
+    rect(x0 + WALL_T, z0 + WALL_T, x1 - WALL_T, z1 - WALL_T, 0, 0.02, 'tile'),
+    ...[-6, 0, 6].flatMap((x) => [rect(x - 1.2, -12.3, x + 1.2, -11.9, 3.64, 3.7, 'paper'), rect(x - 1.2, -8.1, x + 1.2, -7.7, 3.64, 3.7, 'paper')]),
     // 냉장고: 문살과 위 조명 띠
     ...[-8.5, -7.3, -6.1, -4.9, -3.7, -2.5].map((x) => rect(x - 0.04, -14.1, x + 0.04, -14.06, 0, 2.2, 'metal_dark')),
     rect(-9.7, -14.1, -1, -14.06, 2.08, 2.2, 'neon_cyan'),
-    // 계산대 금전 등록기와 화면
+    // 계산대: 금전 등록기와 화면, 커피 머신, 뒤(동쪽 벽) 담배 진열장과 상품 줄
     rect(7.2, -7.0, 7.7, -6.6, 1.1, 1.3, 'metal_dark'), rect(7.3, -6.6, 7.6, -6.56, 1.15, 1.28, 'neon_cyan'),
+    rect(8.4, -7.05, 8.95, -6.6, 1.1, 1.55, 'metal_dark'), rect(8.5, -6.6, 8.85, -6.57, 1.35, 1.45, 'neon_pink'),
+    rect(9.4, -8.6, 9.7, -6.2, 1.2, 2.5, 'metal_dark'),
+    rect(9.36, -8.5, 9.4, -6.3, 1.5, 1.68, 'yellow'), rect(9.36, -8.5, 9.4, -6.3, 1.95, 2.13, 'container_red'),
     // 문 옆 쓰레기통 둘과 아이스박스(표시 띠)
     rect(-2.7, -4.9, -2.2, -4.4, 0, 0.9, 'metal_dark'), rect(2.2, -4.9, 2.7, -4.4, 0, 0.9, 'metal_dark'),
     rect(4.0, -4.9, 5.2, -4.3, 0, 0.9, 'white'), rect(4.1, -4.3, 5.1, -4.27, 0.5, 0.75, 'neon_cyan')
   ];
-  // 진열대 넷: 양면에 상품 줄 두 단(색을 바꿔 가며)
+  // 진열대 넷: 양면에 상품 줄 세 단(색을 바꿔 가며)과 양 끝 빨간 행사 판
   const shelves = [[-7.5, -1.5, -11.6, -11], [1.5, 6.5, -11.6, -11], [-7.5, -1.5, -8.4, -7.8], [1.5, 4.5, -8.4, -7.8]];
   const goods = ['neon_pink', 'yellow', 'neon_cyan', 'container_red'];
   shelves.forEach(([a, b, c, d], i) => {
-    for (const [y, k] of [[0.5, 0], [1.05, 1]]) {
+    for (const [y, k] of [[0.3, 2], [0.75, 0], [1.2, 1]]) {
       out.push(rect(a + 0.1, c - 0.04, b - 0.1, c, y, y + 0.22, goods[(i + k) % 4]));
       out.push(rect(a + 0.1, d, b - 0.1, d + 0.04, y, y + 0.22, goods[(i + k + 2) % 4]));
     }
+    out.push(rect(a - 0.04, c + 0.05, a, d - 0.05, 0.9, 1.5, 'container_red'), rect(b, c + 0.05, b + 0.04, d - 0.05, 0.9, 1.5, 'container_red'));
   });
   return out;
+}
+
+/**
+ * 편의점 옥상 설비. 큰 실외기(3 × 2 m, 높이 1.2 m)와 작은 실외기(2 × 1.5 m, 1 m): 받침 레일, 철판 몸통, 흰 덮개, 위로 향한 송풍기 날개 통과 가운데 축,
+ * 점검 문·전기함·지붕으로 들어가는 덕트(옆면 통풍 격자와 전선관은 decor). 몸통 크기는 예전 냉방기와 같아 앉으면 가려진다.
+ * 그 밖에 환기통 둘, 점검구, 난간 위 철 덮개
+ */
+function rooftop() {
+  const y = ROOF;
+  // 위로 향한 송풍기: 날개 통(검은 원판)과 가운데 축
+  const fan = (x, z, r, top) => [cyl(x, top, z, r, 0.06, 'metal_dark'), cyl(x, top + 0.06, z, r * 0.22, 0.05, 'steel')];
+  const unitA = [
+    rect(3.1, -12.42, 5.9, -12.22, y, y + 0.12, 'metal_dark'), rect(3.1, -10.78, 5.9, -10.58, y, y + 0.12, 'metal_dark'),   // 받침 레일
+    rect(3, -12.5, 6, -10.5, y + 0.12, y + 1.1, 'steel'),                       // 몸통
+    rect(2.96, -12.54, 6.04, -10.46, y + 1.1, y + 1.16, 'tank'),                 // 덮개
+    ...fan(3.85, -11.5, 0.6, y + 1.16), ...fan(5.15, -11.5, 0.6, y + 1.16),
+    rect(3.3, -10.5, 4.4, -10.47, y + 0.3, y + 0.95, 'tank'), rect(4.25, -10.47, 4.32, -10.44, y + 0.55, y + 0.75, 'metal_dark'),   // 점검 문과 손잡이
+    rect(6, -12, 6.25, -11.4, y + 0.4, y + 0.9, 'metal_dark'),                  // 전기함
+    rect(3.6, -12.9, 4.4, -12.5, y, y + 0.7, 'metal_dark')                      // 지붕으로 들어가는 덕트
+  ];
+  const unitB = [
+    rect(-4.9, -8.92, -3.1, -8.74, y, y + 0.1, 'metal_dark'), rect(-4.9, -7.76, -3.1, -7.58, y, y + 0.1, 'metal_dark'),
+    rect(-5, -9, -3, -7.5, y + 0.1, y + 0.92, 'steel'),
+    rect(-5.04, -9.04, -2.96, -7.46, y + 0.92, y + 0.97, 'tank'),
+    ...fan(-4, -8.25, 0.55, y + 0.97)
+  ];
+  const extras = [
+    // 환기통 둘(갓이 씌워진 관)
+    cyl(-7, y, -13.6, 0.12, 0.9, 'steel'), cyl(-7, y + 0.9, -13.6, 0.22, 0.06, 'metal_dark'),
+    cyl(-6.2, y, -13.6, 0.1, 0.7, 'steel'), cyl(-6.2, y + 0.7, -13.6, 0.19, 0.06, 'metal_dark'),
+    // 점검구(낮은 상자와 뚜껑)
+    rect(-1, -13, 0.2, -12, y, y + 0.45, 'metal_dark'), rect(-1.05, -13.05, 0.25, -11.95, y + 0.45, y + 0.5, 'steel'),
+    // 난간 위 철 덮개(계단·판자 다리 자리는 끊긴다)
+    rect(STORE.x0 - 0.02, STORE.z0 - 0.02, STORE.x1 + 0.02, STORE.z0 + 0.22, y + PARAPET, y + PARAPET + 0.04, 'metal_dark'),
+    rect(STORE.x0 - 0.02, STORE.z1 - 0.22, STORE.x1 + 0.02, STORE.z1 + 0.02, y + PARAPET, y + PARAPET + 0.04, 'metal_dark'),
+    rect(STORE.x1 - 0.22, STORE.z0 + 0.2, STORE.x1 + 0.02, -14.4, y + PARAPET, y + PARAPET + 0.04, 'metal_dark'),
+    rect(STORE.x1 - 0.22, -13.4, STORE.x1 + 0.02, STORE.z1 - 0.2, y + PARAPET, y + PARAPET + 0.04, 'metal_dark'),
+    rect(STORE.x0 - 0.02, -13, STORE.x0 + 0.22, STORE.z1 - 0.2, y + PARAPET, y + PARAPET + 0.04, 'metal_dark')
+  ];
+  return [...unitA, ...unitB, ...extras];
 }
 
 // 옥상 바깥 계단(서쪽 벽에 붙임): z -6에서 올라 z -13의 계단참(높이 4 m)에서 옥상으로 들어간다
@@ -186,50 +256,110 @@ const razorWire = NOISE_SPANS.map(([x0, x1]) => ({ type: 'razorWire', from: [x0 
 const WIRE = NOISE_SPANS.map(([x0, x1]) => ({ x0, x1, z0: NOISE_Z - 0.6, z1: NOISE_Z + 0.6, y0: NOISE_H - 0.2, y1: NOISE_H + 2.4, dps: 12 }));
 const shoulder = [
   // 갓길에 버려진 승용차(동서로 섬, 앉으면 가려진다)
-  sedan(-14.9, -22, 'container_red', 'x'),
-  sedan(10.1, -22.3, 'white', 'x')
+  sedan(-14.9, -22, 'paint_red', 'x'),
+  sedan(10.1, -22.3, 'paint_white', 'x')
 ].flat();
 
 /* ---------------- 북동: 트레일러 · 뒷골목 ---------------- */
 
 /**
- * 세미 트레일러 트럭(동서로 길게, 운전석은 동쪽). 빨간 컨테이너(골판 무늬 띠·뒷문 잠금대)가 차대 위에 얹혀 있고,
- * 뒤 2축 바퀴와 앞쪽 받침 다리, 흰 운전석(앞 유리·옆 창·라디에이터 그릴·전조등·범퍼·연료 탱크·배기관·앞 2축)이 붙는다.
- * 컨테이너 밑(0.9 m)은 사람이 지나가지 못하는 높이다
+ * 세미 트레일러 트럭(동서로 길게, 운전석은 동쪽). 트레일러: 빨간 골판 컨테이너에 위아래 옆 레일·모서리 기둥·반사 띠·옆 표시등,
+ * 뒷면 두 짝 문(경첩·잠금대·문틀), 뒤 충돌 방지 가드·후미등·번호판, 뒤 2축 복륜 타이어(휠 캡·차축)와 흙받기, 받침 다리(발판·가로대·손잡이)·공구함,
+ * 운전석과 잇는 연결판. 운전석(캡오버, 광택 흰 도장): 지붕 바람막이(경사)·차양과 지붕 표시등, 앞 유리(가운데 기둥·와이퍼),
+ * 크롬 띠 그릴·전조등과 방향 지시등·범퍼·번호판, 문 이음선·손잡이·옆 거울, 두 단 발판, 바퀴 집 테두리, 2축 타이어, 배기관(열 가림막·덮개).
+ * 옆면 상호·공기 호스·손잡이는 decor
+ * 컨테이너(x 13~26.6, 지붕 3.96 m)와 운전석(x 27.1~30)의 크기는 예전과 같다. 컨테이너 밑(0.9 m)은 사람이 지나가지 못하는 높이다
  */
 const truck = (() => {
   const z0 = -15.5, z1 = -12.9, zc = (z0 + z1) / 2;
-  const out = [
-    rect(13, z0, 26.6, z1, 1.2, 3.9, 'container_red'),              // 컨테이너
-    rect(13.2, zc - 0.5, 27.6, zc + 0.5, 0.9, 1.2, 'metal_dark'),   // 차대
-    rect(12.96, z0 + 0.1, 13, z1 - 0.1, 1.3, 3.8, 'rust'),          // 뒷문
-    rect(12.92, zc - 0.03, 12.96, zc + 0.03, 1.3, 3.8, 'metal_dark'),   // 문 가운데 이음매
-    rect(13.2, z0 + 0.05, 26.4, z1 - 0.05, 3.9, 3.96, 'steel')      // 지붕 테두리
+  // 바퀴 한 축: 양쪽 타이어(rubber)·바깥 휠 캡(steel)·가운데 차축. za·zb = 바퀴 바깥 끝, r = 지름
+  const axle = (x, za, zb, d = 1.0) => [
+    rect(x - d / 2, za, x + d / 2, za + 0.6, 0, d, 'rubber'), rect(x - d / 2, zb - 0.6, x + d / 2, zb, 0, d, 'rubber'),
+    rect(x - d * 0.26, za - 0.03, x + d * 0.26, za, d * 0.24, d * 0.76, 'steel'), rect(x - d * 0.26, zb, x + d * 0.26, zb + 0.03, d * 0.24, d * 0.76, 'steel'),
+    rect(x - 0.08, za + 0.6, x + 0.08, zb - 0.6, d * 0.42, d * 0.58, 'metal_dark')
   ];
-  for (const z of [zc - 0.75, zc - 0.35, zc + 0.35, zc + 0.75]) out.push(rect(12.88, z - 0.04, 12.92, z + 0.04, 1.35, 3.75, 'steel'));   // 뒷문 잠금대
-  for (let x = 13.6; x < 26.4; x += 1.4) {                          // 옆면 골판 띠(양쪽)
-    out.push(rect(x, z0 - 0.04, x + 0.12, z0, 1.25, 3.85, 'rust'));
-    out.push(rect(x, z1, x + 0.12, z1 + 0.04, 1.25, 3.85, 'rust'));
+  const out = [
+    // 트레일러 몸통·차대·지붕 테두리(편의점에서 오는 판자 다리가 여기에 닿는다)
+    rect(13, z0, 26.6, z1, 1.2, 3.9, 'container_red'),
+    rect(13.2, zc - 0.5, 27.6, zc + 0.5, 0.9, 1.2, 'metal_dark'),
+    rect(13.2, z0 + 0.05, 26.4, z1 - 0.05, 3.9, 3.96, 'steel'),
+    // 옆 레일(아래 짙은 쇠·위 강철)과 모서리 기둥 넷
+    rect(13, z0 - 0.06, 26.6, z0, 1.2, 1.38, 'metal_dark'), rect(13, z1, 26.6, z1 + 0.06, 1.2, 1.38, 'metal_dark'),
+    rect(13, z0 - 0.05, 26.6, z0, 3.72, 3.9, 'steel'), rect(13, z1, 26.6, z1 + 0.05, 3.72, 3.9, 'steel'),
+    ...[13, 26.42].flatMap((x) => [rect(x, z0 - 0.08, x + 0.18, z0 + 0.1, 1.2, 3.92, 'steel'), rect(x, z1 - 0.1, x + 0.18, z1 + 0.08, 1.2, 3.92, 'steel')]),
+    // 뒷면(서쪽): 두 짝 문과 가운데 이음매, 위 문틀·아래 문턱
+    rect(12.96, z0 + 0.1, 13, z1 - 0.1, 1.3, 3.8, 'rust'),
+    rect(12.92, zc - 0.03, 12.96, zc + 0.03, 1.3, 3.8, 'metal_dark'),
+    rect(12.9, z0, 13, z1, 3.78, 3.9, 'metal_dark'), rect(12.9, z0, 13, z1, 1.2, 1.32, 'metal_dark'),
+    // 뒤 충돌 방지 가드(가로대와 받침 둘), 차대 끝 가로보, 후미등 둘, 번호판
+    rect(12.85, z0 + 0.15, 13.05, z1 - 0.15, 0.45, 0.62, 'metal_dark'),
+    rect(13.0, z0 + 0.5, 13.1, z0 + 0.62, 0.62, 1.2, 'metal_dark'), rect(13.0, z1 - 0.62, 13.1, z1 - 0.5, 0.62, 1.2, 'metal_dark'),
+    rect(12.95, z0 + 0.05, 13.2, z1 - 0.05, 0.95, 1.2, 'metal_dark'),
+    rect(12.93, z0 + 0.12, 12.95, z0 + 0.45, 1.0, 1.15, 'container_red'), rect(12.93, z1 - 0.45, 12.95, z1 - 0.12, 1.0, 1.15, 'container_red'),
+    rect(12.83, zc - 0.25, 12.85, zc + 0.25, 0.47, 0.6, 'white'),
+    // 뒤 2축 복륜 바퀴와 흙받기
+    ...axle(14.4, z0 + 0.02, z1 - 0.02), ...axle(15.6, z0 + 0.02, z1 - 0.02),
+    rect(13.72, z0 + 0.02, 13.78, z0 + 0.62, 0.12, 0.9, 'rubber'), rect(13.72, z1 - 0.62, 13.78, z1 - 0.02, 0.12, 0.9, 'rubber'),
+    // 받침 다리(앞쪽): 다리 둘·발판·가로대·감는 손잡이, 그 옆 공구함
+    rect(24.4, zc - 0.76, 24.52, zc - 0.64, 0, 0.9, 'steel'), rect(24.4, zc + 0.64, 24.52, zc + 0.76, 0, 0.9, 'steel'),
+    rect(24.3, zc - 0.85, 24.62, zc - 0.55, 0, 0.05, 'metal_dark'), rect(24.3, zc + 0.55, 24.62, zc + 0.85, 0, 0.05, 'metal_dark'),
+    rect(24.42, zc - 0.64, 24.5, zc + 0.64, 0.4, 0.48, 'metal_dark'),
+    rect(24.44, zc - 0.95, 24.48, zc - 0.76, 0.6, 0.64, 'yellow'),
+    rect(22.4, z1 - 0.5, 23.6, z1 - 0.02, 0.55, 1.15, 'metal_dark'),
+    // 운전석과 잇는 연결판(차대 위)
+    rect(26.6, zc - 0.55, 27.5, zc + 0.55, 1.2, 1.3, 'metal_dark')
+  ];
+  // 반사 띠(아래 레일 위 흰 토막)와 옆 표시등(주황), 양쪽
+  for (let k = 0; k < 6; k++) {
+    const x = 13.7 + k * 2.2;
+    out.push(rect(x, z0 - 0.07, x + 0.8, z0 - 0.06, 1.24, 1.32, 'white'), rect(x, z1 + 0.06, x + 0.8, z1 + 0.07, 1.24, 1.32, 'white'));
   }
-  for (const x of [14.4, 15.6]) out.push(rect(x - 0.5, z0 + 0.05, x + 0.5, z1 - 0.05, 0, 1.0, 'metal_dark'));   // 뒤 2축 바퀴
-  for (const z of [zc - 0.7, zc + 0.7]) out.push(rect(24.4, z - 0.06, 24.52, z + 0.06, 0, 0.9, 'steel'));          // 받침 다리
-  // 운전석(x 27.1~30)
-  const c0 = -15.3, c1 = -13.1;
+  for (const x of [15, 19.8, 24.6]) out.push(rect(x, z0 - 0.09, x + 0.14, z0 - 0.06, 1.42, 1.52, 'yellow'), rect(x, z1 + 0.06, x + 0.14, z1 + 0.09, 1.42, 1.52, 'yellow'));
+  // 뒷문 잠금대 넷과 경첩(문짝 바깥 가장자리, 세 개씩)
+  for (const z of [zc - 0.75, zc - 0.35, zc + 0.35, zc + 0.75]) out.push(rect(12.88, z - 0.04, 12.92, z + 0.04, 1.35, 3.75, 'steel'));
+  for (const y of [1.6, 2.55, 3.5]) out.push(rect(12.9, z0 + 0.1, 12.96, z0 + 0.22, y, y + 0.14, 'steel'), rect(12.9, z1 - 0.22, 12.96, z1 - 0.1, y, y + 0.14, 'steel'));
+  // 운전석(x 27.1~30, 캡오버)
+  const c0 = -15.3, c1 = -13.1, cc = (c0 + c1) / 2;
+  const fairing = rect(27.3, c0 + 0.15, 29.4, c1 - 0.15, 2.9, 3.6, 'paint_white');
   out.push(
-    rect(27.1, c0, 30, c1, 0.9, 2.9, 'white'),                        // 운전석 몸통
-    rect(27.3, c0 + 0.15, 29.4, c1 - 0.15, 2.9, 3.6, 'white'),        // 지붕 바람막이
-    rect(30, c0 + 0.15, 30.04, c1 - 0.15, 1.8, 2.7, 'glass'),         // 앞 유리
-    rect(28.8, c0 - 0.04, 29.8, c0, 1.8, 2.6, 'glass'),               // 옆 창(양쪽)
+    rect(27.1, c0, 30, c1, 0.9, 2.9, 'paint_white'),                       // 운전석 몸통
+    rect(27.1, c0 - 0.02, 30.02, c1 + 0.02, 0.9, 1.12, 'metal_dark'),       // 아래 짙은 띠
+    ramp(fairing.x, fairing.y, fairing.z, fairing.w, fairing.h, fairing.d, '-x', 'paint_white'),   // 지붕 바람막이(뒤로 갈수록 높다)
+    rect(29.6, c0 + 0.1, 30.12, c1 - 0.1, 2.72, 2.8, 'metal_dark'),         // 앞 유리 차양
+    ...[cc - 0.6, cc, cc + 0.6].map((z) => rect(30.0, z - 0.06, 30.1, z + 0.06, 2.8, 2.86, 'yellow')),   // 지붕 표시등
+    rect(30, c0 + 0.15, 30.04, c1 - 0.15, 1.8, 2.7, 'glass'),               // 앞 유리
+    rect(30.02, cc - 0.03, 30.06, cc + 0.03, 1.8, 2.7, 'metal_dark'),       // 앞 유리 가운데 기둥
+    rect(30.05, cc - 0.75, 30.07, cc - 0.1, 1.82, 1.85, 'metal_dark'), rect(30.05, cc + 0.1, 30.07, cc + 0.75, 1.82, 1.85, 'metal_dark'),   // 와이퍼
+    rect(28.8, c0 - 0.04, 29.8, c0, 1.8, 2.6, 'glass'),                     // 옆 창(양쪽)
     rect(28.8, c1, 29.8, c1 + 0.04, 1.8, 2.6, 'glass'),
-    rect(30, c0 + 0.4, 30.06, c1 - 0.4, 1.0, 1.65, 'metal_dark'),     // 라디에이터 그릴
-    rect(30, c0 + 0.1, 30.05, c0 + 0.35, 1.1, 1.35, 'yellow'),        // 전조등
-    rect(30, c1 - 0.35, 30.05, c1 - 0.1, 1.1, 1.35, 'yellow'),
-    rect(30, c0, 30.16, c1, 0.5, 0.9, 'metal_dark'),                  // 범퍼
-    rect(27.9, c0 - 0.25, 28.8, c0, 0.55, 1.05, 'steel'),             // 연료 탱크(남쪽)
-    rect(29.0, c0 - 0.12, 29.7, c0, 1.0, 1.25, 'metal_dark')          // 발판
+    rect(30, c0 + 0.4, 30.06, c1 - 0.4, 1.0, 1.65, 'metal_dark'),           // 라디에이터 그릴과 크롬 띠
+    ...[1.12, 1.27, 1.42, 1.57].map((y) => rect(30.06, c0 + 0.42, 30.08, c1 - 0.42, y, y + 0.04, 'steel')),
+    rect(30, c0 + 0.1, 30.05, c0 + 0.35, 1.15, 1.35, 'white'),              // 전조등
+    rect(30, c1 - 0.35, 30.05, c1 - 0.1, 1.15, 1.35, 'white'),
+    rect(30, c0 + 0.1, 30.05, c0 + 0.35, 1.02, 1.12, 'yellow'),             // 방향 지시등
+    rect(30, c1 - 0.35, 30.05, c1 - 0.1, 1.02, 1.12, 'yellow'),
+    rect(30, c0, 30.16, c1, 0.5, 0.9, 'metal_dark'),                        // 범퍼와 아래 강철 테
+    rect(30, c0, 30.2, c1, 0.45, 0.52, 'steel'),
+    rect(30.16, cc - 0.25, 30.18, cc + 0.25, 0.6, 0.74, 'white'),           // 번호판
+    // 문 이음선·손잡이(양쪽)
+    rect(28.66, c0 - 0.02, 28.7, c0, 1.12, 2.75, 'metal_dark'), rect(29.92, c0 - 0.02, 29.96, c0, 1.12, 2.75, 'metal_dark'),
+    rect(28.66, c1, 28.7, c1 + 0.02, 1.12, 2.75, 'metal_dark'), rect(29.92, c1, 29.96, c1 + 0.02, 1.12, 2.75, 'metal_dark'),
+    rect(28.85, c0 - 0.05, 29.05, c0, 1.6, 1.66, 'steel'), rect(28.85, c1, 29.05, c1 + 0.05, 1.6, 1.66, 'steel'),
+    // 옆 거울(팔과 거울)
+    rect(29.85, c0 - 0.3, 29.9, c0, 2.2, 2.25, 'metal_dark'), rect(29.82, c0 - 0.42, 29.94, c0 - 0.3, 1.85, 2.45, 'metal_dark'),
+    rect(29.85, c1, 29.9, c1 + 0.3, 2.2, 2.25, 'metal_dark'), rect(29.82, c1 + 0.3, 29.94, c1 + 0.42, 1.85, 2.45, 'metal_dark'),
+    // 발판(두 바퀴 사이, 양쪽 두 단)
+    rect(28.32, c0 - 0.12, 28.8, c0, 1.0, 1.2, 'metal_dark'), rect(28.32, c0 - 0.18, 28.8, c0, 0.5, 0.57, 'steel'),
+    rect(28.32, c1, 28.8, c1 + 0.12, 1.0, 1.2, 'metal_dark'), rect(28.32, c1, 28.8, c1 + 0.18, 0.5, 0.57, 'steel'),
+    // 바퀴 집 테두리(앞·뒤 바퀴 위, 양쪽)
+    ...[27.8, 29.3].flatMap((x) => [rect(x - 0.55, c0 - 0.03, x + 0.55, c0, 0.9, 1.18, 'rubber'), rect(x - 0.55, c1, x + 0.55, c1 + 0.03, 0.9, 1.18, 'rubber')]),
+    // 운전석 바퀴 2축
+    ...axle(27.8, c0 - 0.05, c1 + 0.05, 0.96), ...axle(29.3, c0 - 0.05, c1 + 0.05, 0.96),
+    // 배기관: 관·열 가림막·위 덮개
+    cyl(27.25, 2.9, c1 - 0.05, 0.08, 1.2, 'steel'),
+    cyl(27.25, 2.95, c1 - 0.05, 0.11, 0.6, 'pipe'),
+    cyl(27.25, 4.1, c1 - 0.05, 0.1, 0.04, 'metal_dark')
   );
-  out.push(cyl(27.25, 2.9, c1 - 0.05, 0.08, 1.2, 'steel'));          // 배기관
-  for (const x of [27.8, 29.3]) out.push(rect(x - 0.48, c0 - 0.05, x + 0.48, c1 + 0.05, 0, 1.0, 'metal_dark'));   // 운전석 바퀴
   return out;
 })();
 
@@ -305,34 +435,54 @@ const station = [
 /* ---------------- 주차장(남동) ---------------- */
 
 /**
- * 승용차 한 대(길이 4.2 · 폭 1.9). axis = 길이 방향('z' 남북 · 'x' 동서). 앞은 −쪽(앞 범퍼·전조등), 뒤는 +쪽(후미등).
- * 차체는 바퀴 위(0.3~0.85 m)에 있고, 그 위에 좁은 유리 객실과 지붕이 앉는다. 앉으면 가려지는 높이(1.48 m)는 예전과 같다
+ * 승용차 한 대(길이 4.2 · 폭 1.86, 거울 포함 2.1). axis = 길이 방향('z' 남북 · 'x' 동서). 앞은 −쪽(앞 범퍼·전조등·그릴), 뒤는 +쪽(후미등·트렁크).
+ * 바퀴 위(0.34~0.84 m) 차체에 검은 문턱 몰딩, 낮게 기운 보닛, 비스듬한 앞·뒤 유리(경사), 옆 유리와 B필러, 지붕(1.46 m), 트렁크, 옆 거울, 번호판, 바퀴 넷.
+ * 좀비 모드에서는 총·칼로 부술 수 있다(breakable 'car' + 번호): 체력이 절반 밑이면 불이 붙고, 잠시 뒤(또는 체력이 다하면) 터져 불탄 잿더미로 남는다(director.js 자동차)
  */
-function sedan(cx, cz, mat, axis = 'z') {
-  const L = 2.1, Wd = 0.95;
+function sedan(cx, cz, paint, axis = 'z') {
+  const id = `car${++carSeq}`;
+  const L = 2.1, Wd = 0.93;
   // 길이(a)·폭(b) 좌표 → 맵 좌표
   const part = (a0, b0, a1, b1, y0, y1, m) => (axis === 'z'
     ? rect(cx + b0, cz + a0, cx + b1, cz + a1, y0, y1, m)
     : rect(cx + a0, cz + b0, cx + a1, cz + b1, y0, y1, m));
+  // 경사(보닛·앞 유리·뒤 유리): up = 1이면 뒤(+a)로 갈수록, −1이면 앞으로 갈수록 높아진다
+  const slope = (a0, b0, a1, b1, y0, y1, m, up) => {
+    const r = part(a0, b0, a1, b1, y0, y1, m);
+    return ramp(r.x, r.y, r.z, r.w, r.h, r.d, (up > 0 ? '+' : '-') + axis, m);
+  };
   const out = [
-    part(-L, -Wd, L, Wd, 0.3, 0.85, mat),                 // 차체
-    part(-1.0, -0.8, 0.8, 0.8, 0.85, 1.4, 'glass'),       // 유리 객실(앞 유리가 보닛 쪽)
-    part(-0.9, -0.78, 0.7, 0.78, 1.4, 1.48, mat),         // 지붕
-    part(-L - 0.06, -Wd, -L, Wd, 0.3, 0.5, 'metal_dark'), // 앞 범퍼
-    part(L, -Wd, L + 0.06, Wd, 0.3, 0.5, 'metal_dark'),   // 뒤 범퍼
-    part(-L - 0.04, -0.85, -L, -0.5, 0.55, 0.7, 'yellow'),  // 전조등
-    part(-L - 0.04, 0.5, -L, 0.85, 0.55, 0.7, 'yellow'),
-    part(L, -0.85, L + 0.04, -0.5, 0.55, 0.7, 'container_red'), // 후미등
-    part(L, 0.5, L + 0.04, 0.85, 0.55, 0.7, 'container_red')
+    part(-L, -Wd, L, Wd, 0.34, 0.84, paint),                          // 차체(문·옆판)
+    part(-L + 0.05, -Wd - 0.02, L - 0.05, Wd + 0.02, 0.34, 0.44, 'rubber'), // 문턱 몰딩
+    slope(-L + 0.04, -0.88, -0.98, 0.88, 0.84, 0.94, paint, 1),        // 보닛(앞 유리 쪽으로 살짝 오른다)
+    slope(-0.98, -0.78, -0.42, 0.78, 0.84, 1.4, 'glass', 1),           // 앞 유리
+    part(-0.42, -0.79, 0.72, 0.79, 0.84, 1.36, 'glass'),               // 옆 유리(객실)
+    part(-0.46, -0.8, 0.72, 0.8, 1.36, 1.46, paint),                   // 지붕
+    slope(0.72, -0.78, 1.28, 0.78, 0.84, 1.38, 'glass', -1),           // 뒤 유리
+    part(1.26, -0.88, L - 0.04, 0.88, 0.84, 0.93, paint),              // 트렁크
+    part(0.1, 0.79, 0.2, 0.81, 0.84, 1.36, paint),                     // B필러
+    part(0.1, -0.81, 0.2, -0.79, 0.84, 1.36, paint),
+    part(-L - 0.08, -0.9, -L, 0.9, 0.3, 0.52, 'rubber'),               // 앞 범퍼
+    part(L, -0.9, L + 0.08, 0.9, 0.3, 0.52, 'rubber'),                 // 뒤 범퍼
+    part(-L - 0.02, -0.42, -L, 0.42, 0.52, 0.74, 'metal_dark'),        // 라디에이터 그릴
+    part(-L - 0.02, -0.86, -L, -0.5, 0.6, 0.74, 'white'),              // 전조등
+    part(-L - 0.02, 0.5, -L, 0.86, 0.6, 0.74, 'white'),
+    part(L, -0.86, L + 0.02, -0.5, 0.62, 0.76, 'container_red'),       // 후미등
+    part(L, 0.5, L + 0.02, 0.86, 0.62, 0.76, 'container_red'),
+    part(-L - 0.09, -0.22, -L - 0.08, 0.22, 0.34, 0.46, 'white'),      // 번호판(앞·뒤 범퍼)
+    part(L + 0.08, -0.22, L + 0.09, 0.22, 0.34, 0.46, 'white'),
+    part(-0.52, 0.93, -0.38, 1.05, 0.86, 0.98, paint),                 // 옆 거울
+    part(-0.52, -1.05, -0.38, -0.93, 0.86, 0.98, paint)
   ];
-  // 바퀴 넷: 차체 밖으로 살짝 나온 검은 타이어
-  for (const a of [-1.35, 1.35]) for (const s of [-1, 1]) out.push(part(a - 0.34, s > 0 ? Wd - 0.15 : -Wd - 0.05, a + 0.34, s > 0 ? Wd + 0.05 : -Wd + 0.15, 0, 0.62, 'metal_dark'));
-  return out;
+  // 바퀴 넷: 차체 밖으로 살짝 나온 타이어
+  for (const a of [-1.32, 1.32]) for (const s of [-1, 1]) out.push(part(a - 0.34, s > 0 ? Wd - 0.12 : -Wd - 0.04, a + 0.34, s > 0 ? Wd + 0.04 : -Wd + 0.12, 0, 0.62, 'rubber'));
+  return out.map((s) => ({ ...s, breakable: id }));
 }
 
 /**
  * 관광버스(동서로 길게, 앞은 서쪽 x 8.5). 흰 차체에 빨간 띠, 양옆 창문 띠, 큰 앞 유리·앞문, 지붕 냉방기, 바퀴 3축.
- * 차체 바깥 크기(x 8.5~21, z 16.9~19.3, 높이 3.1)는 예전과 같아 몸 전체를 가린다
+ * 차체 바깥 크기(x 8.5~21, z 16.9~19.3, 높이 3.1)는 예전과 같아 몸 전체를 가린다.
+ * 좀비 모드에서는 승용차처럼 총·칼로 깎아 불붙여 터뜨린다(breakable 'bus1', 체력·폭발은 rules.js vehicles.bus). 지붕 사다리는 버스에 들지 않는다(터져도 그대로)
  */
 const bus = (() => {
   const x0 = 8.5, x1 = 21, z0 = 16.9, z1 = 19.3;
@@ -340,8 +490,6 @@ const bus = (() => {
     rect(x0, z0 + 0.05, x1, z1 - 0.05, 0.35, 3.0, 'white'),         // 차체
     rect(x0 + 0.2, z0 + 0.1, x1 - 0.2, z1 - 0.1, 3.0, 3.1, 'white'), // 지붕
     rect(12.5, z0 + 0.6, 16.5, z1 - 0.6, 3.1, 3.45, 'steel'),        // 지붕 냉방기
-    // 남쪽 주차장 쪽 사다리: 밟고 오르는 철제 계단, 끝은 버스 지붕과 겹친다
-    ...stairs(17.2, 0, 15.9, 1.4, 3.1, 2.4, '+z', 'metal_dark', 11),
     // 양옆 창문 띠(앞쪽 문 자리 다음부터 뒤 끝 앞까지)와 빨간 띠
     rect(10.2, z0, 20.4, z0 + 0.05, 1.6, 2.6, 'glass'),
     rect(9.0, z1 - 0.05, 20.4, z1, 1.6, 2.6, 'glass'),
@@ -362,12 +510,16 @@ const bus = (() => {
   ];
   // 바퀴: 앞 1축, 뒤 2축(차체 밖으로 살짝 나온다)
   for (const ax of [10.4, 18.0, 19.3]) out.push(rect(ax - 0.5, z0 - 0.05, ax + 0.5, z1 + 0.05, 0, 0.9, 'metal_dark'));
-  return out;
+  return [
+    ...out.map((s) => ({ ...s, breakable: 'bus1' })),
+    // 남쪽 주차장 쪽 사다리: 밟고 오르는 철제 계단, 끝은 버스 지붕과 겹친다
+    ...stairs(17.2, 0, 15.9, 1.4, 3.1, 2.4, '+z', 'metal_dark', 11)
+  ];
 })();
 
 const parking = [
-  sedan(11.5, 7, 'white'), sedan(14.7, 7, 'container_red'), sedan(21, 7, 'steel'), sedan(24.2, 7, 'white'),
-  sedan(13.2, 13.4, 'steel'), sedan(19.4, 13.4, 'white'), sedan(25.6, 13.4, 'container_red'),
+  sedan(11.5, 7, 'paint_white'), sedan(14.7, 7, 'paint_red'), sedan(21, 7, 'paint_silver'), sedan(24.2, 7, 'paint_white'),
+  sedan(13.2, 13.4, 'paint_silver'), sedan(19.4, 13.4, 'paint_white'), sedan(25.6, 13.4, 'paint_red'),
   ...bus
 ].flat();
 
@@ -395,25 +547,45 @@ function picnic(cx, cz, canopy) {
 }
 
 /**
- * 자판기(폭 x0~x1, 앞면은 남쪽 z −3.4). 몸통 위에 진열창(유리 뒤로 색색 음료 줄 셋), 오른쪽 동전·버튼 판,
- * 아래 꺼내는 칸, 위 빛나는 이름판, 밑받침. 몸통 크기(높이 1.9)는 예전과 같다.
+ * 자판기(폭 x0~x1, 앞면은 남쪽 z −3.4). 일본식 음료 자판기를 본떴다(https://www.dydo.co.jp/vendingmachine-guide/en 의 앞모습):
+ * 위 절반은 유리 진열창(병 네 개씩 세 줄, 줄마다 아래 파란 버튼 띠), 진열창 오른쪽 둥근 색 띠, 오른쪽 세로 판에 열쇠 구멍·가격 표시창·
+ * 지폐 투입구·동전 판(노란 반환 레버), 아래 넓은 꺼내는 칸(검은 칸에 연기 빛 덮개)과 오른쪽 아래 거스름돈 컵, 위 빛나는 이름판, 밑받침.
+ * 몸통 크기(폭 0.9 · 깊이 1.2 · 높이 1.9)는 예전과 같다. 앞면 decor(상표 판·통풍 격자)는 두지 않는다(부서진 뒤 허공에 남지 않게)
  * 좀비 모드에서는 총·칼로 부술 수 있다(breakable = id, 부서지면 무적의 방패가 떨어진다)
  */
-function vending(x0, x1, body, sign, id) {
+function vending(x0, x1, body, sign, accent, id) {
   const zb = -4.6, zf = -3.4;
+  const px = x1 - 0.22;                                                         // 오른쪽 결제 판의 왼쪽 끝
   const out = [
     rect(x0 - 0.03, zb - 0.03, x1 + 0.03, zf + 0.03, 0, 0.08, 'metal_dark'),   // 밑받침
     rect(x0, zb, x1, zf, 0.08, 1.9, body),                                      // 몸통
-    rect(x0 + 0.06, zf, x1 - 0.25, zf + 0.02, 0.9, 1.72, 'metal_dark'),         // 진열창 바탕
-    rect(x0 + 0.06, zf + 0.04, x1 - 0.25, zf + 0.06, 0.9, 1.72, 'glass'),       // 진열창 유리
-    rect(x1 - 0.22, zf, x1 - 0.05, zf + 0.03, 0.95, 1.65, 'metal_dark'),        // 동전·버튼 판
-    rect(x1 - 0.17, zf + 0.03, x1 - 0.1, zf + 0.05, 1.45, 1.55, 'neon_cyan'),   // 버튼
-    rect(x0 + 0.1, zf, x1 - 0.1, zf + 0.04, 0.2, 0.45, 'metal_dark'),           // 꺼내는 칸
-    rect(x0 + 0.03, zf, x1 - 0.03, zf + 0.03, 1.76, 1.88, sign)                 // 이름판(빛남)
+    rect(x0 + 0.03, zf, x1 - 0.03, zf + 0.03, 1.76, 1.88, sign),                // 이름판(빛남)
+    // 진열창: 짙은 바탕, 유리, 오른쪽 둥근 색 띠
+    rect(x0 + 0.05, zf, px - 0.04, zf + 0.02, 0.9, 1.72, 'metal_dark'),
+    rect(x0 + 0.05, zf + 0.06, px - 0.04, zf + 0.08, 0.9, 1.72, 'glass'),
+    rect(px - 0.04, zf, px - 0.01, zf + 0.05, 0.9, 1.72, accent),
+    // 결제 판: 열쇠 구멍, 가격 표시창, 지폐 투입구, 동전 판과 반환 레버
+    rect(px + 0.06, zf, px + 0.11, zf + 0.03, 1.5, 1.62, 'steel'),
+    rect(px + 0.02, zf, px + 0.17, zf + 0.02, 1.28, 1.36, 'neon_pink'),
+    rect(px + 0.03, zf, px + 0.16, zf + 0.04, 1.08, 1.2, 'metal_dark'),
+    rect(px + 0.01, zf, px + 0.18, zf + 0.03, 0.9, 1.02, 'metal_dark'),
+    rect(px + 0.04, zf + 0.03, px + 0.12, zf + 0.05, 0.93, 0.97, 'yellow'),
+    // 꺼내는 칸(검은 칸 위에 연기 빛 덮개)과 거스름돈 컵
+    rect(x0 + 0.08, zf, px - 0.02, zf + 0.03, 0.22, 0.48, 'metal_dark'),
+    rect(x0 + 0.1, zf + 0.03, px - 0.04, zf + 0.05, 0.3, 0.46, 'glass'),
+    rect(px + 0.04, zf, px + 0.15, zf + 0.06, 0.22, 0.34, 'yellow')
   ];
-  // 진열창 안 음료 줄 셋(색이 다른 캔)
-  const rows = [['container_red', 1.5], ['yellow', 1.25], ['neon_pink', 1.0]];
-  for (const [m, y] of rows) out.push(rect(x0 + 0.1, zf + 0.02, x1 - 0.29, zf + 0.04, y, y + 0.14, m));
+  // 진열창 안 음료 세 줄(병 네 개씩, 색이 제각각인 몸통과 흰 병목·뚜껑)과 줄마다 아래 파란 버튼 띠
+  const drinks = ['container_red', 'yellow', 'neon_cyan', 'white', 'neon_pink', 'paint_silver', 'yellow', 'container_red', 'white', 'neon_cyan', 'paint_silver', 'neon_pink'];
+  const bw = (px - 0.04 - (x0 + 0.08)) / 4;
+  [1.5, 1.24, 0.98].forEach((y, r) => {
+    for (let k = 0; k < 4; k++) {
+      const a = x0 + 0.08 + k * bw;
+      out.push(rect(a + 0.015, zf + 0.02, a + bw - 0.015, zf + 0.05, y, y + 0.15, drinks[r * 4 + k]));
+      out.push(rect(a + bw * 0.36, zf + 0.025, a + bw * 0.64, zf + 0.045, y + 0.15, y + 0.2, 'paper'));
+    }
+    out.push(rect(x0 + 0.07, zf + 0.02, px - 0.05, zf + 0.06, y - 0.06, y - 0.025, 'neon_cyan'));
+  });
   return out.map((s) => ({ ...s, breakable: id }));
 }
 
@@ -422,9 +594,9 @@ const front = [
   ...picnic(-6.9, 1.6, 'container_red'),
   ...picnic(6.9, 1.6, 'yellow'),
   // 자판기 셋(차양 기둥 옆)
-  ...vending(-14.5, -13.6, 'container_red', 'neon_pink', 'vendW1'),
-  ...vending(-13.4, -12.5, 'white', 'neon_cyan', 'vendW2'),
-  ...vending(12.5, 13.4, 'container_red', 'neon_pink', 'vendE')
+  ...vending(-14.5, -13.6, 'paint_red', 'neon_pink', 'white', 'vendW1'),
+  ...vending(-13.4, -12.5, 'paint_white', 'neon_cyan', 'container_red', 'vendW2'),
+  ...vending(12.5, 13.4, 'paint_red', 'neon_pink', 'white', 'vendE')
 ];
 // 생울타리: 폭 0.7 m의 곧은 직사각형 세 토막(틈 x −22.5~−19.5 · 19.5~22.5). 러너가 뛰어오르는 높이(1.3 m 위부터)와
 // 좀비 길찾기의 뛰어오르기(1.2 m까지)보다 높아 좀비는 위로 올라오지 않는다. 사람은 턱 오르기로 오른다
@@ -455,6 +627,31 @@ const scenery = [
 /* ---------------- 장식 ---------------- */
 
 const decor = [
+  // 운전석과 트레일러를 잇는 공기 호스(빨강·노랑), 운전석 문 옆 손잡이
+  { type: 'pipe', from: [27.1, 2.2, -14.35], to: [26.85, 2.9, -14.35], r: 0.025, mat: 'container_red' },
+  { type: 'pipe', from: [26.85, 2.9, -14.35], to: [26.6, 3.1, -14.35], r: 0.025, mat: 'container_red' },
+  { type: 'pipe', from: [27.1, 2.2, -14.05], to: [26.85, 2.85, -14.05], r: 0.025, mat: 'yellow' },
+  { type: 'pipe', from: [26.85, 2.85, -14.05], to: [26.6, 3.05, -14.05], r: 0.025, mat: 'yellow' },
+  { type: 'pipe', from: [28.62, 1.35, -15.33], to: [28.62, 2.6, -15.33], r: 0.025, mat: 'steel' },
+  { type: 'pipe', from: [28.62, 1.35, -13.07], to: [28.62, 2.6, -13.07], r: 0.025, mat: 'steel' },
+  // 편의점 옥상 실외기: 옆면 통풍 격자, 전기함 전선관, 두 실외기를 잇는 냉매관(옥상 바닥을 따라)
+  { type: 'vent', x: 5.2, y: ROOF + 0.62, z: -10.5, rotY: 0, w: 1.2, h: 0.7, d: 0.06 },
+  { type: 'vent', x: 4.5, y: ROOF + 0.62, z: -12.5, rotY: Math.PI, w: 1.0, h: 0.7, d: 0.06 },
+  { type: 'vent', x: 3, y: ROOF + 0.62, z: -11.5, rotY: -Math.PI / 2, w: 1.4, h: 0.7, d: 0.06 },
+  { type: 'vent', x: -4, y: ROOF + 0.5, z: -7.5, rotY: 0, w: 1.4, h: 0.55, d: 0.06 },
+  { type: 'vent', x: -4, y: ROOF + 0.5, z: -9, rotY: Math.PI, w: 1.4, h: 0.55, d: 0.06 },
+  { type: 'pipe', from: [6.13, ROOF + 0.42, -11.7], to: [6.13, ROOF + 0.06, -11.7], r: 0.03, mat: 'metal_dark' },
+  { type: 'pipe', from: [6.13, ROOF + 0.06, -11.7], to: [6.13, ROOF + 0.06, -14.6], r: 0.03, mat: 'metal_dark' },
+  { type: 'pipe', from: [-2.96, ROOF + 0.08, -8.6], to: [2.6, ROOF + 0.08, -8.6], r: 0.045, mat: 'pipe' },
+  { type: 'pipe', from: [2.6, ROOF + 0.08, -8.6], to: [2.6, ROOF + 0.08, -10.9], r: 0.045, mat: 'pipe' },
+  { type: 'pipe', from: [2.6, ROOF + 0.08, -10.9], to: [3, ROOF + 0.3, -10.9], r: 0.045, mat: 'pipe' },
+  // 편의점 뒤 모서리 빗물 홈통
+  { type: 'pipe', from: [STORE.x0 + 0.15, ROOF + 0.6, STORE.z0 - 0.08], to: [STORE.x0 + 0.15, 0.05, STORE.z0 - 0.08], r: 0.06, mat: 'metal_dark' },
+  { type: 'pipe', from: [STORE.x1 - 0.15, ROOF + 0.6, STORE.z0 - 0.08], to: [STORE.x1 - 0.15, 0.05, STORE.z0 - 0.08], r: 0.06, mat: 'metal_dark' },
+  // 편의점 앞 기둥 홍보물과 현금 인출기 표지(창 위 벽)
+  { type: 'sign', x: -2.65, y: 1.95, z: STORE.z1 + 0.05, rotY: 0, w: 1.2, h: 0.9, text: '1+1 행사', textEn: 'Buy 1 Get 1', bg: '#ffd23a', fg: '#c8102e' },
+  { type: 'sign', x: 2.65, y: 1.95, z: STORE.z1 + 0.05, rotY: 0, w: 1.2, h: 0.9, text: '24시 영업', textEn: 'Open 24h', bg: '#1d3b6b', fg: '#ffffff' },
+  { type: 'sign', x: -4.85, y: 2.92, z: STORE.z1 + 0.02, rotY: 0, w: 0.9, h: 0.3, text: 'ATM', textEn: 'ATM', bg: '#0b5fa5', fg: '#ffffff' },
   // 간판과 표지
   { type: 'sign', x: 0, y: ROOF + 0.4, z: STORE.z1 + 0.06, rotY: 0, w: 7.5, h: 0.9, text: '행복 휴게소 | 편의점 24시', textEn: 'Happy Rest Stop | 24/7 Store', bg: '#1d3b6b', fg: '#f4f1e8' },
   { type: 'sign', x: -19.5, y: CANOPY_Y + 0.2, z: 13.06, rotY: 0, w: 5.2, h: 0.5, text: '셀프 주유소', textEn: 'Self-Serve Gas', bg: '#c8352c', fg: '#ffffff' },

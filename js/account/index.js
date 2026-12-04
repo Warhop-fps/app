@@ -37,6 +37,9 @@
  *                                 결과 화면 값은 serverReward(서버의 reward 이벤트) → 없으면 같은 규칙으로 계산한 값. 몇 초 뒤 서버 값을 다시 읽는다
  *   await account.tokenHash()     기기 토큰의 SHA-256(소문자 hex 64자). 게임 서버 join에 싣는다(경기 결과를 이 계정에 잇는다). 못 만들면 null
  *   account.spendPoints(n)        물건이 아닌 곳에 n 포인트를 쓴다(개인전 즉시 부활). → { ok, spent, points, reason? }, 모자라면 reason 'points'
+ *   account.equipTitle(id)        칭호 장착(열린 훈장 id, ''면 떼기) → { ok, reason? }(unknown | locked). profile.loadout.title
+ *   account.setShowcase(ids)      대표 훈장(최대 3개, 열린 것만) → { ok, medals }. profile.loadout.medals
+ *                                 훈장 목록·조건·칭호 글자는 ./titles.js. 운영자가 준 특별 훈장은 profile.honors(서버 fps_players.honors, docs/TITLES.md)
  *   account.feedbackBox           건의함: 'open' | 'checking'(묻는 중·네트워크 실패, 보내 보면 안다) | 'closed'(서버 없음·서버가 건의함을 모름)
  *                                 fps_features의 feedback:true로 연다. 규칙·문구는 ./feedback.js, 설계는 docs/FEEDBACK.md
  *   await account.sendFeedback({ kind, body, info? })  → { ok, id?, reason?, message }. reason: offline | kind | short | long | closed |
@@ -62,6 +65,7 @@ import { FEEDBACK_MESSAGES, feedbackInfo, feedbackResult, normalizeFeedbackItems
 import { t } from '../core/i18n.js';
 import { createOnline } from './online.js';
 import { createCodexStore } from './codex.js';
+import { medalById, canEquipTitle, normalizeShowcase } from './titles.js';
 import {
   LOADOUT_SLOTS, PROFILE_KEY, TOKEN_KEY, createStore, defaultProfile, generateToken, isSecretId, mergeProfiles, normalizeOwned,
   normalizeProfile, normalizeStats, sameProfile, sameProgress, secretEntry
@@ -367,7 +371,7 @@ export function createAccount({
     const server = normalizeProfile({ ...src, nickname: src.name });
     const serverPoints = Number.isFinite(src.points);
     const merged = mergeProfiles(profile, server, {
-      dirty, keepNickname: !!pendingClaim, serverPoints, pendingPoints: pendingPoints(server.owned)
+      dirty, keepNickname: !!pendingClaim, serverPoints, pendingPoints: pendingPoints(server.owned), serverHonors: Array.isArray(src.honors), serverLoadout: src.loadout
     });
     const changed = !sameProfile(merged, profile);
     const ahead = !sameProgress(merged, server);
@@ -595,6 +599,29 @@ export function createAccount({
       commit();
     }
     return { ok: true };
+  }
+
+  // ───────────── 칭호 · 훈장(titles.js) ─────────────
+  /** 칭호 장착. id = 열린 훈장 id, '' = 칭호 떼기 */
+  function equipTitle(id) {
+    const next = id == null ? '' : String(id);
+    if (next !== '' && !medalById(next)) return { ok: false, reason: 'unknown' };
+    if (!canEquipTitle(next, profile.stats, profile.honors)) return { ok: false, reason: 'locked' };
+    if (profile.loadout.title !== next) {
+      profile.loadout = { ...profile.loadout, title: next };
+      commit();
+    }
+    return { ok: true };
+  }
+
+  /** 대표 훈장(무기고에 걸어 두는 훈장, 최대 SHOWCASE_MAX개). 열린 훈장만 남긴다 */
+  function setShowcase(ids) {
+    const medals = normalizeShowcase(ids, profile.stats, profile.honors);
+    if (JSON.stringify(medals) !== JSON.stringify(profile.loadout.medals || [])) {
+      profile.loadout = { ...profile.loadout, medals };
+      commit();
+    }
+    return { ok: true, medals };
   }
 
   // ───────────── 전적 · 보상 ─────────────
@@ -906,6 +933,8 @@ export function createAccount({
     equip,
     equipEmote,
     equipAvatar,
+    equipTitle,
+    setShowcase,
     isOwned,
     recordMatch,
     tokenHash,

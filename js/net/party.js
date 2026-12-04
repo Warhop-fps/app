@@ -20,7 +20,31 @@
 import { NET } from '../core/consts.js';
 import { RealtimeSocket, randomId, sanitizeName } from './realtime.js';
 import { hubEndpoint, HUB_HEARTBEAT_REF, HUB_PRESENCE_LIMIT } from './hubsocket.js';
-import { fromBase64Url, toBase64Url } from './notice-sign.js';
+
+/*
+ * base64url은 notice-sign.js의 toBase64Url, fromBase64Url과 같은 코드를 여기 따로 둔다. 그 모듈을 부르면 공지와 관전 표가 쓰는 것과
+ * 묶음 조각이 갈려 처음 받는 조각이 하나 늘어난다(tests/bundle-deploy.test.mjs의 한도). 표기가 하나뿐인지는 아래 읽는 곳에서 따로 본다
+ */
+function toBase64Url(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let s = '';
+  for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** → Uint8Array. 글자가 base64url이 아니면 null */
+function fromBase64Url(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s || !/^[A-Za-z0-9_-]+$/.test(s)) return null;
+  try {
+    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
 
 export const PARTY = Object.freeze({
   VERSION: 1,

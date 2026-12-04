@@ -303,8 +303,14 @@ export function createTouchControls({ input, bus, canvas, root, gameScreens }) {
       layer.hidden = !on;
       if (!on) clearPointers();
     }),
-    bus.on('player:death', () => { layer.classList.add('is-dead'); clearPointers(); }),
-    bus.on('player:spawn', () => { layer.classList.remove('is-dead'); }),
+    bus.on('player:death', () => { layer.classList.add('is-dead'); layer.classList.remove('is-crawl'); clearPointers(); }),
+    bus.on('player:spawn', () => { layer.classList.remove('is-dead', 'is-crawl'); }),
+    // 좀비 멀티에서 쓰러져 기어 다니는 동안: 이동 스틱·시점은 살리고 전투 버튼만 치운다
+    bus.on('player:crawl', (e) => {
+      const on = !!(e && e.crawl);
+      layer.classList.toggle('is-crawl', on);
+      if (on) layer.classList.remove('is-dead');
+    }),
     // 라이플: 조준 버튼을 누르는 동안 조준하며 자동으로 쏜다. 버튼 글자로 알린다
     bus.on('touch:aimFire', (e) => {
       const on = !!(e && e.on);

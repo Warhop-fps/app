@@ -384,7 +384,7 @@ export async function startServer(options = {}) {
     byPlayer.set(playerId, conn);         // join 안에서 보내는 welcome이 닿게 먼저 잇는다
     conn.room = room;
     conn.playerId = playerId;
-    const r = room.join(playerId, { name: msg.name, team: msg.team, tokenHash: msg.tokenHash });
+    const r = room.join(playerId, { name: msg.name, team: msg.team, tokenHash: msg.tokenHash, ttl: msg.ttl });
     if (!r.ok) {
       byPlayer.delete(playerId);
       conn.room = null;
@@ -489,10 +489,20 @@ export async function startServer(options = {}) {
   const sampleTimer = setInterval(() => { markRate(); proc.sample(); }, 1000);
   sampleTimer.unref();
 
-  await new Promise((resolve, reject) => {
-    httpServer.once('error', reject);
-    httpServer.listen(cfg.port, cfg.host, () => { httpServer.off('error', reject); resolve(); });
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      httpServer.once('error', reject);
+      httpServer.listen(cfg.port, cfg.host, () => { httpServer.off('error', reject); resolve(); });
+    });
+  } catch (err) {
+    // 열지 못했으면(포트를 쓰는 중 등) 위에서 켠 타이머를 끄고 던진다. 남겨 두면 부른 쪽(시험)의 프로세스가 끝나지 않는다
+    clearInterval(heartbeat);
+    clearInterval(statsTimer);
+    clearInterval(sampleTimer);
+    rollout.close();
+    if (!options.poster) poster.close();   // 부른 쪽이 준 것은 그쪽이 닫는다(다시 띄울 때 쓸 수 있게)
+    throw err;
+  }
   const port = httpServer.address().port;
   const host = cfg.host === '0.0.0.0' || cfg.host === '::' ? '127.0.0.1' : cfg.host;
   loop.start();

@@ -145,7 +145,7 @@ describe('상점 화면', () => {
     const s = makeShop(t, offlineAccount(t));
     s.shop.show({ tab: null });
     const tabs = s.shop.el.all((k) => k.classList.contains('sk-tab')).map((k) => k.textContent);
-    assert.deepEqual(tabs, ['주무기', '보조무기', '근접무기', '투척무기', '이모트', '캐릭터', '코인']);
+    assert.deepEqual(tabs, ['주무기', '보조무기', '근접무기', '투척무기', '이모트', '캐릭터', '훈장', '코인']);
     assert.deepEqual([s.onTab(), s.onSub()], ['주무기', '라이플'], '처음에는 주무기 · 라이플');
     assert.deepEqual(s.subs(), ['라이플', '저격', 'SMG', '샷건', '기관총']);
     s.tab('보조무기').fire('click');

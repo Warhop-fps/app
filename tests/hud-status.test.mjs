@@ -96,6 +96,14 @@ describe('hordeStatusList', () => {
     assert.deepEqual(ids(hordeStatusList({ me: { ...ME, alive: false, burnMs: 3000 }, stage: at + 5 })), ['noRevive'], '쓰러져 있으면 이것만');
     assert.deepEqual(hordeStatusList({ me: { ...ME, alive: false }, stage: 1 }), []);
   });
+
+  test('자동 부활 없음은 난이도를 따른다: 이지는 없고, 하드는 처음부터', () => {
+    assert.equal(noAutoRevive(80, 'easy'), false);
+    assert.equal(noAutoRevive(1, 'hard'), true);
+    assert.ok(!byId(hordeStatusList({ me: ME, stage: 80, difficulty: 'easy' }), 'noRevive'));
+    const s = byId(hordeStatusList({ me: ME, stage: 1, difficulty: 'hard' }), 'noRevive');
+    assert.match(s.desc, /하드/);
+  });
 });
 
 describe('ui/status.js', () => {

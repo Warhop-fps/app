@@ -31,7 +31,10 @@ export const PLAYER = Object.freeze({
   CROUCH_HEIGHT: 1.25, // 앉은 키 (m)
   CROUCH_EYE: 1.1,     // 앉은 눈높이 (m)
   CROUCH_SPEED: 2.6,   // 앉아서 이동 (m/s)
-  CROUCH_TIME: 0.12    // 앉기/일어서기 전환 시간 (s, 카메라·아바타 자세)
+  CROUCH_TIME: 0.12,   // 앉기/일어서기 전환 시간 (s, 카메라·아바타 자세)
+  // 기어 다니기 (좀비 멀티에서 쓰러진 뒤, player.setCrawl). 충돌 키는 앉은 키와 같다
+  CRAWL_SPEED: 1.1,    // 기어서 이동 (m/s)
+  CRAWL_EYE: 0.45      // 기는 눈높이 (m)
 });
 
 /**
@@ -124,11 +127,13 @@ export const MATS = Object.freeze([
   'concrete', 'asphalt', 'steel', 'rust', 'deck', 'tank', 'pipe', 'wood',
   'glass', 'container_red', 'grass', 'water', 'white', 'yellow',
   // 새 맵용 (engine/materials.js)
-  'stone', 'brick', 'plaster', 'tile', 'sand', 'moss', 'wood_dark', 'bamboo', 'paper', 'metal_dark', 'neon_cyan', 'neon_pink'
+  'stone', 'brick', 'plaster', 'tile', 'sand', 'moss', 'wood_dark', 'bamboo', 'paper', 'metal_dark', 'neon_cyan', 'neon_pink',
+  // 자동차(좀비 휴게소): 광택 도장·타이어·불탄 잿더미
+  'paint_red', 'paint_white', 'paint_silver', 'rubber', 'char'
 ]);
 
 /** 맵 데이터 한도 */
-export const LIMITS = Object.freeze({ SOLIDS: 600, DECOR: 280, REAL_LIGHTS: 4, PADS: 16, SECRETS: 8, PROPS: 40, MOVERS: 8 });
+export const LIMITS = Object.freeze({ SOLIDS: 1000, DECOR: 280, REAL_LIGHTS: 4, PADS: 16, SECRETS: 8, PROPS: 40, MOVERS: 8 });
 
 /** 무기 슬롯 */
 export const SLOTS = Object.freeze({ PRIMARY: 1, SECONDARY: 2, MELEE: 3, THROWABLE: 4 });

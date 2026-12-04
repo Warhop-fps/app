@@ -13,6 +13,7 @@ import { isWeaponAllowed } from '../modes.js';
 import { hordeWire, hordeTrain, hordeSky } from '../../maps/collision.js';
 import { zombieGates } from './sim/room.js';
 import { t } from '../../core/i18n.js';
+import { equippedTitle } from '../../account/titles.js';
 
 const PUSH_MS = 50;                       // 혼자일 때 화면에 스냅샷을 넘기는 간격(20 Hz)
 // 혼자일 때는 증강을 고르는 동안 좀비·스테이지 시간이 멈추고, 시간 제한을 사실상 두지 않는다(10분 지나면 무작위)
@@ -47,6 +48,7 @@ export function startHordeSolo(o) {
   const { ctx, world, ui, opts, info, nav } = o;
   const map = info.map;
   const me = { id: world.localId, name: (ctx.session && ctx.session.name) || t('horde.solo.me') };
+  const myTitle = equippedTitle(ctx.account);   // 장착한 칭호: 좀비 피해 보너스(cards.playerPerks)와 점수판 [칭호]
   const offs = [];
   let disposed = false, paused = false, pushAt = 0, pending = [], over = null, recorded = null;
   const timeScale = Math.max(1, opts.timeScale | 0 || 1);
@@ -61,7 +63,7 @@ export function startHordeSolo(o) {
   // 좀비 전용 맵은 좀비가 좀비 문(레드 쪽 스폰 자리)에서만 나온다
   const gates = zombieGates(info.data || map.data, map.spawns);
   const director = createHorde({
-    players: [{ id: me.id, name: me.name }], world: map.world, nav, spawns: map.spawns, gates, wire: hordeWire(info.data || map.data), train: hordeTrain(info.data || map.data), sky: hordeSky(info.data || map.data), seed: opts.seed || undefined,
+    players: [{ id: me.id, name: me.name, ttl: myTitle }], world: map.world, nav, spawns: map.spawns, gates, wire: hordeWire(info.data || map.data), train: hordeTrain(info.data || map.data), sky: hordeSky(info.data || map.data), seed: opts.seed || undefined,
     startStage: opts.startStage || 1, rules: { ...SOLO_RULES, ...(opts.hordeRules || {}), difficulty: soloDifficulty(opts.hordeDifficulty) },
     // yaw·slot·air: 방패(든 무기·바라보는 방향)와 공중 강타(점프 중)가 읽는다
     getPositions: () => {
@@ -115,7 +117,7 @@ export function startHordeSolo(o) {
       best: recorded ? recorded.best : 0, newBest: !!(recorded && recorded.newBest),
       reward: recorded ? { gained: recorded.gained, breakdown: recorded.breakdown, points: recorded.points, ...(recorded.bonusToken != null ? { bonusToken: recorded.bonusToken } : {}) } : null,
       cards: cardRows(mine ? mine.cards : []),
-      players: view.players.map((p) => ({ id: p.id, name: p.name, kills: p.kills, head: p.heads, boss: p.bossKills, damage: p.damage, downs: p.downs, cards: p.cards.length, me: p.id === me.id })),
+      players: view.players.map((p) => ({ id: p.id, name: p.name, ttl: p.ttl || '', kills: p.kills, head: p.heads, boss: p.bossKills, damage: p.damage, downs: p.downs, cards: p.cards.length, me: p.id === me.id })),
       backLabel: t('horde.solo.again'), lobbyLabel: t('horde.solo.menu')
     });
   }

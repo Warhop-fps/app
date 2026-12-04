@@ -28,7 +28,7 @@ import { ITEM_IDS, priceTable } from '../js/account/economy.js';
 import { effectiveSql } from './sql-effective.mjs';
 
 /** 처음 장비: 무기 3칸 + 기본 이모트 휠 + 기본 캐릭터 */
-const DEFAULT_GEAR = Object.freeze({ ...DEFAULT_LOADOUT, emotes: [...DEFAULT_EMOTE_WHEEL], avatar: DEFAULT_AVATAR });
+const DEFAULT_GEAR = Object.freeze({ ...DEFAULT_LOADOUT, emotes: [...DEFAULT_EMOTE_WHEEL], avatar: DEFAULT_AVATAR, title: '', medals: [] });
 const FREE_EMOTES = EMOTES.filter((e) => e.price === 0).map((e) => e.id);
 const PAID_EMOTES = EMOTES.filter((e) => e.price > 0).map((e) => e.id);
 const FREE_AVATARS = AVATARS.filter((a) => a.price === 0).map((a) => a.id);
@@ -468,7 +468,7 @@ describe('store', () => {
     assert.equal(p.loadout.primary, DEFAULT_LOADOUT.primary, '가지지 않은 무기');
     assert.equal(p.loadout.secondary, DEFAULT_LOADOUT.secondary, '칸이 맞지 않는 무기');
     assert.equal(p.loadout.melee, 'ml_knife');
-    assert.deepEqual(Object.keys(p.loadout).sort(), ['avatar', 'emotes', 'grenade', 'melee', 'primary', 'secondary']);
+    assert.deepEqual(Object.keys(p.loadout).sort(), ['avatar', 'emotes', 'grenade', 'medals', 'melee', 'primary', 'secondary', 'title']);
     assert.deepEqual(p.loadout.emotes, [...DEFAULT_EMOTE_WHEEL]);
     assert.equal(p.loadout.avatar, DEFAULT_AVATAR, '칸이 없으면 기본 캐릭터');
     assert.equal(p.stats.kills, 3);

@@ -96,7 +96,7 @@ A(방장, 방 R1)                 B(초대받은 사람)                      �
 - broadcast는 쓰지 않는다. 파티원 목록, 파티장 위치, 파티 끝이 모두 presence라서 늦게 붙거나 다시 붙어도 지금 상태를 그대로 받는다.
 
 ### 5.2 파티장 줄 서명
-- 서명 대상: `JSON.stringify(['warhop-party', 1, pid, lk, q, r, nm, f, at])`의 UTF-8 바이트. ECDSA P-256 + SHA-256, 서명은 64바이트 base64url 86자(공지와 같은 꼴, `notice-sign.js`의 base64url 도우미를 같이 쓴다).
+- 서명 대상: `JSON.stringify(['warhop-party', 1, pid, lk, q, r, nm, f, at])`의 UTF-8 바이트. ECDSA P-256 + SHA-256, 서명은 64바이트 base64url 86자(공지와 같은 꼴. base64url 도우미는 `notice-sign.js`와 같은 코드를 `js/net/party.js`에 따로 둔다: 공지 모듈을 함께 부르면 처음 받는 묶음 조각이 하나 늘어 `tests/bundle-deploy.test.mjs`의 한도(40개 미만)에 걸린다).
 - 비밀 열쇠는 파티장 탭의 메모리에만 있다(꺼낼 수 없는 `CryptoKey`). 공개 열쇠는 raw 65바이트 base64url 87자로 파티표에 실린다.
 - 받는 쪽: 파티장 자리 이름(`lk`)의 줄만 보고, 서명이 맞고 순번 `q`가 지금까지 본 것보다 클 때만 따른다. 처음 붙었을 때 보이는 줄은 "지금 상태"로만 받고 묻지 않는다.
 
