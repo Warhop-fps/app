@@ -6,20 +6,20 @@
  */
 /** 대원 id → 해시 8자리. 다시 만들기: npm run portraits (docs/art/CHARACTER_ART.md 13절) */
 export const OPERATOR_PORTRAITS = Object.freeze({
-  av_gust: '8ec45148',
-  av_heavy: 'f80d33be',
+  av_gust: '23303f8b',
+  av_heavy: '57fc1d6e',
   av_idol_f: 'dc0c6525',
-  av_marksman: 'd42d9ff5',
-  av_mech: 'e2c44bea',
-  av_medic: 'b4c54c57',
-  av_night: 'e18bbb60',
-  av_nova: '957614f3',
-  av_pilot: 'f32e7144',
-  av_ranger: '56971546',
+  av_marksman: '882e6961',
+  av_mech: '3a0a0966',
+  av_medic: '744b4cc9',
+  av_night: 'cc5250f7',
+  av_nova: '8733b6cc',
+  av_pilot: '8fa9c3e8',
+  av_ranger: 'c7ad9983',
   av_sapper: 'f58e9795',
   av_scout: '77474f1d',
-  av_signal: 'cc380341',
-  av_specter: '71176cb7',
+  av_signal: 'ea368c36',
+  av_specter: '1ab13350',
   av_trooper: '84a83e7a'
 });
 
