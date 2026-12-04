@@ -28,6 +28,7 @@ let pageCleanup = null;
 let hub = null;
 let idleTimer = null;
 let idleWarn = null;
+let clockTimer = null;
 
 function setView(view) {
   state.view = view;
@@ -69,6 +70,26 @@ function stopIdleWatch() {
   for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.removeEventListener(ev, onActivity);
   if (idleWarn) { idleWarn(); idleWarn = null; }
 }
+/* ------------------------------------------------------------------ 시계 · 세션 표시 */
+
+const pad2 = (n) => String(n).padStart(2, '0');
+/** 윗줄 시계(한국 시간 + UTC)와 왼쪽 아래 세션 표시를 1초마다 고친다. 서버에 묻지 않는다 */
+function tickClock() {
+  const now = new Date();
+  const kst = new Date(now.getTime() + 9 * 3600 * 1000);
+  const hm = (d) => `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`;
+  const clock = $('clock');
+  clock.textContent = `KST ${hm(kst)} `;
+  clock.append(Object.assign(document.createElement('span'), { textContent: `/ UTC ${hm(now)}` }));
+  const st = idleState(lastActive, now.getTime(), IDLE);
+  const sec = Math.max(0, Math.ceil(st.leftMs / 1000));
+  $('sys-idle').textContent = `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
+  $('sys-session').textContent = st.state === 'warn' ? '곧 끝남' : '정상';
+  $('sys').dataset.state = st.state;
+}
+function startClock() { stopClock(); tickClock(); clockTimer = setInterval(tickClock, 1000); }
+function stopClock() { clearInterval(clockTimer); clockTimer = null; }
+
 function checkIdle() {
   const st = idleState(lastActive, Date.now(), IDLE);
   state.idle = st.state;
@@ -82,6 +103,7 @@ function checkIdle() {
 
 async function signOut(reason = '') {
   stopIdleWatch();
+  stopClock();
   if (pageCleanup) { try { pageCleanup(); } catch (_) { /* 무시 */ } pageCleanup = null; }
   if (hub) { hub.close(); hub = null; }
   if (api.state().step === 'ready' && reason !== 'idle' && reason !== 'expired') await api.rpc('fps_admin_audit_add', { p_action: 'auth.logout' });
@@ -111,6 +133,7 @@ async function enterApp({ fresh = false } = {}) {
   buildShell();
   setView('app');
   startIdleWatch();
+  startClock();
   route();
 }
 

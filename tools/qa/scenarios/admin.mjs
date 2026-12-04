@@ -118,7 +118,8 @@ export default {
       await login(page, OWNER);
       await page.waitFor('!!document.getElementById("mfa-form")', 10000, { label: '2단계 인증 화면' });
       t.check(await page.eval('window.__admin.state().api.aal') === 'aal1', '비밀번호만으로는 aal1', await page.eval('window.__admin.state().api'));
-      const before = fake.log.filter((x) => x.path.startsWith('/rest/')).length;
+      // 2단계 인증 스위치를 묻는 fps_admin_mfa_required(0011)는 aal1에서 부르는 것이 설계다. 데이터 RPC만 센다
+      const before = fake.log.filter((x) => x.path.startsWith('/rest/') && !x.path.endsWith('/fps_admin_mfa_required')).length;
       t.check(before === 0, 'aal1에서는 데이터(RPC)를 하나도 부르지 않는다', before);
       await shots(t, page, '2fa');
 

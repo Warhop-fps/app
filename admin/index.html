@@ -12,7 +12,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
   <title>Warhop 운영 콘솔</title>
   <link rel="icon" href="img/brand-mark.png">
   <link rel="stylesheet" href="css/admin.css">
@@ -31,6 +31,10 @@
           <div class="brand-text"><span class="brand-name">Warhop</span><span class="brand-sub">운영 콘솔</span></div>
         </div>
         <nav><div id="nav" class="nav"></div></nav>
+        <dl id="sys" class="sys" aria-label="세션 상태">
+          <div class="sys-row"><dt>세션</dt><dd><span class="dot" aria-hidden="true"></span> <b id="sys-session">정상</b></dd></div>
+          <div class="sys-row"><dt>자동 로그아웃</dt><dd><b id="sys-idle" class="num">30:00</b></dd></div>
+        </dl>
         <p class="sidebar-foot">읽기·답하기·공지·관전만 할 수 있어요</p>
       </aside>
       <div class="main-col">
@@ -39,6 +43,7 @@
             <span class="crumb">운영 콘솔</span><span class="crumb-sep" aria-hidden="true">/</span><span id="page-title" class="crumb-current"></span>
           </div>
           <div class="topbar-right">
+            <span id="clock" class="clock num" aria-hidden="true"></span>
             <button type="button" id="live-pill" class="live-pill" hidden></button>
             <span class="env-badge" title="실제 서비스 데이터를 보고 있어요">운영</span>
             <span id="who" class="who"></span>
