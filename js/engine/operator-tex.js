@@ -21,7 +21,7 @@ export const SKIN_REF = Object.freeze([0.79, 0.62, 0.53]);
 /**
  * 무늬 판(版). 이미 배포한 무늬를 다시 만들어 같은 이름으로 덮으면 1 올린다(모델 자산은 1년 immutable 캐시라 주소가 바뀌어야 새로 받는다)
  */
-export const OPERATOR_TEX_REV = 1;
+export const OPERATOR_TEX_REV = 2;
 
 export function operatorTexUrl(name) {
   return new URL(`../../assets/models/operators/tex/${name}.webp?r=${OPERATOR_TEX_REV}`, import.meta.url).href;
@@ -93,6 +93,6 @@ function shrink(img) {
 }
 
 /**
- * GLB 부품 색 칸 → 무늬 종류(정점 속성 tx). 0 = 무늬 없음(정점색), 1 = 살, 2 = 옷(결·법선), 3 = 머리카락·눈썹·속눈썹(결·가림), 4 = 눈(색)
+ * GLB 부품 색 칸 → 무늬 종류(정점 속성 tx). 0 = 무늬 없음(정점색), 1 = 살, 2 = 옷(결·법선), 3 = 머리카락·속눈썹(결·가림), 4 = 눈(색), 5 = 눈썹(3과 같은 무늬, 얼굴을 덧칠한 대원은 그리지 않는다)
  */
-export const SLOT_TX = Object.freeze({ skin: 1, hand: 1, uniform: 2, boot: 2, glove: 2, hairmesh: 3, brow: 3, lash: 3, eye: 4 });
+export const SLOT_TX = Object.freeze({ skin: 1, hand: 1, uniform: 2, boot: 2, glove: 2, hairmesh: 3, brow: 5, lash: 3, eye: 4 });

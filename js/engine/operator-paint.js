@@ -48,6 +48,20 @@ export const ATLAS = Object.freeze({
   voxel: Object.freeze({ origin: [1024, 1024], scale: 0.5 })
 });
 
+/**
+ * 얼굴 덧칠(2026-12-05): 설정화로 구운 대원은 앞 칸의 머리 앞쪽이 설정화 얼굴이다(tools/paint/bake_concept.py face_pass).
+ * 살(tx 1) 가운데 얼굴 앞쪽(가림)만 그 무늬를 쓰고, 옆·뒤 머리와 눈알은 몸 무늬 그대로다.
+ * 무늬 색은 앞 칸 왼쪽 위 구석(refPx²)의 설정화 볼 살색으로 나눠 몸 살색(정점색)에 곱한다: 이음매에 색 차이가 없다.
+ * 가림 = 앞을 보는 면 × 높이(턱 아래 ~ 이마 위) × 가운데에서 옆으로(볼 → 귀 쪽) 흐려짐. 눈썹 카드(tx 5)는 얼굴 덧칠이 있으면 그리지 않는다(설정화 눈썹을 쓴다)
+ */
+export const FACE_PAINT = Object.freeze({
+  refPx: 64,                                    // 앞 칸 (0,0) 구석 = 볼 살색, (refPx,0) 옆 구석 = 머리카락(밀어 낸 머리) 색
+  y: Object.freeze([1.44, 1.48, 1.70, 1.74]),   // 턱 아래 → 위, 이마 → 머리선
+  x: Object.freeze([0.055, 0.088]),             // 볼 → 귀 쪽
+  facing: Object.freeze([-0.15, 0.3]),          // 앞을 보는 정도(코 옆면도 앞에서 뜬다)
+  hairline: Object.freeze([1.712, 1.575])       // 머리선 높이: 이마(z -0.17) → 뒤통수(z +0.03). 그 위 살은 머리카락 색(짧게 민 머리)
+});
+
 /** 칸 하나의 범위와 기준 사진 속 자리 */
 function viewBox(name) {
   const v = paintViews[name];
@@ -128,7 +142,30 @@ export function paintFragDecl() {
     '  vec3 c = texture2D(opPaint, opCell(qF, cF)).rgb * wF + texture2D(opPaint, opCell(qB, cB)).rgb * wB;',
     '  c += texture2D(opPaint, opCell(qN, cN)).rgb * wN + texture2D(opPaint, opCell(qP, cP)).rgb * wP;',
     '  return c / sum;',
-    '}'
+    '}',
+    // 얼굴 덧칠 가림(0..1)과 색(선형, 볼 살색으로 나눈 비)
+    'float opFaceMask(vec3 p, vec3 n) {',
+    '  vec3 an = normalize(n);',
+    `  float fr = smoothstep(${f(FACE_PAINT.facing[0])}, ${f(FACE_PAINT.facing[1])}, -an.z);`,
+    `  float fy = smoothstep(${f(FACE_PAINT.y[0])}, ${f(FACE_PAINT.y[1])}, p.y) * (1.0 - smoothstep(${f(FACE_PAINT.y[2])}, ${f(FACE_PAINT.y[3])}, p.y));`,
+    // 턱 아래·목은 좁게(설정화 턱선 밖은 옷깃·바탕이다)
+    '  float fk = mix(0.65, 1.0, smoothstep(1.48, 1.56, p.y));',
+    `  float fx = 1.0 - smoothstep(${f(FACE_PAINT.x[0])} * fk, ${f(FACE_PAINT.x[1])} * fk, abs(p.x));`,
+    '  return fr * fy * fx;',
+    '}',
+    'vec3 opFaceRatio(vec3 p) {',
+    `  vec2 q = vec2((-p.x - ${f(w0)}) / ${f(w1 - w0)}, (p.y - ${f(h0)}) / ${f(h1 - h0)});`,
+    `  vec3 c = pow(texture2D(opPaint, opCell(q, ${vec4(cellUv('front', false))})).rgb, vec3(2.2));`,
+    `  vec3 r = pow(texture2D(opPaint, vec2(${f(FACE_PAINT.refPx / 2 / ATLAS.size)})).rgb, vec3(2.2));`,
+    '  return c / max(r, vec3(0.02));',
+    '}',
+    // 머리선 위 살(맨머리·짧게 민 머리)의 가림: 귀 둘레는 뺀다
+    'float opScalp(vec3 p) {',
+    `  float hl = mix(${f(FACE_PAINT.hairline[0])}, ${f(FACE_PAINT.hairline[1])}, clamp((p.z + 0.17) / 0.2, 0.0, 1.0));`,
+    '  float ear = smoothstep(0.068, 0.082, abs(p.x)) * (1.0 - smoothstep(1.665, 1.685, p.y));',
+    '  return smoothstep(hl - 0.006, hl + 0.01, p.y) * (1.0 - ear);',
+    '}',
+    `vec3 opScalpColor() { return pow(texture2D(opPaint, vec2(${f(FACE_PAINT.refPx * 1.5 / ATLAS.size)}, ${f(FACE_PAINT.refPx / 2 / ATLAS.size)})).rgb, vec3(2.2)); }`
   ];
   return lines.join('\n');
 }
@@ -137,7 +174,8 @@ export function paintFragDecl() {
  * 색 단계에 넣을 조각. diffuseColor를 무늬 색으로 바꾼다(sRGB 무늬 → 선형).
  * 표시등(tm 3)과 발광(fx 3)은 정점색 그대로 둔다. 팀 표식(tm 1)은 팀 색에 무늬의 밝기만 얹고(천 주름이 보이게),
  * 전투복(tm 2)은 무늬에 팀 색을 조금 섞어 팀이 읽히게 한다.
- * 몸 무늬가 그리는 살·머리카락·눈(정점 속성 tx 1·3·4, operator-tex.js)은 덧칠하지 않는다: 덧칠은 옷과 장비만 맡는다.
+ * 몸 무늬가 그리는 살·머리카락·눈(정점 속성 tx 1·3·4·5, operator-tex.js)은 덧칠하지 않는다: 덧칠은 옷과 장비만 맡는다.
+ * 다만 얼굴 앞쪽 살·눈은 설정화 얼굴을 쓴다(FACE_PAINT).
  */
 export const PAINT_FRAG_COLOR = [
   'float opTm = floor(vTm + 0.5);',
@@ -145,6 +183,12 @@ export const PAINT_FRAG_COLOR = [
   'if (opPaintOn > 0.5) opP = opPaintColor(vBind, vBindN);',   // 재질 단위(유니폼) 분기라 무늬 읽기가 안전하다
   'float opPTx = floor(vTx + 0.5);',
   'bool opPainted = opPaintOn > 0.5 && opTm != 3.0 && floor(vFx + 0.5) != 3.0 && (opPTx == 0.0 || opPTx == 2.0);',
+  // 얼굴 앞쪽 살: 설정화 얼굴(볼 살색 비) × 몸 살색, 머리선 위는 설정화 머리카락 색. opVc = 무늬를 곱하기 전 정점색(operator-model.js)
+  // 눈알(tx 4)은 몸 무늬 그대로다: 설정화 눈동자를 눈알에 뜨면 흰자가 아래로 드러나 위를 보는 눈이 된다
+  'if (opPaintOn > 0.5 && opVoxel < 0.5 && opPTx == 1.0) {',
+  '  diffuseColor.rgb = mix(diffuseColor.rgb, opScalpColor() * (0.75 + 0.5 * opNoise(vBind * 700.0)), opScalp(vBind) * 0.92);',
+  '  diffuseColor.rgb = mix(diffuseColor.rgb, opFaceRatio(vBind) * opVc, opFaceMask(vBind, vBindN));',
+  '}',
   'if (opPainted) {',
   '  opP = pow(opP, vec3(2.2));',
   '  float opL = dot(opP, vec3(0.299, 0.587, 0.114));',
@@ -174,7 +218,7 @@ export const PAINT_STALE = new Set(['av_baekho', 'av_vector', 'av_titan']);
  * 무늬 판(版). 이미 배포한 대원의 무늬를 다시 구워 같은 이름으로 덮을 때 1 올린다.
  * 모델 자산은 1년 immutable 캐시(_headers /assets/models/*)라 주소가 같으면 옛 그림이 남는다. 주소 끝 ?r=가 바뀌면 새로 받는다
  */
-export const PAINT_REV = 3;
+export const PAINT_REV = 6;
 
 /** 무늬 파일 주소 */
 export function paintUrl(id) {

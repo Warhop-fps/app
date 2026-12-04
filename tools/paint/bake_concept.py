@@ -4,7 +4,9 @@
 #          기준 사진 없이 몸 치수(발바닥 0 m ~ 정수리)로 맞춘다: 윤곽 위아래로 축척을 정하고 다리 가운데로 가로를 맞춘 뒤,
 #          어깨 바깥은 팔을 T자로 세워 다시 뜬다. 옆 칸은 앞·뒤 칸의 몸통 옆줄 색을 높이마다 이어 만든다.
 #          설정화의 파란 완장(팀 표식 자리)은 둘레 옷 색으로 지운다(완장은 게임의 팀 색 장비가 맡는다).
-#          무늬는 옷·장비에만 쓰인다(살·머리카락·눈은 몸 무늬 operator-tex.js가 그린다).
+#          무늬는 옷·장비에 쓰이고, 살은 얼굴 앞쪽만 쓴다: concept_faces.json에 기준점이 있는 대원은 앞 칸의 머리 앞쪽을
+#          설정화 얼굴로 다시 떠서(눈동자·입술선을 몸 얼굴에 맞춘다) 셰이더가 얼굴 가림 안에서 살 무늬 대신 쓴다.
+#          앞 칸 왼쪽 위 구석에는 설정화 볼 살색을 둔다(셰이더가 얼굴을 몸 살색에 맞추는 기준).
 #
 #   python tools/paint/bake_concept.py <설정화.png> <출력.webp> [--preview 미리보기.png] [--no-voxel]
 #   블록 대원 칸(아래 오른쪽 반 크기)도 같은 그림을 성기게 줄여 굽는다(--no-voxel이면 출력 파일의 블록 칸을 그대로 둔다).
@@ -27,6 +29,13 @@ WIDE, SIDE, HEIGHT = (-0.88, 0.88), (-0.38, 0.38), (-0.02, 1.98)
 # 몸 치수(아바타 공간 m, tools/models/operators/build_humans.py 몸): 정수리(머리카락 포함)와 발바닥, 어깨 관절
 TOP_Y, SOLE_Y = 1.77, -0.015
 SHOULDER_U, SHOULDER_V = 0.2, 1.37
+# 얼굴(앞 칸에 다시 뜬다): 몸 얼굴의 눈동자 가운데 x(±), 눈 높이, 입술선 높이(build_humans.py 얼굴, 남·여)
+FACE_EYE_X = {'m': 0.031, 'f': 0.030}
+FACE_EYE_Y = 1.640
+FACE_MOUTH_Y = {'m': 1.563, 'f': 1.572}
+FACE_BOX = (0.105, 1.44, 1.79)                 # |u| 한계, v 아래·위(이 밖은 몸 축척 그대로). 가장자리 2 cm에서 섞는다
+FACE_REF_PX = 64                               # 앞 칸 왼쪽 위 구석 64² = 설정화 볼 살색(셰이더가 얼굴 무늬를 몸 살색에 맞추는 기준), 그 오른쪽 64² = 머리카락 색
+FEMALE = {'av_medic', 'av_marksman', 'av_pilot', 'av_nova', 'av_gust', 'av_idol_f'}
 
 
 def bg_field(a, keep):
@@ -235,6 +244,57 @@ def side_cell(front, back, which):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def face_points(cid):
+    """tools/paint/concept_faces.json의 얼굴 기준점(설정화 앞 반쪽 픽셀). 없으면 None"""
+    import json
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'concept_faces.json')
+    try:
+        return json.load(open(path, encoding='utf-8')).get(cid)
+    except FileNotFoundError:
+        return None
+
+
+def face_pass(cell, front_img, pts, body):
+    """앞 칸의 머리 앞쪽을 설정화 얼굴로 다시 뜬다: 두 눈동자 사이를 몸의 두 눈 사이에, 눈~입술선 높이를 몸의 눈~입술선에 맞춘다.
+    돌려줌: 새 칸, 설정화 볼 살색(sRGB 0..255)"""
+    a = np.asarray(front_img).astype(np.float32)
+    x1, y1, x2, y2 = pts['eyes']
+    mx, my = pts['mouth']
+    ex, ey = (x1 + x2) / 2, (y1 + y2) / 2
+    kx = (x2 - x1) / (2 * FACE_EYE_X[body])               # px/m 가로
+    ky = (my - ey) / (FACE_EYE_Y - FACE_MOUTH_Y[body])     # px/m 세로
+    ch, cw = cell.shape[:2]
+    du, dv = (WIDE[1] - WIDE[0]) / cw, (HEIGHT[1] - HEIGHT[0]) / ch
+    X, Y = np.meshgrid(np.arange(cw), np.arange(ch))
+    u = WIDE[0] + (X + 0.5) * du
+    v = HEIGHT[1] - (Y + 0.5) * dv
+    lim, v0, v1 = FACE_BOX
+    w = np.clip((lim - np.abs(u)) / 0.02, 0, 1) * np.clip((v - v0) / 0.02, 0, 1) * np.clip((v1 - v) / 0.02, 0, 1)
+    sel = w > 0
+    px = ex + u[sel] * kx
+    py = ey + (FACE_EYE_Y - v[sel]) * ky
+    got = np.stack([ndimage.map_coordinates(a[..., c], [py, px], order=3, mode='nearest') for c in range(3)], -1)
+    out = cell.astype(np.float32)
+    ww = w[sel][:, None]
+    out[sel] = out[sel] * (1 - ww) + got * ww
+    # 볼 살색: 두 눈 바로 아래, 눈~입 거리의 40~60% 높이, 눈동자 바깥쪽 조금
+    d = x2 - x1
+    samp = []
+    for sx in (x1 - 0.12 * d, x2 + 0.12 * d):
+        for t in (0.4, 0.5, 0.6):
+            yy = int(round(ey + t * (my - ey)))
+            r = max(1, int(0.08 * d))
+            samp.append(a[yy - r:yy + r + 1, int(sx) - r:int(sx) + r + 1].reshape(-1, 3))
+    ref = np.median(np.concatenate(samp), 0)
+    out[:FACE_REF_PX, :FACE_REF_PX] = ref
+    # 머리카락 색(짧게 민 머리·머리선 위 살): 두 눈 위 눈 사이 거리의 1.45~1.65배 높이, 가운데 띠
+    hy0, hy1 = int(ey - 1.65 * d), int(ey - 1.45 * d) + 1
+    hair = np.median(a[hy0:hy1, int(ex - 0.4 * d):int(ex + 0.4 * d) + 1].reshape(-1, 3), 0)
+    out[:FACE_REF_PX, FACE_REF_PX:FACE_REF_PX * 2] = hair
+    print(f'  얼굴: 가로 {kx:.0f} px/m, 세로 {ky:.0f} px/m, 볼 살색 #{int(ref[0]):02X}{int(ref[1]):02X}{int(ref[2]):02X}, 머리카락 #{int(hair[0]):02X}{int(hair[1]):02X}{int(hair[2]):02X}')
+    return np.clip(out, 0, 255).astype(np.uint8), ref
+
+
 def main(argv):
     preview = argv[argv.index('--preview') + 1] if '--preview' in argv else None
     voxel = '--no-voxel' not in argv
@@ -250,6 +310,13 @@ def main(argv):
         a[int(H * 0.86):, int(a.shape[1] * 0.86):] = a[int(H * 0.86):, :12].mean((0, 1))
         m, span = bg_mask(a)
         cells[name], _, bases[name] = view_cell(Image.fromarray(a), m, name, span)
+        if name == 'front':
+            # 얼굴 둘레 바탕(설정화 얼굴이 몸 머리보다 좁은 턱·관자놀이 바깥)은 가장 가까운 몸 색으로 채운다
+            front_src = Image.fromarray(fill_background(a, ndimage.binary_erosion(m, iterations=2)).astype(np.uint8))
+    cid = os.path.splitext(os.path.basename(src))[0]
+    pts = face_points(cid)
+    if pts:
+        cells['front'], _ = face_pass(cells['front'], front_src, pts, 'f' if cid in FEMALE else 'm')
     for side in ('sideNX', 'sidePX'):
         cells[side] = side_cell(bases['front'], bases['back'], side)
     try:

@@ -78,6 +78,8 @@ async function operatorSection(t, page, prefix) {
         await t.shot(`${id}-${tag}-back`);
         await look(page, 0.45, 1.25, 1.62, [p[0], 1.52, 0], 36);
         await t.shot(`${id}-${tag}-face`);
+        await look(page, 0, 0.8, 1.62, [p[0], 1.6, 0], 28);
+        await t.shot(`${id}-${tag}-closeup`);
         await look(page, -1.45, 1.4, 1.6, [p[0], 1.5, 0], 36);
         await t.shot(`${id}-${tag}-side`);
       } else {

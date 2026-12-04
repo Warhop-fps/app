@@ -128,12 +128,17 @@ const OP_FRAG_COLOR = [
   'vec3 opMapN = vec3(0.0, 0.0, 1.0);',
   'bool opTextured = opTexOn > 0.5 && opTx > 0.5;',
   // 무늬가 오기 전에는 머리카락·눈썹·속눈썹 카드를 그리지 않는다(정점색 판으로 보이면 이상하다)
-  'if (opTexOn < 0.5 && opTx == 3.0) discard;',
+  'if (opTexOn < 0.5 && (opTx == 3.0 || opTx == 5.0)) discard;',
+  // 눈썹 카드(tx 5): 설정화 얼굴을 덧칠한 대원은 무늬 속 눈썹을 쓴다
+  'if (opTx == 5.0 && opPaintOn > 0.5 && opVoxel < 0.5) discard;',
+  'vec3 opVc = (mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 0.7) * 1.12);',
   'if (opTexOn > 0.5) {',   // 재질 단위(유니폼) 분기라 밉맵 무늬 읽기가 안전하다. 세 장을 다 읽고 정점의 tx로 고른다
   '  vec4 opS = texture2D(opSkin, vOpUv), opC = texture2D(opCloth, vOpUv), opH = texture2D(opHair, vOpUv);',
   '  if (opTx == 1.0) diffuseColor.rgb *= pow(opS.rgb, vec3(2.2)) / vec3(' + SKIN_REF_LIN + ');',
+  // 살은 선형 공간에서 채도가 세게 나와 주황으로 읽힌다: 밝기 쪽으로 조금 당긴다
+  '  if (opTx == 1.0) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 0.7) * 1.12;',
   '  else if (opTx == 2.0) { diffuseColor.rgb *= opC.a * 2.0; opMapN = opC.rgb * 2.0 - 1.0; }',
-  '  else if (opTx == 3.0) { if (opH.a < 0.5) discard; diffuseColor.rgb *= opH.r * 2.0; }',
+  '  else if (opTx == 3.0 || opTx == 5.0) { if (opH.a < 0.5) discard; diffuseColor.rgb *= opH.r * 2.0; }',
   '  else if (opTx == 4.0) diffuseColor.rgb = pow(opH.rgb, vec3(2.2));',
   '}',
   PAINT_FRAG_COLOR,
@@ -151,7 +156,7 @@ const OP_FRAG_COLOR = [
 ].join('\n');
 /** 표면마다 거칠기·금속성(MeshStandardMaterial). 장비 천은 고운 결로 법선을 조금 흔들어 플라스틱처럼 매끈해 보이지 않게 한다 */
 const OP_FRAG_ROUGH = [
-  'roughnessFactor = opTx == 1.0 ? 0.52 : opTx == 3.0 ? 0.48 : opTx == 4.0 ? 0.12 : opFx == 6.0 ? 0.38 : opFx == 2.0 ? 0.15 : opFx == 5.0 ? 0.5 : 0.86;',
+  'roughnessFactor = opTx == 1.0 ? 0.52 : opTx >= 5.0 || opTx == 3.0 ? 0.48 : opTx == 4.0 ? 0.12 : opFx == 6.0 ? 0.38 : opFx == 2.0 ? 0.15 : opFx == 5.0 ? 0.5 : 0.86;',
   'metalnessFactor = opFx == 6.0 ? 0.45 : 0.0;'
 ].join('\n');
 const OP_FRAG_NORMAL = [
@@ -168,7 +173,7 @@ const OP_FRAG_LIGHT = [
   'vec3 opBase = diffuseColor.rgb;',
   'outgoingLight = max(outgoingLight, opBase * 0.3);',
   // 살은 테두리 빛을 살색으로(푸른 테가 얼굴을 잿빛으로 만든다), 살 속으로 번지는 따뜻한 빛을 조금 더한다. 눈은 그늘에서도 흰자가 보이게
-  'if (opTx == 1.0) outgoingLight += opBase * (vec3(0.11, 0.04, 0.025) + opRim * (0.15 + 0.35 * opUp));',
+  'if (opTx == 1.0) outgoingLight += opBase * (vec3(0.06, 0.03, 0.025) + opRim * (0.15 + 0.35 * opUp));',
   'else outgoingLight += (opBase * 0.7 + vec3(0.1, 0.12, 0.15)) * opRim * (0.2 + 0.55 * opUp);',
   'if (opTx == 4.0) outgoingLight = max(outgoingLight, opBase * 0.55);',
   'float opSpec = max(dot(normal, normalize(normalize(vec3(-0.35, 0.75, 0.55)) + opV)), 0.0);',
