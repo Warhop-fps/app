@@ -63,13 +63,13 @@ function card(root, title, lead, ...body) {
 }
 
 function loginStep(root, { api, message, tone, onReady, onSignOut }) {
-  const email = h('input', { type: 'email', class: 'input', attrs: { autocomplete: 'username', spellcheck: 'false', required: true } });
+  const email = h('input', { type: 'text', class: 'input', attrs: { autocomplete: 'username', spellcheck: 'false', required: true } });
   const password = h('input', { type: 'password', class: 'input', attrs: { autocomplete: 'current-password', required: true } });
   const submit = h('button', { type: 'submit', class: 'btn btn-primary btn-block', text: '로그인' });
   const msg = messageBox(message, tone || 'error');
   // name 속성이 없는 칸이라 스크립트가 멈춰도 비밀번호가 주소에 실리지 않는다
   const form = h('form', { class: 'form', id: 'login-form', attrs: { novalidate: true, autocomplete: 'on' } },
-    field('login-email', '이메일', email), field('login-password', '비밀번호', password), msg, submit);
+    field('login-email', '아이디 또는 이메일', email), field('login-password', '비밀번호', password), msg, submit);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (submit.disabled) return;
@@ -79,6 +79,7 @@ function loginStep(root, { api, message, tone, onReady, onSignOut }) {
     password.value = '';
     busy(submit, false, '로그인');
     if (!r.ok) { setMsg(msg, r.message); (r.reason === 'fields' && !email.value ? email : password).focus(); return; }
+    if (r.step === 'ready') { onReady({ fresh: true }); return; }   // 서버가 2단계 인증을 껐을 때(0011 스위치)
     renderAuth(root, { api, onReady, onSignOut });
   });
   card(root, '로그인', '관리자 계정과 인증 앱 코드가 필요해요.', form);

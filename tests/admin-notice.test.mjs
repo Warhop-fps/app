@@ -81,11 +81,15 @@ describe('POST /admin/notice: 거절', () => {
     }
   });
 
-  test('비밀번호만 넣은 로그인(aal1)은 403 AAL2_REQUIRED, 만료한 토큰은 401 EXPIRED', async () => {
-    let r = await call({ accessToken: jwt({ aal: 'aal1' }), kind: 'n', text: '안녕', ttl: 30 });
+  test('aal이 없는 토큰은 403 AAL2_REQUIRED, aal1은 DB가 정한다(0011 스위치), 만료한 토큰은 401 EXPIRED', async () => {
+    let r = await call({ accessToken: jwt({ aal: undefined }), kind: 'n', text: '안녕', ttl: 30 });
     assert.equal(r.status, 403);
     assert.equal(r.body.error, 'AAL2_REQUIRED');
     assert.equal(r.db.calls.length, 0);
+    r = await call({ accessToken: jwt({ aal: 'aal1' }), kind: 'n', text: '안녕', ttl: 30 }, { db: fakeSupabase({ admin: false }) });
+    assert.deepEqual([r.status, r.body.error, r.db.calls.length], [403, 'FORBIDDEN', 1], '스위치가 켜져 있으면 DB가 거절한다');
+    r = await call({ accessToken: jwt({ aal: 'aal1' }), kind: 'n', text: '안녕', ttl: 30 });
+    assert.equal(r.status, 200, '스위치가 꺼져 있으면 DB가 통과시킨다');
     r = await call({ accessToken: jwt({ exp: Math.floor(NOW / 1000) - 1 }), kind: 'n', text: '안녕', ttl: 30 });
     assert.equal(r.status, 401);
     assert.equal(r.body.error, 'EXPIRED');

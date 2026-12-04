@@ -84,7 +84,7 @@ async function signOut(reason = '') {
   stopIdleWatch();
   if (pageCleanup) { try { pageCleanup(); } catch (_) { /* 무시 */ } pageCleanup = null; }
   if (hub) { hub.close(); hub = null; }
-  if (api.state().aal === 'aal2' && reason !== 'idle' && reason !== 'expired') await api.rpc('fps_admin_audit_add', { p_action: 'auth.logout' });
+  if (api.state().step === 'ready' && reason !== 'idle' && reason !== 'expired') await api.rpc('fps_admin_audit_add', { p_action: 'auth.logout' });
   await api.signOut();
   try { sessionStorage.removeItem(ACTIVE_KEY); } catch (_) { /* 무시 */ }
   showAuth(reason ? messageOf(reason) : '', reason === 'idle' || reason === 'expired' ? 'info' : '');
@@ -95,7 +95,7 @@ function showAuth(message = '', tone = '') {
   renderAuth($('auth'), { api, message, tone, onReady: enterApp, onSignOut: () => signOut() });
 }
 
-/** aal2가 된 뒤: 관리자인지 서버에 묻고, 맞으면 화면 틀을 연다 */
+/** aal2가 된 뒤(서버가 2단계 인증을 껐으면 비밀번호 로그인 뒤): 관리자인지 서버에 묻고, 맞으면 화면 틀을 연다 */
 async function enterApp({ fresh = false } = {}) {
   setView('loading');
   const who = await api.rpc('fps_admin_whoami');
