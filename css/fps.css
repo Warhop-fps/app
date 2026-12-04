@@ -6,6 +6,8 @@
  *          토큰은 :root에 두어 index.html의 core 기본 화면(.core-*)도 같은 값을 쓴다.
  */
 
+@import url('./augment-cards.css');
+
 /* ===================== 0. 글꼴 =====================
  * Pretendard Variable: 공식 배포의 동적 부분 집합(woff2-dynamic-subset) 92개 조각을 그대로 둔다(파일은 손대지 않음).
  * unicode-range 덕분에 화면에 나온 글자가 든 조각만 받으므로 디스크 크기(약 2.9 MB)와 달리 실제로 받는 양은 작다.
@@ -2852,44 +2854,21 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
 .sk-cd-sub { margin: 4px 0 0; color: var(--sk-muted); font-size: 14px; }
 .sk-cd-timer { font-size: 18px; font-weight: 900; color: var(--sk-text); font-variant-numeric: tabular-nums; }
 .sk-cd-timer.is-urgent { color: var(--sk-bad); }
-.sk-cd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.sk-cd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 2vw, 20px); padding-block: 30px 12px; isolation: isolate; }
 .sk-cd-grid.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.sk-cd-card {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 250px; padding: 18px 14px 16px;
-  border-radius: 2px; border: 2px solid var(--cd-color); color: var(--sk-text); text-align: center; cursor: pointer;
-  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--cd-color) 22%, transparent), rgba(17, 23, 30, .96) 70%);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06);
-  transition: transform .12s, box-shadow .12s, opacity .2s;
-  font: inherit;
-}
-.sk-cd-card:hover:not([disabled]), .sk-cd-card:focus-visible { transform: translateY(-4px); box-shadow: 0 16px 30px rgba(0, 0, 0, .5), 0 0 22px color-mix(in srgb, var(--cd-color) 45%, transparent); outline: none; }
-.sk-cd-card[disabled] { cursor: default; opacity: .45; }
-.sk-cd-card.is-picked { opacity: 1; transform: translateY(-4px); box-shadow: 0 0 0 3px var(--sk-ok), 0 16px 30px rgba(0, 0, 0, .5); }
-.sk-cd-card.is-selected { transform: translateY(-6px); box-shadow: 0 0 0 3px #b6ff7a, 0 16px 30px rgba(0, 0, 0, .5), 0 0 26px rgba(182, 255, 122, .35); }
-.sk-cd-card.is-selected::after { content: '선택됨'; position: absolute; top: 8px; right: 10px; padding: 2px 7px; border-radius: 2px; font-size: 11px; font-weight: 900; color: #0b1a06; background: #b6ff7a; }
-html[lang="en"] .sk-cd-card.is-selected::after { content: 'Picked'; }
 .sk-cd-confirm { margin-left: auto; min-width: 150px; }
-.sk-cd-key { position: absolute; top: 8px; left: 10px; width: 22px; height: 22px; border-radius: 2px; display: grid; place-items: center; font-size: 12px; font-weight: 900; background: rgba(255, 255, 255, .1); color: var(--sk-muted); }
-.sk-cd-icon { font-size: 44px; line-height: 1.1; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .5)); }
-.sk-cd-name { font-size: 18px; font-weight: 900; }
-.sk-cd-tier { font-size: 12px; font-weight: 800; letter-spacing: .08em; color: var(--cd-color); }
-.sk-cd-desc { font-size: 14px; line-height: 1.45; color: #d6e0ee; }
-.sk-cd-owned { margin-top: auto; font-size: 12px; color: var(--sk-muted); }
-.sk-cd--legend { animation: sk-cd-shine 2.4s ease-in-out infinite; }
-@keyframes sk-cd-shine { 50% { box-shadow: 0 10px 26px rgba(0, 0, 0, .45), 0 0 26px rgba(255, 176, 46, .45); } }
 .sk-cd-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .sk-cd-wait { margin: 0; color: var(--sk-muted); font-size: 13px; }
 .sk-cd-perks { margin: 0; padding: 8px 10px; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; border-radius: 2px; background: rgba(11, 15, 20, .55); font-size: 12.5px; }
 .sk-cd-perks li { display: flex; gap: 5px; color: var(--sk-muted); }
 .sk-cd-perks b { color: var(--sk-text); }
-/* 카드가 뜬 직후의 잠금(ui/cards.js CARD_ARM_MS): 쏘던 클릭으로 잘못 고르지 않게 흐리게 두고 채워지는 막대를 보여 준다 */
+/* 공개 중에는 입력을 잠그고 채워지는 막대를 보여 준다. */
 .sk-cd-panel:focus { outline: none; }
 .sk-cd-arm { height: 4px; margin: -6px 0 -4px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; visibility: hidden; }
 .sk-cd-arm > i { display: block; height: 100%; background: #b6ff7a; transform: scaleX(0); transform-origin: left; }
 .sk-cards.is-arming .sk-cd-arm { visibility: visible; }
 .sk-cards.is-arming .sk-cd-arm.is-run > i { animation: sk-cd-fill var(--cd-arm-ms, 1000ms) linear forwards; }
-.sk-cards.is-arming .sk-cd-card { cursor: progress; opacity: .6; }
-.sk-cards.is-arming .sk-cd-card:hover { transform: none; box-shadow: 0 10px 26px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.sk-cards.is-arming .sk-cd-card { cursor: progress; }
 .sk-cards.is-arming .sk-cd-reroll { opacity: .6; }
 /* 다시 뽑기: R을 누르고 있는 동안 단추 아래 줄이 찬다(REROLL_HOLD_MS) */
 .sk-cd-reroll { position: relative; overflow: hidden; }
@@ -2900,11 +2879,6 @@ html[lang="en"] .sk-cd-card.is-selected::after { content: 'Picked'; }
   .sk-cards.is-arming .sk-cd-arm.is-run > i, .sk-cd-reroll.is-holding::after { animation: none; transform: scaleX(1); }
 }
 @media (max-width: 760px) {
-  .sk-cd-grid, .sk-cd-grid.is-four { grid-template-columns: 1fr; gap: 8px; }
-  .sk-cd-card { min-height: 0; flex-direction: row; flex-wrap: wrap; align-items: center; text-align: left; gap: 4px 10px; padding: 10px 12px 10px 38px; }
-  .sk-cd-icon { font-size: 30px; }
-  .sk-cd-desc { flex: 1 1 100%; font-size: 13px; }
-  .sk-cd-owned { margin-top: 0; }
   .sk-cd-title { font-size: 21px; }
   .sk-hz-team { width: 150px; top: 64px; }
   .sk-hz-top { gap: 8px; padding: 5px 10px; }

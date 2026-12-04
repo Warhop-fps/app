@@ -643,7 +643,7 @@ export function createHordeClient(o) {
       cards: me.offer.map((id) => {
         const c = cardById(id);
         const t = TIERS[c.tier];
-        return { id: c.id, name: c.name, desc: c.desc, icon: c.icon, tier: c.tier, tierName: t.name, color: t.color, owned: taken.filter((x) => x === c.id).length };
+        return { id: c.id, family: c.family, name: c.name, desc: c.desc, icon: c.icon, tier: c.tier, tierName: t.name, owned: taken.filter((x) => x === c.id).length };
       }),
       perks: perkSummary(perks).slice(0, 12)
     };
