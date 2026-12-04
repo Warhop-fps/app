@@ -11,6 +11,7 @@
 import { computePerks, playerPerks, perkSummary, cardById, TIERS } from './cards.js';
 import { HORDE, HORDE_DIFFICULTY, LOOT_TYPES, isChest, fmtClock, hordeAmmo, autoRevives } from './rules.js';
 import { zombieHitDamage, nadeDamage } from './damage.js';
+import { randomHordeLoadout } from './random-loadout.js';
 import { WEAPONS } from '../../weapons/defs.js';
 import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
 import { ZF } from './wire.js';
@@ -195,6 +196,7 @@ export function createHordeClient(o) {
   /** 이 스냅샷에 살아 있는 중독 보스의 중독 값(bosses.js poison) 또는 null */
   const poisonOf = (v) => { const b = v && v.phase !== 'over' ? (v.bosses || []).find((x) => x.def && x.def.poison) : null; return b ? b.def.poison : null; };
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
+  let randomStage = 0;
   let cardsSig = '', appliedCards = 0, perks = computePerks([]), maxHp = HORDE.baseHp;
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
   let frenzy = { n: 0, at: 0 };    // 광란: 마지막으로 맞혔을 때의 겹 수와 그 시각(frenzyStacks)
@@ -224,6 +226,8 @@ export function createHordeClient(o) {
   // 살리기(멀티만): 방장에게 'on'을 보내고 있는 동료 id와 보낸 시각, World 안내 줄에 마지막으로 넘긴 값
   const canRevive = !o.solo && !!(o.actions && typeof o.actions.revive === 'function');
   let reviveId = null, reviveSentAt = 0, interactSig = '';
+  // 쓰러져 기어 다니는 동안 관전하기·관전 취소(E·휴대폰 버튼): 지난 프레임에 그 키가 눌려 있었는가(누른 순간에만 바꾼다)
+  let watchKeyWas = false;
   // 버프·디버프 줄: 두 번째 기회를 쓴 스테이지, 마지막 기절·그랩 시각(그랩과 같이 온 기절은 그랩으로 보인다), 발밑 장판 행(hud()가 잰다)
   let secondUsedStage = -1, stunAt = -Infinity, grabbedAt = -Infinity, fieldHaz = null;
   // 디버프 알림: 걸린 디버프 종류 → 마지막으로 걸려 있던 시각(1.5초 넘게 풀렸다가 다시 걸려야 다시 알린다, noteDebuffs)
@@ -286,6 +290,7 @@ export function createHordeClient(o) {
     spawnedOnce = true;
     applyPerks();
     if (revive) return;
+    randomStage = 0;
     // 무기는 1스테이지가 시작되기 전에만 고른다(쓰러졌다 일어날 때는 고른 무기 그대로)
     if (phase == null || phase === 'prep') W('openSwap', swapProps());
     // 카드로 바뀐 주·보조무기는 다음 스테이지에 일어나도 유지한다(나중에 고른 카드가 우선).
@@ -565,14 +570,18 @@ export function createHordeClient(o) {
    */
   function tryRevive(now) {
     if (!canRevive) return;
+    const s = o.input && o.input.state;
+    const pressed = !!(s && (s.interact || s.use));
+    const pressedNow = pressed && !watchKeyWas;
+    watchKeyWas = pressed;
+    if (crawlWatchFrame(pressedNow)) return;
     const me = last.players.find((p) => p.id === meId);
     // 쓰러진 동료가 있을 때만 내 위치를 읽는다(getLocalState는 매번 새 객체를 만든다)
     const able = myAlive && !!world.localAlive && phase === 'wave' && !!me && me.alive && !me.offer.length
       && last.players.some((p) => p.id !== meId && p.connected && !p.alive && p.down);
     const st = able ? W('getLocalState') : null;
     const target = st && Array.isArray(st.pos) ? reviveTarget(st.pos) : null;
-    const s = o.input && o.input.state;
-    const holding = !!(target && s && (s.interact || s.use));
+    const holding = !!(target && pressed);
     if (reviveId != null && (!holding || target.id !== reviveId)) stopRevive();
     if (holding) {
       if (reviveId !== target.id) { reviveId = target.id; reviveSentAt = -Infinity; }
@@ -582,6 +591,26 @@ export function createHordeClient(o) {
       }
     }
     showInteract(target, holding);
+  }
+
+  /**
+   * 멀티에서 쓰러져 기어 다니는 동안: E(휴대폰 '관전' 버튼)를 누를 때마다 동료 시점 관전과 다시 기어 다니기를 오간다(World setCrawlSpectate).
+   * 관전 중에는 클릭(발사)하면 다음 동료로 바뀐다. 안내 줄과 휴대폰 버튼 글자도 여기서 정한다 → 기어 다니는 중이라 이 프레임을 맡았는가
+   */
+  function crawlWatchFrame(pressedNow) {
+    if (myAlive || !world.localCrawling || phase === 'over') {
+      if (world.crawlSpectating) W('setCrawlSpectate', false);
+      return false;
+    }
+    if (reviveId != null) stopRevive();
+    if (pressedNow) W('setCrawlSpectate', !world.crawlSpectating);
+    const watching = !!world.crawlSpectating;
+    const touch = !!(o.input && o.input.touchMode);
+    const hint = watching ? t(touch ? 'horde.c.unwatchTouch' : 'horde.c.unwatchKey') : t(touch ? 'horde.c.watchTouch' : 'horde.c.watchKey');
+    const label = t(watching ? 'horde.c.unwatchBtn' : 'horde.c.watchBtn');
+    const sig = `crawl|${hint}|${touch ? 1 : 0}`;
+    if (sig !== interactSig) { interactSig = sig; W('setHordeInteract', { hint, touch, label }); }
+    return true;
   }
 
   /** 고른 카드 중 보조무기를 바꾸는 증강(나중 것이 이긴다) → 무기 id | null */
@@ -606,10 +635,11 @@ export function createHordeClient(o) {
   /** 새로 생긴 내 카드의 한 번짜리 효과(재장전 탄창·수류탄 채우기·무기 교체권·보조무기 바꾸기) */
   function applyNewCards(cards) {
     let swapNow = false;
+    const random = cards.includes('allRandom');
     for (let i = appliedCards; i < cards.length; i++) {
       const c = cardById(cards[i]);
       const inst = c && c.instant;
-      if (!inst) continue;
+      if (!inst || (random && (inst.primary || inst.side || inst.melee || inst.swap))) continue;
       if (inst.refill) W('refillAmmo');   // 탄약 상자: 주무기·보조무기의 지금 탄창과 예비 탄을 모두 가득(요청 2026-12-03)
       if (inst.nades) W('refillGrenades');
       if (inst.swap) swapNow = true;
@@ -661,7 +691,7 @@ export function createHordeClient(o) {
       cards: me.offer.map((id) => {
         const c = cardById(id);
         const t = TIERS[c.tier];
-        return { id: c.id, name: c.name, desc: c.desc, icon: c.icon, tier: c.tier, tierName: t.name, color: t.color, owned: taken.filter((x) => x === c.id).length };
+        return { id: c.id, family: c.family, name: c.name, desc: c.desc, icon: c.icon, tier: c.tier, tierName: t.name, owned: taken.filter((x) => x === c.id).length };
       }),
       perks: perkSummary(perks).slice(0, 12)
     };
@@ -830,6 +860,7 @@ export function createHordeClient(o) {
    */
   function apply(v, events = [], at = performance.now()) {
     if (disposed || !v) return;
+    const H = ui?.hud;
     last = v;
     if (ui && !ui.isVisible('horde')) ui.show('horde', {});
     W('setRound', { mode: 'zombie', phase: v.phase === 'over' ? 'matchEnd' : 'live', timeLeftMs: null });
@@ -876,6 +907,11 @@ export function createHordeClient(o) {
       if (v.stage !== ammoStage && me.alive && world.localAlive) {
         ammoStage = v.stage;
         if (me.cards.includes('drop')) { W('refillAmmo'); W('refillGrenades'); }
+      }
+      if (v.stage > 0 && v.stage !== randomStage && me.alive && world.localAlive && me.cards.includes('allRandom') &&
+          W('equipHordeRandom', randomHordeLoadout(v.seed, meId, v.stage))) {
+        randomStage = v.stage;
+        H?.callout(t('horde.c.allRandom'));
       }
       // 살아남/쓰러짐 보정(이벤트를 놓쳤을 때)
       const localAlive = !!world.localAlive;

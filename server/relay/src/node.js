@@ -58,7 +58,7 @@ function decodeFrame(buf) {
 export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAULT_ORIGINS, limits = LIMITS, now = () => Date.now(), sweepMs = 15000, log = () => {}, spectateKey = '' } = {}) {
   const hubs = new Map();   // 허브 이름 -> Hub
   const sockets = new Set();
-  const stats = { connections: 0, rejected: 0, spectators: 0 };
+  const stats = { connections: 0, rejected: 0, spectators: 0, operators: 0 };
   const registry = new RoomRegistry({ now });
   const reported = new Map();   // 허브 이름 -> 마지막으로 알린 hub.rev
 
@@ -119,6 +119,7 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
     const watch = await checkWatch(req.headers['sec-websocket-protocol'], info.name, spectateKey, now());
     if (watch.asked && !watch.ok) { deny(403, 'Forbidden'); return; }
     const hidden = watch.asked;
+    const op = hidden && watch.op === true;   // 운영자 표(범위 'op'). Node 어댑터는 헤더를 거치지 않고 바로 넘긴다
     if (socket.destroyed) return;
     const hub = hubFor(info.name);
     if (!hub.canAccept({ hidden })) { deny(503, 'Service Unavailable'); return; }
@@ -128,6 +129,7 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
     socket.setNoDelay(true);
     stats.connections++;
     if (hidden) stats.spectators++;
+    if (op) stats.operators++;
     sockets.add(socket);
 
     let closed = false;
@@ -143,7 +145,7 @@ export async function startRelay({ port = 0, host = '127.0.0.1', origins = DEFAU
       },
       save() { /* Node 어댑터는 잠들지 않으므로 남길 필요가 없다 */ }
     };
-    hub.attach(conn, null, { hidden });
+    hub.attach(conn, null, { hidden, op });
     const gone = () => {
       sockets.delete(socket);
       closed = true;

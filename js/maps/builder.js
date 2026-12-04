@@ -172,10 +172,12 @@ export function buildMap(data, scene, opts = {}) {
 
   // --- 맵 끝 표시: 플레이 영역 둘레에 대각선 빗금이 그려진 반투명 벽(충돌은 collision.js의 보이지 않는 외곽 벽) ---
   // 맵 안에서 막힌 문간(data.curtains: [{ x0, z0, x1, z1, y0, y1 }] 세로 판, x0 = x1 또는 z0 = z1)도 같은 빗금 장막으로 그린다.
-  // 장막은 맵 끝 표시와 달리 멀리서도 보인다(가까이 갔을 때만 보이는 fadeBorder를 걸지 않는다). 막는 충돌체(clip)는 맵이 solids에 따로 둔다
+  // 장막은 맵 끝 표시와 달리 멀리서도 보인다(가까이 갔을 때만 보이는 fadeBorder를 걸지 않는다). 막는 충돌체(clip)는 맵이 solids에 따로 둔다.
+  // 열차 굴 입구 장막(막이가 solids의 train: 'curtain')은 따로 한 메시씩 그려 그 막이가 꺼진 동안 감춘다(setTrain)
+  const trainCurtains = [];   // [{ mesh, col }] 열차 굴 입구 장막 그림과 그 막이
   {
     const H = BORDER_H, s = BORDER_TILE;
-    const bb = new GeoBatch(), cb = new GeoBatch();
+    const bb = new GeoBatch(), cb = new GeoBatch(), trainCurtainCols = world.colliders.filter((c) => c.train === 'curtain');
     const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } = bounds;
     // 벽마다 u = 벽을 따라간 거리(m), v = 높이(m). 빗금이 벽 사이에서 끊기지 않게 둘레 길이를 이어 붙인다
     const wx = x1 - x0, wz = z1 - z0;
@@ -187,7 +189,10 @@ export function buildMap(data, scene, opts = {}) {
       const cx0 = +c.x0, cz0 = +c.z0, cx1 = +c.x1, cz1 = +c.z1, y0 = +c.y0, y1 = +c.y1;
       if (![cx0, cz0, cx1, cz1, y0, y1].every(Number.isFinite) || !(y1 > y0) || (cx0 !== cx1 && cz0 !== cz1)) { warn('curtain needs a vertical rect (x0 = x1 or z0 = z1) and y0 < y1'); continue; }
       const w = Math.hypot(cx1 - cx0, cz1 - cz0);
-      cb.quad([cx0, y0, cz0, 0, y0], [cx1, y0, cz1, w, y0], [cx1, y1, cz1, w, y1], [cx0, y1, cz0, 0, y1], cx0 === cx1 ? [1, 0, 0] : [0, 0, 1], s);
+      const tc = trainCurtainCols.find((k) => (cx0 + cx1) / 2 >= k.minX - 0.05 && (cx0 + cx1) / 2 <= k.maxX + 0.05 && (cz0 + cz1) / 2 >= k.minZ - 0.05 && (cz0 + cz1) / 2 <= k.maxZ + 0.05);
+      const b = tc ? new GeoBatch() : cb;
+      b.quad([cx0, y0, cz0, 0, y0], [cx1, y0, cz1, w, y0], [cx1, y1, cz1, w, y1], [cx0, y1, cz0, 0, y1], cx0 === cx1 ? [1, 0, 0] : [0, 0, 1], s);
+      if (tc) trainCurtains.push({ b, col: tc });
     }
     const tex = borderTexture();
     const matOf = () => new THREE.MeshBasicMaterial({ color: 0x8fe6ff, map: tex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
@@ -198,11 +203,13 @@ export function buildMap(data, scene, opts = {}) {
       mesh.renderOrder = 5;
       group.add(mesh);
       disposables.push(geo, mat);
+      return mesh;
     };
     const mat = matOf();
     dress.fadeBorder(mat);
     add(bb, 'map-border', mat);
     if (!cb.empty) add(cb, 'map-curtains', matOf());
+    for (const tc of trainCurtains) { tc.mesh = add(tc.b, 'train-curtain', matOf()); delete tc.b; }
     if (tex) disposables.push(tex);
   }
 
@@ -389,8 +396,12 @@ export function buildMap(data, scene, opts = {}) {
         for (const m of b.crackMeshes) { m.visible = k > 0; if (k > 0) m.material = crackMats[k]; }
       }
     },
-    /** 열차 충돌체(solids의 train)를 열차 단계('gone'·'arrive'·'open'·'close'·'depart')와 그 단계에 들어간 뒤 ms에 맞춘다(틱마다 부른다. 떠나는 열차의 객실이 함께 옮겨진다) */
-    setTrain(state, since = 0) { setTrainSolids(trainParts, state, trainCfg, since); },
+    /** 열차 충돌체(solids의 train)를 열차 단계('gone'·'arrive'·'open'·'close'·'depart')와 그 단계에 들어간 뒤 ms에 맞춘다(틱마다 부른다. 떠나는 열차의 객실이 함께 옮겨진다).
+     *  막이가 꺼진 굴 입구 장막은 그림도 감춘다 */
+    setTrain(state, since = 0) {
+      setTrainSolids(trainParts, state, trainCfg, since);
+      for (const tc of trainCurtains) tc.mesh.visible = !tc.col.disabled;
+    },
     stats: { solids: solids.length, colliders: world.colliders.length, drawCalls: drawCalls + decor.lightCount + triggerFx.drawCalls + dressed.stats.drawCalls, triangles: Math.round(triangles) + dressed.stats.triangles, decor: decor.counts, lights: decor.lightCount, movers: moverMeshes.length, dress: dressed.stats },
     getGroundY: (x, z, fromY) => physGroundY(world, x, z, fromY),
     findFloor: (x, z, o) => findFloor(world, x, z, o),

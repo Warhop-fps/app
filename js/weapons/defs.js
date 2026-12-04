@@ -540,6 +540,20 @@ const WEAPON_TABLE = {
     zoom: null,
   }),
 
+  sg_random: gun({
+    id: 'sg_random', slot: 1, kind: 'shotgun', category: 'shotgun', fire: 'auto', price: 0, zombieOnly: true, cardOnly: true,
+    name: '무한 연사 샷건', nameEn: 'Endless Auto Shotgun', short: 'SG-30', role: '자동', roleEn: 'Auto',
+    icon: '⚡', color: '#ffc56f', sound: 'shotgun', fxKind: 'rifle',
+    desc: '올랜덤 전용. 방아쇠를 누르고 있으면 30발 탄창이 빌 때까지 빠르게 연사한다.', descEn: 'All Random only. Hold the trigger to rapidly fire the full 30-round magazine.',
+    bars: { power: 80, rate: 85, accuracy: 25, mobility: 70 },
+    damage: { head: 14, body: 9, legs: 6, hand: 4, foot: 4 }, pellets: 8,
+    falloff: { start: 7, end: 20, min: 0.35 }, maxRange: 45,
+    rpm: 600, fireInterval: 0.1, mag: 30, reserve: 90, reload: 3.2, reloadEmpty: 3.6, drawTime: 0.8, moveMul: 0.93,
+    spread: { hip: 3.1, move: 1, air: 3, bloomPerShot: 0.3, bloomMax: 1.5, bloomDecay: 5, max: 8 },
+    recoil: { pattern: SG_AUTO_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 9, maxYaw: 4, recoverDelay: 0.14, recoverRate: 6, patternRecover: 8 },
+    zoom: null
+  }),
+
   // 양손에 기관단총을 하나씩 든다. 두 총이 번갈아 쏘아 초당 17발(1000rpm)이고 몸 15라 7발(0.36초)에 쓰러진다. 조준경이 없어 우클릭 조준이 없고
   // 탄퍼짐이 VX-3의 두 배쯤이며 10 m 밖부터 피해가 빨리 줄어(32 m에서 45%) 근접전 전용이다. 이동은 가장 빠르다.
   sm_uzi_dual: gun({
@@ -1203,6 +1217,27 @@ const WEAPON_TABLE = {
     projectile: { kind: 'bolt', speed: 40, pitchUp: 0.03, fuse: 3.0 },
     explosion: { radius: 8, inner: 8, max: 100 },   // radius는 튀는 거리 표기용. 피해는 맞은 좀비마다 max(폭발 반경 피해는 없다)
   }),
+  // 무한의 매그넘(증강 카드 'infMagnum' 전용 보조무기, 요청 2026-12-04): M-44 매그넘과 같은 피해·연사인데 재장전이 없다(noReload).
+  // 쏠 때마다 예비 탄에서 탄창을 곧바로 채워 탄창이 빌 일이 없다(logic.js topUp). 탄은 유한해서 예비 탄이 다하면 남은 탄창 여섯 발로 끝난다
+  pt_inf: gun({
+    id: 'pt_inf', slot: 2, kind: 'pistol', category: 'pistol', fire: 'semi', price: 0, zombieOnly: true, cardOnly: true, noReload: true,
+    name: '무한의 매그넘', nameEn: 'Infinity Magnum', short: 'INF-44', role: '무재장전 보조', roleEn: 'No-Reload Sidearm',
+    icon: '♾️', color: '#d4a640', sound: 'magnum', fxKind: 'pistol',
+    tagline: '재장전 없이 계속 쏜다. 탄이 다할 때까지.', taglineEn: 'Never reloads. Fires until the ammo runs out.',
+    desc: '좀비 물량 막기의 전설 증강으로만 얻는 보조무기다. M-44 매그넘과 같은 피해에 재장전이 없어, 예비 탄이 남아 있는 한 탄창이 비지 않는다. 탄은 유한하다.', descEn: 'A sidearm only obtained from a legendary Horde augment. Hits like the M-44 Magnum but never reloads: the mag never empties while reserve ammo lasts. Ammo is finite.',
+    recoilNote: '한 발에 크게 튄다', recoilNoteEn: 'Heavy kick per shot',
+    bars: { power: 68, rate: 21, accuracy: 66, mobility: 82 },
+    damage: { head: 110, body: 55, legs: 38, hand: 25, foot: 25 },
+    falloff: { start: 25, end: 60, min: 0.7 },
+    maxRange: 170,
+    rpm: 109, fireInterval: 0.55,
+    mag: 6, reserve: 60, reload: 2.2, reloadEmpty: 2.5,
+    drawTime: 0.55, moveMul: 0.97,
+    spread: { hip: 1.1, move: 2.0, air: 5, bloomPerShot: 0.9, bloomMax: 2.6, bloomDecay: 3.6, max: 9 },
+    recoil: { pattern: PT_MAGNUM_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 8, maxYaw: 3,
+      recoverDelay: 0.12, recoverRate: 6, patternRecover: 8 },
+    zoom: null,
+  }),
 
   // ───────────── 전술 투척(모든 모드, 상점 판매). 피해는 없고 throwable 종류로 효과가 갈린다(weapons/tactical.js) ─────────────
   // 물리·투척·굴리기는 수류탄과 같다. 신관이 다 되면 연막은 구름을 펼치고, 섬광은 시선·거리만큼 눈을 멀게 한다.
@@ -1257,6 +1292,30 @@ const WEAPON_TABLE = {
     mag: null, reserve: null, reload: null,
     drawTime: 0.5, moveMul: 1.0,
     spread: null, recoil: null, zoom: null,
+  },
+  gr_molotov: {
+    id: 'gr_molotov', slot: 4, kind: 'grenade', category: 'grenade', fire: 'throw', price: 0, zombieOnly: true, hordeGear: true,
+    name: '화염병', nameEn: 'Molotov', short: 'FIRE', role: '화염', roleEn: 'Fire',
+    icon: '🔥', color: '#ee7338', sound: 'grenade_pin', fxKind: null,
+    desc: '지형에 닿으면 깨져 좀비에게 피해를 주는 불길을 남긴다.', descEn: 'Shatters on terrain and leaves a damaging fire patch.',
+    bars: { power: 75, rate: 5, accuracy: 40, mobility: 85 },
+    count: 1, fuse: 3, throw: { speed: 14, pitchUp: 6 }, lob: { speed: 7, pitchUp: 0 },
+    physics: { gravity: -12 },
+    mag: null, reserve: null, reload: null, damage: null, falloff: null, spread: null, recoil: null, zoom: null,
+    primeTime: 0.2, throwRecover: 0.35, explosion: { radius: 0, inner: 0, max: 0 }, maxRange: 6,
+    rpm: 100, fireInterval: 0.6, drawTime: 0.5, moveMul: 1
+  },
+  gr_bowling: {
+    id: 'gr_bowling', slot: 4, kind: 'grenade', category: 'grenade', fire: 'throw', price: 0, zombieOnly: true, cardOnly: true,
+    name: '볼링공', nameEn: 'Bowling Ball', short: 'BOWL', role: '넉백', roleEn: 'Knockback',
+    icon: '🎳', color: '#965ffc', sound: 'grenade_pin', fxKind: null,
+    desc: '올랜덤 전용. 똑바로 굴러가며 닿은 좀비마다 피해 100을 주고 크게 날려 버린다.', descEn: 'All Random only. Rolls straight, dealing 100 damage and launching each zombie it hits.',
+    bars: { power: 90, rate: 5, accuracy: 80, mobility: 85 },
+    count: 1, fuse: 2.6, throw: { speed: 12, pitchUp: 0 }, lob: { speed: 12, pitchUp: 0 },
+    physics: { gravity: -12 },
+    mag: null, reserve: null, reload: null, damage: null, falloff: null, spread: null, recoil: null, zoom: null,
+    primeTime: 0.2, throwRecover: 0.35, explosion: { radius: 0.5, inner: 0.5, max: 100 }, maxRange: 32,
+    rpm: 100, fireInterval: 0.6, drawTime: 0.5, moveMul: 1
   },
 };
 

@@ -29,11 +29,14 @@ export const FEEDBACK_MAX = 1000;
 export const AUDIT_LABEL = Object.freeze({
   'auth.login': '로그인', 'auth.logout': '로그아웃', 'notice.send': '공지 보냄', 'notice.retract': '공지 내림',
   'feedback.reply': '건의 답 저장', 'feedback.status': '건의 상태 바꿈', 'player.view': '회원 정보 봄',
-  'spectate.rooms': '방 목록 봄', 'spectate.watch': '방 관전'
+  'spectate.rooms': '방 목록 봄', 'spectate.watch': '방 관전',
+  // 게임 속 운영자 모드(docs/ADMIN_INGAME_PLAN.md 7절, 마이그레이션 0012)
+  'op.enter': '운영자 입장', 'op.kick': '강퇴', 'op.mute': '채팅 금지', 'op.unmute': '채팅 금지 풂', 'op.say': '운영자 안내', 'op.close': '방 닫기'
 });
 export const AUDIT_GROUPS = Object.freeze([
   Object.freeze({ id: '', label: '전체' }), Object.freeze({ id: 'auth', label: '로그인' }), Object.freeze({ id: 'notice', label: '공지' }),
-  Object.freeze({ id: 'feedback', label: '건의' }), Object.freeze({ id: 'player', label: '회원' }), Object.freeze({ id: 'spectate', label: '관전' })
+  Object.freeze({ id: 'feedback', label: '건의' }), Object.freeze({ id: 'player', label: '회원' }), Object.freeze({ id: 'spectate', label: '관전' }),
+  Object.freeze({ id: 'op', label: '운영자' })
 ]);
 
 export const TTL_OPTIONS = Object.freeze([10, 30, 60, 180, 600, 1800, 3600]);
@@ -60,6 +63,7 @@ export const MESSAGES = Object.freeze({
   spectateOff: '관전 서버가 아직 준비되지 않았어요(API·중계 서버 배포와 SPECTATE_PUBLIC_KEY를 확인해 주세요).',
   spectateDb: '관리 기록을 남기지 못해 관전 표를 받지 못했어요. 마이그레이션 0007을 실행했는지 확인해 주세요.',
   spectateRelay: '중계 서버가 관전 표를 받지 않았어요. 중계 서버의 SPECTATE_PUBLIC_KEY가 공지 공개 열쇠와 같은지, ALLOWED_ORIGINS에 콘솔 주소가 있는지, 이 컴퓨터 시계가 맞는지 확인해 주세요.',
+  opDb: '관리 기록을 남기지 못해 운영자 표를 받지 못했어요. 마이그레이션 0012를 실행했는지 확인해 주세요.',
   popup: '새 탭을 열지 못했어요. 브라우저의 팝업 차단을 풀고 다시 눌러 주세요.',
   unknown: '알 수 없는 문제가 났어요. 다시 해 주세요.'
 });
@@ -391,7 +395,8 @@ export function auditRow(a) {
   else if (a.action === 'feedback.status') detail = `${FEEDBACK_STATUS_LABEL[d.from] || d.from || '–'} → ${FEEDBACK_STATUS_LABEL[d.to] || d.to || '–'}`;
   else if (a.action === 'feedback.reply') detail = d.cleared ? '답을 지움' : `${formatNumber(d.length)}자`;
   else if (a.action === 'player.view') detail = String(d.name || '');
-  else if (a.action === 'spectate.watch') detail = d.locked ? '비밀번호 방' : '';
+  else if (a.action === 'spectate.watch' || a.action === 'op.enter') detail = d.locked ? '비밀번호 방' : '';
+  else if (/^op\.(kick|mute|unmute|say|close)$/.test(String(a.action))) detail = [d.name, d.text, d.reason].filter((x) => typeof x === 'string' && x).map((x) => snippet(x, 60)).join(' / ');
   const target = typeof a.target === 'string'
     ? a.target.replace(/^feedback:/, '건의 #').replace(/^player:/, '회원 #').replace(/^notice:/, '공지 ').replace(/^skalafps:room:([A-Za-z0-9_-]+)(:\*\*\*)?$/, '방 $1').replace(/^rooms$/, '방 목록')
     : '';

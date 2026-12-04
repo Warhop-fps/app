@@ -429,6 +429,29 @@ describe('상점·증강 새 무기(2026-11-20)', () => {
     assert.equal(a.getAmmo('zs_bolt').reserve, Infinity);
     assert.ok(Number.isFinite(a.getAmmo('dm_mark').reserve), '다른 프리미엄 총은 좀비 모드에서 정해진 탄창 수');
   });
+
+  test('무한의 매그넘(전설 한 장): 보조무기가 재장전 없는 매그넘이 되고, 예비 탄이 다할 때까지 탄창이 비지 않는다', () => {
+    const c = cardById('infMagnum');
+    assert.deepEqual([c.tier, c.max, c.minStage, c.instant.side], ['legend', 1, 3, 'pt_inf']);
+    const DT = 1 / 60;
+    const a = createArsenal({ primary: 'ar_std', secondary: 'pt_inf', melee: 'ml_knife', rng: () => 0 });
+    a.setMods(modsFromPerks(computePerks([])));
+    a.resetRound({});
+    for (let i = 0; i < 60; i++) a.update(DT, { slot: 2 });
+    const start = a.getAmmo('pt_inf');
+    assert.deepEqual([start.mag, start.reserve], [6, 60 * HORDE.reserveMul], '탄창 6 · 예비 180');
+    let shots = 0, reloads = 0;
+    for (let i = 0; i < 200 * 40 && shots < 200; i++) {
+      // 눌렀다 떼기를 번갈아(반자동), R도 계속 누른다: 재장전은 한 번도 시작되지 않는다
+      for (const e of a.update(DT, { fireDown: i % 2 === 0, reloadPressed: true })) {
+        if (e.type === 'fire') { shots++; if (shots <= 180) assert.equal(e.mag, 6, `${shots}발째에도 탄창 6`); }
+        if (e.type === 'reloadStart') reloads++;
+      }
+    }
+    assert.equal(reloads, 0, '재장전이 없다');
+    assert.equal(shots, 186, '예비 180 + 탄창 6발만 쏜다(탄은 유한)');
+    assert.deepEqual([a.getAmmo('pt_inf').mag, a.getAmmo('pt_inf').reserve], [0, 0]);
+  });
 });
 
 describe('완벽주의자', () => {

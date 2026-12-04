@@ -526,9 +526,17 @@ export function createArsenal(opts = {}) {
     emit('reloadEnd', { mag: w.mag, reserve: resOf(cur) });
   }
 
+  /** 재장전이 없는 무기(noReload, 무한의 매그넘): 예비 탄에서 탄창을 곧바로 채운다. 쏠 때마다 다시 채워 탄창이 빌 일이 없고, 예비 탄이 다하면 남은 탄창만 쓴다 */
+  function topUp(id) {
+    const w = inv[id];
+    const take = Math.max(0, Math.min(magOf(id) - w.mag, resOf(id)));
+    if (take > 0) { w.mag += take; spendRes(id, take); }
+  }
+
   function handleReload(inp) {
     const d = def(), w = wst();
     if (d.mag == null) { reloadQueued = false; return; }
+    if (d.noReload) { reloadQueued = false; topUp(cur); return; }
     if (inp.reloadPressed) reloadQueued = true;
     if (w.mag >= magOf(cur) || resOf(cur) <= 0) { reloadQueued = false; return; }
     if (!reloadQueued && w.mag !== 0) return;        // 탄창이 비면 자동 재장전
@@ -553,6 +561,7 @@ export function createArsenal(opts = {}) {
     const recoilAtShot = { yaw: recoil.yaw, pitch: recoil.pitch };
     // 탄 절약(좀비 모드 카드): 이 확률로 탄창이 줄지 않는다
     if (!infiniteAmmo && !(mods.thrift > 0 && rng() < mods.thrift)) w.mag -= 1;
+    if (d.noReload) topUp(cur);              // 재장전 없는 무기: 쏜 만큼 예비 탄에서 바로 채운다(탄창 수는 그대로, 예비 탄이 준다)
     w.lastShotAt = time;
     lastShotAt = time;
     const shotIndex = Math.floor(w.shotIndex + EPS);

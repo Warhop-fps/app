@@ -14,8 +14,10 @@ import { resetAdminKeyCache } from '../../server/api/src/admin.js';
 
 export const FAKE_TOTP_CODE = '123456';
 export const FAKE_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
-const ACTIONS = ['auth.login', 'auth.logout', 'notice.send', 'notice.retract', 'feedback.reply', 'feedback.status', 'player.view'];
-const SELF_ACTIONS = ['auth.login', 'auth.logout', 'notice.send', 'notice.retract'];
+// 관전(0007)과 게임 속 운영자 모드(0012) 기록도 받는다: API Worker의 /admin/spectate와 콘솔 탭 다리가 fps_admin_audit_add로 남긴다
+const OP_ACTIONS = ['op.enter', 'op.kick', 'op.mute', 'op.unmute', 'op.say', 'op.close'];
+const ACTIONS = ['auth.login', 'auth.logout', 'notice.send', 'notice.retract', 'feedback.reply', 'feedback.status', 'player.view', 'spectate.rooms', 'spectate.watch', ...OP_ACTIONS];
+const SELF_ACTIONS = ['auth.login', 'auth.logout', 'notice.send', 'notice.retract', 'spectate.rooms', 'spectate.watch', ...OP_ACTIONS];
 const DAY = 86_400_000;
 
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
@@ -291,7 +293,7 @@ export function createFakeAdmin({ key = 'sb_publishable_test', now = Date.now, t
     },
     fps_admin_audit_list: (u, a) => {
       const act = String(a.p_action || '').trim() || null;
-      const group = ['auth', 'notice', 'feedback', 'player'].includes(act);
+      const group = ['auth', 'notice', 'feedback', 'player', 'spectate', 'op'].includes(act);
       if (act && !group && !ACTIONS.includes(act)) return { ok: false, error: 'INVALID' };
       const rows = audit.filter((x) => !act || (group ? x.action.split('.')[0] === act : x.action === act)).sort((x, y) => (y.at - x.at) || (y.id - x.id));
       return { ok: true, items: page(rows, a.p_offset, a.p_limit, 100).map((x) => ({ id: x.id, at: iso(x.at), actorEmail: x.actorEmail, action: x.action, target: x.target, detail: x.detail })), total: rows.length };

@@ -8,7 +8,8 @@ import { badge, clear, emptyState, errorState, h, icon, skeleton } from '../dom.
 import { AUDIT_GROUPS, auditRow, formatKst, formatNumber, relativeTime } from '../model.js';
 
 const PAGE = 50;
-const TONE = { 로그인: 'neutral', 로그아웃: 'neutral', '공지 보냄': 'accent', '공지 내림': 'neutral', '건의 답 저장': 'ok', '건의 상태 바꿈': 'ok', '회원 정보 봄': 'warn' };
+const TONE = { 로그인: 'neutral', 로그아웃: 'neutral', '공지 보냄': 'accent', '공지 내림': 'neutral', '건의 답 저장': 'ok', '건의 상태 바꿈': 'ok', '회원 정보 봄': 'warn',
+  '운영자 입장': 'accent', 강퇴: 'warn', '채팅 금지': 'warn', '채팅 금지 풂': 'neutral', '운영자 안내': 'accent', '방 닫기': 'warn' };
 
 export default {
   render(main, { api, onAuthLost }) {

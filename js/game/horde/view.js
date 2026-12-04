@@ -754,16 +754,21 @@ export function createHordeView(o) {
     }
     put(part, partM(frame, x, y, z, rx, ry, rz).multiply(S.makeScale(w / u[0], h / u[1], d / u[2])), C);
   }
+  function drawPlate(hasTorso = true) {
+    if (!gPlate) return;
+    if (hasTorso) {
+      gear('arm', TM, 0, 0.02, -0.18, 0, 0, 0, 0.6, 0.56, 0.06, 0x8a96a3);
+      gear('arm', TM, 0, 0.02, 0.18, 0, 0, 0, 0.6, 0.56, 0.06, 0x8a96a3);
+    }
+    gear('arm', HM, 0, 0.14, 0, 0, 0, 0, 0.37, 0.1, 0.37, 0xa7b2bd);
+    gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
+  }
+
   /** 기준 행렬(HM 머리·TM 몸통·LA/RA 팔·LL/RL 다리, 크롤러·비행 좀비는 그 자세의 부위)을 채운 뒤 부른다. 쓰러지면 빛나는 조각은 꺼진다 */
   function drawGear(e, now, dead, wind) {
     const id = e.boss ? e.boss.id : e.type ? e.type.id : null;
     const lit = !dead;
-    if (gPlate) {   // 갑옷(하드, ZF.plate): 강철 가슴판·등판과 투구(챙). 갑옷이 다 깎이면 벗겨진다
-      gear('arm', TM, 0, 0.02, -0.18, 0, 0, 0, 0.6, 0.56, 0.06, 0x8a96a3);
-      gear('arm', TM, 0, 0.02, 0.18, 0, 0, 0, 0.6, 0.56, 0.06, 0x8a96a3);
-      gear('arm', HM, 0, 0.14, 0, 0, 0, 0, 0.37, 0.1, 0.37, 0xa7b2bd);
-      gear('arm', HM, 0, 0.1, -0.19, 0, 0, 0, 0.37, 0.04, 0.08, 0xa7b2bd);
-    }
+    drawPlate();
     switch (id) {
       case 'dragon': {   // 전설의 용: 뒤로 휜 뿔 둘, 앞으로 나온 주둥이(숨결 예고면 입속이 달아오른다), 배 비늘판, 등 가시 넷, 펄럭이는 박쥐 날개 둘, 흔들리는 꼬리 넷 마디
         gear('pad', HM, -0.12, 0.22, 0.1, 0.7, 0, 0.25, 0.08, 0.32, 0.08, 0xe8d8b0);
@@ -1265,6 +1270,7 @@ export function createHordeView(o) {
         C.setHex(0xb04cff);
         put('eye', partM(M, 0, 1.28, 0.42, 0, 0, 0).multiply(S.makeScale(4 * fl, 4 * fl, 14 * fl)), C);
       }
+      drawPlate(false);
       return;
     }
     if (boss && boss.id === 'reaper') { drawReaper(e, now, dead, wind, f, clothC, dt, speed); return; }
@@ -1288,6 +1294,7 @@ export function createHordeView(o) {
         C.setHex(0xff6a1a);
         put('eye', partM(M, 0, 1.24, 0.3, 0, 0, 0).multiply(S.makeScale(3.5 * fl, 3.5 * fl, 12 * fl)), C);
       }
+      drawPlate();
       return;
     }
     if (type && type.kamikaze) {
@@ -1312,6 +1319,7 @@ export function createHordeView(o) {
         put('eye', partM(M, -0.1, 1.55, -0.44, 0, 0, 0), C);
         put('eye', partM(M, 0.1, 1.55, -0.44, 0, 0, 0), C);
       }
+      drawPlate();
       return;
     }
     if (boss ? boss.flying : type && type.flying) {

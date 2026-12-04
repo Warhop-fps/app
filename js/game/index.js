@@ -111,7 +111,10 @@ function createMultiFlow({ ctx, ui, world, bus }) {
     }
   }
 
-  /** 운영자 몰래 관전 탭(#spectate=…, ./spectate-link.js): 닉네임 확인 없이 그 방에 숨은 관전자로 붙는다 */
+  /**
+   * 운영자 몰래 관전 탭(#spectate=…, ./spectate-link.js): 닉네임 확인 없이 그 방에 숨은 관전자로 붙는다.
+   * req = { hub, ticket, op? }를 그대로 세션에 넘긴다. op(&op=1)면 세션이 운영자 명령 콘솔도 켠다
+   */
   async function spectate(req) {
     try {
       const s = await load();
@@ -282,8 +285,10 @@ export async function install(ctx) {
   }));
   const setup = createPracticeSetup({
     ui, maps: ctx.maps, account: () => ctx.account,
+    localTestOpen: () => ctx.localTestOpen,
     onStart: (o) => { ctx.setScreen('sandbox', o); },
   });
+  offs.push(bus.on('devtools:visibility', () => setup.refreshDifficulty()));
 
   /* ---------- 메뉴 ---------- */
   function showMenu() {

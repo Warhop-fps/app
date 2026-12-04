@@ -13,6 +13,8 @@
  *          채우면 index.html CSP의 connect-src에도 같은 https 주소를 더한다(server/api/README.md). 비밀 키는 여기가 아니라 Worker secret에 둔다.
  *          gameServer.url은 서버가 판정하는 게임 서버(server/, docs/SERVER.md) 주소다. 비어 있으면 꺼진다(지금 값).
  *          채워도 transport를 'server'로 바꾸거나 주소에 ?server=1을 붙인 탭에서만 쓴다(js/net/gameserver.js). 로비·방 목록은 그때도 중계 서버(relay.url)로 오간다.
+ *          admin.url은 운영 콘솔(admin/) 주소다. 게임 속 운영자 탭(js/game/op-bridge.js)이 자기를 연 콘솔 탭과 postMessage로 주고받을 때
+ *          이 주소의 origin으로만 보내고 이 origin에서 온 답만 받는다. 비우면 운영자 콘솔의 계정 조회와 기록이 꺼진다(명령은 거절된다).
  */
 window.SKALA_CONFIG = {
   supabase: {
@@ -23,5 +25,6 @@ window.SKALA_CONFIG = {
   relay: { url: 'https://warhop-relay.minkyulabs.com', hz: 20 },
   notice: { key: 'BNK5OrvWuP8gFyH0iyGnJUpzQceucA1qDLnpzzJMRoN1x4xwJyR2OSWMGiBZZ1yg4K12I9Pg6xeoQyAqvS1tsko' },
   api: { url: 'https://warhop-api.minkyulabs.com' },
-  gameServer: { url: '' }
+  gameServer: { url: '' },
+  admin: { url: 'https://warhop-admin.minkyulabs.com' }
 };

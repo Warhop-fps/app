@@ -2,6 +2,8 @@
 # Author: Minkyu Jung
 # Purpose: 운영 콘솔(Cloudflare Pages 프로젝트 warhop-admin)의 응답 헤더 틀. npm run build:admin이 connect-src의 빈자리(CONNECT_SRC)를 js/config.js의 주소로 채워 dist-admin/_headers로 쓴다.
 #          남의 사이트 안(iframe)에서 열리지 않게 하고, 검색에 잡히지 않게 하며, 이 사이트의 스크립트와 정해진 서버(Supabase·API·중계)만 쓴다. HTML은 저장하지 않는다.
+#          COOP는 same-origin-allow-popups: 콘솔이 연 운영자 게임 탭과의 연결(window.opener, postMessage)을 끊지 않아야 콘솔 탭 다리(admin/src/op-bridge.js)가 일한다.
+#          남이 연 창과는 여전히 떨어진다. 몰래 보기 탭은 콘솔이 opener를 직접 지운다.
 /*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' {{CONNECT_SRC}}; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types 'none'
   X-Frame-Options: DENY
@@ -9,7 +11,7 @@
   X-Robots-Tag: noindex, nofollow, noarchive
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
-  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cross-Origin-Resource-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
 /

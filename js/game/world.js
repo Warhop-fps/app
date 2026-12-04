@@ -34,7 +34,7 @@ import { avatarIdOf, avatarHasIntel } from '../core/avatar-defs.js';
 import { DEFAULT_RULESET, normalizeRuleset, rulesetOf, pickableWeapons, isWeaponAllowed, shotTargets } from './modes.js';
 import { createDrops, DROP_RADIUS, DROP_MAX, SUPPLY_KINDS } from './drops.js';
 import { normalizeMission, placeMission } from './mission.js';
-import { missionCrowd, hordeTrain, trainShift, trainRideM, inTrainCar, trainDropAt } from '../maps/collision.js';
+import { missionCrowd, hordeTrain, trainShift, trainRideM, inTrainCar, trainOut, trainReturnAt } from '../maps/collision.js';
 import { createBombView } from './bombview.js';
 import { createMultiKill, multiKillTier } from './multikill.js';
 import { isBackshot } from './backshot.js';
@@ -200,6 +200,8 @@ function buildWorld(ctx, opts) {
   // 수류탄 모형(풀)
   const nadeGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.13, 10);
   const nadeMat = new THREE.MeshLambertMaterial({ color: 0xe2b52a });
+  const bowlingGeo = new THREE.SphereGeometry(0.21, 16, 12);
+  const bottleGeo = new THREE.CylinderGeometry(0.035, 0.055, 0.22, 10);
   // 좀비 모드 발사체: 유탄·로켓·중력탄·말뚝·투척 도끼·번개
   const projMats = {
     gl: new THREE.MeshLambertMaterial({ color: 0x4f6b2a }), rocket: new THREE.MeshLambertMaterial({ color: 0xff8a2a, emissive: 0x7a2a00 }),
@@ -207,7 +209,8 @@ function buildWorld(ctx, opts) {
     axe: new THREE.MeshLambertMaterial({ color: 0xb0b8c0, emissive: 0x202428 }),
     bolt: new THREE.MeshBasicMaterial({ color: 0xfff27a, fog: false, toneMapped: false }),
     // 연막탄(국방색 깡통)·섬광탄(밝은 회색 깡통)
-    smoke: new THREE.MeshLambertMaterial({ color: 0x6f7c62 }), flash: new THREE.MeshLambertMaterial({ color: 0xd4d9de })
+    smoke: new THREE.MeshLambertMaterial({ color: 0x6f7c62 }), flash: new THREE.MeshLambertMaterial({ color: 0xd4d9de }),
+    bowling: new THREE.MeshLambertMaterial({ color: 0x7546c6 }), molotov: new THREE.MeshLambertMaterial({ color: 0x905826 })
   };
   const axePillarGeo = new THREE.CylinderGeometry(0.12, 0.12, 2.4, 8);
   const axePillarMat = new THREE.MeshBasicMaterial({ color: 0x3a9eff, transparent: true, opacity: 0.48, depthWrite: false, fog: false });
@@ -307,6 +310,9 @@ function buildWorld(ctx, opts) {
   // ammoBank: 좀비 물량 막기에서 바꿔 넣었던 무기의 남은 탄/투척 횟수(무기 id → { mag, reserve } | { count })
   const local = { id: String(ctx.session.id), name: String(ctx.session.name || ''), team: 'owner', alive: false, spawned: false, deadAt: 0, loadout: null, ownDrops: new Set(), ammoBank: new Map() };
   const spec = { id: null, idx: 0, yaw: 0, name: '' };
+  // 좀비 멀티에서 쓰러져 기어 다니는 동안 동료 시점으로 관전 중인가(setCrawlSpectate). 관전 중에는 내 몸이 멈추고 카메라가 동료를 따라간다
+  let crawlWatch = false;
+  const crawlWatching = () => crawlWatch && local.spawned && !local.alive && !!player.state.crawl;
   /** 운영자 몰래 관전(멀티 세션 setObserver): 내 몸 없이 살아 있는 모든 사람을 따라가며 본다. unloadMap이 끈다 */
   let observer = false;
   const actors = new Map();
@@ -333,6 +339,7 @@ function buildWorld(ctx, opts) {
   // 좀비 물량 막기 상호작용(쓰러진 동료 살리기): HUD 안내 줄과 휴대폰 '살리기' 버튼(touch:use). horde/client.js가 setHordeInteract로 정한다
   let hordeHint = '';
   let hordeTouch = false;
+  let hordeTouchLabel = '';
   let pauseOpts = { leaveLabel: t('game.world.leave'), note: undefined };
   let pauseDetailsProvider = null;                // 좀비 모드: ESC에서 현재 카드·능력치 보여 주기
   let scoreboardProvider = null, scoreboardOpen = false, sbRefresh = 0;
@@ -904,6 +911,7 @@ function buildWorld(ctx, opts) {
     if (!map) throw new Error('spawnLocal: 먼저 loadMap()을 부르세요');   // i18n-ok: 개발자용 오류
     if (observer) return;   // 운영자 관전: 몸이 없다(라운드 시작이 모두를 스폰해도 나는 보기만 한다)
     cancelLocalEmote('spawn');
+    crawlWatch = false;
     swordHold = null; swordLook = null;
     hookPull = null;
     if (o.id != null && String(o.id)) { local.id = String(o.id); player.state.id = local.id; }
@@ -1083,16 +1091,31 @@ function buildWorld(ctx, opts) {
   }
 
   /**
-   * 좀비 물량 막기 상호작용 안내: o = { hint, touch } | null. hint는 HUD 안내 줄(잠금 안내 다음으로 먼저 보인다),
-   * touch가 켜지면 휴대폰 설치/해체 버튼을 '살리기'로 보인다(누르는 동안 input:use).
+   * 좀비 물량 막기 상호작용 안내: o = { hint, touch, label? } | null. hint는 HUD 안내 줄(잠금 안내 다음으로 먼저 보인다),
+   * touch가 켜지면 휴대폰 설치/해체 버튼을 label(기본 '살리기')로 보인다(누르는 동안 input:use). 쓰러져 기어 다니는 동안은 '관전'·'관전 취소'.
    * loadMap·unloadMap이 지운다
    */
   function setHordeInteract(o) {
     hordeHint = o && o.hint ? String(o.hint) : '';
     const on = !!(o && o.touch);
-    if (on === hordeTouch) return;
+    const label = on ? String((o && o.label) || t('game.world.revive')) : '';
+    if (on === hordeTouch && label === hordeTouchLabel) return;
     hordeTouch = on;
-    bus.emit('touch:use', { on, label: t('game.world.revive') });
+    hordeTouchLabel = label;
+    bus.emit('touch:use', { on, label: label || t('game.world.revive') });
+  }
+  /**
+   * 좀비 멀티: 쓰러져 기어 다니는 동안 동료 시점 관전을 켜고 끈다. 켜면 내 몸은 그 자리에 멈추고 카메라가 살아 있는 동료를 따라간다
+   * (클릭하면 다음 동료, 기어 다닐 때처럼 바로 보인다). 끄면 다시 내 눈으로 기어 다닌다. 기어 다니는 중이 아니면 꺼진 채로 둔다 → 지금 관전 중인가
+   */
+  function setCrawlSpectate(on) {
+    const want = !!on && local.spawned && !local.alive && !!player.state.crawl;
+    if (want === crawlWatch) return crawlWatch;
+    crawlWatch = want;
+    spec.id = null; spec.name = '';
+    if (want) spec.yaw = player.state.yaw;
+    syncFrozen();                                // 관전 중에는 내 몸이 멈춘다(localCanMove)
+    return crawlWatch;
   }
   /** 내 보호(무적) 표시: ms(>0) 동안 · true = 끌 때까지 · false/0 = 끔 */
   function setProtect(v) {
@@ -1253,7 +1276,7 @@ function buildWorld(ctx, opts) {
   function setLocalLoadout(id) {
     const def = getDef(id);
     const key = def ? SLOT_KEYS[def.slot] : null;
-    if (!key || !isWeaponAllowed(ruleset, id, mode === 'zombie')) return false;
+    if (!key || def.cardOnly || !isWeaponAllowed(ruleset, id, mode === 'zombie')) return false;
     if (pickableWeapons(ruleset, null, mode === 'zombie').includes(id)) local.loadout = id;
     if (mode === 'zombie' && local.spawned && local.alive) {
       // 좀비 물량 막기는 언제든 교체할 수 있지만 탄창·투척 횟수는 이어진다
@@ -1307,6 +1330,7 @@ function buildWorld(ctx, opts) {
     vm.setVisible(false);
     if (ui) ui.scope.set(0);
     spec.id = null; spec.idx = 0; spec.name = '';
+    crawlWatch = false;
     spec.yaw = player.state.yaw;
     emit('localDeath', { id: local.id, info: info || {} });
   }
@@ -1384,7 +1408,7 @@ function buildWorld(ctx, opts) {
   function addDrop(o) {
     if (!active || !o) return null;
     const supply = !!royale && SUPPLY_KINDS.includes(o.kind);
-    if (!supply && !isWeaponAllowed(ruleset, o.weaponId, mode === 'zombie')) return null;
+    if (!supply && (o.weaponId === 'sg_random' || !isWeaponAllowed(ruleset, o.weaponId, mode === 'zombie'))) return null;
     const { drop, evicted } = drops.add(o, royale ? { supply: true, ttl: Infinity } : undefined);
     for (const d of evicted) removeDropView(d.id);
     if (drop) addDropView(drop);
@@ -1430,6 +1454,7 @@ function buildWorld(ctx, opts) {
   /** (살아 있을 때 G) 손에 든 주무기·보조무기를 앞 발밑에 버린다. 앞이 벽이면 발밑에 둔다. 배틀로얄은 그 총의 부착물도 옆에 떨어진다 */
   function dropHeldGun() {
     if (!active || !map || !local.spawned || !local.alive || rnd.phase !== 'live' || !localCanAct()) return false;
+    if (arsenal.getWeapon().id === 'sg_random') return false;
     const r = kit ? kit.dropHeld() : null;
     const gun = kit ? r && r.gun : arsenal.dropHeld();
     if (!gun) return false;
@@ -1456,6 +1481,7 @@ function buildWorld(ctx, opts) {
     const at = [p[0], floorUnder(p), p[2]];
     if (kit) { scatterLocal(kit.deathItems(), at); return; }
     const id = arsenal.getWeapon().id;
+    if (id === 'sg_random') return;
     const def = getDef(id);
     if (!def || (def.slot !== 1 && def.slot !== 2) || !isWeaponAllowed(ruleset, id, mode === 'zombie')) return;
     const a = arsenal.getAmmo(id);
@@ -1768,17 +1794,22 @@ function buildWorld(ctx, opts) {
     const st = player.state;
     const eye = player.getEye();
     const fwd = player.getAimDir();
-    const axe = mode === 'zombie' && ev.weaponId === 'th_axe';
-    // 연막탄·섬광탄은 어느 모드든 그 종류로 날아간다(좀비 모드의 다연발·C4 증강도 받지 않는다)
+    const special = mode === 'zombie' ? ({ th_axe: 'axe', gr_molotov: 'molotov', gr_bowling: 'bowling' })[ev.weaponId] : null;
     const tactical = throwableOf(ev.weaponId);
-    // 도끼는 한 개씩 던져 회수한다. 수류탄 전용 다연발·C4 증강은 적용하지 않는다.
-    const extra = !axe && !tactical && mode === 'zombie' ? hordePerk.nadeMulti : 0;
-    const kind = tactical || (axe ? 'axe' : mode === 'zombie' && hordePerk.sticky ? 'c4' : null);
+    const extra = !special && !tactical && mode === 'zombie' ? hordePerk.nadeMulti : 0;
+    const kind = tactical || special || (mode === 'zombie' && hordePerk.sticky ? 'c4' : null);
     for (let i = 0; i <= extra; i++) {
       const ang = i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.16;
       const c = Math.cos(ang), s = Math.sin(ang);
       const dir = i === 0 ? fwd : [fwd[0] * c - fwd[2] * s, fwd[1], fwd[0] * s + fwd[2] * c];
       const gid = `${local.id}#${++grenadeSeq}`;
+      if (kind === 'bowling') {
+        const pos = r2([st.pos[0], st.pos[1] + 0.24, st.pos[2]]);
+        const vel = r2([-Math.sin(st.yaw) * ev.speed, 0, -Math.cos(st.yaw) * ev.speed]);
+        nades.spawn(pos, vel, { owner: local.id, fuse: ev.fuse, id: gid, kind });
+        emit('grenade', { id: local.id, grenadeId: gid, pos, vel, fuse: ev.fuse, t: performance.now(), kind });
+        continue;
+      }
       const g0 = nades.throwFrom({ eye, forward: dir, speed: ev.speed, pitchUp: ev.pitchUp, fuse: ev.fuse, owner: local.id, inherit: st.vel, inheritScale: 0.5, id: gid, kind });
       // 보낼 값(protocol.encodeGrenade의 cm 해상도)과 내가 시뮬레이션하는 값을 똑같이 → 모든 클라이언트가 같은 궤적
       const pos = r2(g0.pos), vel = r2(g0.vel);
@@ -1796,6 +1827,14 @@ function buildWorld(ctx, opts) {
     c4Stuck.delete(e.id);
     if (e.kind === 'smoke') { smokeBurst(e); return; }
     if (e.kind === 'flash') { flashBurst(e); return; }
+    if (e.kind === 'bowling') { axeHits.delete(e.id); return; }
+    if (e.kind === 'molotov') {
+      const pos = arr3(e.pos);
+      fx.explosion(pos, { radius: 0.7 });
+      play('glass_break', { pos });
+      emit('explosion', { ownerId: e.owner, local: e.owner === local.id, grenadeId: e.id, pos: r3(pos), kind: 'molotov' });
+      return;
+    }
     const c = arr3(e.pos);
     // 좀비 물량 막기 '폭발 반경' 증강: 던진 사람의 배율만큼 넓게 터진다(방장 화면은 남의 수류탄도 그 사람 배율로 잰다).
     // C4는 손 수류탄 폭발에 C4 배율(PROJECTILES.c4.radiusMul, −80%)을 더 곱한다
@@ -1864,6 +1903,10 @@ function buildWorld(ctx, opts) {
     const at = [c[0], c[1] + 0.25, c[2]];
     tfx.flashBurst(at);
     play('flash_bang', { pos: at });
+    if (mode === 'zombie') {
+      emit('explosion', { ownerId: e.owner, local: e.owner === local.id, grenadeId: e.id, pos: r3(at), kind: 'flash' });
+      return;
+    }
     if (local.spawned && local.alive && map) {
       const eye = player.getEye();
       const k = flashIntensity({ eye, forward: player.getAimDir(), pos: at, clear: lineOfSight(map.world, eye, at), smoke: smoke.blocks(eye, at, clock) });
@@ -1888,6 +1931,7 @@ function buildWorld(ctx, opts) {
     if (live.length >= MAX_LIVE_GRENADES || live.some((g) => g.id === gid)) return null;   // 한도(프레임 하나에 수천 개를 보내도 끄떡없게) · 중복 수신
     const fuse = num(o.fuse, WEAPONS.gr_frag.fuse);
     const kind = PROJECTILES[o.kind] ? o.kind : null;
+    if (mode !== 'zombie' && (kind === 'molotov' || kind === 'bowling')) return null;
     const g = nades.spawn(arr3(o.pos), arr3(o.vel), { owner: o.id != null ? String(o.id) : null, fuse, id: gid, kind });
     const thrower = g && o.id != null ? avatars.get(String(o.id)) : null;
     if (thrower) thrower.throwNade();              // 3인칭: 던지는 팔 동작
@@ -1897,6 +1941,7 @@ function buildWorld(ctx, opts) {
       let left = Math.min(lag, Math.max(0, fuse - 0.1));
       const sweep = map && map.world ? map.world.sphereSweep : null;
       const c4 = kind === 'c4' && mode === 'zombie';
+      if (kind === 'bowling') return gid;   // 적중 판정 없이 좀비를 앞질러 굴리지 않는다
       while (left > 1e-4) {
         const h = Math.min(c4 ? C4_CATCHUP_STEP : 0.25, left);
         stepGrenade(g, h, sweep, { style: nades.sweepStyle, physics: GRENADE_PHYSICS, floorY: 0 });
@@ -1951,7 +1996,8 @@ function buildWorld(ctx, opts) {
 
   /** 공중 도끼가 닿은 좀비마다 한 번씩 피해를 낸다. 땅에 놓인 도끼는 더 때리지 않는다. 판정 반경은 도끼 크기만큼 커진다 */
   function pierceZombies(g) {
-    const ids = horde.touchingIds(g.pos, 0.35 * axeScale(g.owner));
+    const bowling = g.kind === 'bowling';
+    const ids = horde.touchingIds(g.pos, bowling ? 0.26 : 0.35 * axeScale(g.owner));
     if (!ids.length) return;
     let hit = axeHits.get(g.id);
     if (!hit) { hit = new Set(); axeHits.set(g.id, hit); }
@@ -1961,8 +2007,9 @@ function buildWorld(ctx, opts) {
       hit.add(id);
       play('knife_hit', { pos: c });
       if (g.owner === local.id) protectUntil = 0;
-      emit('explosion', { ownerId: g.owner, local: g.owner === local.id, grenadeId: g.id, center: { x: c[0], y: c[1], z: c[2] }, pos: r3(c),
-        victims: [{ id, dmg: WEAPONS.th_axe.explosion.max, dist: 0 }], kind: 'axe' });
+      const center = bowling ? [c[0] - g.vel[0] * 0.016, c[1], c[2] - g.vel[2] * 0.016] : c;
+      emit('explosion', { ownerId: g.owner, local: g.owner === local.id, grenadeId: g.id, pos: r3(center),
+        victims: [{ id, dmg: (bowling ? WEAPONS.gr_bowling : WEAPONS.th_axe).explosion.max, dist: 0 }], kind: g.kind });
     }
   }
 
@@ -2020,6 +2067,16 @@ function buildWorld(ctx, opts) {
           tmpV.set(g.normal[0], g.normal[1], g.normal[2]).normalize();
           m.quaternion.setFromUnitVectors(UP_V, tmpV);
         } else m.rotation.set(-g.age * 18, Math.atan2(g.vel[0], g.vel[2]), 0, 'YXZ');
+      } else if (g.kind === 'bowling') {
+        m.geometry = bowlingGeo;
+        m.material = projMats.bowling;
+        m.scale.setScalar(1);
+        m.rotation.set(g.age * -34, Math.atan2(g.vel[0], g.vel[2]), 0, 'YXZ');
+      } else if (g.kind === 'molotov') {
+        m.geometry = bottleGeo;
+        m.material = projMats.molotov;
+        m.scale.setScalar(1);
+        m.rotation.set(g.age * 8, 0, 0);
       } else {
         m.material = projMats[g.kind] || nadeMat;
         m.scale.set(g.kind === 'gl' ? 1.1 : 1, g.kind === 'gl' ? 0.8 : 1, g.kind === 'gl' ? 1.1 : 1);
@@ -2395,7 +2452,8 @@ function buildWorld(ctx, opts) {
   let hookPull = null, hookAt = 0;
   const hookFeet = { x: 0, y: 0, z: 0 };
   // 지하철 열차(좀비 맵 horde.train): 방장이 보낸 단계 { state, ms, at = 받은 시각 }. 틱마다 객실 충돌체를 그 시각의 자리로 옮기고(map.setTrain),
-  // 떠나는 열차에 타 있으면 같이 실려 가다 맨 앞이 굴 끝에 닿을 때 굴 속에 내려진다(요청 2026-12-03, maps/collision.js trainRideM·trainDropAt). 좀비는 방장이 같은 규칙으로 옮긴다
+  // 떠나는 열차에 타 있으면 꼬리가 굴 입구를 지날 때까지 같이 실려 간다. 굴 입구 장막 너머로 가면 방장이 쓰러뜨리고, 쓰러진 몸은 승강장으로 돌아온다
+  // (요청 2026-12-04, maps/collision.js trainRideM·trainOut·trainReturnAt). 좀비는 방장이 같은 규칙으로 옮긴다
   let trainCfg = null, trainSeen = null, trainOffs = null;
   function rideTrain() {
     if (!trainCfg || !trainSeen) return;
@@ -2405,14 +2463,15 @@ function buildWorld(ctx, opts) {
     const prev = trainOffs;
     trainOffs = trainSeen.state === 'depart' ? offs : null;
     const st = player.state;
-    if (!prev || !trainOffs || !local.spawned || !(local.alive || st.crawl)) return;
-    trainCfg.tracks.forEach((tk, i) => {
-      const ride = trainRideM(trainCfg, tk);
-      if (Math.abs(prev[i]) >= ride || !inTrainCar(trainCfg, tk, prev[i], st.pos)) return;
-      if (Math.abs(offs[i]) < ride) { st.pos[0] += offs[i] - prev[i]; return; }
-      const at = trainDropAt(trainCfg, tk, st.pos, prev[i]);
-      player.teleport({ x: at[0], y: at[1], z: at[2] });
-    });
+    if (!local.spawned || !(local.alive || st.crawl)) return;
+    if (prev && trainOffs) {
+      trainCfg.tracks.forEach((tk, i) => {
+        const ride = trainRideM(trainCfg, tk);
+        if (Math.abs(prev[i]) < ride && Math.abs(offs[i]) < ride && inTrainCar(trainCfg, tk, prev[i], st.pos)) st.pos[0] += offs[i] - prev[i];
+      });
+    }
+    const out = local.alive ? null : trainOut(trainCfg, st.pos);
+    if (out) { const at = trainReturnAt(trainCfg, out); player.teleport({ x: at[0], y: at[1], z: at[2] }); }
   }
 
   function followHook(now) {
@@ -2434,7 +2493,7 @@ function buildWorld(ctx, opts) {
     player.state.pitch = clamp(Math.asin(dy / len), -1.45, 1.45);
   }
   /** 내 몸을 움직일 수 있는가. 좀비 멀티에서 쓰러져 기어 다니는 동안(player.state.crawl)도 움직인다 */
-  const localCanMove = () => !swordHold && !hookPull && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && (local.alive || !!player.state.crawl) && !(stunUntil > performance.now());
+  const localCanMove = () => !swordHold && !hookPull && controls && rnd.phase !== 'loadout' && rnd.phase !== 'matchEnd' && local.spawned && (local.alive || (!!player.state.crawl && !crawlWatch)) && !(stunUntil > performance.now());
   /** 무기 입력을 받을 수 있는가: 살아서 움직일 수 있고, 입력이 켜져 있고, 커서가 필요한 화면·이모트·휠이 없을 때 */
   const localCanAct = () => local.alive && localCanMove() && input.enabled && !(ui && ui.needsCursor()) && !emoteLocal && !wheel.open;
   /**
@@ -2516,7 +2575,7 @@ function buildWorld(ctx, opts) {
     const cam = R.camera;
     // 개인전: 아군이 없다 → 쓰러진 시점 그대로 부활 대기. 배틀로얄은 부활이 없어 살아 있는 아무나(먼저 royale.watch) 따라가며 본다
     if (mode === 'ffa' && !royale && !observer) { spec.name = ''; return; }
-    if (!observer && performance.now() - local.deadAt < SPECTATE_DELAY_MS) { spec.name = ''; return; }
+    if (!observer && !crawlWatching() && performance.now() - local.deadAt < SPECTATE_DELAY_MS) { spec.name = ''; return; }
     const mine = (x) => observer || !!royale || x.team === local.team;
     const list = [];
     for (const a of actors.values()) if (a.alive && a.state && mine(a)) list.push(a);
@@ -2573,8 +2632,8 @@ function buildWorld(ctx, opts) {
       if (Math.abs(cam.fov - baseFov) > 1e-3) R.setFov(baseFov);
       input.setLookScale(1);
       if (ui) ui.scope.set(0);
-      // 기어 다니는 동안은 관전하지 않는다(카메라는 player.frame이 내 눈에 세운다)
-      if ((local.spawned || observer) && !player.state.crawl) updateSpectate(dt);
+      // 기어 다니는 동안은 내 눈으로 본다(카메라는 player.frame이 세운다). 관전하기를 누르면 동료를 따라간다
+      if ((local.spawned || observer) && (!player.state.crawl || crawlWatching())) updateSpectate(dt);
     }
     // 폭발 흔들림: 설정의 화면 흔들림 배율(0 끔 ~ 1 기본)만큼 더한다
     const sh = fx.getShake(), shk = num(settings.get('shake'), 1);
@@ -2727,7 +2786,8 @@ function buildWorld(ctx, opts) {
     try { audio.dispose(); } catch (e) { /* ignore */ }
     if (nades) nades.dispose();
     for (const m of nadeMeshes) R.scene.remove(m, m.userData.pillar);
-    nadeGeo.dispose(); nadeMat.dispose(); axePillarGeo.dispose(); axePillarMat.dispose();
+    nadeGeo.dispose(); nadeMat.dispose(); bowlingGeo.dispose(); bottleGeo.dispose(); axePillarGeo.dispose(); axePillarMat.dispose();
+    for (const m of Object.values(projMats)) m.dispose();
     clearWells(); wellCoreGeo.dispose(); wellStreakGeo.dispose(); wellCoreMat.dispose(); wellHaloMat.dispose(); wellStreakMat.dispose();
     c4Geo.dispose(); c4Mat.dispose(); ledGeo.dispose(); ledOn.dispose(); ledOff.dispose();
     clearDrops();
@@ -2823,10 +2883,23 @@ function buildWorld(ctx, opts) {
     hordeEvent: (ev) => horde.event(ev),
     /** 증강 효과(내 화면 몫): { mods, speed, maxSpeed, jump, pierce, maxHp, nadeMulti, nadeRadiusOf(owner), sticky, waveRange, waveRangeOf(owner) } | null */
     setHordePerks,
-    /** 좀비 물량 막기 상호작용 안내 { hint, touch } | null — HUD 안내 줄(잠금 안내 다음 순서)과 휴대폰 '살리기' 버튼(touch:use) */
+    /** 좀비 물량 막기 상호작용 안내 { hint, touch, label? } | null — HUD 안내 줄(잠금 안내 다음 순서)과 휴대폰 버튼(touch:use, 기본 '살리기') */
     setHordeInteract,
+    /** 좀비 멀티: 쓰러져 기어 다니는 동안 동료 시점 관전 켜기·끄기(on) → 지금 관전 중인가. 기어 다니는 중이 아니면 꺼진다 */
+    setCrawlSpectate,
+    /** 쓰러져 기어 다니면서 동료 시점으로 관전 중인가 */
+    get crawlSpectating() { return crawlWatching(); },
     /** 좀비에게 준 피해 숫자를 pos에 띄운다. kind = 'head' | 'body' | 'legs' | 'melee' | 'nade' */
     hordeDamageNumber: (pos, amount, kind) => horde.damageNumber(pos, amount, kind),
+    /** 올랜덤: 이번 스테이지의 네 슬롯을 새 탄으로 교체한다. */
+    equipHordeRandom(ids) {
+      if (mode !== 'zombie' || !local.spawned || !local.alive) return false;
+      local.ammoBank.clear();
+      closeSwap();
+      for (const id of ids) arsenal.equipWith(id, { redraw: true });
+      vm.requestArt(ids);
+      return true;
+    },
     /** 카드 전용 주무기는 좀비 모드에서만 즉시 장비한다. */
     equipHordePrimary(id) {
       if (mode !== 'zombie' || !(getDef(id) && getDef(id).cardOnly && getDef(id).slot === 1) || !local.spawned || !local.alive) return false;
