@@ -10,6 +10,7 @@ import { normMap } from './icons.js';
 import { createMenu } from './menu.js';
 import { createNicknameGate } from './nickname.js';
 import { createMyPage } from './mypage.js';
+import { createFriendPlay } from './friends.js';
 import { createShop } from './shop.js';
 import { createLobby } from './lobby.js';
 import { createRoom } from './room.js';
@@ -175,6 +176,8 @@ export function createUI(rootEl, options = {}) {
   ctx.listen(root, 'click', (e) => {
     if (e.target && e.target.closest && e.target.closest('button')) emit('ui:sound', { name: 'ui_click' });
   });
+  // 친구와 같이 하기(친구 탭 [같이 하기]): 로비에서 친구가 만든 방을 찾아 들어가고, 없으면 대기실에 초대 링크 띠를 띄운다(./friends.js)
+  cleanups.push(createFriendPlay(ctx, screens));
 
   function get(name) {
     const s = screens[name];

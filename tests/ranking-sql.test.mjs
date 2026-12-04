@@ -169,10 +169,11 @@ describe('0010_ranking.sql: 번호', () => {
     assert.ok(SCHEMA.includes(recordLine(10, 'ranking')));
   });
 
-  test('0008(칭호)은 main에 들어왔고, 0009(친구)는 그 브랜치 몫으로 비워 둔다', () => {
-    assert.ok(!(8 in RESERVED), '0008_titles.sql이 있으니 예약을 지웠다');
-    assert.ok(SCHEMA.includes(recordLine(8, 'titles')), 'schema.sql 사본에 0008이 들어 있다');
-    assert.ok(SCHEMA.indexOf(recordLine(8, 'titles')) < SCHEMA.indexOf(recordLine(10, 'ranking')), '0008 다음에 0010');
-    assert.match(RESERVED[9], /친구/);
+  test('0008(칭호)과 0009(친구)가 main에 들어와 예약이 없고, schema.sql 사본은 0008, 0009, 0010 순서다', () => {
+    assert.ok(!(8 in RESERVED) && !(9 in RESERVED), '0008_titles.sql, 0009_friends.sql이 있으니 예약을 지웠다');
+    const at8 = SCHEMA.indexOf(recordLine(8, 'titles'));
+    const at9 = SCHEMA.indexOf(recordLine(9, 'friends'));
+    const at10 = SCHEMA.indexOf(recordLine(10, 'ranking'));
+    assert.ok(at8 > 0 && at9 > at8 && at10 > at9, '0008 다음에 0009, 그 다음에 0010');
   });
 });
