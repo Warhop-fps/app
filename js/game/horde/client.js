@@ -216,6 +216,8 @@ export function createHordeClient(o) {
   let reviveId = null, reviveSentAt = 0, interactSig = '';
   // 버프·디버프 줄: 두 번째 기회를 쓴 스테이지, 마지막 기절·그랩 시각(그랩과 같이 온 기절은 그랩으로 보인다), 발밑 장판 행(hud()가 잰다)
   let secondUsedStage = -1, stunAt = -Infinity, grabbedAt = -Infinity, fieldHaz = null;
+  // 디버프 알림: 걸린 디버프 종류 → 마지막으로 걸려 있던 시각(1.5초 넘게 풀렸다가 다시 걸려야 다시 알린다, noteDebuffs)
+  const debuffSeen = new Map();
 
   /** 좀비 물량 막기의 무기 고르기 창(World openSwap free): 모든 무기. 1스테이지가 시작되기 전 준비 시간에만 연다 */
   function swapProps() {
@@ -347,8 +349,8 @@ export function createHordeClient(o) {
         break;
       }
       case 'knock': if (String(ev.id) === meId) W('pushLocal', ev.v); break;
-      // 느려짐: 하드 장판 디버프는 밟고 있는 동안 1초마다 다시 건다(refresh). 알림은 처음 걸릴 때만
-      case 'slow': if (String(ev.id) === meId) { W('slowLocal', 1 - (Number(ev.mul) || 0), ev.ms); if (H && !ev.refresh) H.callout(t('horde.c.slowed')); } break;
+      // 느려짐: 하드 장판 디버프는 밟고 있는 동안 1초마다 다시 건다(refresh). 알림은 처음 걸릴 때만, 장판 디버프(src 'field')는 장판 알림(noteDebuffs)이 대신 알린다
+      case 'slow': if (String(ev.id) === meId) { W('slowLocal', 1 - (Number(ev.mul) || 0), ev.ms); if (H && !ev.refresh && ev.src !== 'field') H.callout(t('horde.c.slowed')); } break;
       case 'shielded': if (String(ev.id) === meId) W('hurtLocal', ev.amount); break;
       case 'stun': if (String(ev.id) === meId) { stunAt = performance.now(); W('stunLocal', ev.ms); if (H) H.callout(t('horde.c.stunned')); } break;
       case 'grabbed': if (String(ev.id) === meId) { grabbedAt = performance.now(); if (H) H.callout(t('horde.c.grabbed')); } break;
@@ -748,6 +750,27 @@ export function createHordeClient(o) {
       pickWhy: picking.some((p) => p.chest) ? 'chest' : 'level',
       warn, revive, field: fieldUnderfoot(v, now)
     });
+    noteDebuffs(v, me, fieldHaz ? HAZARD_LABEL[fieldHaz.kind] : null, now);
+  }
+
+  /**
+   * 새로 걸린 디버프를 알림 줄로 알린다: 발밑 장판·하드 장판 디버프(me.fields)는 종류마다 '산성에 부식되었습니다'·'불이 붙었습니다' 등,
+   * 핵심 연구원의 중독은 '중독되었습니다'. 같은 종류는 1.5초 넘게 풀렸다가 다시 걸릴 때만 다시 알린다(장판 가장자리에서 들락날락해도 한 번).
+   * 쓰러지면 기록을 비우고, 증강 고르기 등 웨이브 밖에서는 알리지도 비우지도 않는다
+   */
+  function noteDebuffs(v, me, underfoot, now) {
+    const H = ui && ui.hud;
+    if (!H || !me || !me.alive || !myAlive) { debuffSeen.clear(); return; }
+    if (v.phase !== 'wave') return;
+    const kinds = [];
+    for (const f of me.fields || []) if (HAZARD_LABEL[f.kind]) kinds.push(HAZARD_LABEL[f.kind]);
+    if (underfoot) kinds.push(underfoot);
+    if (poisonOf(v)) kinds.push('poison');
+    for (const k of kinds) {
+      const seen = debuffSeen.get(k);
+      if (seen == null || now - seen > 1500) H.callout(t('horde.c.debuff.' + k));
+      debuffSeen.set(k, now);
+    }
   }
 
   /**
