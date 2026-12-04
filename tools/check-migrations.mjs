@@ -23,7 +23,6 @@ const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
  * 그 브랜치가 합쳐져 파일이 들어오면 여기서 지운다.
  */
 export const RESERVED = Object.freeze({
-  8: 'minkyu-k530/debugging (0008_titles, 칭호와 훈장)',
   9: 'feature/friends (0009, 친구)'
 });
 

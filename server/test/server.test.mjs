@@ -13,7 +13,8 @@ import { parseOrigins } from '../core/origins.js';
 import { CLOSE, PROTOCOL, RELOAD_MESSAGE, ROW } from '../core/protocol.js';
 import { createLogger, memoryStream } from '../node/log.js';
 import { createFakeClient } from '../tools/fake-client.js';
-import { startTestServer, until } from './helpers.mjs';
+import { startServer } from '../node/server.js';
+import { silentLog, startTestServer, until } from './helpers.mjs';
 
 /** 열릴 때까지. 업그레이드가 거절되면 상태 코드로 reject */
 function open(url, opts) {
@@ -316,5 +317,14 @@ describe('접속 제한 설정', () => {
     await server.close();
     assert.equal((await c.closed).code, CLOSE.GOING_AWAY);
     assert.equal(c.find((m) => m.t === 'error').code, 'server_shutdown');
+  });
+});
+
+describe('시작 실패', () => {
+  test('열지 못하면(잘못된 포트) 던지고, 켜 둔 타이머를 남기지 않는다(부른 프로세스가 끝날 수 있다)', async () => {
+    const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+    const before = timers();
+    await assert.rejects(startServer({ port: 70000, host: '127.0.0.1', log: silentLog() }), { code: 'ERR_SOCKET_BAD_PORT' });
+    assert.ok(timers() <= before, `남은 타이머 ${timers()}개 > 시작 전 ${before}개`);
   });
 });

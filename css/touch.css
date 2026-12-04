@@ -69,6 +69,8 @@ html.pc-touch #pc-view canvas { touch-action: none; }
   border-radius: 24px; font-size: 17px;
 }
 .pc-touch-layer.is-dead .pc-stick { display: none; }
+/* 좀비 멀티에서 쓰러져 기어 다니는 동안: 이동 스틱은 그대로, 전투 버튼만 치운다 */
+.pc-touch-layer.is-crawl .pc-tb-act:not(.pc-tb--use) { display: none; }
 
 /* ---------- 세로 화면 안내 ---------- */
 .pc-rotate { display: none; }

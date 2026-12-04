@@ -16,6 +16,7 @@ import { RULESETS, normalizeRuleset, FFA_KILLS, FFA_KILL_PRESETS, normalizeKillT
 import { HORDE_DIFFICULTY_IDS, hordeDifficulty } from '../game/horde/rules.js';
 import { t, loc } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
+import { titleTag } from './title-tag.js';
 
 const CHAT_MAX = 30;
 const CHAT_LEN = 120;
@@ -31,6 +32,7 @@ function normPlayers(p) {
   return (Array.isArray(p.players) ? p.players : []).map((x, i) => ({
     id: x.id != null ? x.id : `p${i}`,
     name: x.name || t('room.playerFallback'),
+    ttl: typeof x.ttl === 'string' ? x.ttl : '',   // 칭호 id(presence ttl)
     team: teamKey(x.team),
     ready: !!x.ready,
     ping: x.ping,
@@ -133,7 +135,7 @@ export function createRoom(ctx) {
   function playerRow(x) {
     return h('li', { class: 'sk-pl' + (x.me ? ' is-me' : '') + (x.ready || x.host ? ' is-ready' : '') },
       h('span', { class: 'sk-pl-crown', title: x.host ? t('room.host') : null }, x.host ? uiIcon('crown') : null),
-      h('span', { class: 'sk-pl-name' }, x.bot ? uiIcon('bot', 'sk-uico--inline sk-pl-bot') : null, x.bot ? h('span', { class: 'sk-vh', text: t('room.bot') }) : null, x.name),
+      h('span', { class: 'sk-pl-name' }, x.bot ? uiIcon('bot', 'sk-uico--inline sk-pl-bot') : null, x.bot ? h('span', { class: 'sk-vh', text: t('room.bot') }) : null, titleTag(x.ttl), x.name),
       x.me ? h('span', { class: 'sk-tag', text: t('room.me') }) : null,
       h('span', { class: 'sk-ping ' + pingClass(x.ping), text: pingText(x.ping), title: t('room.ping') }),
       h('span', { class: 'sk-pl-ready' }, x.ready && !x.host ? uiIcon('check', 'sk-uico--inline') : null, x.host ? t('room.host') : x.ready ? t('room.ready') : t('room.waiting')));
@@ -220,7 +222,7 @@ export function createRoom(ctx) {
     chatLog.replaceChildren(...(list.length ? list.map((m) => (m.system
       ? h('li', { class: 'sk-chat-sys', text: m.text })
       : h('li', { class: 'sk-chat-line' },
-        h('b', { class: 'sk-chat-name t-' + (teamKey(m.team) || 'none'), text: m.name || '?' }),
+        h('b', { class: 'sk-chat-name t-' + (teamKey(m.team) || 'none') }, titleTag(m.ttl), m.name || '?'),
         h('span', { class: 'sk-chat-text', text: m.scope === 'team' ? t('room.teamTag', { text: m.text }) : m.text })))) : [h('li', { class: 'sk-chat-sys', text: t('room.chatEmpty') })]));
     if (stick) chatLog.scrollTop = chatLog.scrollHeight;
   }

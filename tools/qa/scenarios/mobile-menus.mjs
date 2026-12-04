@@ -525,15 +525,22 @@ export default {
             t.check(d.lc.h <= d.vh * 0.45, `${phone.id} compact many: 패널이 화면을 덮지 않는다`, d);
             t.check(d.scrollable, `${phone.id} compact many: 무기가 많으면 줄이 옆으로 밀린다`, d);
             const stripX = () => page.fn(() => document.querySelector('.sk-lc-cards').scrollLeft);
+            // 손을 뗀 뒤 브라우저가 줄을 가까운 카드 앞머리로 맞추는(scroll-snap) 움직임이 끝날 때까지 기다린다(0.2초 동안 그대로면 멈춘 것).
+            // 그 움직임이 끝나기 전에 옮기고 누르면 남은 움직임이 '고른 뒤 튐'으로 잡힌다(12-03 n844: 밀기 직후 449 → 0.15초 뒤 429)
+            const stripStill = async () => {
+              let prev = await stripX();
+              for (let same = 0, i = 0; i < 40 && same < 2; i++) { await sleep(100); const x = await stripX(); same = x === prev ? same + 1 : 0; prev = x; }
+              return prev;
+            };
             await page.fn(() => { document.querySelector('.sk-lc-cards').scrollLeft = 0; });
             await swipe(page, '.sk-lc-cards', 500, 0);
-            t.check((await stripX()) > 0, `${phone.id} compact many: 무기 줄을 손으로 밀 수 있다`);
+            t.check((await stripStill()) > 0, `${phone.id} compact many: 무기 줄을 손으로 밀 수 있다`);
             await page.fn(centerOf, { selector: '.sk-lc-card', text: 'H-50' });
-            const before = await stripX();
+            const before = await stripStill();
             await tap(page, '.sk-lc-card', 'H-50');
             t.check(await page.eval(`(document.querySelector('.sk-lc-card.is-sel') || {}).title === 'H-50 타이탄'`), `${phone.id} compact many: 터치로 무기를 고른다`);
             t.check(/H-50/.test(await page.eval(`__qa.text('.sk-lc-note')`)), `${phone.id} compact many: 고른 무기를 알려 준다`, await page.eval(`__qa.text('.sk-lc-note')`));
-            const later = await stripX();
+            const later = await stripStill();   // 고른 뒤 다시 맞추는 움직임이 있으면 끝까지 보고 잰다
             t.check(Math.abs(later - before) < 2, `${phone.id} compact many: 고른 뒤에도 무기 줄 위치가 튀지 않는다`, { before, later });
             await see('compact-picked', '.sk-lc');
           }

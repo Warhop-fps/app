@@ -109,6 +109,8 @@ export function buildNavGrid(mapData, options) {
     // buildCollision은 모르는 mat을 concrete로, clip을 invisible로 바꾼다. ignoreMats는 맵에 적힌 이름으로 비교한다
     const rawMat = raw[c.index] && raw[c.index].mat;
     if (ignoreMats && ignoreMats.has(typeof rawMat === 'string' ? rawMat : 'concrete')) continue;
+    // 스크린 도어 문간 막이(열차가 서서 문이 열리면 꺼진다): 좀비가 열차 안에서 문간을 지나 승강장으로 나오므로 길로 본다
+    if (c.train === 'door') continue;
     const shape = c.kind === 'cyl' ? { k: 1, cx: c.x, cz: c.z, r: c.r, dir: 0 }
       : { k: c.kind === 'box' ? 0 : 2, cx: 0, cz: 0, r: 0, dir: c.kind === 'ramp' ? (RAMP_DIR[c.dir] ?? 0) : 0 };
     parsed.push(Object.assign(shape, { minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY, minZ: c.minZ, maxZ: c.maxZ,

@@ -175,4 +175,8 @@ export default {
   'account.panelAvatar': ['캐릭터', 'Character'],
   'account.panelStats': ['전적', 'Stats'],
   'account.panelData': ['데이터', 'Data'],
+  'account.panelMedals': ['훈장과 칭호', 'Medals & Title'],
+  'account.medalShop': ['훈장 보기', 'View Medals'],
+  'account.noShowcase': ['걸어 둔 대표 훈장이 없어요. 무기고 훈장 탭에서 3개까지 걸 수 있어요.', 'No showcase medals yet. Pin up to 3 in the Armory Medals tab.'],
+  'account.medalCount': ['훈장 {n} / {total}', 'Medals {n} / {total}'],
 };

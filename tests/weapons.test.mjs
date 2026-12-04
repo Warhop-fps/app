@@ -1920,3 +1920,17 @@ describe('validateHit', () => {
     assert.deepEqual(a.validateHit('ar_burst', {}), { ok: false, reason: 'weapon' });
   });
 });
+
+describe('탄약 무제한(연습장 설정)', () => {
+  test('켜면 쏘아도 탄창이 줄지 않고, 끄면 다시 준다', () => {
+    const a = createArsenal({ primary: 'ar_std', rng: () => 0.5 });
+    a.resetRound({});
+    const full = a.getAmmo('ar_std').mag;
+    a.setInfiniteAmmo(true);
+    for (let i = 0; i < 120; i++) a.update(1 / 60, { fireDown: true }, { speed: 0, onGround: true });
+    assert.equal(a.getAmmo('ar_std').mag, full);
+    a.setInfiniteAmmo(false);
+    for (let i = 0; i < 30; i++) a.update(1 / 60, { fireDown: true }, { speed: 0, onGround: true });
+    assert.ok(a.getAmmo('ar_std').mag < full);
+  });
+});

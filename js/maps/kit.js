@@ -7,7 +7,7 @@
  * Warhop — 맵 제작 도우미. 사용법은 docs/MAP_GUIDE.md.
  *
  * 하나를 돌려주는 함수: box, ramp, cyl, wall, pillar
- * 배열을 돌려주는 함수: stairs, platform, doorwayWall, clipAbove, mirrorX, mirrorZ, rotate180
+ * 배열을 돌려주는 함수: stairs, platform, doorwayWall, clipAbove, mirrorX, mirrorZ, rotate180, trainCars
  * solids에는 평평한 배열을 넣어야 한다: solids: [box(...), stairs(...), ...].flat()
  * 잘못된 도형(대각선 벽, 문이 벽 밖으로 나감 등)은 바로 오류를 던져 맵을 쓰는 중에 알아차리게 한다.
  */
@@ -34,6 +34,14 @@ export function ramp(x, y, z, w, h, d, dir = '+x', mat = 'concrete') {
 /** 세로 원통 */
 export function cyl(x, y, z, r, h, mat = 'concrete') {
   return { type: 'cyl', x, y, z, r, h, mat };
+}
+
+/** 열차(horde.train) 칸 사이 틈의 반(m). 칸 사이 연결 막(주름)이 이 틈을 덮는다 */
+const CAR_GAP = 0.2;
+/** 선 열차(x0~x1)를 n칸으로 나눈 칸마다의 x 구간 → [{ a, b }]. 칸 사이는 0.4 m 띄운다(맵 충돌체·방장·화면이 같은 칸을 쓴다) */
+export function trainCars(x0, x1, n = 3) {
+  const L = (x1 - x0) / n;
+  return Array.from({ length: n }, (_, k) => ({ a: x0 + k * L + (k ? CAR_GAP : 0), b: x0 + (k + 1) * L - (k < n - 1 ? CAR_GAP : 0) }));
 }
 
 function wallAxis(x0, z0, x1, z1, fn) {

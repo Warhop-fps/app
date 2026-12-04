@@ -182,7 +182,7 @@ export function createRankingPanel(ctx, { onClose, onLogin } = {}) {
       h('span', { class: 'sk-rank-no', text: String(row.rank) }),
       h('span', { class: 'sk-rank-who' },
         h('span', { class: 'sk-rank-name', text: row.name }),
-        // 칭호 칸 자리: 칭호(0008)가 들어오면 서버가 줄의 칭호 id(row.title)를 주고, 여기 이름 앞에 js/account/titles.js의 칭호 이름을 붙인다
+        // 칭호 칸 자리: 서버가 줄의 칭호 id(row.title)를 주게 되면(0010 다음 번호 파일), 여기 이름 앞에 ./title-tag.js의 titleTag(row.title)를 붙인다
         isMe ? h('span', { class: 'sk-rank-you', text: t('rank.you') }) : null,
         h('span', { class: 'sk-rank-sub', text: subText(b, row.score2, row.matches) })),
       h('span', { class: 'sk-rank-score', text: scoreText(b, row.score) }));

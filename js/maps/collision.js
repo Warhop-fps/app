@@ -4,12 +4,13 @@
  * Purpose: 맵 데이터 → 물리 월드(three.js 없음). 브라우저 빌더와 node 도구가 똑같은 충돌체를 쓰도록
  *          충돌체 구성(움직이는 지형 포함), 테마 정규화, 스폰 배치, 맵 데이터 검사를 이 파일에 모았다.
  */
-import { createWorld, solidToCollider, makeBox, rectSubtract, getGroundY, findFloor, overlapsCapsule, lineOfSight, raycastWorld } from '../engine/physics.js';
+import { createWorld, solidToCollider, makeBox, rectSubtract, getGroundY, findFloor, overlapsCapsule, lineOfSight, raycastWorld, disableCollider, enableCollider } from '../engine/physics.js';
 import { buildTriggers, padVelocity, vec3 } from '../engine/triggers.js';
 import {
   createMovers, normalizeMover, moverPeakSpeed, moverSweep, doorPassable,
   MOVER_AXES, MOVER_MAX_SPEED, MOVER_MIN_TRAVEL, DOOR_LIMITS, DOOR_CLEARANCE, DOOR_SILL, DOOR_STUB
 } from '../engine/movers.js';
+import { trainCars } from './kit.js';
 import { toRad, LIMITS, TEAM_IDS, MATS, MOVE, PLAYER } from '../core/consts.js';
 
 /** 맵이 rulesets를 안 적었을 때 쓰는 값(DESIGN 5절) */
@@ -50,24 +51,102 @@ function wireBoxOk(b) {
 
 /** 열차 단계 시간(ms) 이름. horde.train에 모두 양수로 적는다 */
 const TRAIN_MS = Object.freeze(['arriveMs', 'openMs', 'waitMs', 'closeMs', 'departMs']);
+/** horde.train에서 안 적어도 되는 값: 칸 수, 차체 반폭(m), 객실 바닥 윗면 y, 들어오기 전·떠난 뒤 서는 자리에서 떨어진 거리(m) */
+const TRAIN_DEF = Object.freeze({ cars: 3, hw: 1.45, floor: 0.08, travel: 95 });
 /**
- * 좀비 물량 막기 맵의 열차(horde.train, 지하철): 스테이지마다 열차가 들어와 문이 열리고 좀비가 그 문(좀비 문)으로 나오며,
+ * 좀비 물량 막기 맵의 열차(horde.train, 지하철): 스테이지마다 열차가 들어와 문이 열리고 좀비가 열차 안(좀비 문)에서 걸어 나오며,
  * 다 나오면 문이 닫히고 떠난다(game/horde/director.js 열차 단계, 그림은 game/horde/view.js).
- * { tracks: [{ z, dir: ±1 }], edge, doors: [x…], doorW, doorH, x0, x1, y, arriveMs, openMs, waitMs, closeMs, departMs } → 같은 모양(숫자로) 또는 없으면 null
+ * { tracks: [{ z, dir: ±1 }], edge, doors: [x…], doorW, doorH, x0, x1, y, cars?, hw?, floor?, travel?, pocket?, arriveMs, openMs, waitMs, closeMs, departMs }
+ * pocket = [안쪽 |x|, 끝 |x|]: 역사 벽 바깥 굴(맵 끝까지). 있으면 떠나는 열차가 탄 사람·좀비를 싣고 가다 맨 앞이 굴 끝에 닿을 때 굴 속에 내려놓는다(trainRideM·trainDropAt)
+ * → 같은 모양(숫자로, cars는 칸마다의 x 구간 [{ a, b }], pocket은 없으면 null) 또는 없으면 null
  */
 export function hordeTrain(data) {
-  const t = data && data.horde && data.horde.train;
-  return trainOk(t) ? {
+  return normalizeTrain(data && data.horde && data.horde.train);
+}
+/** 열차 한 개(맵에 적힌 모양이나 이미 정규화한 모양) → 정규화한 모양 또는 null. 방장은 시험이 준 날것도 이것으로 맞춘다 */
+export function normalizeTrain(t) {
+  if (!trainOk(t)) return null;
+  const n = Array.isArray(t.cars) ? t.cars.length : t.cars !== undefined ? Math.max(1, Math.round(+t.cars)) : TRAIN_DEF.cars;
+  return {
     tracks: t.tracks.map((k) => ({ z: +k.z, dir: +k.dir < 0 ? -1 : 1 })),
     edge: +t.edge, doors: t.doors.map(Number), doorW: +t.doorW, doorH: +t.doorH, x0: +t.x0, x1: +t.x1, y: +t.y,
+    cars: trainCars(+t.x0, +t.x1, n),
+    hw: t.hw !== undefined ? +t.hw : TRAIN_DEF.hw,
+    floor: t.floor !== undefined ? +t.floor : TRAIN_DEF.floor,
+    travel: t.travel !== undefined ? +t.travel : TRAIN_DEF.travel,
+    pocket: Array.isArray(t.pocket) ? [+t.pocket[0], +t.pocket[1]] : null,
     ...Object.fromEntries(TRAIN_MS.map((k) => [k, +t[k]]))
-  } : null;
+  };
 }
 function trainOk(t) {
   return !!t && typeof t === 'object' && Array.isArray(t.tracks) && t.tracks.length > 0 && t.tracks.every((k) => k && isNum(k.z) && isNum(k.dir))
     && Array.isArray(t.doors) && t.doors.length > 0 && t.doors.every(isNum)
     && ['edge', 'doorW', 'doorH', 'x0', 'x1', 'y'].every((k) => isNum(t[k])) && +t.x1 > +t.x0 && +t.doorW > 0 && +t.doorH > 0
+    && (t.cars === undefined || (Array.isArray(t.cars) && t.cars.length > 0) || isPos(t.cars))
+    && ['hw', 'travel'].every((k) => t[k] === undefined || isPos(t[k])) && (t.floor === undefined || isNum(t.floor))
+    && (t.pocket === undefined || (Array.isArray(t.pocket) && t.pocket.length === 2 && t.pocket.every(isNum) && +t.pocket[0] > 0 && +t.pocket[1] > +t.pocket[0]))
     && TRAIN_MS.every((k) => isNum(t[k]) && +t[k] > 0);
+}
+
+/**
+ * 열차 충돌체(solids의 train): 'car' = 선 열차의 객실(바닥·벽·천장·의자·문턱, 열차가 서 있는 동안만 켠다. 그림은 horde/view.js),
+ * 'door' = 스크린 도어 문간의 막이(문이 열려 있는 동안만 끈다), 'curtain' = 굴 입구 장막의 막이(열차가 떠나는 동안만 꺼서 탄 사람이 굴로 실려 간다).
+ * → { car: [], door: [], curtain: [] }
+ */
+export function trainSolids(colliders) {
+  const out = { car: [], door: [], curtain: [] };
+  for (const c of Array.isArray(colliders) ? colliders : []) if (c && out[c.train]) out[c.train].push(c);
+  return out;
+}
+/**
+ * 열차 단계(game/horde/wire.js TRAIN_STATES)에 맞춰 열차 충돌체를 켜고 끈다. 방장 시뮬레이션과 화면(builder.js setTrain)이 같은 규칙을 쓴다.
+ * 객실은 서 있는 동안(open·close) 제자리에 켜고, 떠나는 동안(depart, cfg·since를 주면)은 싣고 가는 거리(trainRideM) 안에서만 열차와 함께 옮겨 켠다(그 밖에는 끈다).
+ * 객실 충돌체는 움직이므로 격자에 넣지 않는다(physics.js solidToCollider가 dynamic으로 둔다). 깨진 스크린 도어 문짝(breakable로 부서져 c.broken)은 문이 닫혀도 다시 켜지 않는다
+ */
+export function setTrainSolids(parts, state, cfg = null, since = 0) {
+  if (!parts) return;
+  const stand = state === 'open' || state === 'close';
+  for (const c of parts.car) {
+    if (!c.baseX) c.baseX = [c.minX, c.maxX];
+    let on = stand, off = 0;
+    if (cfg && state === 'depart') {
+      const tk = trackOfCollider(cfg, c);
+      off = trainShift(cfg, tk, state, since);
+      on = Math.abs(off) < trainRideM(cfg, tk);
+    }
+    c.minX = c.baseX[0] + (on ? off : 0); c.maxX = c.baseX[1] + (on ? off : 0);
+    (on ? enableCollider : disableCollider)(c);
+  }
+  for (const c of parts.door) (state === 'open' || c.broken ? disableCollider : enableCollider)(c);
+  for (const c of parts.curtain) (state === 'depart' ? disableCollider : enableCollider)(c);
+}
+function trackOfCollider(cfg, c) {
+  const z = (c.minZ + c.maxZ) / 2;
+  let best = cfg.tracks[0];
+  for (const tk of cfg.tracks) if (Math.abs(tk.z - z) < Math.abs(best.z - z)) best = tk;
+  return best;
+}
+/** 선로 tk의 열차가 서는 자리에서 x로 옮겨 간 거리(m): 들어오는 중(arrive)은 −dir 쪽에서 다가오고, 떠나는 중(depart)은 dir 쪽으로 빨라지며 간다(그림 horde/view.js와 같다) */
+export function trainShift(cfg, tk, state, since) {
+  if (state === 'arrive') { const u = Math.min(1, Math.max(0, since / cfg.arriveMs)); return -tk.dir * cfg.travel * (1 - u) * (1 - u); }
+  if (state === 'depart') { const u = Math.min(1, Math.max(0, since / cfg.departMs)); return tk.dir * cfg.travel * u * u; }
+  return 0;
+}
+/** 떠나는 열차가 탄 몸을 싣고 가는 거리(m): 맨 앞이 굴 끝(pocket[1])에 닿을 때까지. pocket이 없으면 0(싣지 않고 바로 꺼진다) */
+export function trainRideM(cfg, tk) {
+  return cfg.pocket ? Math.max(0, cfg.pocket[1] - (tk.dir > 0 ? cfg.x1 : -cfg.x0)) : 0;
+}
+/** 발 위치 p가 선로 tk의 열차(서는 자리에서 off만큼 옮겨 간)의 객실 안인가 */
+export function inTrainCar(cfg, tk, off, p) {
+  return !!p && Math.abs(p[2] - tk.z) < cfg.hw && p[0] > cfg.x0 + off && p[0] < cfg.x1 + off && p[1] > cfg.floor - 0.5 && p[1] < cfg.floor + 2.4;
+}
+/** 싣고 가던 몸(발 p, 열차는 off만큼 옮겨 간)을 내려놓을 굴 속 자리: 열차 안 앞뒤 자리 비율대로 굴(pocket) 안에 펼친다. 높이는 선로 바닥 */
+export function trainDropAt(cfg, tk, p, off) {
+  const f = Math.min(1, Math.max(0, (p[0] - off - cfg.x0) / (cfg.x1 - cfg.x0)));
+  const g = tk.dir > 0 ? f : 1 - f;   // 0 = 뒤 끝, 1 = 앞 끝
+  const [a, b] = cfg.pocket, m = 0.6;
+  const z = Math.min(tk.z + cfg.hw - 0.5, Math.max(tk.z - cfg.hw + 0.5, p[2]));
+  return [tk.dir * (a + m + g * Math.max(0, b - a - 2 * m)), cfg.y, z];
 }
 
 /**
@@ -108,6 +187,9 @@ export function breakableList(colliders) {
   }
   return out;
 }
+
+/** 이 부술 수 있는 물건이 탈것인가 → 종류('car' 승용차 · 'bus' 버스, 이름 = 종류 + 번호) 또는 null. 탈것은 부서지면(폭발) 사라지지 않고 불탄 잿더미로 남는다(충돌체도 그대로) */
+export const vehicleKind = (id) => { const m = typeof id === 'string' ? /^(car|bus)\d+$/.exec(id) : null; return m ? m[1] : null; };
 
 /**
  * 배틀로얄 칸(docs/MAP_GUIDE.md 13절) 규칙. 격자는 GRID×GRID 칸(A~H × 1~8)이고, 전리품 자리와 시작 자리는 이보다 적으면 안 된다
@@ -389,7 +471,7 @@ function checkHorde(data, size, warnings) {
   const wire = data.horde.wire;
   if (wire !== undefined && !Array.isArray(wire)) warnings.push('horde.wire must be an array');
   else if (wire) wire.forEach((b, i) => { if (!wireBoxOk(b)) warnings.push(`horde.wire[${i}] needs x0<x1, z0<z1, y0<y1 and dps > 0`); });
-  if (data.horde.train !== undefined && !trainOk(data.horde.train)) warnings.push(`horde.train needs tracks [{ z, dir }], doors [x…], edge, doorW, doorH, x0 < x1, y and positive ${TRAIN_MS.join(', ')}`);
+  if (data.horde.train !== undefined && !trainOk(data.horde.train)) warnings.push(`horde.train needs tracks [{ z, dir }], doors [x…], edge, doorW, doorH, x0 < x1, y, positive ${TRAIN_MS.join(', ')} and (if given) positive cars, hw, travel and numeric floor`);
   if (data.horde.sky !== undefined && !skyOk(data.horde.sky)) warnings.push('horde.sky needs y > floor and holes [{ x0 < x1, z0 < z1 }]');
 }
 

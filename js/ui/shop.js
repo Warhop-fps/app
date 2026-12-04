@@ -10,6 +10,7 @@
  *          코인 탭(account.online, 서버가 켜져 있을 때만): 잔액, 테스트 결제 충전 상품, 구매 내역과 환불. 이모트·캐릭터 카드에는 "코인으로 사기"가 붙는다.
  *          캐릭터 카드: 등급 표시(정예·특수·코인 전용)와 전투 분석 장비 한 줄. 코인 전용 캐릭터는 포인트 값·구매 버튼 대신 코인 값과 코인 구매 버튼만 보이고,
  *          코인을 쓸 수 없으면(오프라인·닉네임 미등록·코인 꺼짐·서버가 아직 모름) 꺼진 버튼 대신 이유 한 줄을 보인다.
+ *          훈장 탭(ui/medals.js): 내 칭호('[칭호] 닉네임'·떼기)·대표 훈장 3자리·획득 수, 무리별 훈장 카드(진행 막대·칭호 장착·대표 훈장 걸기).
  *          포털 제출본(platform.noPay: CrazyGames·itch.io)은 코인 탭·코인 단추를 만들지 않고, 코인 전용 물건(coinOnly)은 가진 것만 보인다.
  */
 import { h, btn, fmtPoints, setText } from './dom.js';
@@ -23,6 +24,7 @@ import { AVATARS, DEFAULT_AVATAR } from '../core/avatar-defs.js';
 import { t, loc, fmtNum, getLang } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
 import { shownInShop } from '../account/economy.js';
+import { MEDAL_TAB, createMedalTab } from './medals.js';
 
 /** 무기 큰 탭. 무기는 슬롯으로 나누고 투척 장비는 별도 탭에 모은다 */
 const GROUPS = Object.freeze([['primary', t('shop.tab.primary')], ['secondary', t('shop.tab.secondary')], ['melee', t('shop.tab.melee')], ['throw', t('shop.tab.throw')]]);
@@ -34,6 +36,8 @@ export const EMOTE_TAB = 'emote';
 export const AVATAR_TAB = 'avatar';
 /** 코인(테스트 결제) 탭 id. 서버(account.online)가 켜져 있을 때만 보인다 */
 export const COIN_TAB = 'coins';
+/** 훈장 탭 id(ui/medals.js): 칭호 장착·대표 훈장·훈장 목록 */
+export { MEDAL_TAB };
 const won = (n) => t('shop.won', { n: fmtNum(n) });
 const count = (n) => fmtNum(n);
 /** 캐릭터 구매가 닫혀 있을 때 안내(account.avatarShop) */
@@ -64,7 +68,7 @@ const COIN_ONLY_NOTE = Object.freeze({ portal: t('shop.av.coinPortal'), off: t('
 /** 상점에서 다루는 슬롯과 계정 장비 칸. 기본 수류탄 카드는 장착 중이면 동작이 없고, 연막탄·섬광탄을 장착했을 때만 '장착'이 보인다. */
 const SLOT_KEYS = { 1: 'primary', 2: 'secondary', 3: 'melee', 4: 'grenade' };
 /** 큰 탭 → 선 아이콘 이름 */
-const TAB_GLYPH = Object.freeze({ primary: 'rifle', secondary: 'pistol', melee: 'knife', throw: 'grenade', emote: 'emote', avatar: 'helmet', coins: 'coin' });
+const TAB_GLYPH = Object.freeze({ primary: 'rifle', secondary: 'pistol', melee: 'knife', throw: 'grenade', emote: 'emote', avatar: 'helmet', medal: 'medal', coins: 'coin' });
 const groupOf = (d) => (d.slot === 4 ? 'throw' : SLOT_KEYS[d.slot]);
 
 export function createShop(ctx) {
@@ -106,6 +110,7 @@ export function createShop(ctx) {
   }, true);
 
   const say = (text) => setText(note, text);
+  const medals = createMedalTab(ctx, { say, after: () => paintAll() });
 
   // ---------- 코인 (account.online) ----------
   const registered = () => !!ctx.account && ctx.account.remoteEnabled && ctx.account.hasNickname() && !ctx.account.nicknamePending;
@@ -591,11 +596,12 @@ export function createShop(ctx) {
     paintChips(wheel);
     for (const card of emoCards.values()) paintEmoteCard(card, wheel);
     paintAvatars();
+    medals.paint();
     paintCoins();
   }
 
   // ---------- 탭 ----------
-  /** 큰 탭: 무기 묶음 · 이모트 · 캐릭터 · 코인. 무기 묶음은 작은 탭(종류)을 그리고 마지막으로 본 종류를 연다 */
+  /** 큰 탭: 무기 묶음 · 이모트 · 캐릭터 · 훈장 · 코인. 무기 묶음은 작은 탭(종류)을 그리고 마지막으로 본 종류를 연다 */
   function showTab(id, sub) {
     tabId = id;
     for (const t of tabs) {
@@ -606,6 +612,7 @@ export function createShop(ctx) {
     }
     const weapons = GROUPS.some(([g]) => g === id);
     grid.classList.toggle('sk-shop-grid--av', id === AVATAR_TAB);
+    grid.classList.toggle('sk-shop-grid--medal', id === MEDAL_TAB);
     grid.scrollTop = 0;
     if (weapons) {
       const cats = categoriesOf(id);
@@ -621,6 +628,7 @@ export function createShop(ctx) {
     subTabsEl.replaceChildren();
     if (id === EMOTE_TAB) grid.replaceChildren(wheelBox, ...[...emoCards.values()].map((c) => c.el));
     else if (id === AVATAR_TAB) grid.replaceChildren(avBox, ...[...avCards.values()].map((c) => c.el));
+    else if (id === MEDAL_TAB) grid.replaceChildren(...medals.nodes());
     else if (id === COIN_TAB) grid.replaceChildren(coinBox, ...[...productCards.values()].map((c) => c.el), ordersBox);
     if (id === AVATAR_TAB && ctx.account) paintAvatars();
   }
@@ -680,9 +688,9 @@ export function createShop(ctx) {
     if (!emoCards.size) for (const e of EMOTES) emoCards.set(e.id, buildEmoteCard(e));
     if (!avCards.size) for (const a of AVATARS) avCards.set(a.id, buildAvatarCard(a));
     const groups = GROUPS.filter(([g]) => defs.some((d) => groupOf(d) === g));
-    const label = Object.fromEntries([...groups, [EMOTE_TAB, t('shop.tab.emote')], [AVATAR_TAB, t('shop.tab.avatar')], [COIN_TAB, t('shop.tab.coins')]]);
+    const label = Object.fromEntries([...groups, [EMOTE_TAB, t('shop.tab.emote')], [AVATAR_TAB, t('shop.tab.avatar')], [MEDAL_TAB, t('shop.tab.medal')], [COIN_TAB, t('shop.tab.coins')]]);
     // 포털 제출본은 코인 탭을 만들지 않는다(결제가 없다)
-    tabs = [...groups.map(([g]) => g), EMOTE_TAB, AVATAR_TAB, ...(platform.noPay ? [] : [COIN_TAB])].map((id) => {
+    tabs = [...groups.map(([g]) => g), EMOTE_TAB, AVATAR_TAB, MEDAL_TAB, ...(platform.noPay ? [] : [COIN_TAB])].map((id) => {
       const tabEl = h('button', { type: 'button', class: 'sk-tab', role: 'tab', 'data-tab': id, onclick: () => showTab(id) },
         TAB_GLYPH[id] ? uiIcon(TAB_GLYPH[id], 'sk-tab-ico') : null, label[id]);
       return { id, el: tabEl };

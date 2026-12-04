@@ -2,9 +2,11 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 플레이 테스트용 가짜 로그인·결제 API(server/api Worker의 HTTP 약속만 흉내 낸다, 의존성 없음). 가짜 Supabase(fake-supabase.mjs)의
- *          플레이어 목록을 같이 써서 로그인한 기기 토큰이 실제로 그 닉네임을 불러오게 한다. 구글 인가 화면(/fake/authorize)은 곧바로
- *          redirect_uri로 code·state를 붙여 돌려보내고, 결제 페이지(/pay/checkout)는 곧바로 코인을 넣고 게임 주소#skala-pay=done으로 돌려보낸다.
- *          ID 토큰 서명·토스 승인 같은 서버 검증은 하지 않는다(단위 테스트 tests/api-worker.test.mjs가 본다). 포트는 운영체제가 고른다.
+ *          플레이어 목록을 같이 써서 로그인한 기기 토큰이 실제로 그 닉네임을 불러오게 한다. 구글 인가 화면(/fake/authorize)과
+ *          카카오 인가 화면(/fake/kakao/authorize, providers에 'kakao'를 넣었을 때만 /features에 보인다)은 곧바로 redirect_uri로 code와 state를
+ *          붙여 돌려보내고, 결제 페이지(/pay/checkout)는 곧바로 코인을 넣고 게임 주소#skala-pay=done으로 돌려보낸다.
+ *          외부 계정은 '제공자:고유 id'로 잇는다. ID 토큰 서명·토스 승인 같은 서버 검증은 하지 않는다(단위 테스트 tests/api-worker.test.mjs,
+ *          tests/kakao-login.test.mjs가 본다). 포트는 운영체제가 고른다.
  */
 import { createServer } from 'node:http';
 import { coinPriceOf } from '../../js/account/economy.js';
@@ -12,14 +14,15 @@ import { coinPriceOf } from '../../js/account/economy.js';
 const PRODUCTS = [{ id: 'coin_100', name: '코인 100개', coins: 100, amount: 1000 }, { id: 'coin_550', name: '코인 550개', coins: 550, amount: 5000 }];
 
 /**
- * @param {{ supabase: { players: Map } }} opts  supabase: startFakeSupabase()의 결과(players: 토큰 → 프로필)
- * @returns {Promise<{ url, subject, exchanges, orders, seed(o), coinsOf(name), close() }>} subject: 다음 로그인이 돌려줄 구글 고유 id
+ * @param {{ supabase: { players: Map }, providers?: string[] }} opts  supabase: startFakeSupabase()의 결과(players: 토큰 → 프로필),
+ *        providers: /features에 보일 로그인 제공자(기본 구글만, 'kakao'를 넣으면 카카오도)
+ * @returns {Promise<{ url, subject, exchanges, orders, seed(o), coinsOf(name), close() }>} subject: 다음 로그인이 돌려줄 고유 id(제공자 공통)
  */
-export async function startFakeApi({ supabase }) {
+export async function startFakeApi({ supabase, providers = ['google'] }) {
   const players = supabase.players;
-  const ids = new Map();       // 'google:<sub>' → 닉네임(가짜 Supabase는 이름이 유일하다)
+  const ids = new Map();       // '<제공자>:<sub>' → 닉네임(가짜 Supabase는 이름이 유일하다)
   const coins = new Map();     // 닉네임 → 코인
-  const tickets = new Map();   // 표 → { sub, used }
+  const tickets = new Map();   // 표 → { provider, sub, used }
   const orders = [];
   const exchanges = [];
   let base = '';
@@ -31,19 +34,25 @@ export async function startFakeApi({ supabase }) {
     subject: 'qa-sub-1',
     exchanges,
     orders,
-    /** 다른 기기에서 쓰던 계정을 만든다: { token, name, subject, coins } */
-    seed({ token, name, subject, coins: c = 0 }) {
+    /** 다른 기기에서 쓰던 계정을 만든다: { token, name, subject, coins, provider(기본 'google') } */
+    seed({ token, name, subject, coins: c = 0, provider = 'google' }) {
       players.set(token, { name, points: 777, owned: [], loadout: {}, stats: {}, secrets: {} });
-      if (subject) ids.set(`google:${subject}`, name);
+      if (subject) ids.set(`${provider}:${subject}`, name);
       coins.set(name, c);
     },
     coinsOf: (name) => coins.get(name) || 0
   };
 
+  /** 공개 제공자 정보(server/api/src/oauth.js publicProvider와 같은 모양). 카카오는 prompt를 붙이지 않는다 */
+  const PUBLIC = {
+    google: () => ({ id: 'google', name: '구글', authorizeUrl: `${base}/fake/authorize`, clientId: 'qa-client', scope: 'openid', params: { prompt: 'select_account' } }),
+    kakao: () => ({ id: 'kakao', name: '카카오', authorizeUrl: `${base}/fake/kakao/authorize`, clientId: 'qa-kakao-rest-key', scope: 'openid', params: {} })
+  };
+
   function features() {
     return {
       ok: true, service: 'skala-api', db: true,
-      login: { providers: [{ id: 'google', name: '구글', authorizeUrl: `${base}/fake/authorize`, clientId: 'qa-client', scope: 'openid', params: { prompt: 'select_account' } }] },
+      login: { providers: providers.filter((id) => PUBLIC[id]).map((id) => PUBLIC[id]()) },
       pay: { enabled: true, test: true, reason: null, dailyLimit: 3, refundDays: 7, products: PRODUCTS },
       coins: { enabled: true }
     };
@@ -52,10 +61,11 @@ export async function startFakeApi({ supabase }) {
   const post = {
     '/auth/exchange': (b) => {
       exchanges.push(b);
+      if (!providers.includes(b.provider)) return { ok: false, error: 'PROVIDER_OFF' };
       if (b.code !== 'qa-code') return { ok: false, error: 'OAUTH_EXCHANGE' };
       const ticket = `qa-ticket-${tickets.size + 1}`;
-      tickets.set(ticket, { sub: api.subject, used: false });
-      return { ok: true, provider: 'google', ticket, linkedName: ids.get(`google:${api.subject}`) || null };
+      tickets.set(ticket, { provider: b.provider, sub: api.subject, used: false });
+      return { ok: true, provider: b.provider, ticket, linkedName: ids.get(`${b.provider}:${api.subject}`) || null };
     },
     '/auth/link': ({ ticket, token }) => {
       const t = tickets.get(ticket);
@@ -63,13 +73,13 @@ export async function startFakeApi({ supabase }) {
       const name = nameOf(token);
       if (!name) return { ok: false, error: 'NOT_FOUND' };
       t.used = true;
-      ids.set(`google:${t.sub}`, name);
+      ids.set(`${t.provider}:${t.sub}`, name);
       return { ok: true, name };
     },
     '/auth/login': ({ ticket, newToken }) => {
       const t = tickets.get(ticket);
       if (!t || t.used) return { ok: false, error: 'TICKET_USED' };
-      const name = ids.get(`google:${t.sub}`);
+      const name = ids.get(`${t.provider}:${t.sub}`);
       const from = name && tokenOfName(name);
       if (!from) return { ok: false, error: 'NOT_LINKED' };
       t.used = true;
@@ -148,6 +158,14 @@ export async function startFakeApi({ supabase }) {
         back.searchParams.set('code', 'qa-code');
         back.searchParams.set('scope', 'openid');
         back.searchParams.set('authuser', '0');
+        return go(res, back.toString());
+      }
+      if (url.pathname === '/fake/kakao/authorize' && providers.includes('kakao')) {
+        // 카카오 인가 화면 대신: 카카오처럼 code와 state만 붙여 돌려보낸다(debug=1은 위와 같은 까닭으로 이 가짜만 붙인다)
+        const back = new URL(url.searchParams.get('redirect_uri'));
+        back.searchParams.set('debug', '1');
+        back.searchParams.set('code', 'qa-code');
+        back.searchParams.set('state', url.searchParams.get('state') || '');
         return go(res, back.toString());
       }
       if (url.pathname === '/pay/checkout') {
