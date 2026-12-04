@@ -107,6 +107,28 @@ async function emoteSection(t, page, only) {
   await page.eval(`${D}.pause(false), ${D}.only(null)`);
 }
 
+/**
+ * 걸음 필름: 이동 방식마다 옆·앞에서 1.2초를 8컷으로 모은다. 발이 미끄러지거나 거꾸로 걷는지, 무릎이 바른 쪽으로 굽는지 본다.
+ * --filter gait 또는 gait:<모드>(walk, run, back, left, right, diag, crouchWalk)
+ */
+async function gaitSection(t, page, only) {
+  t.setSection('걸음 필름');
+  const modes = ['idle', 'walk', 'run', 'back', 'left', 'right', 'diag', 'crouchWalk'].filter((m) => !only || m === only);
+  const id = 'av_trooper', team = 'owner';
+  for (const m of modes) {
+    await page.eval(`${D}.only(${JSON.stringify(id)}, ${JSON.stringify(team)}), ${D}.emote(0), ${D}.mode(${JSON.stringify(m)}), ${D}.pause(true), ${D}.step(0.05, 30)`);
+    const p = await page.eval(`${D}.posOf(${JSON.stringify(id)}, ${JSON.stringify(team)})`);
+    for (const [view, angle] of [['side', -Math.PI / 2], ['front', 0.35]]) {
+      await look(page, angle, 3.6, 1.0, [p[0], 0.9, 0], 40);
+      await page.eval(`${D}.strip(8, 1.2, 0)`);
+      await sleep(80);
+      await t.shot(`gait-${m}-${view}`);
+      await page.eval(`${D}.strip(0)`);
+    }
+  }
+  await page.eval(`${D}.mode('idle'), ${D}.pause(false), ${D}.only(null)`);
+}
+
 /** 좀비 모드 블록 대원: 같은 뼈대에 상자 몸을 입혀 줄 세운 사진, 대원마다 앞·뒤·옆, 동작 자세를 찍는다 */
 async function voxelSection(t, page, only) {
   t.setSection('좀비 모드 블록 대원');
@@ -331,6 +353,7 @@ export default {
     const page = await openDemo(t);
     const err = async () => String(await page.eval(`document.querySelector('#err').textContent`));
     t.check((await page.eval(`${D}.ids.join()`)) === AVATAR_IDS.join(), '데모의 대원 목록 = 캐릭터 목록', await page.eval(`${D}.ids.join()`));
+    if (f.startsWith('gait')) await gaitSection(t, page, f.includes(':') ? f.split(':')[1] : '');
     if (f.startsWith('voxel')) await voxelSection(t, page, f.includes(':') ? f.split(':')[1] : '');
     if (!f || f === 'lineup') await lineupSection(t, page);
     if (!f || f.startsWith('av_')) await operatorSection(t, page, f.startsWith('av_') ? f : '');
