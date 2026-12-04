@@ -139,7 +139,8 @@ describe('비밀 스팟과 이스터 에그', () => {
     const state = {};
     const at = (x, z) => stepTriggers(world, { pos: [x, 0, z], vel: [0, 0, 0], onGround: true }, PLAYER.HEIGHT, state, DT).secrets.map((s) => s.id);
     assert.deepEqual(at(-12.95, -1.6), [], '한 걸음 떨어진 자리');
-    assert.deepEqual(at(-12.95, -3.0), ['restarea_vending']);
-    assert.ok(!overlapsCapsule(world, -12.95, 0, -3.0, PLAYER.RADIUS - 0.02, PLAYER.HEIGHT), '그 자리에 설 수 있다');
+    // 자판기 진열창 유리 앞면(z −3.32)에 몸이 닿기 직전 자리
+    assert.deepEqual(at(-12.95, -2.97), ['restarea_vending']);
+    assert.ok(!overlapsCapsule(world, -12.95, 0, -2.97, PLAYER.RADIUS - 0.02, PLAYER.HEIGHT), '그 자리에 설 수 있다');
   });
 });

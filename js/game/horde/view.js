@@ -11,6 +11,7 @@ import { ZF, BOSS_CODE_BASE, FIELD_KINDS } from './wire.js';
 import { zombieByCode, HORDE, LOOT_TYPES } from './rules.js';
 import { bossByCode, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { waveHitT, waveHitPoint, losReach } from './contact.js';
+import { crackTextures } from '../../engine/cracks.js';
 
 const MAX_Z = 96;               // 한 번에 그리는 좀비 상한(보스 포함)
 const MAX_PROJ = 48;
@@ -29,6 +30,9 @@ const MAX_DECOYS = 8;
 const MAX_FIELDS = 12;
 const MAX_WAVES = 16;           // 한 번에 나는 검기 상한(내 것·남의 것)
 const MAX_REVIVE = 4;           // 한 번에 띄우는 쓰러진 동료 표시
+const MAX_GUARD = 4;            // 한 번에 띄우는 무적(버프) 효과(사람 4명)
+const GUARD_COLOR = 0xffd23a;   // 무적 효과 색(무적의 방패 보급품과 같은 금빛)
+const CAR_FLAME_MS = 70;        // 불붙은 차에서 불길을 새로 뿜는 간격
 // 검기: 속도(m/s)·판정 반지름(m)·검기 하나가 맞히는 좀비 상한(rules.js HORDE)
 const WAVE_SPEED = HORDE.waveSpeed || 26;
 const WAVE_R = HORDE.waveRadius || 0.7;
@@ -137,6 +141,10 @@ export function createHordeView(o) {
   const fx = o.fx || null;
   const play = typeof o.play === 'function' ? o.play : () => null;
   const setVeil = typeof o.setVeil === 'function' ? o.setVeil : () => {};
+  // 사람의 지금 화면 위치(무적 효과를 그 몸에 붙인다). me = 나. 모르거나 죽었으면 null
+  const playerPos = typeof o.playerPos === 'function' ? o.playerPos : () => null;
+  // 부술 수 있는 물건 번호 → 맵의 그 물건 { minX, minY, minZ, maxX, maxY, maxZ, car }(불붙은 자동차 불길·잿더미 연기 자리). 모르면 null
+  const breakableAt = typeof o.breakable === 'function' ? o.breakable : () => null;
   // 안개 덮개: 살아 있는 보스 중 veil이 있으면(bosses.js: 암흑 군주 'dark', 핵심 연구원 'poison') 그 종류로 1까지 짙어지고 쓰러지면 걷힌다.
   // 다른 종류로 바뀌어야 하면 지금 것을 다 걷은 뒤 바꾼다
   let veilKind = null, veilK = 0, veilWant = null;
@@ -344,6 +352,16 @@ export function createHordeView(o) {
   const reviveRings = decalPool(ringGeo, MAX_REVIVE, 0xff3c3c, 0.7);
   const reviveDiscs = decalPool(discGeo, MAX_REVIVE, 0x4dff7a, 0.45);
   const reviveLabels = [];
+  // 무적 버프(무적의 방패·살아난 직후·증강 고르기): 발밑 금빛 고리와 떠오르는 불티, 동료 몸은 반투명 금빛 막으로 감싼다(내 몸은 카메라가 안에 있어 막을 뺀다)
+  const guardRings = decalPool(ringGeo, MAX_GUARD, GUARD_COLOR, 0.7);
+  const guardShellGeo = new THREE.SphereGeometry(1, 20, 14);
+  const guardShells = [];
+  for (let i = 0; i < MAX_GUARD; i++) {
+    const m = new THREE.Mesh(guardShellGeo, new THREE.MeshBasicMaterial({ color: GUARD_COLOR, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }));
+    m.visible = false; m.renderOrder = 3; m.name = 'horde:guard';
+    scene.add(m);
+    guardShells.push(m);
+  }
 
   /* ---------- 상태 ---------- */
   const ents = new Map();            // 좀비 번호 → { hist: [{t, pos, yaw, f, hp}], ... }
@@ -358,6 +376,9 @@ export function createHordeView(o) {
   const rendered = [];               // 이번 프레임에 그린 좀비(사격 판정용)
   let myHits = new Map();            // 좀비 번호 → 마지막 피격 시각(번쩍임)
   let downs = [], downAt = 0;        // 쓰러진 동료 { id, name, pos, progress, by } (마지막으로 받은 뷰, 나는 빼고)
+  let guards = [];                   // 무적인 사람 { id, me, n } (마지막으로 받은 뷰. n = 불티 위상용 번호)
+  let carsBurning = [], carsAt = 0;  // 불붙은 차 [번호, 터지기까지 ms](carsAt 기준)
+  const carFlameAt = new Map();      // 자동차 번호 → 마지막으로 불길을 뿜은 시각
 
   const M = new THREE.Matrix4(), T = new THREE.Matrix4(), Rm = new THREE.Matrix4(), S = new THREE.Matrix4(), P = new THREE.Matrix4();
   const C = new THREE.Color(), C2 = new THREE.Color(), SKC = new THREE.Color(), CLC = new THREE.Color();
@@ -377,6 +398,7 @@ export function createHordeView(o) {
     blades.visible = active;
     barBg.visible = barFg.visible = active;
     if (trainRoot) trainRoot.visible = active;
+    if (!active) for (const m of guardShells) m.visible = false;
   }
 
   /** 방장 뷰(applyHordeSnapshot) 하나를 받은 시각 t(performance.now 기준)에 넣는다. meId = 내 id(내 쓰러진 자리 표시는 띄우지 않는다) */
@@ -393,6 +415,12 @@ export function createHordeView(o) {
       const pos = [Number(d.pos[0]), Number(d.pos[1]), Number(d.pos[2])];
       if (!Number.isFinite(pos[0] + pos[1] + pos[2])) continue;
       downs.push({ id: String(p.id), name: String(p.name || ''), pos, progress: clamp(Number(d.progress) || 0, 0, 1), by: d.by == null ? null : String(d.by) });
+    }
+    // 무적인 사람(나 포함): 그 몸 둘레에 효과를 그린다(위치는 frame에서 화면 위치로)
+    guards = [];
+    for (const p of Array.isArray(view.players) ? view.players : []) {
+      if (guards.length >= MAX_GUARD) break;
+      if (p && p.alive && p.connected && p.invuln) guards.push({ id: String(p.id), me: String(p.id) === me, n: guards.length + 1 });
     }
     if (lastPushAt) interval = lerp(interval, clamp(t - lastPushAt, 16, 600), 0.2);
     lastPushAt = t;
@@ -429,13 +457,18 @@ export function createHordeView(o) {
     bosses = view.bosses || []; bossAt = t;
     const vb = bosses.find((b) => b.def && b.def.veil);
     veilWant = vb ? vb.def.veil : null;
-    if (trainCfg) { trainLast = view.train || null; trainAt = t; }
+    if (trainCfg) {
+      trainLast = view.train || null; trainAt = t;
+      // 깬 스크린 도어 문짝(유리를 감춘다)과 금 간 문짝(금 무늬 단계). 번호는 맵의 breakable 번호
+      trainBroken = new Set(view.broken || []); trainCracks = new Map(view.cracked || []);
+    }
     projectiles = view.projectiles || []; projAt = t;
     hazards = view.hazards || []; hazAt = t;
     loot = view.loot || []; lootAt = t;
     if (lootFall.size) { const ids = new Set(loot.map((L) => L.id)); for (const id of lootFall.keys()) if (!ids.has(id)) lootFall.delete(id); }
     fields = view.fields || []; fieldAt = t;
     decoys = view.decoys || []; decoyAt = t;
+    carsBurning = view.burning || []; carsAt = t;
     for (const x of view.fx || []) {
       if (seenFx.has(x.id)) continue;
       seenFx.add(x.id);
@@ -470,6 +503,7 @@ export function createHordeView(o) {
       case 'splat': if (fx && fx.impact) fx.impact(p, [0, 1, 0], 'grass'); play('acid_splash', { pos: p }); break;
       case 'decoy': fxAnims.push({ kind: 'ring', pos: p, r: 2.2, at: performance.now(), dur: 600, color: 0x5ee8ff }); break;
       case 'decoyEnd': fxAnims.push({ kind: 'ring', pos: p, r: 1.8, at: performance.now(), dur: 500, color: 0x9ff4ff }); break;
+      case 'car': carBoom(p, x.r, performance.now()); break;
       default: break;
     }
   }
@@ -508,7 +542,7 @@ export function createHordeView(o) {
     play('katana_hit', { pos: chest });
   }
   // 부서지는 자판기의 몸통 색(맵 재질 이름 → 색). 모르는 재질은 쇠붙이 회색
-  const PROP_HEX = { container_red: 0xb8322a, white: 0xe9ecef, yellow: 0xe8c23a, steel: 0x8a96a3 };
+  const PROP_HEX = { container_red: 0xb8322a, white: 0xe9ecef, yellow: 0xe8c23a, steel: 0x8a96a3, paint_red: 0xb3202a, paint_white: 0xe9ebec };
   const PROP_SHARD_MS = 2600;   // 자판기 조각은 갑옷 조각보다 오래 바닥에 남았다가 사라진다
   /**
    * 자판기가 부서지는 순간: 옆판·앞판이 쓰러지듯 튀고, 진열창 유리 조각과 색색 음료 캔이 쏟아진다.
@@ -517,6 +551,7 @@ export function createHordeView(o) {
   function propBreak(ev, t) {
     const x = +ev.x, y = +ev.y, z = +ev.z, w = Math.max(0.3, +ev.w || 1), h = Math.max(0.3, +ev.h || 1.9), d = Math.max(0.3, +ev.d || 1);
     if (![x, y, z].every(Number.isFinite)) return;
+    if (ev.mat === 'glass') { glassBreak(x, y, z, +ev.w || 0.1, +ev.h || 2, +ev.d || 0.1, t); return; }
     const body = PROP_HEX[ev.mat] || 0x8a8f96;
     const add = (ox, oy, oz, vx, vy, vz, sw, sh, sd, hex) => {
       const y0 = y + oy, vY = vy + Math.random() * 1.2;
@@ -552,6 +587,55 @@ export function createHordeView(o) {
     play('ice_crack', { pos: mid });
     play('ground_slam', { pos: mid });
   }
+  /**
+   * 유리판(스크린 도어·승강로)이 깨지는 순간: 판 넓이에 비례한 유리 조각이 판 전체에서 양쪽으로 쏟아져 바닥에 흩어지고, 깨지는 소리가 난다.
+   * (x, y, z) = 판 아래 가운데, w·h·d = 판 크기(얇은 쪽이 판 두께)
+   */
+  function glassBreak(x, y, z, w, h, d, t) {
+    const alongX = w >= d, span = alongX ? w : d;
+    const n = Math.min(40, Math.max(12, Math.round(span * h * 2.2)));
+    for (let i = 0; i < n; i++) {
+      const u = (Math.random() - 0.5) * span, v = Math.random() * h, side = Math.random() < 0.5 ? -1 : 1, out = side * (0.4 + Math.random() * 1.6);
+      const ox = alongX ? u : 0, oz = alongX ? 0 : u, vx = alongX ? (Math.random() - 0.5) * 0.8 : out, vz = alongX ? out : (Math.random() - 0.5) * 0.8;
+      const y0 = y + v, vy = Math.random() * 1.2;
+      shards.push({
+        x: x + ox, y: y0, z: z + oz, vx, vy, vz,
+        tl: (vy + Math.sqrt(vy * vy - 2 * SHARD_G * Math.max(0, y0 - y))) / -SHARD_G,
+        yaw: Math.random() * Math.PI * 2, sx: (Math.random() - 0.5) * 12, sz: (Math.random() - 0.5) * 12,
+        w: 0.06 + Math.random() * 0.16, h: 0.05 + Math.random() * 0.14, d: 0.012, hex: Math.random() < 0.7 ? 0xcfeeff : 0x9fd4ee, at: t, floor: y, life: PROP_SHARD_MS
+      });
+    }
+    const mid = [x, y + Math.min(h, 2.4) * 0.5, z];
+    if (fx && fx.impact) for (const s of [-1, 1]) fx.impact(mid, alongX ? [0, 0.3, s] : [s, 0.3, 0], 'glass', { decal: false });
+    play('ice_crack', { pos: mid });
+  }
+  /**
+   * 자동차가 터지는 순간(스냅샷 fx 'car'): 큰 폭발과 두 덩이 불덩이, 주황 충격 고리, 사방으로 튀는 검게 탄 차체 조각, 큰 폭발음.
+   * p = 차 가운데(바닥 + 0.6 m), r = 피해 반경
+   */
+  function carBoom(p, r, t) {
+    if (!Array.isArray(p) || !p.every(Number.isFinite)) return;
+    const R0 = Math.max(3, +r || 7);
+    if (fx && fx.explosion) {
+      fx.explosion(p, { radius: R0 });
+      fx.explosion([p[0] + 0.9, p[1] + 0.8, p[2] - 0.5], { radius: R0 * 0.5 });
+      fx.explosion([p[0] - 0.9, p[1] + 0.6, p[2] + 0.5], { radius: R0 * 0.5 });
+    }
+    fxAnims.push({ kind: 'ring', pos: [p[0], p[1] - 0.55, p[2]], r: R0, at: t, dur: 700, color: 0xff7a2a });
+    const floor = p[1] - 0.6;
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 6, y0 = p[1] + Math.random() * 0.8, vy = 4 + Math.random() * 5;
+      shards.push({
+        x: p[0], y: y0, z: p[2], vx: Math.cos(a) * sp, vy, vz: Math.sin(a) * sp,
+        tl: (vy + Math.sqrt(vy * vy - 2 * SHARD_G * Math.max(0, y0 - floor))) / -SHARD_G,
+        yaw: Math.random() * Math.PI * 2, sx: (Math.random() - 0.5) * 10, sz: (Math.random() - 0.5) * 10,
+        w: 0.18 + Math.random() * 0.4, h: 0.04 + Math.random() * 0.08, d: 0.14 + Math.random() * 0.3,
+        hex: Math.random() < 0.75 ? 0x1d1a18 : 0x3a2c22, at: t, floor, life: PROP_SHARD_MS
+      });
+    }
+    play('bomb_explode', { pos: p });
+    play('explosion', { pos: p });
+  }
   /** 튀는 갑옷·자판기 조각을 좀비 부위 풀(arm 상자)에 그린다. 바닥에 닿으면 멈추고 끝 0.25초 동안 줄어 사라진다 */
   function drawShards(now) {
     for (let i = shards.length - 1; i >= 0; i--) {
@@ -573,6 +657,8 @@ export function createHordeView(o) {
   function event(ev) {
     if (!active || !ev) return;
     if (ev.type === 'propBreak') { propBreak(ev, performance.now()); return; }
+    if (ev.type === 'propCrack') { play('ice_crack', { pos: [+ev.x, +ev.y, +ev.z], gain: 0.35 + 0.15 * (+ev.lv || 1) }); return; }
+    if (ev.type === 'carFire') { play('flame', { pos: [+ev.x, +ev.y, +ev.z] }); return; }
     if (ev.type === 'yasuo' && Array.isArray(ev.pos)) {
       // 어느 검사의 검: 회오리(앞으로 날아가는 고리 기둥), 공중 연타 시작(큰 고리)·착지(작은 고리)
       if (ev.kind === 'tornado') {
@@ -935,48 +1021,171 @@ export function createHordeView(o) {
       default: break;   // 워커(기본 좀비)는 소품이 없다
     }
   }
+  /* ---------- 사신(최종 보스) ---------- */
+  const ID4 = new THREE.Matrix4(), SL = new THREE.Matrix4();
+  const GRIP_R = new THREE.Vector3(), GRIP_L = new THREE.Vector3();
+  const ROBE_D = new THREE.Color();
+  const BONE = 0xd8d0bc, BONE_D = 0xb3a88f, SKULL = 0xc2b8a2, SKULL_D = 0x9e9482;   // 손은 밝게, 두건 그늘 속 해골은 어둡게
+  // 낫 자세 [x, y, z, rx, ry, rz](모형 기준): 평소(오른쪽 앞에 비스듬히, 날은 머리 위로) · 예고(어깨 뒤로 치켜듦) · 회전 베기(옆으로 뻗어 날이 앞을 향함)
+  const SCYTHE_IDLE = [0.4, 1.3, -0.45, -0.12, 0.35, -0.32];
+  const SCYTHE_WIND = [0.36, 1.55, -0.05, 0.75, 0.3, -0.55];
+  const SCYTHE_SPIN = [0.9, 1.2, -0.15, -HALF_PI, 0, -HALF_PI];
+  const SCY = [0, 0, 0, 0, 0, 0];
+  // 낫 날: 자루 끝에서 왼쪽(-X)으로 뻗어 아래로 휘는 마디 [길이, 폭]
+  const BLADE = [[0.3, 0.2], [0.28, 0.17], [0.26, 0.14], [0.24, 0.11], [0.2, 0.08]];
+  // 자락 끝단 누더기 [둘레 각도(0 = 뒤), 길이]. 앞(낫 쪽)은 비운다
+  const RAGS = [[0, 0.5], [0.9, 0.42], [-0.9, 0.45], [1.8, 0.36], [-1.8, 0.38], [2.6, 0.3], [-2.6, 0.32]];
+  /** 망토 조각: frame 기준 (x, y, z)를 축으로 돌린 뒤 축 방향으로 offY 옮겨 크기 (w, h, d m)로. 색은 얼음·번쩍임을 이미 받은 Color */
+  function cloak(part, frame, x, y, z, rx, ry, rz, w, h, d, color, offY = 0) {
+    const u = GEAR_UNIT[part];
+    put(part, partM(frame, x, y, z, rx, ry, rz, offY).multiply(S.makeScale(w / u[0], h / u[1], d / u[2])), color);
+  }
+  /** 어깨 (sx, sy, sz)에서 손잡이 g로 뻗는 팔 기준 행렬(-Z가 손 쪽)을 out에 채우고 어깨~손 길이를 돌려준다 */
+  function reach(out, sx, sy, sz, g) {
+    const dx = g.x - sx, dy = g.y - sy, dz = g.z - sz;
+    const h = Math.hypot(dx, dz);
+    out.copy(partM(M, sx, sy, sz, Math.atan2(dy, h), Math.atan2(-dx, -dz), 0));
+    return Math.hypot(h, dy);
+  }
+  /** 손목으로 갈수록 넓어지는 소매와 자루를 감아쥔 뼈 손 */
+  function reaperArm(frame, len, robe) {
+    const ls = Math.max(0.2, len - 0.12);
+    cloak('arm', frame, 0, 0, -ls * 0.3, 0, 0, 0, 0.16, 0.16, ls * 0.6, robe);
+    cloak('pad', frame, 0, 0, -ls * 0.7, HALF_PI, 0, 0, 0.3, ls * 0.62, 0.3, robe);
+    gear('arm', frame, 0, 0, -len + 0.07, 0, 0, 0, 0.04, 0.04, 0.12, BONE);
+    gear('arm', frame, 0, -0.005, -len, 0, 0, 0, 0.1, 0.05, 0.09, BONE);
+    for (let k = -1; k <= 1; k++) gear('arm', frame, k * 0.032, -0.035, -len - 0.04, -0.9, 0, 0, 0.022, 0.022, 0.08, BONE_D);
+  }
   /**
-   * 사신(최종 보스): 위아래로 천천히 떠다니는 검은 두건 망토, 두건 속 해골 얼굴과 보랏빛 눈, 두 손으로 든 큰 낫(자루 + 휜 날 + 보라 날빛).
-   * 몸통·머리는 서 있는 좀비 히트박스 자리에 둔다. 낫은 평소에 비스듬히 들고, 예고면 뒤로 치켜들고, 회전 베기 중에는 옆으로 뻗어 몸과 함께 돈다
+   * 사신(최종 보스): 다리 없이 망토만 떠다닌다. 아래로 넓어진 자락이 뒤로 끌리는 꼬리 둘로 가늘어지고(빨리 날수록 더 눕는다),
+   * 끝단 누더기·등 망토 자락이 나부끼며 끝마다 보랏빛 불씨, 꼬리 끝에서 연기가 흩어지고 영혼 셋이 둘레를 돈다.
+   * 깊은 두건 속 검은 어둠에 해골 얼굴(눈구멍 안의 빛나는 눈), 넓은 소매 끝 뼈 손이 큰 낫(마디진 초승달 날 + 빛나는 날끝)의 자루를 실제로 쥔다.
+   * 몸통·머리는 서 있는 좀비 히트박스 자리. 낫은 평소 비스듬히 → 예고면 어깨 뒤로 치켜들고 → 회전 베기 중에는 옆으로 뻗어 몸과 함께 돌며, 자세는 부드럽게 바뀐다
    */
-  function drawReaper(e, now, dead, wind, f, clothC) {
+  function drawReaper(e, now, dead, wind, f, clothC, dt, speed) {
     const lit = !dead;
+    const live = dead ? 0 : 1;
+    const tt = now * 0.001;
     const bs = bosses.find((b) => b.id === e.id);
     const skill = bs && bs.skill ? SKILL_CODE[bs.skill] : null;
     const spinning = skill === 'reap' && bs.skillPhase === 2;
+    const rage = !!(f & ZF.rage);
+    const k = 1 - Math.exp(-Math.max(0, dt) * 12);
+    e.rw = (e.rw || 0) + ((wind ? 1 : 0) - (e.rw || 0)) * k;
+    e.rs = (e.rs || 0) + ((spinning ? 1 : 0) - (e.rs || 0)) * k;
+    e.rt = (e.rt || 0) + (clamp(speed / 9, 0, 1) * live - (e.rt || 0)) * k;
+    const trail = e.rt;
     if (!dead) M.multiply(T.makeTranslation(0, Math.sin(now * 0.0025 + e.walk) * 0.06, 0));
     const robe = clothC;
-    // 망토: 몸통, 아래로 넓어지는 자락, 찢어진 끝단(흔들린다)
-    put('torso', TM.copy(partM(M, 0, 1.2, 0, -0.05, 0, 0)).multiply(S.makeScale(1.2, 1.05, 1.25)), robe);
-    put('rod', partM(M, 0, 0.5, 0.02, 0, 0, 0).multiply(S.makeScale(0.66, 0.9, 0.52)), robe);
-    for (let k = 0; k < 4; k++) {
-      const sway = Math.sin(now * 0.004 + k * 1.7) * 0.15;
-      put('pad', partM(M, (k % 2 ? 0.17 : -0.17), 0.02, (k < 2 ? -0.14 : 0.16), Math.PI + sway, 0, 0).multiply(S.makeScale(1.1, 0.9, 1.1)), robe);
+    ROBE_D.copy(clothC).multiplyScalar(0.62);
+    const glow = rage ? 0xff2a4a : 0xb04cff;
+
+    // 가슴·어깨 덮개·아래로 넓어지는 자락(다리 대신)
+    put('torso', partM(M, 0, 1.22, 0, -0.04, 0, 0).multiply(S.makeScale(1.15, 1, 1.3)), robe);
+    cloak('pad', M, 0, 1.4, 0.02, 0, 0, 0, 0.98, 0.44, 0.66, ROBE_D);
+    cloak('pad', M, 0, 0.9, 0.02, 0, 0, 0, 0.95, 1.1, 0.78, robe);
+    // 자락 아래 뒤로 끌리며 가늘어지는 꼬리 둘
+    const t1 = 0.3 + trail * 0.55 + Math.sin(tt * 2.1 + e.walk) * 0.08 * live;
+    const s1 = Math.sin(tt * 1.7) * 0.12 * live;
+    cloak('pad', M, 0, 0.42, 0.04, Math.PI - t1, 0, s1, 0.86, 0.6, 0.7, robe, 0.3);
+    const t2 = t1 + 0.45 + Math.sin(tt * 2.6 + 1.3) * 0.15 * live;
+    const y2 = 0.42 - Math.cos(t1) * 0.3, z2 = 0.04 + Math.sin(t1) * 0.3;
+    cloak('pad', M, 0, y2, z2, Math.PI - t2, 0, s1 * 1.8, 0.42, 0.5, 0.36, ROBE_D, 0.25);
+    // 끝단 누더기(뒤쪽일수록 날 때 더 뒤로 끌린다)
+    for (let i = 0; i < RAGS.length; i++) {
+      const a = RAGS[i][0], len = RAGS[i][1];
+      const sa = Math.sin(a), ca = Math.cos(a);
+      const tilt = 0.22 + Math.max(0, ca) * trail * 0.6 + Math.sin(tt * 3 + i * 1.9) * 0.12 * live;
+      const px = sa * 0.42, pz = 0.02 + ca * 0.35;
+      cloak('pad', M, px, 0.42, pz, Math.PI - tilt, a, Math.sin(tt * 2.3 + i) * 0.1 * live, 0.17, len, 0.06, i % 2 ? ROBE_D : robe, len / 2);
+      if (lit && Math.sin(tt * 4 + i * 2.7) > -0.6) {
+        const out = Math.sin(tilt) * len;
+        gear('eye', M, px + sa * out, 0.42 - Math.cos(tilt) * len, pz + ca * out, 0, tt + i, 0, 0.025, 0.025, 0.025, glow);
+      }
     }
-    // 두건과 해골 얼굴
-    put('head', HM.copy(partM(M, 0, 1.68, -0.02, -0.1, 0, 0)).multiply(S.makeScale(1.25, 1.2, 1.25)), robe);
-    put('pad', partM(M, 0, 1.98, 0.08, -0.5, 0, 0).multiply(S.makeScale(1.4, 0.9, 1.4)), robe);
-    gear('arm', HM, 0, -0.04, -0.17, 0, 0, 0, 0.2, 0.24, 0.03, 0xd8d0bc);
+    // 등 망토 자락 셋(끝은 찢어진 천)
+    for (let i = -1; i <= 1; i++) {
+      const len = i ? (i < 0 ? 1.05 : 0.95) : 1.25;
+      const tilt = 0.18 + trail * 0.7 + Math.sin(tt * 2.2 + i * 1.4) * 0.1 * live;
+      const c = i ? ROBE_D : robe;
+      cloak('arm', M, i * 0.15, 1.5, 0.24, -tilt, 0, i * 0.12, 0.27, len, 0.03, c, -len / 2);
+      cloak('pad', M, i * 0.15, 1.5 - Math.cos(tilt) * len, 0.24 + Math.sin(tilt) * len, Math.PI - tilt, 0, 0, 0.27, 0.24, 0.03, c, 0.12);
+    }
+
+    // 두건: 둥근 지붕과 뒤로 솟은 끝, 앞으로 나온 차양 안쪽은 검은 어둠, 그 속에 그늘진 해골 얼굴
+    HM.copy(partM(M, 0, 1.72, 0, -0.08, 0, 0));
+    put('head', partM(HM, 0, 0, 0, 0, 0, 0).multiply(S.makeScale(1.45, 1.1, 1.4)), robe);
+    cloak('pad', HM, 0, 0.2, 0.04, 0.3, 0, 0, 0.56, 0.32, 0.56, robe);
+    cloak('pad', HM, 0, 0.12, 0.2, 1.15, 0, 0, 0.36, 0.46, 0.3, robe);
+    cloak('arm', HM, 0, 0.155, -0.29, -0.12, 0, 0, 0.48, 0.09, 0.17, robe);
+    cloak('arm', HM, -0.205, -0.03, -0.28, 0, 0.12, 0, 0.07, 0.38, 0.16, robe);
+    cloak('arm', HM, 0.205, -0.03, -0.28, 0, -0.12, 0, 0.07, 0.38, 0.16, robe);
+    gear('arm', HM, 0, -0.03, -0.228, 0, 0, 0, 0.34, 0.34, 0.01, 0x050308);
+    gear('arm', HM, 0, 0.035, -0.256, 0, 0, 0, 0.19, 0.13, 0.06, SKULL);
+    gear('arm', HM, 0, -0.04, -0.258, 0, 0, 0, 0.16, 0.05, 0.055, SKULL);
+    gear('arm', HM, 0, -0.085, -0.25, 0, 0, 0, 0.11, 0.045, 0.045, SKULL_D);
+    gear('arm', HM, 0, -0.068, -0.288, 0, 0, 0, 0.09, 0.008, 0.006, 0x1a1418);
+    gear('arm', HM, -0.045, 0.015, -0.287, 0, 0, 0, 0.06, 0.055, 0.006, 0x050308);
+    gear('arm', HM, 0.045, 0.015, -0.287, 0, 0, 0, 0.06, 0.055, 0.006, 0x050308);
+    gear('arm', HM, 0, -0.03, -0.287, 0, 0, 0.785, 0.024, 0.024, 0.006, 0x050308);
     if (lit) {
-      // 어두운 밤에도 윤곽이 보이게 두건 테두리·망토 앞섶·끝단에 보랏빛 실선
-      const glow = (f & ZF.rage) ? 0xff2a4a : 0xb04cff;
-      gear('eye', HM, 0, 0.17, -0.205, 0, 0, 0, 0.4, 0.035, 0.02, glow);
-      gear('eye', TM, 0, 0, -0.205, 0, 0, 0, 0.04, 0.66, 0.02, glow);
-      gear('eye', M, 0, 0.12, -0.27, 0, 0, 0, 0.7, 0.04, 0.02, glow);
-      C.setHex((f & ZF.rage) ? 0xff2a4a : 0xe0a8ff);
-      put('eye', partM(M, -0.06, 1.69, -0.215, 0, 0, 0).multiply(S.makeScale(1.6, 2, 1)), C);
-      put('eye', partM(M, 0.06, 1.69, -0.215, 0, 0, 0).multiply(S.makeScale(1.6, 2, 1)), C);
+      const eyeC = rage ? 0xff2a4a : 0xd27aff, p = 1 + Math.sin(now * 0.006) * 0.15;
+      gear('eye', HM, -0.045, 0.012, -0.292, 0, 0, 0, 0.022 * p, 0.018 * p, 0.006, eyeC);
+      gear('eye', HM, 0.045, 0.012, -0.292, 0, 0, 0, 0.022 * p, 0.018 * p, 0.006, eyeC);
+      // 어두운 밤에도 윤곽이 보이게 두건 테두리·망토 앞섶에 보랏빛 실선
+      gear('eye', HM, 0, 0.108, -0.372, -0.12, 0, 0, 0.44, 0.014, 0.01, glow);
+      gear('eye', HM, -0.215, -0.03, -0.362, 0, 0.12, 0, 0.012, 0.36, 0.01, glow);
+      gear('eye', HM, 0.215, -0.03, -0.362, 0, -0.12, 0, 0.012, 0.36, 0.01, glow);
+      gear('eye', M, 0, 1.2, -0.215, -0.04, 0, 0, 0.035, 0.6, 0.012, glow);
     }
-    // 두 팔(소매)과 낫. 예고면 낫을 뒤로 치켜든다
-    const raise = wind ? 0.9 : 0;
-    put('arm', LA.copy(partM(M, -0.34, 1.43, -0.05, 0.15 + raise, 0.45, 0, 0, -0.29)), robe);
-    put('arm', RA.copy(partM(M, 0.34, 1.43, -0.05, 0.15 + raise, -0.25, 0, 0, -0.29)), robe);
-    if (spinning) GM.copy(partM(M, 0.95, 1.25, -0.2, 0, 0, -HALF_PI + 0.15));
-    else GM.copy(partM(M, 0.25, 1.35 + raise * 0.2, -0.5, 0.25 - raise * 1.1, 0, -0.35));
-    gear('rod', GM, 0, 0, 0, 0, 0, 0, 0.07, 2.3, 0.07, 0x3a2e46);
-    gear('arm', GM, -0.3, 1.12, 0, 0, 0, 0.15, 0.64, 0.16, 0.06, 0xe6e9f2);
-    gear('arm', GM, -0.76, 0.97, 0, 0, 0, 0.5, 0.42, 0.13, 0.06, 0xe6e9f2);
-    if (lit) gear('eye', GM, -0.44, 1.01, 0, 0, 0, 0.3, 0.8, 0.05, 0.07, wind || spinning ? 0xf0d8ff : 0xb04cff);
+
+    // 낫 자세(평소 → 예고 → 회전 베기)와 두 손잡이 자리
+    for (let i = 0; i < 6; i++) SCY[i] = lerp(lerp(SCYTHE_IDLE[i], SCYTHE_WIND[i], e.rw), SCYTHE_SPIN[i], e.rs);
+    SCY[1] += Math.sin(now * 0.002) * 0.03 * live;
+    SL.copy(partM(ID4, SCY[0], SCY[1], SCY[2], SCY[3], SCY[4], SCY[5]));
+    GRIP_R.set(0, -0.1, 0).applyMatrix4(SL);
+    GRIP_L.set(0, -0.55, 0).applyMatrix4(SL);
+    GM.copy(M).multiply(SL);
+    reaperArm(LA, reach(LA, -0.3, 1.42, 0, GRIP_L), robe);
+    reaperArm(RA, reach(RA, 0.3, 1.42, 0, GRIP_R), robe);
+    // 낫: 쇠테를 두른 자루, 끝의 뾰족 쇠, 날을 무는 쇠 고리와 작은 해골 장식
+    gear('rod', GM, 0, 0, 0, 0, 0, 0, 0.065, 2.5, 0.065, 0x2a2030);
+    gear('rod', GM, 0, 1.0, 0, 0, 0, 0, 0.09, 0.06, 0.09, 0x57506a);
+    gear('rod', GM, 0, -0.95, 0, 0, 0, 0, 0.09, 0.06, 0.09, 0x57506a);
+    gear('pad', GM, 0, -1.33, 0, Math.PI, 0, 0, 0.09, 0.2, 0.09, 0x57506a);
+    gear('arm', GM, 0, 1.2, 0, 0, 0, 0, 0.12, 0.18, 0.12, 0x57506a);
+    gear('arm', GM, 0.1, 1.2, 0, 0, 0, 0, 0.09, 0.09, 0.09, BONE);
+    if (lit) gear('eye', GM, 0.147, 1.21, 0, 0, 0, 0, 0.01, 0.025, 0.06, glow);
+    // 날: 등줄기를 따라 휘는 마디, 아래 날끝에 빛, 끝은 뾰족하게
+    const steel = rage ? 0xc8b4bc : 0xbdb8cc;
+    const edge = wind || spinning ? 0xf0d8ff : glow;
+    let bx = -0.03, by = 1.24, a = 0.3;
+    for (let i = 0; i < BLADE.length; i++) {
+      const len = BLADE[i][0], w = BLADE[i][1];
+      const dx = -Math.cos(a), dy = Math.sin(a), nx = -Math.sin(a), ny = -Math.cos(a);
+      const cx = bx + dx * len / 2, cy = by + dy * len / 2;
+      gear('arm', GM, cx + nx * w * 0.5, cy + ny * w * 0.5, 0, 0, 0, -a, len + 0.03, w, 0.035, steel);
+      gear('arm', GM, cx, cy, 0, 0, 0, -a, len + 0.03, 0.035, 0.05, 0x3a3446);
+      if (lit) gear('eye', GM, cx + nx * w, cy + ny * w, 0, 0, 0, -a, len + 0.02, 0.022, 0.045, edge);
+      bx += dx * len; by += dy * len; a -= 0.3;
+    }
+    gear('pad', GM, bx - Math.cos(a) * 0.11 - Math.sin(a) * 0.04, by + Math.sin(a) * 0.11 - Math.cos(a) * 0.04, 0, 0, 0, HALF_PI - a, 0.08, 0.22, 0.03, steel);
+
+    if (lit) {
+      // 꼬리 끝에서 흩어지는 보랏빛 연기(뒤로 떠오르며 작아지고 어두워진다)
+      const tipY = y2 - Math.cos(t2) * 0.5, tipZ = z2 + Math.sin(t2) * 0.5;
+      for (let i = 0; i < 4; i++) {
+        const p = (tt * 0.7 + i / 4) % 1;
+        const sz = 0.1 * (1 - p) + 0.02;
+        C.setHex(glow).lerp(C2.setHex(0x120a1a), p * 0.85);
+        put('eye', partM(M, Math.sin(i * 2.3 + tt) * 0.12 * p, tipY + p * 0.25, tipZ + p * 0.35, p * 3, p * 2, 0).multiply(S.makeScale(sz / 0.07, sz / 0.045, sz / 0.03)), C);
+      }
+      // 둘레를 도는 영혼 셋
+      for (let i = 0; i < 3; i++) {
+        const o = tt * 1.3 + i * 2.094;
+        gear('eye', M, Math.cos(o) * 0.72, 1.05 + Math.sin(tt * 2 + i * 1.7) * 0.2, Math.sin(o) * 0.72, o, o, 0, 0.06, 0.06, 0.06, rage ? 0xff6a7a : 0xd6b8ff);
+      }
+    }
   }
 
   function drawZombie(e, smp, now, dt) {
@@ -1057,7 +1266,7 @@ export function createHordeView(o) {
       }
       return;
     }
-    if (boss && boss.id === 'reaper') { drawReaper(e, now, dead, wind, f, clothC); return; }
+    if (boss && boss.id === 'reaper') { drawReaper(e, now, dead, wind, f, clothC, dt, speed); return; }
     if (type && type.id === 'firebat') {
       // 화염 박쥐(전설의 화룡이 불러낸다): 히트박스 높이의 검붉은 몸통·뾰족 귀 둘, 아주 빠르게 퍼덕이는 막 날개 둘, 주황 눈과 몸을 감싼 불꽃(쓰러지면 꺼진다)
       const flap = dead ? 0 : Math.sin(now * 0.05 + e.walk) * 0.9;
@@ -1220,6 +1429,8 @@ export function createHordeView(o) {
     wispCount = 0;
     drawHazards(now);
     drawFields(now);
+    drawGuards(now);
+    drawCars(now);
     wisps.count = wispCount;
     wisps.instanceMatrix.needsUpdate = true;
     if (wisps.instanceColor) wisps.instanceColor.needsUpdate = true;
@@ -1710,21 +1921,22 @@ export function createHordeView(o) {
 
   /* ---------- 열차·스크린 도어(지하철 horde.train) ----------
    * 방장의 열차 단계(스냅샷 train: { state, ms })에 맞춰 양쪽 선로의 열차가 들어오고(arrive) 서서 문을 열고(open) 닫고(close) 떠난다(depart).
-   * 승강장 쪽 스크린 도어 미닫이 유리와 열차 문도 함께 열린다. 충돌은 맵의 보이지 않는 막이(clip)가 맡으므로 이 그림은 보이기만 한다.
-   * 열차는 3칸(스테인리스 차체·초록 띠·불 켜진 창·운전실·대차·바퀴·지붕 냉방기)이고, 같은 재질끼리 정점 색으로 한 지오메트리에 합쳐
-   * 열차 하나가 그리기 호출 서넛이다(문짝은 InstancedMesh). 선로 침목도 여기서 함께 그린다 */
+   * 승강장 쪽 스크린 도어 미닫이 유리와 열차 문도 함께 열린다. 충돌은 맵의 열차 충돌체(solids의 train, builder.js setTrain이 단계에 맞춰 켜고 끈다)가 맡는다.
+   * 스크린 도어 문짝 유리는 총·칼로 깰 수 있어(맵 breakable 'sdd…') 금 무늬 단계를 문짝마다 겹쳐 그리고, 깨지면 유리를 감춘다(철 틀은 남는다).
+   * 열차는 3칸이고 겉(스테인리스 차체·초록 띠·창·운전실·대차·바퀴·지붕 냉방기)과 객실 안(긴 의자·노약자석·칸막이·기둥·손잡이·선반·천장 조명·광고·문 위 안내 화면·
+   * 연결 통로 문)을 함께 만든다. 같은 재질끼리 정점 색으로 한 지오메트리에 합쳐 열차 하나가 그리기 호출 너덧이다(문짝은 InstancedMesh). 선로 침목도 여기서 함께 그린다 */
   let trainCfg = null, trainRoot = null, trainGeos = [], trainMats = [];
   let trains = [], screen = null, trainLast = null, trainAt = 0, trainShown = null;
-  const TRAIN_TRAVEL = 95;            // 들어오기 전·떠난 뒤 열차 가운데가 서는 자리에서 떨어진 거리(m, 굴 속)
-  const CAR_HW = 1.45;                // 차체 반폭(m)
+  let trainBroken = new Set(), trainCracks = new Map();
   const trainM4 = new THREE.Matrix4();
+  const ZERO_M4 = new THREE.Matrix4().makeScale(0, 0, 0);
   function disposeTrain() {
     if (trainRoot) scene.remove(trainRoot);
     for (const g of trainGeos) g.dispose();
     for (const m of trainMats) m.dispose();
-    trainRoot = null; trainGeos = []; trainMats = []; trains = []; screen = null; trainLast = null; trainShown = null;
+    trainRoot = null; trainGeos = []; trainMats = []; trains = []; screen = null; trainLast = null; trainShown = null; trainBroken = new Set(); trainCracks = new Map();
   }
-  /** 정점 색 지오메트리 합치기: box(x0,y0,z0,x1,y1,z1,색) · cyl(가운데, 반지름, 길이, 축 'x'|'z', 색) → build() */
+  /** 정점 색 지오메트리 합치기: box(x0,y0,z0,x1,y1,z1,색) · cyl(가운데, 반지름, 길이, 축 'x'|'y'|'z', 색) → build() */
   function vcBatch() {
     const pos = [], nor = [], col = [];
     const c = new THREE.Color();
@@ -1743,7 +1955,7 @@ export function createHordeView(o) {
       },
       cyl(x, y, z, r, len, axis, color, seg = 14) {
         const g = new THREE.CylinderGeometry(r, r, len, seg);
-        if (axis === 'z') g.rotateX(Math.PI / 2); else g.rotateZ(Math.PI / 2);
+        if (axis === 'z') g.rotateX(Math.PI / 2); else if (axis === 'x') g.rotateZ(Math.PI / 2);
         add(g, trainM4.makeTranslation(x, y, z), color);
       },
       build() {
@@ -1757,78 +1969,208 @@ export function createHordeView(o) {
       }
     };
   }
-  /** 열차 한 대(선로 tk)의 차체(빛 받는 것)·불빛(창·등)을 선로 좌표에 만든다. 문짝은 따로 */
+  /**
+   * 열차 한 대(선로 tk)를 선로 좌표에 만든다(p = 승강장 쪽 부호). body = 빛 받는 것(차체·객실), lit = 스스로 빛나는 것(조명·안내 화면·광고·등),
+   * glass = 창·칸막이 유리(반투명). 승강장 쪽 문짝은 따로(InstancedMesh). 칸 구간·차체 반폭·객실 바닥은 맵의 horde.train(collision.js hordeTrain)과 같다
+   */
   function buildTrainBody(c, tk, p) {
-    const body = vcBatch(), lit = vcBatch();
-    const z0 = tk.z, yR = c.y + 0.12, half = c.doorW / 2;
-    const front = tk.dir > 0 ? c.x1 : c.x0;          // 들어오는 쪽 끝이 앞(전조등), 반대 끝은 미등
-    const cuts = [c.x0, c.x0 + (c.x1 - c.x0) / 3, c.x0 + (2 * (c.x1 - c.x0)) / 3, c.x1];
+    const body = vcBatch(), lit = vcBatch(), glass = vcBatch();
+    const z0 = tk.z, yR = c.y + 0.12, half = c.doorW / 2, HW = c.hw, F = c.floor;
+    const IN = HW - 0.08;                                 // 객실 안 벽면 |z − z0|(바깥 스테인리스 0.03 + 안 판 0.05)
+    const TOP = 3.05, CEIL = F + 2.54, DOOR_TOP = 2.1;    // 차체 옆벽 윗끝, 객실 천장 밑면, 문간 윗면
+    const WIN0 = F + 0.98, WIN1 = F + 1.92;               // 창 아래·위
+    const AD0 = F + 1.99, AD1 = F + 2.3;                  // 창 위 광고 틀
+    const front = tk.dir > 0 ? c.x1 : c.x0;               // 들어오는 쪽 끝이 앞(전조등), 반대 끝은 미등
     const STEEL = 0xc9cfd5, STEEL_D = 0xaab2b9, GREEN = 0x23a046, DARK = 0x22272c, UNDER = 0x34383d;
-    for (let k = 0; k < 3; k++) {
-      const a = cuts[k] + (k ? 0.2 : 0), b = cuts[k + 1] - (k < 2 ? 0.2 : 0);
-      // 차체: 치마(어두운 아랫단) · 몸통 · 지붕 두 단
-      body.box(a + 0.15, -0.12, z0 - CAR_HW + 0.07, b - 0.15, 0.22, z0 + CAR_HW - 0.07, UNDER);
-      body.box(a, 0.22, z0 - CAR_HW, b, 3.05, z0 + CAR_HW, STEEL);
-      body.box(a + 0.05, 3.05, z0 - CAR_HW + 0.08, b - 0.05, 3.2, z0 + CAR_HW - 0.08, STEEL_D);
-      body.box(a + 0.1, 3.2, z0 - CAR_HW + 0.32, b - 0.1, 3.32, z0 + CAR_HW - 0.32, STEEL_D);
-      // 초록 띠 두 줄(양옆)
+    const PANEL = 0xe6e4dc, CEIL_C = 0xdcdad3, FLOOR_C = 0x6c7075, FLOOR_MID = 0x878b90, POLE = 0xd8dde1, RACK = 0xb7bdc3;
+    const SEAT = 0x2d68b0, SEAT_BACK = 0x285d9d, SEAT_PRI = 0xd24f3a, SEAT_PRI_BACK = 0xbd4532, YELLOW = 0xf2c230;
+    const ADS = [0xf2d0a4, 0xbfe3f0, 0xf4b6c2, 0xd8eab0, 0xffe7a1, 0xc9c2f0, 0xa9e0d2];
+    let adN = (tk.z < 0 ? 0 : 3);
+    /** 옆벽 한 토막(x0~x1, y0~y1): 바깥 스테인리스 겉판 + 안 판. 안 판은 yIn까지(천장 위는 겉판만) */
+    const wallPiece = (s, x0, x1, y0, y1, yIn = y1) => {
+      const zo = z0 + s * HW, zi = z0 + s * IN;
+      body.box(x0, y0, zo - s * 0.03, x1, y1, zo, STEEL);
+      if (yIn > y0) body.box(x0, y0, zi, x1, Math.min(y1, yIn), zo - s * 0.03, PANEL);
+    };
+    c.cars.forEach(({ a, b }, k) => {
+      const ds = c.doors.filter((d) => d > a && d < b);
+      const ends = [k === 0, k === c.cars.length - 1];   // 운전실 쪽 끝인가(앞·뒤)
+      // 바닥 밑 치마 · 객실 바닥(가운데 밝은 띠) · 천장 · 지붕 두 단
+      body.box(a + 0.15, -0.12, z0 - HW + 0.07, b - 0.15, F - 0.04, z0 + HW - 0.07, UNDER);
+      body.box(a, F - 0.04, z0 - IN, b, F, z0 + IN, FLOOR_C);
+      body.box(a + 0.3, F, z0 - 0.34, b - 0.3, F + 0.004, z0 + 0.34, FLOOR_MID);
+      lit.box(a, CEIL, z0 - IN, b, CEIL + 0.05, z0 + IN, CEIL_C);   // 천장 판은 조명에 밝게 비친 색으로(아래를 보는 면이 어두워지지 않게)
+      body.box(a + 0.05, TOP, z0 - HW + 0.08, b - 0.05, 3.2, z0 + HW - 0.08, STEEL_D);
+      body.box(a + 0.1, 3.2, z0 - HW + 0.32, b - 0.1, 3.32, z0 + HW - 0.32, STEEL_D);
+      // 천장: 가운데 냉방 덕트 덮개(송풍구 줄) · 양옆 조명 줄 두 개 · 칸 끝 감시 카메라
+      lit.box(a + 0.4, CEIL - 0.06, z0 - 0.3, b - 0.4, CEIL, z0 + 0.3, 0xd3d3cd);
+      for (let x = a + 1.2; x < b - 0.8; x += 1.6) lit.box(x - 0.35, CEIL - 0.063, z0 - 0.2, x + 0.35, CEIL - 0.06, z0 + 0.2, 0x8d9094);
       for (const s of [-1, 1]) {
-        const zf = z0 + s * (CAR_HW + 0.012);
-        body.box(a, 0.86, zf - 0.008, b, 1.1, zf + 0.008, GREEN);
-        body.box(a, 2.55, zf - 0.008, b, 2.61, zf + 0.008, GREEN);
+        const zl = z0 + s * 0.68;
+        lit.box(a + 0.45, CEIL - 0.03, zl - 0.15, b - 0.45, CEIL, zl + 0.15, 0xc3c6c8);
+        lit.box(a + 0.5, CEIL - 0.034, zl - 0.11, b - 0.5, CEIL - 0.03, zl + 0.11, 0xf6f9ff);
       }
-      // 지붕 냉방기 둘
+      for (const [x, o] of [[a, 1], [b, -1]]) body.box(Math.min(x + o * 0.12, x + o * 0.26), CEIL - 0.16, z0 + 0.5, Math.max(x + o * 0.12, x + o * 0.26), CEIL - 0.02, z0 + 0.7, 0x2a2e33);
+      // 바깥 지붕 냉방기 둘
       for (const u of [0.27, 0.73]) {
         const xm = a + (b - a) * u;
         body.box(xm - 1.3, 3.32, z0 - 0.85, xm + 1.3, 3.56, z0 + 0.85, 0xb9c0c6);
         for (let g = -1; g <= 1; g++) body.box(xm - 1.1, 3.56, z0 + g * 0.45 - 0.12, xm + 1.1, 3.58, z0 + g * 0.45 + 0.12, DARK);
       }
-      // 대차 둘: 틀 · 바퀴 넷 · 축상자
+      // 대차 둘: 틀 · 바퀴 넷 · 축상자, 바닥 밑 기기 상자(대차 사이)
       for (const bx of [a + 2.7, b - 2.7]) {
         body.box(bx - 1.35, yR + 0.22, z0 - 1.05, bx + 1.35, yR + 0.48, z0 + 1.05, 0x2b2f33);
+        // 대차 위 받침(선로가 깊어도 차체 밑면까지 닿는다)
+        if (yR + 0.48 < -0.12) body.box(bx - 0.7, yR + 0.48, z0 - 0.9, bx + 0.7, -0.12, z0 + 0.9, 0x2b2f33);
         for (const wx of [-0.95, 0.95]) for (const s of [-1, 1]) {
           body.cyl(bx + wx, yR + 0.3, z0 + s * 0.72, 0.3, 0.12, 'z', 0x3b3e41);
           body.box(bx + wx - 0.16, yR + 0.2, z0 + s * 0.88, bx + wx + 0.16, yR + 0.42, z0 + s * 1.0, 0x55595d);
         }
       }
-      // 바닥 밑 기기 상자(대차 사이)
-      body.box(a + 4.6, -0.3, z0 - 1.0, a + (b - a) * 0.45, -0.12, z0 + 1.0, UNDER);
-      body.box(a + (b - a) * 0.55, -0.26, z0 - 0.9, b - 4.6, -0.12, z0 + 0.9, UNDER);
-      // 창: 문간 사이 구간마다 검은 고무 틀 + 불 켜진 유리 + 창살. 양옆 모두(승강장 반대쪽 문은 닫힌 문 그림)
-      const doorsIn = c.doors.filter((d) => d > a && d < b);
-      const edges = [a + 0.7, ...doorsIn.flatMap((d) => [d - half - 0.35, d + half + 0.35]), b - 0.7];
+      // 바닥 밑 기기 상자: 차체 밑면에서 바퀴 윗줄(선로 바닥 + 0.75)까지 내려온다
+      const under = Math.min(-0.3, yR + 0.63);
+      body.box(a + 4.6, under, z0 - 1.0, a + (b - a) * 0.45, -0.12, z0 + 1.0, UNDER);
+      body.box(a + (b - a) * 0.55, under + 0.04, z0 - 0.9, b - 4.6, -0.12, z0 + 0.9, UNDER);
+
+      // 옆벽: 문간(승강장 쪽은 열린 문간, 반대쪽은 닫힌 문)을 뺀 토막마다 아랫단·창 줄·윗단. 창은 문과 문 사이(칸 끝 0.7 m, 문 옆 0.35 m는 기둥)
+      const solid = [];
+      let cur = a;
+      for (const d of ds) { solid.push([cur, d - half]); cur = d + half; }
+      solid.push([cur, b]);
+      const wins = [];
+      const we = [a + 0.7, ...ds.flatMap((d) => [d - half - 0.35, d + half + 0.35]), b - 0.7];
+      for (let i = 0; i + 1 < we.length; i += 2) if (we[i + 1] - we[i] >= 0.6) wins.push([we[i], we[i + 1]]);
       for (const s of [-1, 1]) {
-        const zf = z0 + s * CAR_HW;
-        for (let i = 0; i + 1 < edges.length; i += 2) {
-          const w0 = edges[i], w1 = edges[i + 1];
-          if (w1 - w0 < 0.6) continue;
-          body.box(w0 - 0.06, 1.24, zf - s * 0.01, w1 + 0.06, 2.36, zf + s * 0.012, DARK);
-          lit.box(w0, 1.3, zf + s * 0.012, w1, 2.3, zf + s * 0.016, 0xd6e4e8);
-          const panes = Math.max(1, Math.round((w1 - w0) / 1.6));
-          for (let q = 1; q < panes; q++) { const xm = w0 + ((w1 - w0) * q) / panes; body.box(xm - 0.05, 1.3, zf + s * 0.016, xm + 0.05, 2.3, zf + s * 0.02, DARK); }
+        const zo = z0 + s * HW, zi = z0 + s * IN, inward = -s;
+        for (const [u0, u1] of solid) {
+          wallPiece(s, u0, u1, F, WIN0);
+          wallPiece(s, u0, u1, WIN1, TOP, CEIL);
+          // 창 줄: 창이 아닌 곳은 기둥 벽
+          let x = u0;
+          for (const [w0, w1] of wins) {
+            if (w1 <= u0 || w0 >= u1) continue;
+            if (w0 > x) wallPiece(s, x, w0, WIN0, WIN1);
+            x = Math.max(x, w1);
+          }
+          if (x < u1) wallPiece(s, x, u1, WIN0, WIN1);
+          // 초록 띠(바깥 아래)
+          body.box(u0, 0.86, zo - s * 0.004, u1, 1.1, zo + s * 0.008, GREEN);
         }
-        for (const d of doorsIn) {
-          // 문 위 표시등, 승강장 반대쪽은 닫힌 문(틈·창). 승강장 쪽 문간 안은 불 켜진 객실 바닥과 벽
-          lit.box(d - 0.12, 2.2, zf + s * 0.01, d + 0.12, 2.3, zf + s * 0.03, 0xffb340);
+        body.box(a, 2.55, zo - s * 0.004, b, 2.61, zo + s * 0.008, GREEN);
+        for (const [w0, w1] of wins) {
+          // 창: 유리 · 바깥 검은 고무 틀 · 안 창턱 · 창살
+          glass.box(w0, WIN0, zo - s * 0.05, w1, WIN1, zo - s * 0.04, 0x9cc4d4);
+          body.box(w0 - 0.05, WIN0 - 0.05, zo, w1 + 0.05, WIN0, zo + s * 0.012, DARK);
+          body.box(w0 - 0.05, WIN1, zo, w1 + 0.05, WIN1 + 0.05, zo + s * 0.012, DARK);
+          body.box(w0, WIN0 - 0.02, zi + inward * 0.06, w1, WIN0, zi, 0xcfd1cf);
+          const panes = Math.max(1, Math.round((w1 - w0) / 1.6));
+          for (let q = 1; q < panes; q++) { const xm = w0 + ((w1 - w0) * q) / panes; body.box(xm - 0.04, WIN0, zi, xm + 0.04, WIN1, zo, DARK); }
+          // 창 위 광고 틀(안): 틀 + 불 켜진 광고 판
+          body.box(w0, AD0, zi + inward * 0.03, w1, AD1, zi, 0xc8c6bf);
+          const n = Math.max(1, Math.round((w1 - w0) / 1.25));
+          for (let q = 0; q < n; q++) {
+            const x0 = w0 + ((w1 - w0) * q) / n + 0.05, x1 = w0 + ((w1 - w0) * (q + 1)) / n - 0.05;
+            lit.box(x0, AD0 + 0.04, zi + inward * 0.031, x1, AD1 - 0.04, zi + inward * 0.034, ADS[adN++ % ADS.length]);
+          }
+        }
+        for (const d of ds) {
+          // 문 위: 상인방(바깥·안), 바깥 표시등, 안의 노선 안내 화면(검은 틀 · 행선 글줄 · 노선 띠)
+          wallPiece(s, d - half, d + half, DOOR_TOP, TOP, CEIL);
+          lit.box(d - 0.12, 2.2, zo + s * 0.008, d + 0.12, 2.3, zo + s * 0.03, 0xffb340);
+          body.box(d - 0.56, DOOR_TOP + 0.06, zi + inward * 0.07, d + 0.56, DOOR_TOP + 0.36, zi, 0x15181b);
+          lit.box(d - 0.5, DOOR_TOP + 0.1, zi + inward * 0.071, d + 0.5, DOOR_TOP + 0.32, zi + inward * 0.073, 0x0d2033);
+          lit.box(d - 0.44, DOOR_TOP + 0.24, zi + inward * 0.074, d + 0.12, DOOR_TOP + 0.29, zi + inward * 0.075, 0xffa133);
+          lit.box(d - 0.44, DOOR_TOP + 0.14, zi + inward * 0.074, d + 0.44, DOOR_TOP + 0.16, zi + inward * 0.075, 0x2fd06a);
+          // 문간 양옆 틀(안쪽으로 접힌 스테인리스)
+          for (const t of [-1, 1]) body.box(d + t * half - (t > 0 ? 0 : 0.05), F, zi, d + t * half + (t > 0 ? 0.05 : 0), DOOR_TOP, zo, 0xb8bfc5);
           if (s === p) {
-            lit.box(d - half, 0.05, zf - s * 0.02, d + half, 2.07, zf + s * 0.006, 0xa9b6bb);
-            body.box(d - half - 0.05, 0.02, zf - s * 0.005, d + half + 0.05, 0.05, zf + s * 0.03, 0x8d949a);
+            // 열린 문간: 알루미늄 문턱판 · 노란 발 디딤 띠
+            body.box(d - half, F - 0.02, zi, d + half, F + 0.003, zo + s * 0.03, 0x9aa1a7);
+            body.box(d - half + 0.1, F, zi + inward * 0.32, d + half - 0.1, F + 0.005, zi, YELLOW);
           } else {
-            body.box(d - half - 0.04, 0.05, zf - s * 0.005, d + half + 0.04, 2.1, zf + s * 0.01, 0xbcc3c9);
-            body.box(d - 0.015, 0.05, zf + s * 0.01, d + 0.015, 2.1, zf + s * 0.016, DARK);
-            for (const t of [-1, 1]) lit.box(d + t * half / 2 - 0.3, 1.15, zf + s * 0.01, d + t * half / 2 + 0.3, 1.95, zf + s * 0.016, 0xd6e4e8);
+            // 닫힌 문(반대쪽): 문짝 두 장(바깥·안 판) · 가운데 틈 · 어두운 창(굴 벽이 비친다)
+            body.box(d - half, F, zo - s * 0.03, d + half, DOOR_TOP, zo, 0xbcc3c9);
+            body.box(d - half, F, zi, d + half, DOOR_TOP, zo - s * 0.03, 0xc9ced3);
+            for (const side of [zo + s * 0.004, zi + inward * 0.004]) body.box(d - 0.012, F, side - 0.003, d + 0.012, DOOR_TOP, side + 0.003, DARK);
+            for (const t of [-1, 1]) for (const side of [zo + s * 0.006, zi + inward * 0.006]) body.box(d + t * half / 2 - 0.28, F + 1.05, side - 0.003, d + t * half / 2 + 0.28, F + 1.85, side + 0.003, 0x1b2228);
           }
         }
       }
+
+      // 긴 의자(문과 문 사이, 양쪽 벽): 스테인리스 받침 · 아래 난방기 · 방석 · 등받이 · 자리 홈. 칸 끝 자리는 노약자석(붉은 방석·노란 손잡이)
+      for (let i = 0; i < ds.length + 1; i++) {
+        const x0 = i ? ds[i - 1] + half + 0.35 : a + 0.12, x1 = i < ds.length ? ds[i] - half - 0.35 : b - 0.12;
+        if (x1 - x0 < 0.8) continue;
+        const pri = i === 0 || i === ds.length;
+        const cushion = pri ? SEAT_PRI : SEAT, back = pri ? SEAT_PRI_BACK : SEAT_BACK;
+        for (const s of [-1, 1]) {
+          const zi = z0 + s * IN, inward = -s, zf = zi + inward * 0.5;
+          body.box(x0, F + 0.14, zi + inward * 0.44, x1, F + 0.36, zi, 0xa7adb3);
+          body.box(x0 + 0.05, F, zi + inward * 0.3, x1 - 0.05, F + 0.14, zi, 0x474c52);
+          body.box(x0 + 0.02, F + 0.36, zf, x1 - 0.02, F + 0.45, zi + inward * 0.02, cushion);
+          body.box(x0 + 0.02, F + 0.48, zi + inward * 0.09, x1 - 0.02, F + 0.95, zi + inward * 0.01, back);
+          const seats = Math.max(1, Math.round((x1 - x0) / 0.46));
+          for (let q = 1; q < seats; q++) {
+            const xm = x0 + ((x1 - x0) * q) / seats;
+            body.box(xm - 0.008, F + 0.45, zf + s * 0.02, xm + 0.008, F + 0.453, zi + inward * 0.03, 0x1d3f6b);
+            body.box(xm - 0.008, F + 0.5, zi + inward * 0.092, xm + 0.008, F + 0.93, zi + inward * 0.095, 0x1d3f6b);
+          }
+          // 의자 끝 칸막이(문 쪽): 유리판 · 위 손잡이 봉 · 바닥에서 천장까지 기둥
+          for (const [xe, open] of [[x0, i > 0], [x1, i < ds.length]]) {
+            if (!open) continue;
+            glass.box(xe - 0.01, F + 0.2, zi + inward * 0.6, xe + 0.01, F + 1.2, zi, 0xbcd6de);
+            body.box(xe - 0.018, F + 1.2, zi + inward * 0.62, xe + 0.018, F + 1.24, zi, POLE);
+            body.cyl(xe, (F + CEIL) / 2, zi + inward * 0.62, 0.02, CEIL - F, 'y', POLE, 8);
+          }
+          // 손잡이 봉(의자 앞 위) · 손잡이(끈 + 둥근 손잡이) · 선반(봉 넷 + 받침)
+          const zb = zi + inward * 0.52;
+          body.cyl((x0 + x1) / 2, 1.9, zb, 0.015, x1 - x0, 'x', POLE, 6);
+          const h = pri ? YELLOW : 0xf1f0ea;
+          for (let x = x0 + 0.25; x < x1 - 0.15; x += 0.38) {
+            body.box(x - 0.014, 1.64, zb - 0.006, x + 0.014, 1.9, zb + 0.006, 0x3a3f45);
+            body.box(x - 0.075, 1.5, zb - 0.012, x - 0.055, 1.65, zb + 0.012, h);
+            body.box(x + 0.055, 1.5, zb - 0.012, x + 0.075, 1.65, zb + 0.012, h);
+            body.box(x - 0.075, 1.48, zb - 0.014, x + 0.075, 1.51, zb + 0.014, h);
+          }
+          for (const off of [0.06, 0.15, 0.24, 0.33]) body.box(x0, 1.99, zi + inward * off - 0.01, x1, 2.01, zi + inward * off + 0.01, RACK);
+          const brackets = Math.max(1, Math.round((x1 - x0) / 1.6));
+          for (let q = 0; q <= brackets; q++) { const x = x0 + 0.1 + ((x1 - x0 - 0.2) * q) / brackets; body.box(x - 0.015, 1.96, Math.min(zi, zi + inward * 0.36), x + 0.015, 2.03, Math.max(zi, zi + inward * 0.36), RACK); }
+        }
+      }
+
+      // 칸 양 끝 벽(안): 판 · 문 위 안내판 · 문 양옆 기둥. 운전실 쪽은 승무원실 문(어두운 창)이 닫혀 있고,
+      // 칸 사이 연결 통로 문은 옆으로 밀려 열려 있다(요청 2026-12-03): 문간(폭 0.96 m, 높이 1.98 m)을 비우고 문짝은 문간 옆 판 위에 그린다
+      for (const [x, o, cab] of [[a, 1, ends[0]], [b, -1, ends[1]]]) {
+        const xi = x + o * 0.06, xd = xi + o * 0.02;
+        const xa = Math.min(x, xi), xb = Math.max(x, xi);
+        if (cab) body.box(xa, F, z0 - IN, xb, CEIL, z0 + IN, PANEL);
+        else {
+          body.box(xa, F, z0 - IN, xb, CEIL, z0 - 0.48, PANEL);
+          body.box(xa, F, z0 + 0.48, xb, CEIL, z0 + IN, PANEL);
+          body.box(xa, F + 1.98, z0 - 0.48, xb, CEIL, z0 + 0.48, PANEL);
+        }
+        body.box(xa, CEIL, z0 - HW, xb, TOP, z0 + HW, STEEL);
+        const dz = cab ? 0 : 0.86;   // 열린 문짝은 문간 옆(+z)으로 밀려 있다
+        body.box(Math.min(xi, xd), F, z0 + dz - 0.48, Math.max(xi, xd), F + 1.98, z0 + dz + 0.48, cab ? 0x9aa2a9 : 0xb9c0c6);
+        lit.box(Math.min(xd, xd + o * 0.003), F + 1.1, z0 + dz - 0.26, Math.max(xd, xd + o * 0.003), F + 1.78, z0 + dz + 0.26, cab ? 0x2a3138 : 0x9fb8c4);
+        if (cab) body.box(Math.min(xd, xd + o * 0.03), F + 0.95, z0 + 0.32, Math.max(xd, xd + o * 0.03), F + 1.1, z0 + 0.4, POLE);
+        lit.box(Math.min(xi, xi + o * 0.02), F + 2.05, z0 - 0.42, Math.max(xi, xi + o * 0.02), F + 2.22, z0 + 0.42, cab ? 0x3a3f45 : 0x1a5ea8);
+        for (const s of [-1, 1]) body.cyl(x + o * 0.5, (F + CEIL) / 2, z0 + s * 0.75, 0.02, CEIL - F, 'y', POLE, 8);
+      }
+    });
+    // 칸 사이 연결 막(주름): 가운데로 사람이 지나가는 통로(폭 0.96 m, 높이 1.98 m)를 비운다. 바닥판은 객실 바닥과 같은 높이
+    for (let k = 0; k + 1 < c.cars.length; k++) {
+      const x = (c.cars[k].b + c.cars[k + 1].a) / 2;
+      for (const s of [-1, 1]) body.box(x - 0.22, 0.15, Math.min(z0 + s * 0.48, z0 + s * 1.12), x + 0.22, 2.9, Math.max(z0 + s * 0.48, z0 + s * 1.12), 0x2a2e33);
+      body.box(x - 0.22, F + 1.98, z0 - 0.48, x + 0.22, 2.9, z0 + 0.48, 0x2a2e33);
+      body.box(x - 0.22, 0.15, z0 - 0.48, x + 0.22, F, z0 + 0.48, 0x6b7075);
     }
-    // 칸 사이 연결 막(주름)
-    for (const x of [cuts[1], cuts[2]]) body.box(x - 0.22, 0.15, z0 - 1.12, x + 0.22, 2.9, z0 + 1.12, 0x2a2e33);
     // 운전실 두 끝: 앞판 · 앞창 · 행선 표시 · 등 · 연결기
     for (const end of [c.x0, c.x1]) {
       const o = end === c.x1 ? 1 : -1, f = end + o * 0.32;
       const xa = Math.min(end, f), xb = Math.max(end, f);
-      body.box(xa, 0.1, z0 - CAR_HW + 0.05, xb, 3.0, z0 + CAR_HW - 0.05, 0xe2e6e9);
-      body.box(xa, 0.86, z0 - CAR_HW + 0.04, xb, 1.1, z0 + CAR_HW - 0.04, GREEN);
+      body.box(xa, 0.1, z0 - HW + 0.05, xb, 3.0, z0 + HW - 0.05, 0xe2e6e9);
+      body.box(xa, 0.86, z0 - HW + 0.04, xb, 1.1, z0 + HW - 0.04, GREEN);
       body.box(f - o * 0.01, 1.45, z0 - 1.15, f + o * 0.01, 2.6, z0 + 1.15, 0x10161b);
       lit.box(f - o * 0.005, 2.68, z0 - 0.8, f + o * 0.015, 2.9, z0 + 0.8, 0xffa733);
       const head = end === front;
@@ -1838,10 +2180,13 @@ export function createHordeView(o) {
       }
       body.box(Math.min(f, f + o * 0.35), -0.05, z0 - 0.22, Math.max(f, f + o * 0.35), 0.25, z0 + 0.22, DARK);
     }
-    return { body: body.build(), lit: lit.build() };
+    return { body: body.build(), lit: lit.build(), glass: glass.build() };
   }
-  /** 맵의 열차(maps/collision.js hordeTrain)를 받는다. null이면 지운다 */
-  function setTrain(cfg) {
+  /**
+   * 맵의 열차(maps/collision.js hordeTrain)를 받는다. null이면 지운다.
+   * doors = 스크린 도어 문간마다 깰 수 있는 문짝 [{ index(맵 breakable 번호), x, z }](world.js가 맵에서 찾아 준다)
+   */
+  function setTrain(cfg, doors = []) {
     disposeTrain();
     trainCfg = cfg || null;
     if (!trainCfg) return;
@@ -1849,6 +2194,7 @@ export function createHordeView(o) {
     const bodyMat = mat(new THREE.MeshLambertMaterial({ vertexColors: true }));
     const litMat = mat(new THREE.MeshBasicMaterial({ vertexColors: true }));
     const glassMat = mat(new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.26, depthWrite: false }));
+    const winMat = mat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false }));
     const c = trainCfg, half = c.doorW / 2;
     trainRoot = new THREE.Group();
     trainRoot.name = 'horde:train';
@@ -1879,23 +2225,42 @@ export function createHordeView(o) {
     const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.1, 0.04), mat(new THREE.MeshBasicMaterial({ color: 0xffffff })), c.doors.length * c.tracks.length);
     trainGeos.push(lamps.geometry);
     for (const m of [sdFrames, sdPanes, lamps]) { m.frustumCulled = false; trainRoot.add(m); }
-    screen = { frames: sdFrames, panes: sdPanes, lamps, slots: [], lampSlots: [] };
+    // 문짝 유리 금 무늬: 단계(1~3)마다 InstancedMesh 하나. 그 단계인 문짝 자리에만 행렬을 두고 나머지는 0 크기
+    const crackTex = crackTextures(THREE);
+    const cracks = [];
+    if (crackTex) {
+      const crackGeo = new THREE.PlaneGeometry(half - 0.08, H - 0.36);
+      crackGeo.translate(0, 0.28 + (H - 0.36) / 2, 0);
+      trainGeos.push(crackGeo);
+      for (let k = 1; k <= 3; k++) {
+        trainMats.push(crackTex[k]);
+        const m = new THREE.InstancedMesh(crackGeo, mat(new THREE.MeshBasicMaterial({ map: crackTex[k], transparent: true, depthWrite: false, side: THREE.DoubleSide })), nLeaves * c.tracks.length);
+        m.frustumCulled = false;
+        m.renderOrder = 3;
+        trainRoot.add(m);
+        cracks.push(m);
+      }
+    }
+    screen = { frames: sdFrames, panes: sdPanes, lamps, cracks, slots: [], lampSlots: [] };
+    const doorOf = (x, z) => { const f = (Array.isArray(doors) ? doors : []).find((o) => Math.abs(o.x - x) < 0.5 && Math.abs(o.z - z) < 0.5); return f ? f.index : -1; };
     for (const tk of c.tracks) {
       // 승강장은 두 선로 사이에 있으므로 승강장 쪽은 선로 z의 반대 부호 쪽
       const p = tk.z < 0 ? 1 : -1;
       const g = new THREE.Group();
       const parts = buildTrainBody(c, tk, p);
-      g.add(new THREE.Mesh(parts.body, bodyMat), new THREE.Mesh(parts.lit, litMat));
+      const win = new THREE.Mesh(parts.glass, winMat);
+      win.renderOrder = 2;
+      g.add(new THREE.Mesh(parts.body, bodyMat), new THREE.Mesh(parts.lit, litMat), win);
       const leaves = new THREE.InstancedMesh(leafGeo, bodyMat, nLeaves);
       leaves.frustumCulled = false;
       g.add(leaves);
       trainRoot.add(g);
       const slots = [];
       for (const d of c.doors) for (const s of [-1, 1]) slots.push({ x: d + s * half / 2, s });
-      trains.push({ g, dir: tk.dir, z: tk.z, p, leaves, slots, leafZ: tk.z + p * (CAR_HW + 0.03) });
+      trains.push({ g, dir: tk.dir, z: tk.z, p, leaves, slots, leafZ: tk.z + p * (c.hw + 0.03) });
       const ez = -p * c.edge;
       for (const d of c.doors) {
-        for (const s of [-1, 1]) screen.slots.push({ x: d + s * half / 2, s, z: ez });
+        for (const s of [-1, 1]) screen.slots.push({ x: d + s * half / 2, s, z: ez, bk: doorOf(d, ez) });
         screen.lampSlots.push({ x: d + 0.62, z: ez + p * 0.17 });
       }
     }
@@ -1917,24 +2282,28 @@ export function createHordeView(o) {
     const doorF = st === 'open' ? k(c.openMs) : st === 'close' ? 1 - k(c.closeMs) : 0;
     const ease = doorF * doorF * (3 - 2 * doorF);
     const slide = ease * (c.doorW / 2 - 0.06);
-    const doorY = 0.05 + 1.01;
+    const doorY = c.floor + 1.01;
     for (const t of trains) {
       let off = 0;
-      if (st === 'arrive') { const u = k(c.arriveMs); off = -t.dir * TRAIN_TRAVEL * (1 - u) * (1 - u); }
-      else if (st === 'depart') { const u = k(c.departMs); off = t.dir * TRAIN_TRAVEL * u * u; }
+      if (st === 'arrive') { const u = k(c.arriveMs); off = -t.dir * c.travel * (1 - u) * (1 - u); }
+      else if (st === 'depart') { const u = k(c.departMs); off = t.dir * c.travel * u * u; }
       t.g.visible = st !== 'gone' && !(st === 'depart' && k(c.departMs) >= 1);
       t.g.position.x = off;
       // 문짝 창(+z 면)이 승강장 쪽을 보게 남쪽 선로는 반 바퀴 돌린다(문짝은 좌우 대칭)
       t.slots.forEach((L, i) => { trainM4.makeRotationY(t.p > 0 ? 0 : Math.PI).setPosition(L.x + L.s * slide, doorY, t.leafZ); t.leaves.setMatrixAt(i, trainM4); });
       t.leaves.instanceMatrix.needsUpdate = true;
     }
+    // 스크린 도어 문짝: 철 틀은 늘 그리고, 유리는 깨지면 감추고, 금 간 문짝은 그 단계 무늬만 겹친다
     screen.slots.forEach((L, i) => {
       trainM4.makeTranslation(L.x + L.s * slide, 0, L.z);
+      const broken = L.bk >= 0 && trainBroken.has(L.bk), lv = L.bk >= 0 && !broken ? trainCracks.get(L.bk) | 0 : 0;
       screen.frames.setMatrixAt(i, trainM4);
-      screen.panes.setMatrixAt(i, trainM4);
+      screen.panes.setMatrixAt(i, broken ? ZERO_M4 : trainM4);
+      screen.cracks.forEach((m, k) => m.setMatrixAt(i, lv === k + 1 ? trainM4 : ZERO_M4));
     });
     screen.frames.instanceMatrix.needsUpdate = true;
     screen.panes.instanceMatrix.needsUpdate = true;
+    for (const m of screen.cracks) m.instanceMatrix.needsUpdate = true;
     // 문 위 표시등: 열리고 닫히는 동안 주황으로 깜박이고, 열려 있으면 켜져 있다. 그 밖에는 꺼진 빨강
     const moving = (st === 'open' && doorF < 1) || st === 'close';
     const on = moving ? Math.floor(now / 250) % 2 === 0 : st === 'open';
@@ -2144,6 +2513,53 @@ export function createHordeView(o) {
     }
     for (let i = n; i < reviveLabels.length; i++) reviveLabels[i].sp.visible = false;
     reviveRings.end(); reviveDiscs.end();
+  }
+
+  /** 무적 버프 효과: 발밑에서 맥박 치는 금빛 고리와 위로 떠오르는 불티, 동료는 몸을 감싸는 반투명 금빛 막 */
+  function drawGuards(now) {
+    guardRings.begin();
+    const pulse = 0.5 + 0.5 * Math.sin(now / 150);
+    let n = 0;
+    for (const g of guards) {
+      const p = playerPos(g.id, g.me);
+      if (!p) continue;
+      const r = guardRings.take();
+      if (r) {
+        r.position.set(p[0], p[1] + 0.05, p[2]);
+        r.scale.setScalar(0.62 + 0.08 * pulse);
+        r.material.opacity = 0.45 + 0.4 * pulse;
+      }
+      drawWisps({ id: g.n * 7.3, r: 1.3, pos: p }, now, GUARD_COLOR, 1.9);
+      if (g.me || n >= guardShells.length) continue;
+      const s = guardShells[n++];
+      s.visible = true;
+      s.position.set(p[0], p[1] + 0.95, p[2]);
+      s.scale.set(0.68 + 0.03 * pulse, 1.08 + 0.04 * pulse, 0.68 + 0.03 * pulse);
+      s.material.opacity = 0.1 + 0.08 * pulse;
+    }
+    for (let i = n; i < guardShells.length; i++) guardShells[i].visible = false;
+    guardRings.end();
+  }
+
+  /** 불붙은 자동차: 지붕·보닛·트렁크 위로 불길 셋이 계속 솟는다(터지기 1.5초 전부터 더 높고 잦다). 잿더미는 builder.js setBroken이 그린다 */
+  function drawCars(now) {
+    if (!fx || !fx.flameSpray) return;
+    const since = now - carsAt;
+    for (const [i, ms] of carsBurning) {
+      const b = breakableAt(i);
+      if (!b) continue;
+      const soon = ms - since < 1500;
+      if (now - (carFlameAt.get(i) || 0) < (soon ? CAR_FLAME_MS / 2 : CAR_FLAME_MS)) continue;
+      carFlameAt.set(i, now);
+      const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2, top = b.maxY;
+      const alongX = b.maxX - b.minX >= b.maxZ - b.minZ, half = (alongX ? b.maxX - b.minX : b.maxZ - b.minZ) * 0.28;
+      for (const k of [-1, 0, 1]) {
+        const from = [cx + (alongX ? k * half : 0), top - 0.3 - (k ? 0.35 : 0), cz + (alongX ? 0 : k * half)];
+        const up = (soon ? 1.6 : 1.0) + Math.random() * 0.8;
+        fx.flameSpray(from, [from[0] + (Math.random() - 0.5) * 0.6, from[1] + up, from[2] + (Math.random() - 0.5) * 0.6]);
+      }
+    }
+    if (carFlameAt.size > 24) carFlameAt.clear();
   }
 
   /* ---------- 검기 ---------- */
@@ -2466,6 +2882,10 @@ export function createHordeView(o) {
     for (const g of decoyMeshes) g.visible = false;
     for (const w of waves) endWave(w);
     for (const L of reviveLabels) L.sp.visible = false;
+    carsBurning = []; carFlameAt.clear();
+    guards = [];
+    for (const m of guardShells) m.visible = false;
+    guardRings.begin(); guardRings.end();
     barBg.count = barFg.count = 0;
     fxAnims.length = 0;
     shards.length = 0;
@@ -2511,6 +2931,9 @@ export function createHordeView(o) {
     waveGeo.dispose();
     for (const L of reviveLabels) { scene.remove(L.sp); L.tex.dispose(); L.sp.material.dispose(); }
     reviveLabels.length = 0;
+    guardRings.dispose();
+    for (const m of guardShells) { scene.remove(m); m.material.dispose(); }
+    guardShellGeo.dispose();
   }
 
   return {

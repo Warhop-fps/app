@@ -93,6 +93,8 @@ export function solidToCollider(s, index = -1) {
     c = { kind: 'cyl', x, z, r, minX: x - r, minY: y, minZ: z - r, maxX: x + r, maxY: y + h, maxZ: z + r, mat, index };
   }
   if (c && typeof s.breakable === 'string' && s.breakable) c.breakable = s.breakable;
+  if (c && (s.train === 'car' || s.train === 'door' || s.train === 'curtain')) c.train = s.train;   // 열차 충돌체(maps/collision.js setTrainSolids가 켜고 끈다)
+  if (c && s.train === 'car') c.dynamic = true;   // 객실은 떠나는 열차와 함께 옮겨진다(setTrainSolids) → 격자에 넣지 않는다
   return c;
 }
 

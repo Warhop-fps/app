@@ -26,6 +26,8 @@ import { createPropKit, WALL_PROPS } from './dress-props.js';
 
 const TAU = Math.PI * 2;
 const HIDDEN_MATS = new Set(['invisible', 'water', 'glass', 'neon_cyan', 'neon_pink']);
+/** 그려지지 않는 충돌체: 숨은 재질이거나 열차 객실(좀비 모드 지하철, 열차가 서 있을 때만 있다) */
+const hiddenSolid = (c) => HIDDEN_MATS.has(c.mat) || !!c.train;
 const WALL_MATS = new Set(['brick', 'plaster', 'concrete', 'stone', 'white', 'steel', 'container_red', 'tank', 'metal_dark', 'rust', 'yellow', 'sand']);
 const COPING_MATS = new Set(['brick', 'plaster', 'concrete', 'stone', 'white']);
 const HARD_FLOORS = new Set(['asphalt', 'concrete', 'stone', 'tile', 'deck', 'steel', 'white', 'brick', 'plaster']);
@@ -89,7 +91,7 @@ export function createDress(cfg, col, env) {
   const theme = col.theme;
   const low = !!env.low;
   const R = rng(hashStr(String(env.id || 'map')) ^ 0x5bd1e995);
-  const visible = solidColliders.filter((c) => !HIDDEN_MATS.has(c.mat));
+  const visible = solidColliders.filter((c) => !hiddenSolid(c));
   const disposables = [];
   const marks = new Map();     // GeoBatch → [[v0, v1, collider]]
   const info = new Map();      // collider → { base, top, grounded, exposed }
@@ -103,7 +105,7 @@ export function createDress(cfg, col, env) {
     return true;
   };
   const topAt = (c, x, z) => (c.kind === 'ramp' ? rampHeight(c, x, z) : c.maxY);
-  const shown = (c) => !HIDDEN_MATS.has(c.mat) && !c.dynamic;
+  const shown = (c) => !hiddenSolid(c) && !c.dynamic;
   /** (x,z)에서 limit 이하인 가장 높은 보이는 윗면과 그 도형. 없으면 { y: -Infinity } */
   function floorUnder(x, z, limit) {
     let y = -Infinity, hit = null;
@@ -302,7 +304,7 @@ export function createDress(cfg, col, env) {
     const walkLevel = (y) => { for (const l of levels) if (Math.abs(l - y) <= 0.6) return true; return false; };
     const groundSpot = (x, z, half) => {
       const f = floorUnder(x, z, 200);
-      if (!f.hit || HIDDEN_MATS.has(f.hit.mat) || f.hit.kind !== 'box') return null;
+      if (!f.hit || hiddenSolid(f.hit) || f.hit.kind !== 'box') return null;
       const big = f.hit.tag === 'ground' || ((f.hit.maxX - f.hit.minX) * (f.hit.maxZ - f.hit.minZ) >= 18 && walkLevel(f.y));
       if (!big) return null;
       for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {

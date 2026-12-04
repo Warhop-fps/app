@@ -1551,6 +1551,7 @@ describe('좀비 물량 막기 방', () => {
     PA.alive = true; PA.hp = 100; PA.downPos = null;
     const PB = m.internals.players.get('b');
     PB.alive = false; PB.hp = 0; PB.downPos = [-22, 0, 0];
+    b.world.pos = [-22, 0, 0];   // 쓰러진 사람의 위치도 방장에게 간다(기어 다니기): 쓰러진 자리에 둔다
     a.world.pos = [-21, 0, 0];
     await env.run(300);
     inputA.state.use = true;

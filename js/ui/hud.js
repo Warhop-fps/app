@@ -415,7 +415,7 @@ export function createHud(ctx) {
     terrainCtx.lineWidth = 2;
     terrainCtx.strokeRect(mapX - w / 2, mapZ - d / 2, w, d);
     for (const s of mapData.solids || []) {
-      if (!s || s.mat === 'clip') continue;
+      if (!s || s.mat === 'clip' || s.train) continue;   // 막이와 열차(드나든다)는 그리지 않는다
       const x = mapX + s.x * mapScale, z = mapZ + s.z * mapScale;
       terrainCtx.fillStyle = s.type === 'ramp' ? '#486b83' : '#354b60';
       if (s.type === 'cyl') {
