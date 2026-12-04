@@ -1263,7 +1263,7 @@ export function createHorde(o = {}) {
       addFx('chain', pos, 3);
       for (const O of zombies.values()) {
         if (O === Z || O.state === 'dead') continue;
-        if (hyp2(O.body.pos[0] - pos[0], O.body.pos[2] - pos[2]) <= 3) hurtZombie(O, dmg * targetDamageMul(P.perks, !!O.boss), P, { chain: true, kind: 'chain' }, ev);
+        if (hyp2(O.body.pos[0] - pos[0], O.body.pos[2] - pos[2]) <= 3) hurtZombie(O, dmg * targetDamageMul(P.perks, !!O.boss, !!O.fly), P, { chain: true, kind: 'chain' }, ev);
       }
     }
   }
@@ -1370,7 +1370,7 @@ export function createHorde(o = {}) {
       const d = Math.max(0, Math.hypot(chest[0] - c[0], chest[1] - c[1], chest[2] - c[2]) - (Z.radius || 0));
       if (d >= ex.radius) continue;
       if (world && !lineOfSight(world, [c[0], c[1] + 0.5, c[2]], chest)) continue;
-      hurtZombie(Z, nadeDamage(explosionFalloff(d, ex), k, !!Z.boss, null), P, { kind: 'nade' }, ev);
+      hurtZombie(Z, nadeDamage(explosionFalloff(d, ex), k, !!Z.boss, null, !!Z.fly), P, { kind: 'nade' }, ev);
       hit.push(Z);
     }
     if (k.nadeFreeze > 0) for (const Z of hit) freezeZombie(Z, P);
@@ -1400,7 +1400,7 @@ export function createHorde(o = {}) {
       const P = players.get(f.owner) || null;
       for (const Z of zombies.values()) {
         if (Z.state === 'dead') continue;
-        if (hyp2(Z.body.pos[0] - f.x, Z.body.pos[2] - f.z) <= f.r + Z.radius && Math.abs(Z.body.pos[1] - f.y) < 1.6) hurtZombie(Z, f.dps * k * targetDamageMul(P && P.perks, !!Z.boss), P, { kind: 'fire' }, ev);
+        if (hyp2(Z.body.pos[0] - f.x, Z.body.pos[2] - f.z) <= f.r + Z.radius && Math.abs(Z.body.pos[1] - f.y) < 1.6) hurtZombie(Z, f.dps * k * targetDamageMul(P && P.perks, !!Z.boss, !!Z.fly), P, { kind: 'fire' }, ev);
       }
     }
   }
@@ -1686,7 +1686,7 @@ export function createHorde(o = {}) {
     let bash = 0;
     if (melee && c.kind !== 'waveStab' && k.shieldBash > 0 && P.shield > 0) { bash = P.shield * k.shieldBash; P.shield = 0; }
     // 피해 공식은 화면의 피해 숫자(client.js)와 같은 함수를 쓴다. 치명타만 방장이 굴리고, 터지면 'crit' 이벤트로 쏜 사람 화면에 큰 숫자를 띄운다
-    const hit = zombieHitDamage({ ...c, dist }, k, { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), nth, air: !!P.air, baseBonus: bash });
+    const hit = zombieHitDamage({ ...c, dist }, k, { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp, air: !!Z.fly }, { myHpFrac: P.hp / Math.max(1, P.maxHp), nth, air: !!P.air, baseBonus: bash });
     if (!hit) return [{ type: 'reject', reason: 'bad_weapon' }];
     let dmg = hit.dmg;
     let crit = false;
@@ -1713,9 +1713,9 @@ export function createHorde(o = {}) {
    */
   function startYasuoUlt(P, Z, ev) {
     if (P.yasuoUlt || !P.alive || Z.state === 'dead' || S.clock < P.yasuoUltReadyAt) return false;
-    const stab = (boss, hpFrac) => zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
-      { boss, hpFrac }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
-    const base = stab(true, Z.hp / Z.maxHp);
+    const stab = (boss, hpFrac, air) => zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
+      { boss, hpFrac, air }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
+    const base = stab(true, Z.hp / Z.maxHp, !!Z.fly);
     if (!base) return false;
     const aoe = stab(false, 1);
     const pos = yasuoBehind(Z);
@@ -1802,7 +1802,7 @@ export function createHorde(o = {}) {
         if (Z.boss && !P.yasuoUlt) ev.push({ type: 'yasuo', kind: 'ultCd', by: P.id, leftMs: Math.max(0, Math.round(P.yasuoUltReadyAt - S.clock)) });
         if (!Z.boss) Z.frozenUntil = Math.max(Z.frozenUntil || 0, S.clock + 1500);
         const hit = zombieHitDamage({ weaponId: 'ml_yasuo', part: 'body', dist: 1, kind: 'stab' }, P.perks,
-          { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
+          { boss: !!Z.boss, hpFrac: Z.hp / Z.maxHp, air: !!Z.fly }, { myHpFrac: P.hp / Math.max(1, P.maxHp), air: false });
         if (hit) hurtZombie(Z, hit.dmg, P, { kind: 'melee' }, ev);
       }
       if (t.left <= 0) yasuoTornadoes.splice(i, 1);
@@ -1888,7 +1888,7 @@ export function createHorde(o = {}) {
       if (!v || !isZombieId(v.id)) continue;   // 이 모드에는 아군 피해가 없다(자기 수류탄도)
       const Z = zombies.get(zombieIdOf(v.id));
       if (!Z || Z.state === 'dead') continue;
-      hurtZombie(Z, nadeDamage(v.dmg, k, !!Z.boss, c.kind), P, { kind: 'nade' }, ev);
+      hurtZombie(Z, nadeDamage(v.dmg, k, !!Z.boss, c.kind, !!Z.fly), P, { kind: 'nade' }, ev);
       hit.push(Z);
     }
     const center = pos3(c.center);
