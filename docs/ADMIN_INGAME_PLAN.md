@@ -2,7 +2,7 @@
 Date: 06NOV2026
 Author: Minkyu Jung
 Purpose: 기획서. 운영자가 운영 콘솔에서 게임 안으로 "운영자 권한"을 들고 들어가는 방법과, 넣을 운영자 기능 목록·우선순위·단계별 작업 범위.
-         현재 구조(숨은 관전 표, 공지 서명, 중계 서버, 게임 서버)를 그대로 넓히는 안이다. 승인 전 기획이며 아직 코드는 없다.
+         현재 구조(숨은 관전 표, 공지 서명, 중계 서버, 게임 서버)를 그대로 넓히는 안이다. 7절이 소유자 결정(12-04)을 반영한 1단계 확정 설계다.
 -->
 # 게임 속 운영자 모드 기획
 
@@ -118,3 +118,81 @@ Purpose: 기획서. 운영자가 운영 콘솔에서 게임 안으로 "운영자
 2. 보이는 운영자 모드를 1단계에 넣을지(기본은 숨은 운영자만)
 3. 강퇴 재입장 막기에 IP 해시를 써도 되는지(방 수명 동안만)
 4. 2단계의 계정 제재 종류와 기간(예: 채팅 금지 1·7일, 이용 정지 1·7·30일)
+
+## 7. 확정 설계 (12-04 소유자 결정 반영, 1단계)
+
+소유자 결정: **2단계 인증(OTP)은 켜지 않는다**(지금처럼 스위치 꺼짐, `/admin/op`도 aal1 허용). **보이는 운영자는 넣지 않는다**(숨은 운영자만).
+**IP 재입장 막기(6절 3번)와 계정 제재 기간(6절 4번)은 아직 만들지 않는다**(8절에 남겨 둠). 대신 **게임 속 운영자 명령 콘솔**을 넣는다.
+
+### 7.1 표와 입장
+
+- 표 범위에 `op`를 더한다: `{v:1, s:'op', h:방 허브, iat, exp, n, a}`. 서명 앞말은 관전 표와 같은 `warhop-spectate-v1:`(범위가 서명 안에 있어 바꿔 쓸 수 없다). 수명 10분, 방 하나.
+- 발급: `POST /admin/spectate` 본문에 `{ accessToken, hub, op: true }` → 관리 기록 `op.enter` → `{ ok, ticket, scope:'op', exp }`.
+- 게임 주소: `#spectate=<hub>&t=<표>&op=1`. 게임은 관전과 똑같이 숨은 관전자로 붙고, `op=1`이면 운영자 콘솔을 켠다.
+- 중계 서버: 하위 프로토콜은 관전과 같은 `['warhop.spectate.v1', 표]`. 표 범위가 `watch` 또는 `op`면 받는다. `op`면 연결 상태에 `o:1`을 남긴다(잠들었다 깨어나도 유지).
+
+### 7.2 중계 서버의 운영자 명령 (relay `hub.js`)
+
+운영자 연결(`h:1, o:1`)만 보낼 수 있는 메시지: `{topic, event:'op', payload:{ cmd, key?, text?, reason? }, ref, join_ref}`. 답은 phx_reply(`ok` + `{ n }` 또는 `error` + `{ reason }`).
+
+| cmd | 하는 일 | 대상에게 가는 것 |
+|---|---|---|
+| `kick` {key, reason} | presence 키가 key인 보이는(숨지 않은) 연결을 모두 끊는다(코드 4010 `op_kick`). n = 끊은 수 | 끊기 직전 그 연결에 프레임 `{f:'_op', t, m:[['_opkick', {reason}]]}` |
+| `mute` {key} / `unmute` {key} | 허브의 `muted` 키 목록에 넣고 뺀다. 묶인 키가 보낸 프레임에서 `chat` 메시지만 지운다(나머지는 그대로 전달) | 그 키의 연결에 `[['_opmute', {on:true|false}]]` |
+| `say` {text} | 방 전원(숨은 연결 포함)에게 운영자 안내 한 줄. 글자는 제어 문자 지우고 120자 | `[['_opsay', {text}]]` |
+| `close` {reason} | 보이는 연결 모두에 `_opclose`를 보내고 4011 `op_close`로 끊는다. 이 허브는 10분 동안 새 보이는(숨지 않은) 연결을 받지 않는다(메모리 값, 객체가 잠들면 풀린다) | `[['_opclose', {reason}]]` |
+
+- `reason`·`text`는 문자열만, 제어 문자 지우고 각각 40자·120자.
+- **위조 막기:** 일반 클라이언트가 보낸 프레임에 이름이 `_op`로 시작하는 메시지가 있으면 거절(`reserved_event`). presence 키가 `_op`로 시작하면 참가 거절(`reserved_key`). 프레임의 `f`는 보낸 사람 키와 같아야 하므로(`sender_mismatch`) 아무도 `f:'_op'`를 만들 수 없다.
+- 게임(room.js)은 `f === '_op'`인 프레임을 **중계 서버 방(`_meta.net === 'relay'`)에서만** 믿는다. Supabase 방에서는 버린다.
+
+### 7.3 게임 속 운영자 콘솔 (명령어)
+
+운영자 탭에서만 생긴다. `` ` ``(백틱) 키로 열고 닫는다. 위·아래 화살표로 지난 명령, Tab으로 명령 이름 채우기, Esc로 닫기.
+
+| 명령 | 하는 일 | 어디로 |
+|---|---|---|
+| `help [명령]` | 명령 목록·설명 | 게임 |
+| `room` | 방 이름·모드·맵·상태·인원·방장·전송 방식 | 게임(방 정보) |
+| `players` (`who`, `ls`) | 번호·닉네임·칭호·팀·킬/데스·presence 키 | 게임 |
+| `kick <대상> [사유]` | 강퇴 | 콘솔 탭 기록 → 중계 서버 |
+| `mute <대상>` / `unmute <대상>` | 방 안 채팅 금지·풀기 | 콘솔 탭 기록 → 중계 서버 |
+| `say <글>` | 방 안 운영자 안내 | 콘솔 탭 기록 → 중계 서버 |
+| `closeroom [사유]` | 방 닫기(확인을 위해 `closeroom confirm [사유]`처럼 한 번 더) | 콘솔 탭 기록 → 중계 서버 |
+| `lookup <닉네임>` | 계정 찾기(회원 번호·포인트·코인·가입일) | 콘솔 탭(fps_admin_players_search) |
+| `player <회원번호>` | 계정 자세히(전적·가진 물건 수·최근 포인트 기록) | 콘솔 탭(fps_admin_player_detail) |
+| `honor <닉네임> <훈장 id> [off]` | 특별 훈장 주기·거두기 | 콘솔 탭(fps_admin_set_honor) |
+| `rooms` | 지금 열린 방 목록 | 콘솔 탭(중계 서버 방 목록) |
+| `overview` | 회원·답할 건의·결제 숫자 | 콘솔 탭(fps_admin_overview) |
+| `inbox [n]` | 답할 건의 최근 n개 | 콘솔 탭(fps_admin_feedback_list) |
+| `audit [n]` | 관리 기록 최근 n개 | 콘솔 탭(fps_admin_audit_list) |
+| `status` | 콘솔 탭 연결·중계 서버 연결·표 남은 시간 | 게임 |
+| `clear`, `exit` | 지우기, 운영자 모드 끝내기 | 게임 |
+
+`<대상>` = `players`의 번호, 닉네임(대소문자 무시, 앞부분이 하나만 맞으면 됨), 또는 presence 키.
+
+### 7.4 콘솔 탭 다리 (계정 조회와 기록)
+
+관리자 토큰은 콘솔 탭(warhop-admin) 밖으로 나가지 않는다. 게임 탭은 자기를 연 콘솔 탭(`window.opener`)에 `postMessage`로 부탁하고, 콘솔 탭이 자기 로그인으로 RPC를 부른 뒤 결과만 돌려준다.
+
+- 콘솔 `_headers`의 `Cross-Origin-Opener-Policy`를 `same-origin-allow-popups`로 바꾼다(콘솔이 연 게임 탭과의 연결을 끊지 않게). 운영자 탭을 열 때는 `opener`를 지우지 않는다(몰래 보기 탭은 지금처럼 지운다).
+- 메시지(게임 → 콘솔): `{ wh:'op', v:1, id, cmd, args }`. 콘솔은 `event.source`가 자기가 연 운영자 탭이고 `event.origin`이 게임 주소(site.url의 origin)일 때만 받는다. 답(콘솔 → 게임): `{ wh:'op', v:1, id, ok, data?, error? }`, targetOrigin = 게임 origin.
+- 게임은 `event.origin`이 `SKALA_CONFIG.admin.url`의 origin이고 `event.source === window.opener`일 때만 답으로 받는다.
+- 콘솔 다리가 받는 cmd(허용 목록, 그 밖은 `UNKNOWN`):
+  - `audit` {action:'op.kick'|'op.mute'|'op.unmute'|'op.say'|'op.close', target, detail} → fps_admin_audit_add
+  - `lookup` {q} → fps_admin_players_search, `player` {id} → fps_admin_player_detail
+  - `honor` {name, honor, on} → fps_admin_set_honor
+  - `rooms` → listRooms, `overview` → fps_admin_overview, `inbox` {n} → fps_admin_feedback_list(접수), `audit_list` {n} → fps_admin_audit_list
+  - `ping` → { email, at } (연결 확인)
+- **기록 먼저:** 게임은 kick·mute·unmute·say·closeroom을 중계 서버에 보내기 전에 콘솔 탭에 `audit`를 부탁하고, 성공해야만 보낸다. 콘솔 탭이 닫혔거나 로그아웃됐으면 "콘솔 탭이 없어 기록할 수 없어요"로 거절한다.
+- 다리 요청은 콘솔의 자리 비움 시계를 늦춘다(운영자가 게임 탭에서 일하는 동안 콘솔이 로그아웃되지 않게).
+
+### 7.5 마이그레이션 0012
+
+`fps_admin_audit_add`가 받는 action과 기록 표의 check에 `op.enter`, `op.kick`, `op.mute`, `op.unmute`, `op.say`, `op.close`를 더하고, `fps_admin_audit_list` 묶음에 `op`를 더한다. 실행 전에는 운영자 표 발급이 `DB_UNAVAILABLE`로 거절된다(안전한 쪽).
+
+## 8. 나중에 할 것 (소유자가 아직 넣지 말라고 함)
+
+- **강퇴 재입장 막기(IP 해시):** 방(Durable Object) 안에서 `CF-Connecting-IP`의 해시를 방 수명 동안 막는 안. 지금은 강퇴된 사람이 새로 들어올 수 있다(게임은 강퇴 안내를 띄우고 로비로 보낸다).
+- **계정 제재 기간:** 채팅 금지 1·7일, 이용 정지 1·7·30일, 보상 정지. `fps_players`에 제재 칸 + RPC, 게임·DB가 집행.
+- **신고하기**, 닉네임 강제 변경, 포인트·코인 조정, 이벤트 스위치, 게임 서버 판정 매치 운영(4절 P1·P2).
