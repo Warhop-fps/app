@@ -10,7 +10,7 @@
  *   g.update(dt, dx, dz, dyaw, crouch)   // 이번 갱신에 몸이 간 거리(몸 공간)·돈 각도(Y축, three.js 방향: + = 왼쪽으로)·앉기 0..1
  *   g.pelvis → { x, y, z, yaw, pitch, roll }   골반(Body 뼈 피벗)의 몸 공간 위치와 쉬는 회전 위에 얹을 회전(YXZ 오일러)
  *   g.feet[0 = 오른발, 1 = 왼발] → { hip, knee, ankle: [x, y, z], pitch(+ = 발끝 위), yaw, contact(1 = 디딤) }
- *   g.chest → { pitch }   가슴 목표에 더할 앞뒤 기울기(- = 앞으로. 뛸 때 조금 숙이고 서 있으면 숨쉰다)
+ *   g.chest → { pitch, yaw }   가슴 목표에 더할 앞뒤 기울기(- = 앞으로. 뛸 때 조금 숙이고 서 있으면 숨쉰다)·골반과 반대로 도는 어깨 비틀림
  *   g.steady → [x, y, z]  총 든 손 목표에서 뺄 골반 흔들림 몫(총이 몸통만큼 출렁이지 않게)
  *
  * 걸음 모형
@@ -20,7 +20,10 @@
  *   - 발은 뒤꿈치 → 발바닥 → 발끝으로 구른다(뒷걸음은 거꾸로). 구르는 동안에도 땅에 닿은 점(뒤꿈치·발끝)은 움직이지 않는다.
  *   - 옆걸음: 두 발이 디딘 동안 지나는 가로 범위를 겹치지 않게 벌린다. 발은 모였다 벌어질 뿐 엇갈리지 않는다.
  *   - 대각선: 골반을 진행 방향 쪽으로 최대 약 30° 돌리고(상체는 조준을 따른다) 남은 방향으로 걷는다.
- *   - 무릎은 늘 앞(발끝 쪽, 조금 바깥)으로 굽힌다. 발이 너무 멀면 골반을 낮춰 닿게 한다(걸을 때 두 발 디딤에서 낮아지는 까닭).
+ *   - 무릎은 늘 앞(발끝 쪽, 조금 바깥)으로 굽히고 다 펴지 않는다(KNEE_MIN 약 9°).
+ *   - 골반 높이는 디딘 다리가 정한다(거꾸로 선 진자): 쉬는 자세 높이를 넘지 않고, 디딘 다리가 디딤 진행에 맞는 무릎 굽힘으로 닿는 높이보다
+ *     높지 않다. 걷기는 거의 편 다리로 뒤꿈치를 디디고 받아 내며 15°쯤 굽었다가 디딤 가운데서 다시 펴 그 위를 넘는다(두 발 디딤에서 낮다).
+ *     뛰기는 20°쯤 굽혀 디디고 디딤 가운데서 40° 넘게 굽는다. 든 다리 무릎(걷기 약 60°)은 발 높이에서 저절로 나온다.
  *   - 멈추면 남은 걸음으로 서 있는 자세 자리에 발을 옮기고 시계를 멈춘다. 서서 몸만 돌면 발은 두었다가 많이 틀어지면 옮겨 딛는다.
  */
 
@@ -48,6 +51,10 @@ const MAX_GAP = 0.5;
 const HEAD_MAX = 0.52;
 /** 서 있을 때 골반을 조준 쪽에서 오른쪽으로 트는 각(총 든 자세. 가슴의 STANCE_TWIST와 같은 쪽) */
 const IDLE_HEAD = -0.12;
+/** 디딘 다리 무릎의 가장 작은 굽힘(라디안, 약 9°): 다리를 완전히 펴 무릎이 튀거나 뒤로 꺾이지 않게 */
+const KNEE_MIN = 0.16;
+/** 골반 높이가 움직이는 최대 빠르기(m/s, 다리 0.906 m 기준) */
+const Y_RATE = 0.9;
 /** 디딘 발이 골반 방향에서 틀어질 수 있는 최대 각(넘으면 발이 그 자리에서 돈다) */
 const TWIST_MAX = 1.0;
 
@@ -122,7 +129,8 @@ export class Gait {
     this.crouchBack = opt.crouchBack ?? 0.11;
     this.feet = [footState(), footState()];
     this.pelvis = { x: rig.pelvis[0], y: rig.pelvis[1], z: rig.pelvis[2], yaw: 0, pitch: 0, roll: 0 };
-    this.chest = { pitch: 0 };
+    this.chest = { pitch: 0, yaw: 0 };
+    this.yAvg = null;
     this.steady = [0, 0, 0];
     this.tmp = [0, 0, 0];
     this.t = 0;
@@ -135,7 +143,7 @@ export class Gait {
     this.vx = 0; this.vz = 0; this.speed = 0; this.dirX = 0; this.dirZ = -1;
     this.moveW = 0; this.runK = 0; this.crouch = crouch;
     this.heading = IDLE_HEAD; this.freq = 0; this.beta = G.settleDuty; this.excursion = 0;
-    this.supX = 0; this.supZ = 0; this.fit = this.rig.pelvis[1];
+    this.supX = 0; this.supZ = 0; this.yAvg = null; this.yLast = null;
     this.feet.forEach((F, i) => {
       this.idleSpot(i, crouch, this.tmp);
       F.px = this.tmp[0]; F.pz = this.tmp[2]; F.yaw = this.tmp[1];
@@ -149,8 +157,8 @@ export class Gait {
   idleSpot(i, ck, out) {
     const r = this.rig, k = r.k;
     out[0] = r.pelvis[0] + SIDE[i] * (i ? lerp(0.125, 0.14, ck) : lerp(0.135, 0.16, ck)) * k;
-    out[2] = r.standZ + (i ? lerp(-0.07, -0.13, ck) : lerp(0.06, 0.01, ck)) * k;
-    out[1] = i ? lerp(-0.04, -0.05, ck) : lerp(-0.36, -0.3, ck);
+    out[2] = r.standZ + (i ? lerp(-0.055, -0.13, ck) : lerp(0.045, 0.01, ck)) * k;
+    out[1] = i ? lerp(-0.05, -0.05, ck) : lerp(-0.27, -0.28, ck);
     return out;
   }
 
@@ -471,56 +479,66 @@ export class Gait {
     const yawOsc = clamp((zL - zR) * lerp(0.11, 0.06, runK), -0.09, 0.09) * mv;
     P.yaw = this.heading + yawOsc;
     P.roll = clamp((swX / k) * 1.1, -0.06, 0.06);
-    const lean = 0.075 * runK * mv + 0.12 * ck;
+    const lean = (0.1 * runK + 0.02 * (1 - runK) * (1 - ck)) * mv + 0.12 * ck;
     P.pitch = -lean;
     P.x = r.pelvis[0] + wx;
     P.z = r.pelvis[2] + wz + this.crouchBack * ck;
     const side2 = (this.dirPX || 0) ** 2;
-    const drop = (lerp(0.012, lerp(0.05, 0.07, runK), mv) + 0.015 * mv * side2) * k;
     const breath = Math.sin((TAU * this.t) / 3.7);
-    // 위아래 출렁임(두 걸음에 한 번): 걸으면 디딘 다리 위를 넘을 때 높고, 뛰면 디딤 가운데서 낮고 떠 있을 때 높다. 옆걸음은 머리를 낮고 평평하게
-    const bobA = (0.03 * (1 - runK) - 0.025 * runK) * k * mv * (1 - 0.5 * ck) * (1 - 0.6 * side2);
-    const bobW = this.clock ? Math.cos(2 * TAU * (this.phase - this.beta / 2)) : 0;
-    let base = r.pelvis[1] - drop - this.crouchDrop * ck;
-    // 3) 엉덩이 위치(골반 회전)와 닿는 높이
-    const Lr = 0.988 * r.L, soft = 0.05 * k;
+    // 3) 높이: 두 다리가 정하는 높이(거꾸로 선 진자). 기준 높이는 쉬는 자세 거의 그대로이고, 디딘 다리가 디딤 진행에 맞는 무릎 굽힘으로
+    //    닿는 높이보다 높지 않게 한다. 걸으면 디딘 다리 위를 넘을 때(디딤 가운데) 무릎이 거의 펴져 높고, 두 발 디딤에서 낮다.
+    //    뛰면 디딤 가운데서 무릎이 40°쯤 굽어 낮고, 떠 있을 때 높다. 옆걸음은 조금 낮게(무릎을 굽혀 미끄러지듯)
+    const drop = (lerp(0.003, 0.025 * runK, mv) + 0.03 * mv * side2 * (1 - ck)) * k;
+    const base = r.pelvis[1] - drop - this.crouchDrop * ck * (1 - 0.12 * mv) + 0.002 * k * breath * (1 - mv);
+    const pa = r.thigh, pb = r.shin;
+    const legAt = (kappa) => Math.sqrt(pa * pa + pb * pb + 2 * pa * pb * Math.cos(kappa));   // 무릎을 kappa만큼 굽힌 엉덩이–발목 거리
+    const soft = lerp(0.008, 0.04, mv) * k;
+    // 디딘 다리의 무릎 굽힘(디딤 진행 σ): 걷기는 거의 편 다리로 뒤꿈치를 디디고, 받아 내며 15°쯤 굽었다가 디딤 가운데에서 다시 편다.
+    // 뛰기는 20°쯤 굽혀 디디고 디딤 가운데서 40° 넘게 굽었다가 펴며 민다. 든 발이 디딜 자리·방금 뗀 자리도 같은 값(σ = 0·1)을 써서 이어진다
+    const kneeAt = (sg, w) => {
+      const walkK = KNEE_MIN + 0.13 * sstep(0, 0.14, sg) * (1 - sstep(0.16, 0.45, sg));
+      const runKn = 0.36 + 0.4 * Math.sin(Math.PI * clamp(sg, 0, 1));
+      return lerp(KNEE_MIN, lerp(walkK, runKn, runK), w);
+    };
     for (let i = 0; i < 2; i++) this.rotYXZ(r.hipOff[i], P.yaw, P.pitch, P.roll, this.feet[i].hip);
-    //  a) 걸음 폭에 맞춘 높이: 든 발이 디딜 자리에 디디는 순간(출렁임 몫을 빼고) 닿는 높이로 천천히 맞춘다. 그래야 아래 b)가 거의 걸리지 않아 매끄럽다
-    let fit = base;
-    for (let i = 0; i < 2; i++) {
-      const F = this.feet[i];
-      if (!F.swing || !(F.lead > 0)) continue;
-      const t = this.ankleAt(F.tx, F.tz, F.tYaw, F.tPitch, this.tmp);
-      const lead = ((1 - F.s) * (1 - F.s0) * (1 - this.beta)) / this.freq;   // 디딜 때 몸 자리에서 본 도착점
-      fit = Math.min(fit, this.hipRoom(F.hip, t[0] - this.vx * lead, t[1], t[2] - this.vz * lead, Lr) - bobA * Math.cos(TAU * this.beta) - 0.01 * k);
-    }
-    this.fit = dt > 0 ? this.fit + (fit - this.fit) * follow(dt, 0.15) : fit;
-    base = Math.min(base, this.fit);
-    let y = base + bobA * bobW + 0.002 * k * breath * (1 - mv);
-    //  b) 그래도 닿지 않으면: 디딘 발, 그리고 든 발이 디딜 자리에 닿을 만큼만 높이 둔다(든 발은 내려올수록 디딜 자리를 더 따진다)
+    // 다리마다 닿는 높이를 부드럽게 겹치고(두 발 디딤의 꺾임을 둥글게), 기준 높이와는 좁게 겹친다(서 있을 때 괜히 낮아지지 않게)
+    let y = Infinity;
     for (let i = 0; i < 2; i++) {
       const F = this.feet[i], hip = F.hip, a = F.ankle;
-      if (!F.swing) { y = smin(y, this.hipRoom(hip, a[0], a[1], a[2], Lr), soft); continue; }
+      if (!F.swing) {
+        y = smin(y, this.hipRoom(hip, a[0], a[1], a[2], legAt(kneeAt(F.sigma, mv * F.rock))), soft);
+        continue;
+      }
+      // 든 발: 디딜 자리에 디디는 순간 닿을 높이(내려올수록 더 따진다), 방금 뗀 자리(뗀 직후)
       const t = this.ankleAt(F.tx, F.tz, F.tYaw, F.tPitch, this.tmp);
       const lead = F.lead > 0 ? ((1 - F.s) * (1 - F.s0) * (1 - this.beta)) / this.freq : 0;
-      y = smin(y, this.hipRoom(hip, t[0] - this.vx * lead, t[1], t[2] - this.vz * lead, Lr) + (1 - sstep(0.1, 0.9, F.s)) * 0.3 * k, soft);
-      y = smin(y, this.hipRoom(hip, a[0], a[1], a[2], Lr) + sstep(0, 0.3, F.s) * 0.3 * k, soft);
+      y = smin(y, this.hipRoom(hip, t[0] - this.vx * lead, t[1], t[2] - this.vz * lead, legAt(kneeAt(0, mv))) + (1 - sstep(0.1, 0.9, F.s)) * 0.3 * k, soft);
+      y = smin(y, this.hipRoom(hip, a[0], a[1], a[2], legAt(kneeAt(1, mv))) + sstep(0, 0.3, F.s) * 0.3 * k, soft);
     }
+    y = smin(base, y, 0.012 * k);
+    // 빠르기 제한(남의 대원은 위치가 흔들려 높이가 한 프레임에 튈 수 있다). 그래도 디딘 다리가 닿지 않을 만큼은 올라가지 않는다
+    if (dt > 0 && this.yLast !== null) y = clamp(y, this.yLast - Y_RATE * k * dt, this.yLast + Y_RATE * k * dt);
+    for (let i = 0; i < 2; i++) {
+      const F = this.feet[i], a = F.ankle;
+      if (!F.swing) y = Math.min(y, this.hipRoom(F.hip, a[0], a[1], a[2], legAt(KNEE_MIN)));
+    }
+    this.yLast = y;
     P.y = y;
     // 4) 무릎(두 마디 IK, 무릎은 발끝 쪽 앞으로 조금 바깥)
-    const pa = r.thigh, pb = r.shin;
     for (let i = 0; i < 2; i++) {
       const F = this.feet[i], hip = F.hip, a = F.ankle;
       hip[0] += P.x; hip[1] += P.y; hip[2] += P.z;
       const poleYaw = 0.55 * F.yaw + 0.45 * P.yaw;
       const out = SIDE[i] * (0.1 + 0.22 * ck);
       const qx = out * Math.cos(poleYaw) - Math.sin(poleYaw), qz = -out * Math.sin(poleYaw) - Math.cos(poleYaw);
-      F.reach = twoBone(hip, a, pa, pb, qx, 0, qz, F.knee);
+      F.reach = twoBone(hip, a, pa, pb, qx, 0, qz, F.knee, legAt(0.9 * KNEE_MIN));
     }
-    // 5) 가슴: 뛰면 조금 숙이고, 서 있으면 숨쉰다
-    this.chest.pitch = -0.04 * runK * mv + 0.012 * breath * (1 - 0.7 * mv);
-    // 6) 총이 골반만큼 출렁이지 않게: 높이·옆 흔들림의 반을 손 목표에서 뺀다
-    this.steady[0] = 0.5 * wx; this.steady[1] = 0.5 * (y - base); this.steady[2] = 0.5 * wz;
+    // 5) 가슴: 뛰면 조금 숙이고, 서 있으면 숨쉰다. 어깨는 골반 비틀림과 반대로 조금 돈다(총 든 손은 조준 틀을 따르니 총은 돌지 않는다)
+    this.chest.pitch = -0.05 * runK * mv + 0.012 * breath * (1 - 0.7 * mv);
+    this.chest.yaw = -0.6 * yawOsc;
+    // 6) 총이 골반만큼 출렁이지 않게: 높이(평균에서 벗어난 몫)·옆 흔들림의 반 넘게 손 목표에서 뺀다
+    this.yAvg = dt > 0 && this.yAvg !== null ? this.yAvg + (y - this.yAvg) * follow(dt, 0.35) : y;
+    this.steady[0] = 0.5 * wx; this.steady[1] = 0.6 * (y - this.yAvg); this.steady[2] = 0.5 * wz;
   }
 
   /** 엉덩이(골반 기준 위치 hip, 골반 x·z는 지금 값)에서 발목 (ax, ay, az)에 길이 Lr로 닿는 골반의 가장 높은 y */
@@ -541,14 +559,15 @@ export class Gait {
 
 /**
  * 두 마디 IK(engine/limb-ik.js solveTwoBone과 같은 식, 배열을 새로 만들지 않는다). hip에서 ankle까지 a·b 길이로, 무릎을 (qx, qy, qz) 쪽에.
+ * maxD = 엉덩이–발목 최대 거리(다리를 다 펴 무릎이 튀지 않게 조금 짧게 줄 수 있다).
  * knee에 무릎, ankle은 닿지 않으면 닿는 곳으로 고친다. 돌려주는 값 = 고친 거리(0이면 닿았다)
  */
-export function twoBone(hip, ankle, a, b, qx, qy, qz, knee) {
+export function twoBone(hip, ankle, a, b, qx, qy, qz, knee, maxD = a + b - 1e-4) {
   let tx = ankle[0] - hip[0], ty = ankle[1] - hip[1], tz = ankle[2] - hip[2];
   const dist = Math.hypot(tx, ty, tz);
   let nx = 0, ny = -1, nz = 0;
   if (dist > 1e-9) { nx = tx / dist; ny = ty / dist; nz = tz / dist; }
-  const d = clamp(dist, Math.abs(a - b) + 1e-4, a + b - 1e-4);
+  const d = clamp(dist, Math.abs(a - b) + 1e-4, Math.min(maxD, a + b - 1e-4));
   const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
   // pole에서 n 성분을 뺀 단위 벡터
   const pd = qx * nx + qy * ny + qz * nz;

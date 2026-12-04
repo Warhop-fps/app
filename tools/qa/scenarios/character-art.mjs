@@ -8,7 +8,7 @@
  *          --filter shop이면 상점 캐릭터 탭의 등급 표시·특전 설명·코인 전용 카드만 본다.
  *          --filter voxel 또는 voxel:<대원 id>면 좀비 모드의 블록 대원(engine/operator-voxel.js) 사진만 찍는다: 줄 세운 앞·뒤, 대원마다 앞·뒤·옆,
  *          걷기·앉기·쓰러짐·이모트 자세, 블록을 끄면 보통 몸으로 돌아오는지.
- *          --filter gait 또는 gait:<모드>(예: gait:run)면 절차 걸음(engine/gait.js)만: 모드마다 한 걸음 주기를 8컷으로 옆·앞에서 찍고
+ *          --filter gait 또는 gait:<모드>(예: gait:run)면 절차 걸음(engine/gait.js)만: 모드마다 한 걸음 주기를 8컷으로 옆·앞·다리 가까이(legs)에서 찍고
  *          (몸이 바닥 격자 위를 실제로 가며 카메라가 따라간다), 디딘 발이 미끄러진 거리와 옆걸음에서 두 발이 엇갈리지 않는지 잰다.
  *          전투 분석 절은 연습장에서 그 특전이 있는 캐릭터와 없는 캐릭터로 봇을 한 번씩 쏴 HUD 표시가 뜨는지·안 뜨는지 본다.
  */
@@ -130,8 +130,9 @@ async function gaitSection(t, page, only) {
     }
     const cyc = await page.eval(`(() => { const g = ${D}.bodyOf(${who}).gait; return g.clock && g.freq > 0 ? 1 / g.freq : 0; })()`);
     const len = m === 'idle' ? 6 : cyc > 0 ? cyc : 1.2;
-    for (const [view, angle] of [['side', Math.PI / 2], ['front', 0.4]]) {
-      await look(page, angle, 3.4, 1.0, [0, 0.78, 0], 40);
+    // legs = 다리 가까이(허벅지 권총집·무릎 보호대 같은 다리 장비가 다리에 붙어 따라가는지)
+    for (const [view, angle, dist, y, ty] of [['side', Math.PI / 2, 3.4, 1.0, 0.78], ['front', 0.4, 3.4, 1.0, 0.78], ['legs', Math.PI / 2 + 0.5, 1.9, 0.6, 0.5]]) {
+      await look(page, angle, dist, y, [0, ty, 0], 40);
       await page.eval(`${D}.strip(8, ${len.toFixed(3)}, 0)`);
       await sleep(80);
       await t.shot(`gait-${m}-${view}`);

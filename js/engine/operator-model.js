@@ -394,6 +394,83 @@ function bodyFitOf(tpl, look) {
   return fit;
 }
 
+/* ---------------- 다리 장비의 뼈 무게(몸 겉면에서 옮겨 받기) ---------------- */
+
+/** 몸 겉면의 뼈 무게를 받는 장비 뼈와, 그 장비가 받을 수 있는 뼈(다리 사슬. 팔·가슴 무게는 버린다) */
+const SKIN_GEAR = new Map([
+  ['Hips', ['Body', 'Hips', 'Abdomen', 'UpperLegR', 'UpperLegL']],
+  ['UpperLegR', ['Body', 'Hips', 'UpperLegR', 'LowerLegR']], ['UpperLegL', ['Body', 'Hips', 'UpperLegL', 'LowerLegL']],
+  ['LowerLegR', ['UpperLegR', 'LowerLegR', 'FootR']], ['LowerLegL', ['UpperLegL', 'LowerLegL', 'FootL']]
+]);
+const SKIN_CELL = 0.04, SKIN_R = 0.07;
+
+/** 몸 부품 정점(위치·뼈·무게)을 4 cm 칸으로 나눈 표 */
+function bodySkinOf(parts) {
+  const cells = new Map(), list = [];
+  for (const c of parts) {
+    for (let i = 0; i < c.count; i++) {
+      const x = c.pos[i * 3], y = c.pos[i * 3 + 1], z = c.pos[i * 3 + 2];
+      const key = `${Math.floor(x / SKIN_CELL)},${Math.floor(y / SKIN_CELL)},${Math.floor(z / SKIN_CELL)}`;
+      let a = cells.get(key);
+      if (!a) cells.set(key, (a = []));
+      a.push(list.length);
+      list.push({ x, y, z, si: c.si.slice(i * 4, i * 4 + 4), sw: c.sw.slice(i * 4, i * 4 + 4) });
+    }
+  }
+  return { cells, list };
+}
+
+/**
+ * 장비 정점마다 가까운 몸 정점(7 cm 안, 받을 수 있는 뼈에 주로 붙은 것, 가까울수록 크게)의 뼈 무게를 섞어 받는다. 받을 수 있는 뼈(SKIN_GEAR)만 남기고 큰 넷을 1로 맞춘다.
+ * 가까운 몸 정점이 없으면 붙인 뼈 하나 그대로 둔다. 그래서 장비가 바로 밑 살과 같이 굽고 늘어나 어떤 자세에서도 살에 붙어 있다
+ */
+function skinLikeBody(tpl, body, bone, pos, si, sw) {
+  const allow = new Set(SKIN_GEAR.get(bone).map((b) => tpl.boneIndex.get(b)).filter((b) => b !== undefined));
+  const acc = new Map(), r = Math.ceil(SKIN_R / SKIN_CELL);
+  for (let i = 0; i < pos.length / 3; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    const cx = Math.floor(x / SKIN_CELL), cy = Math.floor(y / SKIN_CELL), cz = Math.floor(z / SKIN_CELL);
+    // 가장 가까운 몸 정점까지 거리 → 그보다 2 cm 먼 것까지만 섞는다(살 한 겹만)
+    let near = Infinity;
+    const found = [];
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
+      const cell = body.cells.get(`${cx + a},${cy + b},${cz + c}`);
+      if (!cell) continue;
+      for (const j of cell) {
+        const v = body.list[j], d = Math.hypot(v.x - x, v.y - y, v.z - z);
+        if (d > SKIN_R) continue;
+        // 받을 수 있는 뼈에 반 넘게 붙은 몸 정점만(손·맞은편 다리는 가까워도 건너뛴다)
+        let own = 0;
+        for (let k = 0; k < 4; k++) if (allow.has(v.si[k])) own += v.sw[k];
+        if (own < 0.5) continue;
+        found.push(j, d);
+        if (d < near) near = d;
+      }
+    }
+    if (!found.length) continue;
+    acc.clear();
+    let total = 0;
+    for (let f = 0; f < found.length; f += 2) {
+      const d = found[f + 1];
+      if (d > near + 0.02) continue;
+      const v = body.list[found[f]], wd = 1 / (d - near + 0.005) ** 2;
+      for (let k = 0; k < 4; k++) {
+        const b = v.si[k], w = v.sw[k] * wd;
+        if (!(w > 0) || !allow.has(b)) continue;
+        acc.set(b, (acc.get(b) || 0) + w);
+        total += w;
+      }
+    }
+    if (!(total > 0)) continue;
+    const top = [...acc].sort((p, q) => q[1] - p[1]).slice(0, 4);
+    const sum = top.reduce((t, [, w]) => t + w, 0);
+    for (let k = 0; k < 4; k++) {
+      si[i * 4 + k] = top[k] ? top[k][0] : 0;
+      sw[i * 4 + k] = top[k] ? top[k][1] / sum : 0;
+    }
+  }
+}
+
 /** 대원 모양(팀과 상관없는 부분): 위치·법선·뼈 + 정점마다 기본 색·표면 종류와 팀 색 칸(0 = 기본, 1 = 강조, 2 = 전투복, 3 = 표시등) */
 function shapeOf(tpl, id) {
   const look = lookOf(id);
@@ -427,6 +504,8 @@ function shapeOf(tpl, id) {
   const colors = { accent: ACCENT_KEY, uniform: UNIFORM_KEY, strobe: STROBE_KEY, gear: new THREE.Color(colorOf(look, 'owner', 'gear')).getHex() };
   // 맨머리 살·머리 밑동(두피) 부품(머리카락·수염·헤드셋이 이 겉면을 재서 붙는다)
   const head = partsOf(look).filter(([, , slot]) => slot === 'skin' || slot === 'hair').map(([base, mat]) => tpl.parts.get(base + '/' + mat));
+  const nBody = chunks.length;
+  let bodySkin = null;
   const gear = [...gearOf(look.kit, colors, look, head, bodyFitOf(tpl, look)), ...hairOf(look, colors, head)];
   const gearC = solid(colors.gear), gearDarkC = solid(solid(colors.gear).lerp(solid(0x000000), 0.35).getHex());   // gearOf의 gearDark와 같은 값(8비트로 반올림)
   for (const [bone, geo] of gear) {
@@ -436,8 +515,10 @@ function shapeOf(tpl, id) {
     const si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), team = new Uint8Array(n);
     const col = geo.attributes.color.array;
     const fx = geo.attributes.fx ? new Float32Array(geo.attributes.fx.array) : new Float32Array(n);
+    for (let i = 0; i < n; i++) { si[i * 4] = bi; sw[i * 4] = 1; }
+    // 다리·허리 장비는 바로 밑 몸 겉면의 뼈 무게를 받는다(한 뼈에 통째로 붙이면 무릎·엉덩이가 굽을 때 살과 따로 놀아 떠 보인다)
+    if (SKIN_GEAR.has(bone)) skinLikeBody(tpl, bodySkin || (bodySkin = bodySkinOf(chunks.slice(0, nBody))), bone, geo.attributes.position.array, si, sw);
     for (let i = 0; i < n; i++) {
-      si[i * 4] = bi; sw[i * 4] = 1;
       const near = (c) => Math.abs(col[i * 3] - c.r) + Math.abs(col[i * 3 + 1] - c.g) + Math.abs(col[i * 3 + 2] - c.b) < 1e-3;
       team[i] = near(accentC) ? 1 : near(uniformC) ? 2 : near(strobeC) ? 3 : 0;
       if (team[i] === 3) fx[i] = FX.GLOW;
@@ -448,6 +529,7 @@ function shapeOf(tpl, id) {
     chunks.push({ pos: geo.attributes.position.array, nor: geo.attributes.normal.array, si, sw, index: Array.from(geo.index.array), count: n, color: col, fx, team });
   }
   let vc = 0, ic = 0;
+  const gearFrom = chunks.slice(0, nBody).reduce((n, c) => n + c.count, 0);
   for (const c of chunks) { vc += c.count; ic += c.index.length; }
   const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3), si = new Uint8Array(vc * 4), sw = new Float32Array(vc * 4);
   const color = new Float32Array(vc * 3), fx = new Float32Array(vc), team = new Uint8Array(vc), index = vc < 65536 ? new Uint16Array(ic) : new Uint32Array(ic);
@@ -460,7 +542,8 @@ function shapeOf(tpl, id) {
   const shape = {
     position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3),
     skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(sw, 4), fx: new THREE.BufferAttribute(fx, 1),
-    index: new THREE.BufferAttribute(index, 1), color, team, tm: new THREE.BufferAttribute(Float32Array.from(team), 1), triangles: ic / 3
+    index: new THREE.BufferAttribute(index, 1), color, team, tm: new THREE.BufferAttribute(Float32Array.from(team), 1), triangles: ic / 3,
+    gearFrom
   };
   tpl.shapes.set(key, shape);
   return shape;
@@ -492,6 +575,7 @@ function geometryOf(tpl, id, team) {
   g.setIndex(shape.index);
   g.boundingSphere = tpl.cullSphere.clone();
   g.userData.triangles = shape.triangles;
+  g.userData.gearFrom = shape.gearFrom;   // 이 번호부터는 직접 만든 장비·머리 모양 정점(앞은 몸 메시)
   tpl.geos.set(k, g);
   return g;
 }
@@ -934,9 +1018,9 @@ export class OperatorBody {
     const kick = this.recoilT >= 0 ? Math.sin(Math.PI * Math.min(1, this.recoilT * 1.6)) * (1 - this.recoilT) : 0;
     const lean = -SQUAT_LEAN * ck;
 
-    // 몸통: 엉덩이(걸음이 돌린 골반) 회전에서 가슴 목표 회전으로 나눠 굽힌다. 가슴은 걸음의 숙임·숨쉬기를 더한다
+    // 몸통: 엉덩이(걸음이 돌린 골반) 회전에서 가슴 목표 회전으로 나눠 굽힌다. 가슴은 걸음의 숙임·숨쉬기·어깨 맞비틀림을 더한다
     const Rh = this.avQ(B.Hips, q0).multiply(q1.copy(tpl.rest.get('Hips').q).invert());
-    const Rc = qe(aim * 0.35 + lean + this.gait.chest.pitch, STANCE_TWIST + swTwist, 0, q1);
+    const Rc = qe(aim * 0.35 + lean + this.gait.chest.pitch, STANCE_TWIST + swTwist + this.gait.chest.yaw, 0, q1);
     this.setAv(B.Abdomen, this.restRot('Abdomen', q2.copy(Rh).slerp(Rc, 0.35), null, q3), w);
     this.setAv(B.Torso, this.restRot('Torso', q2.copy(Rh).slerp(Rc, 0.7), null, q3), w);
     this.setAv(B.Chest, this.restRot('Chest', Rc, null, q3), w);
