@@ -1,0 +1,67 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #f0f6f3;
+  background: #080c10;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --mint: #a2ffd7;
+  --steel: #859691;
+  --line: #283432;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh;
+  background: radial-gradient(ellipse at 50% 33%, #142525 0, transparent 60%), #080c10;
+}
+button, select { font: inherit; }
+button:not(:disabled), select { cursor: pointer; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+button:disabled { cursor: default; }
+.masthead { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 clamp(16px, 5vw, 70px); border-bottom: 1px solid var(--line); background: #0a1012; }
+.brand, .lab, .eyebrow, .stage-line, .face-line { font: 700 11px/1.2 var(--mono); letter-spacing: .15em; }
+.brand, .lab { display: flex; align-items: center; gap: 11px; }
+.brand-mark { display: grid; place-items: center; width: 26px; height: 26px; color: #0b1510; background: var(--mint); font: 950 17px/1 system-ui; clip-path: polygon(0 0, 100% 0, 100% 70%, 70% 100%, 0 100%); }
+.brand-divider { height: 14px; border-left: 1px solid #4c5c58; }
+.lab { color: #aac7ba; letter-spacing: .08em; }
+.lab i { width: 6px; height: 6px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 9px #a2ffd799; }
+main { width: min(100% - 36px, 1050px); margin: auto; padding: 35px 0 26px; }
+.intro { text-align: center; }
+.eyebrow { color: var(--mint); margin: 0; }
+.eyebrow span { color: #5a7e70; margin: 0 .45em; }
+h1 { margin: 8px 0; font-size: clamp(35px, 5.2vw, 70px); line-height: 1.05; letter-spacing: -.075em; font-weight: 900; }
+.intro > p:last-child { margin: 14px 0 0; color: #a5b7b2; font-size: 14px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 22px 0 17px; }
+.preset { display: flex; align-items: center; gap: 8px; color: #b8c9c1; font-size: 12px; }
+select, .control { height: 36px; padding: 0 10px; border: 1px solid #3b4d47; border-radius: 4px; background: #111a1a; color: #e0ece6; font-size: 12px; font-weight: 700; }
+.control span { color: var(--mint); margin: 0 2px; }
+.control:hover:not(:disabled) { border-color: var(--mint); }
+.control:disabled { opacity: .45; }
+.stage {
+  position: relative; isolation: isolate; overflow: clip; border: 1px solid #2b403a;
+  background: radial-gradient(ellipse at 50% 102%, #24433d 0, transparent 59%), repeating-linear-gradient(0deg, transparent 0 31px, #94f4cd09 31px 32px), repeating-linear-gradient(90deg, transparent 0 31px, #94f4cd09 31px 32px), #0b1417;
+}
+.stage::before { content: ''; position: absolute; inset: 5px; border: 1px solid #9cf2ca15; pointer-events: none; }
+.stage-line { display: flex; justify-content: space-between; gap: 6px; padding: 13px 16px; color: #9ab4a9; }
+.stage-line span:nth-child(2) { color: var(--mint); }
+.deck { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 2.6vw, 29px); max-width: 870px; margin: auto; padding: 44px 18px 31px; }
+.deck.aug-deal { isolation: isolate; }
+.deck:has(.confirmed) .aug-slot:not(.confirmed) { opacity: .49; }
+.action-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+#status { margin: 0; color: #9eb8af; font-size: 13px; }
+#confirm { flex: none; min-height: 40px; padding: 0 13px; border: 1px solid var(--mint); border-radius: 4px; background: var(--mint); color: #0a2118; font-weight: 850; font-size: 13px; }
+#confirm span { margin-left: 9px; }
+#confirm:disabled { color: #8aa69a; border-color: #334d45; background: #13201e; }
+#confirm:hover:not(:disabled) { background: #c6ffe5; }
+@media (max-width: 550px) {
+  main { width: calc(100% - 20px); padding-top: 28px; }
+  .deck { padding: 41px 7px 18px; }
+  .aug-deal .card { height: 270px; }
+  .aug-deal .face { --edge: 8px; }
+  .aug-deal .face-line { font-size: 7px; letter-spacing: 0; }
+  .aug-deal .face-line.bottom { font-size: 6px; }
+  .aug-deal .art { width: min(91%, 122px); margin-top: 0; }
+  .aug-deal .details { padding: 0 6px; }
+  .aug-deal .name { font-size: 16px; }
+  .aug-deal .description { min-height: 4.4em; }
+  .aug-deal .back-label { font-size: 10px; }
+}

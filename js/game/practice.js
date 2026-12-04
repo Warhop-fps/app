@@ -1332,13 +1332,14 @@ const THREAT_LABEL = Object.freeze({ low: t('game.brief.threatLow'), mid: t('gam
 /**
  * 메뉴의 연습장을 누르면 여는 설정 시트 = 작전 브리핑(규칙 → 모드 → 맵 → 인원 → 난이도). UI 모듈의 부품(sheet·mapCard·sk-seg)을 그대로 쓴다.
  * 왼쪽 칸은 고른 맵을 위에서 본 평면도와 목표·위험도·인원 요약이다(.sk-brief-intel).
- * @param {{ ui, maps, account?:(() => object)|object, onStart:(opts)=>void }} o   account: 좀비 하드 난이도가 열렸는지(account.hordeHard) 본다
+ * @param {{ ui, maps, account?:(() => object)|object, localTestOpen?:()=>boolean, onStart:(opts)=>void }} o
  */
-export function createPracticeSetup({ ui, maps, account, onStart }) {
+export function createPracticeSetup({ ui, maps, account, localTestOpen = () => false, onStart }) {
   const modal = createModal();
   ui.el.append(modal.el);
   let sel = loadPrefs();
   let offMaps = null;
+  let refreshDifficulty = null;
   /** 브리핑이 열려 있는 동안 맵 데이터가 도착하면 평면도·약도를 다시 그린다(maps/store.js onMapLoaded). 시트를 닫으면 끊는다 */
   function watchMaps(redraw) {
     if (offMaps) offMaps();
@@ -1453,14 +1454,14 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
     };
     let shownMode = sel.mode;
     const diff = field(t('game.brief.botDifficulty'), seg(() => [['easy', t('game.brief.easy')], ['normal', t('game.brief.normal')], ['hard', t('game.brief.hard')]], 'difficulty', t('game.brief.difficulty'), () => drawIntel()));
-    // 좀비 물량 막기 난이도: 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다. 잠겨 있으면 누를 수 없고, 올리면(누르면) 여는 방법을 보인다
-    const acc = () => (typeof account === 'function' ? account() : account);
-    const hardOpen = () => { const a = acc(); return !!(a && a.hordeHard); };
-    if (sel.hordeDifficulty === 'hard' && !hardOpen()) sel.hordeDifficulty = 'normal';
+    // 로컬 개발 도구 창은 출격할 때만 하드 잠금을 우회한다. 도감 해금과는 별개다.
+    const hardUnlocked = () => !!(typeof account === 'function' ? account() : account)?.hordeHard;
+    const hardOpen = () => hardUnlocked() || localTestOpen();
     const zdiffBox = h('div', { class: 'sk-seg', role: 'radiogroup', 'aria-label': t('game.brief.zombieDifficulty') });
     const zdiffHint = h('p', { class: 'sk-field-hint' });
     const drawZdiff = (lockedTip = false) => {
       const open = hardOpen();
+      if (!open && sel.hordeDifficulty === 'hard') sel.hordeDifficulty = 'normal';
       zdiffBox.replaceChildren(...HORDE_DIFFICULTY_IDS.map((v) => {
         const locked = v === 'hard' && !open;
         const on = sel.hordeDifficulty === v;
@@ -1473,6 +1474,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       zdiffHint.textContent = lockedTip ? t('game.brief.zdiffHardLock') : t(`game.brief.zdiff.${sel.hordeDifficulty}`);
     };
     drawZdiff();
+    refreshDifficulty = () => { drawZdiff(); drawIntel(); };
     const zdiff = field(t('game.brief.zombieDifficulty'), zdiffBox);
     // 탄약 무제한(연습장에서만): 점프맵은 총이 없어 숨긴다
     const ammo = field(t('game.brief.infiniteAmmo'), seg(() => [[false, t('game.brief.ammoOff')], [true, t('game.brief.ammoOn')]], 'infiniteAmmo', t('game.brief.infiniteAmmo')));
@@ -1508,7 +1510,8 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
     const start = btn(t('game.brief.deploy'), () => {
       if (fixed(sel.mode)) sel.ruleset = fixedRuleset(sel.mode);
       // 폭파 미션·좀비는 클래식으로(점프맵은 칼전으로) 출격하지만, 저장하는 규칙은 그 전 규칙이다(다음에 다른 모드로 바꾸면 그 규칙이 돌아온다)
-      savePrefs(fixed(sel.mode) ? { ...sel, ruleset: normalizeRuleset(ruleBeforeBomb) } : sel);
+      const prefs = fixed(sel.mode) ? { ...sel, ruleset: normalizeRuleset(ruleBeforeBomb) } : sel;
+      savePrefs(sel.hordeDifficulty === 'hard' && !hardUnlocked() ? { ...prefs, hordeDifficulty: 'normal' } : prefs);
       modal.close();
       onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty, hordeDifficulty: sel.hordeDifficulty, infiniteAmmo: sel.infiniteAmmo === true });
     }, 'sk-btn--primary', { 'data-autofocus': '' });
@@ -1537,6 +1540,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
   return {
     /** opts.mode: 'zombie'면 좀비 물량 막기를 고른 채로 연다(지난번에 다른 모드였으면 좀비 대표 맵으로). 출격 전까지 저장하지 않는다 */
     open(opts) {
+      modal.close();
       sel = loadPrefs();
       if (opts && opts.mode === 'zombie' && sel.mode !== 'zombie') {
         sel.mode = 'zombie';
@@ -1547,9 +1551,10 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
         sel.mode = 'jump';
         sel.mapId = JUMP_MAP;
       }
-      modal.open(build(), () => { if (offMaps) offMaps(); offMaps = null; });
+      modal.open(build(), () => { if (offMaps) offMaps(); offMaps = null; refreshDifficulty = null; });
     },
     close() { modal.close(); },
+    refreshDifficulty() { if (refreshDifficulty) refreshDifficulty(); },
     get isOpen() { return modal.isOpen; },
     dispose() { modal.close(); modal.el.remove(); }
   };

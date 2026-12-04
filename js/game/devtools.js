@@ -186,11 +186,13 @@ export function createDevtools(ctx, { debug = null } = {}) {
     win = build();
     ((ctx.ui && ctx.ui.app) || document.body).append(win);
     if (ctx.input && typeof ctx.input.exitLock === 'function') ctx.input.exitLock();   // 창을 누를 수 있게 마우스 잠금을 푼다
+    ctx.bus.emit('devtools:visibility');
   }
   function close() {
     if (!win) return;
     win.remove();
     win = null;
+    ctx.bus.emit('devtools:visibility');
   }
   function onKeyDown(e) {
     if (e.code !== 'F10' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;

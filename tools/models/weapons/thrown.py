@@ -89,6 +89,29 @@ def _axe(out):
     kit.bake_and_export('th_axe', out, size=512, parts=('axe',))
 
 
+def _molotov(out):
+    glass = finish('accent', (0.34, 0.16, 0.055))
+    paper = finish('accent', (0.84, 0.55, 0.15))
+    rag = finish('grip')
+    body = lathe('bottle', [(0, -0.07), (0.027, -0.07), (0.032, -0.061), (0.032, 0.037), (0.014, 0.054), (0.012, 0.087), (0, 0.087)], glass, 'y', 20, (0, 0, 0))
+    label = cyl('band', 0.0324, 0.038, (0, -0.017, 0), paper, 'y', 20, bev=0)
+    wick = box('wick', (0.017, 0.043, 0.013), (0.007, 0.101, 0), rag, bev=0.003)
+    kit.group('nade', [body, label, wick])
+    empty('muzzle', (0, 0.12, 0))
+    kit.bake_and_export('gr_molotov', out, size=512, parts=('nade',))
+
+
+def _bowling(out):
+    shell = finish('accent', (0.23, 0.08, 0.52))
+    dark = finish('cerakote')
+    pts = [(0, -0.078)] + [(0.078 * math.sin(math.radians(a)), -0.078 * math.cos(math.radians(a))) for a in range(10, 180, 10)] + [(0, 0.078)]
+    ball = lathe('ball', pts, shell, 'y', 24, (0, 0, 0))
+    dots = [cyl('grip_mark', r, 0.002, (x, 0.075, z), dark, 'y', 10, bev=0) for x, z, r in ((-0.013, 0, 0.008), (0.013, 0, 0.008), (0, 0.019, 0.009))]
+    kit.group('nade', [ball, *dots])
+    empty('muzzle', (0, 0.079, 0))
+    kit.bake_and_export('gr_bowling', out, size=512, parts=('nade',))
+
+
 def build(wid, out):
     kit.reset()
     if wid == 'gr_frag':
@@ -97,5 +120,9 @@ def build(wid, out):
         _can(wid, out, 'olive', (0.52, 0.56, 0.44), False)
     elif wid == 'gr_flash':
         _can(wid, out, 'lightgrey', (0.10, 0.36, 0.62), True)
+    elif wid == 'gr_molotov':
+        _molotov(out)
+    elif wid == 'gr_bowling':
+        _bowling(out)
     else:
         _axe(out)

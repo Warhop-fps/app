@@ -19,6 +19,7 @@ import {
 } from '../js/game/horde/rules.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf, zombieHitDamage, nadeDamage } from '../js/game/horde/director.js';
 import { createHordeClient, modsFromPerks } from '../js/game/horde/client.js';
+import { randomHordeLoadout } from '../js/game/horde/random-loadout.js';
 import { hordeSpawnPrimary } from '../js/game/horde/solo.js';
 import { zombieReward } from '../js/account/economy.js';
 import { WEAPONS } from '../js/weapons/defs.js';
@@ -329,7 +330,7 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
   const OLD_SPECIALS = ('second glass wall chain luck wide medkit syringe drop hunter thrift perfect giant thirst runngun drum samurai iron ' +
     'tactical react dread coin adrenaline bunker fireNade iceNade decoyNade multiNade rearm sideGl sideRl').split(' ');
   const OLD = [...OLD_FAMILIES.flatMap((f) => [1, 2, 3, 4].map((n) => `${f}${n}`)), ...OLD_SPECIALS];
-  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash', 'hazBoots', 'antiAir', 'infMagnum'];
+  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash', 'hazBoots', 'antiAir', 'infMagnum', 'allRandom'];
 
   test('기존 카드 번호는 유지하고 신규 전설 증강은 맨 뒤에 붙는다', () => {
     assert.equal(OLD.length, 187);
@@ -339,6 +340,48 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
     assert.equal(encodeCards(['hp1', 'sideRl']), '00' + (186).toString(36), '예전 카드의 짧은 글자도 그대로');
     assert.deepEqual(decodeCards(encodeCards([...ADDED, 'mag1'])), [...ADDED, 'mag1']);
     assert.ok(CARD_COUNT <= 36 * 36, '36진수 두 자리 안');
+  });
+
+  test('올랜덤: 네 슬롯을 매 스테이지 바꾸고, 특수 무기는 가끔만 얻는다', () => {
+    const c = cardById('allRandom');
+    assert.deepEqual([c.tier, c.max, c.minStage], ['legend', 1, 4]);
+    for (let i = 1; i <= 4; i++) assert.ok(cardById(`swap${i}`).retired);
+    const rolls = Array.from({ length: 500 }, (_, i) => randomHordeLoadout(81, 'p1', i + 1));
+    assert.deepEqual(randomHordeLoadout(81, 'p1', 50), rolls[49]);
+    assert.deepEqual(rolls[1].map((id, i) => id !== rolls[0][i]), [true, true, true, true]);
+    for (const ids of rolls) assert.deepEqual(ids.map((id) => WEAPONS[id].slot), [1, 2, 3, 4]);
+    for (const [slot, id] of [[0, 'sg_random'], [3, 'gr_bowling']]) {
+      const hits = rolls.filter((r) => r[slot] === id).length;
+      assert.ok(hits > 0 && hits < 25, `${id}: ${hits}/500`);
+    }
+    const thrown = new Set(rolls.map((r) => r[3]));
+    for (const id of ['gr_flash', 'gr_smoke', 'gr_molotov']) assert.ok(thrown.has(id), id);
+    assert.deepEqual([WEAPONS.sg_random.fire, WEAPONS.sg_random.mag], ['auto', 30]);
+  });
+
+  test('좀비 투척: 섬광과 연막은 피해 없이, 화염병은 불길로, 볼링공은 100 피해와 넉백', () => {
+    const { d, P } = makeFlat({ startStage: 12 });
+    const { S, spawn, fields } = d.internals;
+    const z = spawn({ type: 'walker' }, [0, 0, 3]);
+    z.state = 'wind';
+    const hp = z.hp, at = [0, 0.25, 2.8];
+    const impact = (kind) => d.claimExplosion({ attackerId: 'p1', center: at, kind, victims: [{ id: 'z' + z.id, dmg: 100 }] });
+    impact('smoke');
+    assert.equal(z.hp, hp);
+    assert.equal(z.state, 'wind');
+    impact('flash');
+    assert.equal(z.hp, hp);
+    assert.equal(z.state, 'move');
+    assert.ok(near(z.stunUntil - S.clock, 2000, 1e-6));
+    impact('molotov');
+    assert.equal(z.hp, hp);
+    assert.ok(fields.some((f) => f.dps > 0 && f.owner === 'p1'));
+    impact('bowling');
+    assert.equal(z.hp, hp, '올랜덤을 얻기 전에는 볼링공 판정을 받지 않는다');
+    P('p1').cards.push('allRandom');
+    impact('bowling');
+    assert.equal(z.hp, hp - 100);
+    assert.ok(z.body.vel[2] > 15 && z.body.vel[1] > 5, String(z.body.vel));
   });
 
   test('방호 장화: 하드에서만 제안에 나오고(영웅, 한 장), 장판 피해를 절반으로 줄인다(하드 장판 디버프도)', () => {
@@ -380,6 +423,7 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
       const p = P('p1');
       p.cards = cards.slice(); p.perks = computePerks(p.cards);
       const fly = d.internals.spawn({ type: 'flyer' }, [0, 0, 8]), walk = d.internals.spawn({ type: 'walker' }, [0, 0, -8]);
+      fly.plate = walk.plate = 0;   // 이 시험은 갑옷이 아닌 대공 사격 배율을 검사한다
       fly.state = walk.state = 'move';
       const hit = (Z) => { const hp = Z.hp; d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 8, kind: 'shot', count: 1, shotId: 1 + Z.id }); return hp - Z.hp; };
       return [hit(fly), hit(walk)];
@@ -2819,15 +2863,21 @@ describe('최종 보스 사신', () => {
   ]) {
     test(`해골 유도탄: ${difficulty} 체력 ${frac * 100}%면 ${want}개, 체력 50(쏘면 부서짐), 닿으면 피해 70`, () => {
       const { d, pos, P } = reaperArena(['p1', 'p2'], [0, 0, 20], 'skulls', frac, difficulty);
+      if (difficulty === 'hard') d.internals.S.stage = 200;
       pos.p1 = [0, 0, 0]; pos.p2 = [4, 0, 0];
       const skulls = () => [...d.internals.zombies.values()].filter((z) => z.t && z.t.id === 'skull');
       for (let i = 0; i < Math.ceil(3000 / STEP) && !skulls().length; i++) step(d);
       const list = skulls();
       assert.equal(list.length, want);
       assert.ok(list.every((z) => z.maxHp === 50), '스테이지와 상관없이 체력 50');
+      assert.ok(list.every((z) => z.plate === (difficulty === 'hard' ? 25 : 0)), '보스가 소환한 해골도 하드에서 갑옷을 입는다');
       assert.deepEqual([...new Set(list.map((z) => z.prey))].sort(), ['p1', 'p2'], '사람마다 나눠 노린다');
       // 쏘면 부서진다
       d.claimHit({ attackerId: 'p1', victimId: 'z' + list[0].id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 1 });
+      if (difficulty === 'hard') {
+        assert.deepEqual([list[0].plate, list[0].hp], [0, 50], '첫 타격은 갑옷만 부순다');
+        d.claimHit({ attackerId: 'p1', victimId: 'z' + list[0].id, weaponId: 'sr_heavy', part: 'body', dist: 10, kind: 'shot', count: 1, shotId: 2 });
+      }
       assert.equal(list[0].state, 'dead');
       // 쏘지 않은 해골의 표적은 맞으면 70 피해를 받는다.
       const target = P(list[1].prey);
@@ -3145,11 +3195,45 @@ describe('난이도(이지·노말·하드)', () => {
     const s = Z.boss.skills.find((x) => x.kind === 'charge');
     assert.ok(cd !== null && cd >= (s.cd * 0.9) / 1.5 - 40 && cd <= (s.cd * 1.15) / 1.5, `쿨타임 ${cd} (기본 ${s.cd})`);
   });
+  test('하드 갑옷 등장률은 현재 스테이지의 절반%로 늘어난다', () => {
+    const { d } = makeFlat({ rules: { difficulty: 'hard' } });
+    const { S, spawn, zombies } = d.internals;
+    const samples = 2048;
+    const rate = (stage) => {
+      S.stage = stage;
+      let armored = 0;
+      for (let i = 0; i < samples; i++) {
+        const z = spawn({ type: 'walker' }, [400, 0, 0]);
+        if (z.plate > 0) armored++;
+        zombies.delete(z.id);
+      }
+      return armored / samples;
+    };
+    const early = rate(1), mid = rate(50), late = rate(100);
+    assert.ok(early > 0 && early < 0.015, `1스테이지(0.5%): ${early}`);
+    assert.ok(near(mid, 0.25, 0.03), `50스테이지(25%): ${mid}`);
+    assert.ok(near(late, 0.5, 0.04), `100스테이지(50%): ${late}`);
+    assert.equal(rate(200), 1, '200스테이지부터 비보스 좀비는 모두 갑옷을 입는다');
+  });
+  test('하드 갑옷: 자폭 새를 포함한 모든 비보스 종류에 적용되고 보스는 제외된다', () => {
+    const { d } = makeFlat({ startStage: 200, rules: { difficulty: 'hard' } });
+    const { spawn } = d.internals;
+    for (const type of ZOMBIE_IDS) {
+      const z = spawn({ type }, [400, 0, 0]);
+      assert.equal(z.plate, Math.round(z.maxHp * 0.5), type);
+    }
+    assert.equal(spawn({ boss: 'butcher' }, [400, 0, 0]).plate, 0);
+  });
   test('하드 갑옷: 체력보다 먼저 깎이고(깨지는 한 방의 넘친 피해는 버린다), 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
-    const { d, pos } = makeFlat({ startStage: 4, rules: { difficulty: 'hard' } });
+    const { d, pos } = makeFlat({ startStage: 50, rules: { difficulty: 'hard' } });
     let Z = null;
-    for (let i = 0; i < 80 && !Z; i++) { const z = spawnOne(d, { type: 'walker' }); if (z.plate > 0) Z = z; }
-    assert.ok(Z, '15% 확률이라 80마리 안에 갑옷 좀비가 나온다');
+    const { spawn, zombies } = d.internals;
+    for (let i = 0; i < 80 && !Z; i++) {
+      const z = spawn({ type: 'walker' }, [400, 0, 0]);
+      if (z.plate > 0) Z = z;
+      else zombies.delete(z.id);
+    }
+    assert.ok(Z, '50스테이지에서 갑옷 좀비가 나온다');
     assert.equal(Z.plateMax, Math.round(Z.maxHp * 0.5));
     Z.state = 'move';
     d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 5, kind: 'shot', count: 1, shotId: 7001 });

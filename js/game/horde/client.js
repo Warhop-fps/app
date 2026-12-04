@@ -11,6 +11,7 @@
 import { computePerks, playerPerks, perkSummary, cardById, TIERS } from './cards.js';
 import { HORDE, HORDE_DIFFICULTY, LOOT_TYPES, isChest, fmtClock, hordeAmmo, autoRevives } from './rules.js';
 import { zombieHitDamage, nadeDamage } from './damage.js';
+import { randomHordeLoadout } from './random-loadout.js';
 import { WEAPONS } from '../../weapons/defs.js';
 import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
 import { ZF } from './wire.js';
@@ -195,6 +196,7 @@ export function createHordeClient(o) {
   /** 이 스냅샷에 살아 있는 중독 보스의 중독 값(bosses.js poison) 또는 null */
   const poisonOf = (v) => { const b = v && v.phase !== 'over' ? (v.bosses || []).find((x) => x.def && x.def.poison) : null; return b ? b.def.poison : null; };
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
+  let randomStage = 0;
   let cardsSig = '', appliedCards = 0, perks = computePerks([]), maxHp = HORDE.baseHp;
   let myKills = 0, myHp = null, myAlive = false, spawnedOnce = false;
   let frenzy = { n: 0, at: 0 };    // 광란: 마지막으로 맞혔을 때의 겹 수와 그 시각(frenzyStacks)
@@ -288,6 +290,7 @@ export function createHordeClient(o) {
     spawnedOnce = true;
     applyPerks();
     if (revive) return;
+    randomStage = 0;
     // 무기는 1스테이지가 시작되기 전에만 고른다(쓰러졌다 일어날 때는 고른 무기 그대로)
     if (phase == null || phase === 'prep') W('openSwap', swapProps());
     // 카드로 바뀐 주·보조무기는 다음 스테이지에 일어나도 유지한다(나중에 고른 카드가 우선).
@@ -632,10 +635,11 @@ export function createHordeClient(o) {
   /** 새로 생긴 내 카드의 한 번짜리 효과(재장전 탄창·수류탄 채우기·무기 교체권·보조무기 바꾸기) */
   function applyNewCards(cards) {
     let swapNow = false;
+    const random = cards.includes('allRandom');
     for (let i = appliedCards; i < cards.length; i++) {
       const c = cardById(cards[i]);
       const inst = c && c.instant;
-      if (!inst) continue;
+      if (!inst || (random && (inst.primary || inst.side || inst.melee || inst.swap))) continue;
       if (inst.refill) W('refillAmmo');   // 탄약 상자: 주무기·보조무기의 지금 탄창과 예비 탄을 모두 가득(요청 2026-12-03)
       if (inst.nades) W('refillGrenades');
       if (inst.swap) swapNow = true;
@@ -687,7 +691,7 @@ export function createHordeClient(o) {
       cards: me.offer.map((id) => {
         const c = cardById(id);
         const t = TIERS[c.tier];
-        return { id: c.id, name: c.name, desc: c.desc, icon: c.icon, tier: c.tier, tierName: t.name, color: t.color, owned: taken.filter((x) => x === c.id).length };
+        return { id: c.id, family: c.family, name: c.name, desc: c.desc, icon: c.icon, tier: c.tier, tierName: t.name, owned: taken.filter((x) => x === c.id).length };
       }),
       perks: perkSummary(perks).slice(0, 12)
     };
@@ -856,6 +860,7 @@ export function createHordeClient(o) {
    */
   function apply(v, events = [], at = performance.now()) {
     if (disposed || !v) return;
+    const H = ui?.hud;
     last = v;
     if (ui && !ui.isVisible('horde')) ui.show('horde', {});
     W('setRound', { mode: 'zombie', phase: v.phase === 'over' ? 'matchEnd' : 'live', timeLeftMs: null });
@@ -902,6 +907,11 @@ export function createHordeClient(o) {
       if (v.stage !== ammoStage && me.alive && world.localAlive) {
         ammoStage = v.stage;
         if (me.cards.includes('drop')) { W('refillAmmo'); W('refillGrenades'); }
+      }
+      if (v.stage > 0 && v.stage !== randomStage && me.alive && world.localAlive && me.cards.includes('allRandom') &&
+          W('equipHordeRandom', randomHordeLoadout(v.seed, meId, v.stage))) {
+        randomStage = v.stage;
+        H?.callout(t('horde.c.allRandom'));
       }
       // 살아남/쓰러짐 보정(이벤트를 놓쳤을 때)
       const localAlive = !!world.localAlive;

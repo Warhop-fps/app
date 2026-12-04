@@ -16,6 +16,7 @@ SPECS = {
     'sg_double': dict(kind='double', len=0.5, fore=-0.2, stock=True, furn='darkwood', cols=3, shell=(0.10, 0.22, 0.50), body='darkgrey'),
     'sg_shorty': dict(kind='double', len=0.2, fore=-0.15, stock=False, furn='wood', cols=3, slot=0.022, margin=0.014, shell=(0.10, 0.22, 0.50), body='darkgrey'),
     'sg_auto': dict(kind='auto'),
+    'sg_random': dict(kind='auto'),
 }
 
 
@@ -140,9 +141,10 @@ def _double(wid, P, out):
     kit.bake_and_export(wid, out, size=1024, parts=('barrels', 'shell'), hidden=('shell',))
 
 
-def _auto(out):
+def _auto(wid, out):
+    endless = wid == 'sg_random'
     BODY, DARK, PO, GR, ST, RU = finish('darkgrey'), finish('cerakote'), finish('polymer'), finish('grip'), finish('steel'), finish('rubber')
-    AC = finish('accent', (0.62, 0.20, 0.05))
+    AC = finish('accent', (0.94, 0.63, 0.10) if endless else (0.62, 0.20, 0.05))
     TRI = plain('tritium', (0.45, 1.0, 0.30), emit=4.0)
     w = 0.05
     recv = profile('recv', [(-0.16, 0.034), (0.076, 0.034), (0.094, 0.016), (0.094, -0.014), (0.078, -0.03), (-0.16, -0.03)], w, BODY, bev=0.0026)
@@ -171,12 +173,16 @@ def _auto(out):
     drum = lathe('drum', [(0, -0.026), (0.04, -0.026), (0.048, -0.02), (0.048, 0.02), (0.04, 0.026), (0, 0.026)], PO, 'x', 24, (mx, dy_, mzc))
     rim = lathe('drum_rim', [(0.0495, -0.006), (0.0495, 0.006), (0.047, 0.006), (0.047, -0.006)], ST, 'x', 24, (mx, dy_, mzc))
     parts = [tower, drum, rim]
+    if endless:
+        for sx in (-1, 1):
+            parts.append(cyl('endless_drum', 0.046, 0.023, (sx * 0.033, dy_, mzc), DARK, 'x', 24, bev=0.003))
+            parts.append(cyl('endless_hub', 0.019, 0.003, (sx * 0.046, dy_, mzc), AC, 'x', 12, bev=0.0006))
     for sx in (1, -1):
         parts.append(lathe('drum_ring', [(0.03, sx * 0.0255), (0.03, sx * 0.0272), (0.026, sx * 0.0272), (0.026, sx * 0.0255)], AC, 'x', 24, (mx, dy_, mzc)))
         parts.append(cyl('drum_hub', 0.011, 0.004, (sx * 0.027, dy_, mzc), ST, 'x', 6, bev=0.0006))
     kit.group('mag', parts)
     empty('muzzle', (0, 0.012, mz - 0.004))
-    kit.bake_and_export('sg_auto', out, size=1024, parts=('mag',))
+    kit.bake_and_export(wid, out, size=1024, parts=('mag',))
 
 
 def build(wid, out):
@@ -187,4 +193,4 @@ def build(wid, out):
     elif P['kind'] == 'double':
         _double(wid, P, out)
     else:
-        _auto(out)
+        _auto(wid, out)

@@ -834,7 +834,7 @@ export function sphereSweep(world, body, dt, opt = {}) {
         let tx = vel[0] - vn * nx, ty = vel[1] - vn * ny, tz = vel[2] - vn * nz;
         if (impact < 1.2 && ny > 0.6) {
           // 굴러가다 멈춤: 튀지 않고 마찰
-          const k = Math.max(0, 1 - 6 * sdt);
+          const k = Math.max(0, 1 - (opt.floorDrag ?? 6) * sdt);
           vel[0] = tx * k; vel[1] = ty * k; vel[2] = tz * k;
         } else {
           tx *= fr; ty *= fr; tz *= fr;

@@ -540,6 +540,20 @@ const WEAPON_TABLE = {
     zoom: null,
   }),
 
+  sg_random: gun({
+    id: 'sg_random', slot: 1, kind: 'shotgun', category: 'shotgun', fire: 'auto', price: 0, zombieOnly: true, cardOnly: true,
+    name: '무한 연사 샷건', nameEn: 'Endless Auto Shotgun', short: 'SG-30', role: '자동', roleEn: 'Auto',
+    icon: '⚡', color: '#ffc56f', sound: 'shotgun', fxKind: 'rifle',
+    desc: '올랜덤 전용. 방아쇠를 누르고 있으면 30발 탄창이 빌 때까지 빠르게 연사한다.', descEn: 'All Random only. Hold the trigger to rapidly fire the full 30-round magazine.',
+    bars: { power: 80, rate: 85, accuracy: 25, mobility: 70 },
+    damage: { head: 14, body: 9, legs: 6, hand: 4, foot: 4 }, pellets: 8,
+    falloff: { start: 7, end: 20, min: 0.35 }, maxRange: 45,
+    rpm: 600, fireInterval: 0.1, mag: 30, reserve: 90, reload: 3.2, reloadEmpty: 3.6, drawTime: 0.8, moveMul: 0.93,
+    spread: { hip: 3.1, move: 1, air: 3, bloomPerShot: 0.3, bloomMax: 1.5, bloomDecay: 5, max: 8 },
+    recoil: { pattern: SG_AUTO_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 9, maxYaw: 4, recoverDelay: 0.14, recoverRate: 6, patternRecover: 8 },
+    zoom: null
+  }),
+
   // 양손에 기관단총을 하나씩 든다. 두 총이 번갈아 쏘아 초당 17발(1000rpm)이고 몸 15라 7발(0.36초)에 쓰러진다. 조준경이 없어 우클릭 조준이 없고
   // 탄퍼짐이 VX-3의 두 배쯤이며 10 m 밖부터 피해가 빨리 줄어(32 m에서 45%) 근접전 전용이다. 이동은 가장 빠르다.
   sm_uzi_dual: gun({
@@ -1278,6 +1292,30 @@ const WEAPON_TABLE = {
     mag: null, reserve: null, reload: null,
     drawTime: 0.5, moveMul: 1.0,
     spread: null, recoil: null, zoom: null,
+  },
+  gr_molotov: {
+    id: 'gr_molotov', slot: 4, kind: 'grenade', category: 'grenade', fire: 'throw', price: 0, zombieOnly: true, hordeGear: true,
+    name: '화염병', nameEn: 'Molotov', short: 'FIRE', role: '화염', roleEn: 'Fire',
+    icon: '🔥', color: '#ee7338', sound: 'grenade_pin', fxKind: null,
+    desc: '지형에 닿으면 깨져 좀비에게 피해를 주는 불길을 남긴다.', descEn: 'Shatters on terrain and leaves a damaging fire patch.',
+    bars: { power: 75, rate: 5, accuracy: 40, mobility: 85 },
+    count: 1, fuse: 3, throw: { speed: 14, pitchUp: 6 }, lob: { speed: 7, pitchUp: 0 },
+    physics: { gravity: -12 },
+    mag: null, reserve: null, reload: null, damage: null, falloff: null, spread: null, recoil: null, zoom: null,
+    primeTime: 0.2, throwRecover: 0.35, explosion: { radius: 0, inner: 0, max: 0 }, maxRange: 6,
+    rpm: 100, fireInterval: 0.6, drawTime: 0.5, moveMul: 1
+  },
+  gr_bowling: {
+    id: 'gr_bowling', slot: 4, kind: 'grenade', category: 'grenade', fire: 'throw', price: 0, zombieOnly: true, cardOnly: true,
+    name: '볼링공', nameEn: 'Bowling Ball', short: 'BOWL', role: '넉백', roleEn: 'Knockback',
+    icon: '🎳', color: '#965ffc', sound: 'grenade_pin', fxKind: null,
+    desc: '올랜덤 전용. 똑바로 굴러가며 닿은 좀비마다 피해 100을 주고 크게 날려 버린다.', descEn: 'All Random only. Rolls straight, dealing 100 damage and launching each zombie it hits.',
+    bars: { power: 90, rate: 5, accuracy: 80, mobility: 85 },
+    count: 1, fuse: 2.6, throw: { speed: 12, pitchUp: 0 }, lob: { speed: 12, pitchUp: 0 },
+    physics: { gravity: -12 },
+    mag: null, reserve: null, reload: null, damage: null, falloff: null, spread: null, recoil: null, zoom: null,
+    primeTime: 0.2, throwRecover: 0.35, explosion: { radius: 0.5, inner: 0.5, max: 100 }, maxRange: 32,
+    rpm: 100, fireInterval: 0.6, drawTime: 0.5, moveMul: 1
   },
 };
 

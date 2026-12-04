@@ -11,7 +11,7 @@
 import { h, setText, isTextField } from './dom.js';
 import { barMeters, createChoiceRow, makeScreen, normWeapon, summaryChips, weaponArt } from './parts.js';
 import { weaponGlyph } from './icons.js';
-import { pickableWeapons, rulesetOf } from '../game/modes.js';
+import { ownsWeapon, pickableWeapons, rulesetOf } from '../game/modes.js';
 import { t, loc } from '../core/i18n.js';
 import { actionOf } from '../core/keybinds.js';
 
@@ -169,8 +169,8 @@ export function createLoadout(ctx) {
       r.el.hidden = !on;
       if (!on) continue;
       shown = true;
-      // 가진 무기만. 좀비 전용 무기(유탄 발사기·바주카포)는 증강으로만 얻으므로 빠른 교체 줄에 넣지 않는다. 상점에서 파는 좀비 전용 무기(shop)는 좀비 모드 창(free)에만 넣는다
-      const list = [...ctx.weapons.values()].filter((w) => w.slot === r.slot && (!w.zombieOnly || (w.shop && p.free)) && a.isOwned(w.id));
+      // 가진 무기만(상점에서 팔지 않는 좀비 장비는 누구나, modes.js ownsWeapon). 좀비 전용 보조·투척은 좀비 모드 창(free)에서만 고르고, 증강 전용 무기는 목록에 넣지 않는다
+      const list = [...ctx.weapons.values()].filter((w) => w.slot === r.slot && (!w.zombieOnly || (p.free && (w.shop || w.hordeGear))) && ownsWeapon(a.profile.owned, w.id));
       const sel = p.free ? (p.current && p.current[r.key]) || null : a.loadout[r.key];
       r.row.set(list.map((w) => ({ id: w.id, label: w.short || loc(w, 'name'), glyph: weaponGlyph(w.id, w.slot), art: w.id, title: loc(w, 'name') })), sel);
     }

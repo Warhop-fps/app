@@ -33,6 +33,19 @@ function run(sys, seconds, clock = { t: 0 }) {
   return out;
 }
 
+test('볼링공은 바닥에서 같은 방향으로 구르고 벽에 멈춘다. 화염병은 첫 접촉에 깨진다', () => {
+  const world = createWorld([makeBox(-20, -1, -20, 20, 0, 20), makeBox(8, 0, -3, 9, 4, 3)]);
+  const sys = createGrenadeSystem({ world });
+  sys.spawn([0, 0.24, 0], [12, 0, 0], { id: 'ball', kind: 'bowling', fuse: 2.6 });
+  sys.spawn([0, 0.8, 2], [2, -8, 0], { id: 'fire', kind: 'molotov', fuse: 3 });
+  const first = run(sys, 0.5);
+  const ball = sys.list().find((g) => g.id === 'ball');
+  assert.ok(ball.pos[0] > 4 && ball.pos[1] < 0.23 && near(ball.pos[2], 0), xyz(ball.pos));
+  assert.ok(first.some((e) => e.kind === 'molotov' && e.type === 'explode' && e.at < 0.5));
+  const stopped = run(sys, 1).find((e) => e.kind === 'bowling' && e.type === 'explode');
+  assert.ok(stopped && near(stopped.pos[0], 8 - PROJECTILES.bowling.physics.radius, 0.04), stopped?.pos);
+});
+
 /* ================================================================== C4 물리 */
 
 describe('C4 수류탄 물리(grenade.js)', () => {

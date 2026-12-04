@@ -42,6 +42,8 @@ import {
   HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, CHEST_GRADE_CODE, zombieIdOf, isZombieId, propIdOf, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
 } from './wire.js';
 
+const BOWLING_KNOCK = Object.freeze({ speed: 22, up: 25 });
+
 const DECOY_PREFIX = '#d';        // 분신 표적 번호(사람 id와 겹치지 않게)
 const DEAD_KEEP_MS = 1400;        // 쓰러진 좀비를 화면이 쓰러지는 모습을 그리도록 남겨 두는 시간
 const FX_KEEP_MS = 700;           // 폭발 표시를 스냅샷에 남겨 두는 시간
@@ -681,8 +683,8 @@ export function createHorde(o = {}) {
       summoned: !!extra.summoned, deadAt: 0, killer: null, exploded: false, airFrom: null,
       plate: 0, plateMax: 0                                      // 갑옷(하드): 체력보다 먼저 깎이는 보호막과 그 최대
     };
-    // 하드: 일반 좀비가 일정 확률로 갑옷을 입고 나온다(새·해골·소환·보스 제외). 노말·이지는 난수를 쓰지 않는다
-    if (DIF.armorChance > 0 && !boss && !t.scheduled && !extra.summoned && !extra.noArmor && rng() < DIF.armorChance) {
+    // 하드: 보스 외에는 소환된 적도 스테이지에 비례해 갑옷을 입는다. 방장 이전 때는 새로 뽑지 않는다.
+    if (DIF.armorChancePerStage > 0 && !boss && !extra.noArmor && rng() < Math.min(1, stage * DIF.armorChancePerStage)) {
       Z.plate = Z.plateMax = Math.round(maxHp * DIF.armorFrac);
     }
     zombies.set(id, Z);
@@ -1380,11 +1382,11 @@ export function createHorde(o = {}) {
   }
 
   /* ------------------------------------------------------------------ 수류탄 증강: 불길 · 빙결 · 분신 */
-  /** 화염 수류탄 불길: fireMs 동안 안의 좀비에게 0.5초마다 피해 */
-  function addField(P, c) {
+  /** 화염 수류탄·화염병 불길: 반경 안에 0.5초마다 피해 */
+  function addField(P, c, molotov = false) {
     const k = P.perks;
     const r = R.fireR * (1 + (k.nadeRadius || 0));
-    const dps = R.fireDps * (0.6 + 0.4 * k.nadeFire) * (1 + k.dmg) * (1 + k.nade) * Math.sqrt(hpMul(Math.max(1, S.stage)));
+    const dps = R.fireDps * (molotov ? 1 : 0.6 + 0.4 * k.nadeFire) * (1 + k.dmg) * (1 + k.nade) * Math.sqrt(hpMul(Math.max(1, S.stage)));
     let y = c[1];
     if (world) { const g = getGroundY(world, c[0], c[2], c[1] + 1); if (Number.isFinite(g) && g > c[1] - 3) y = g; }
     while (fields.length >= R.maxFields) fields.shift();
@@ -1458,8 +1460,11 @@ export function createHorde(o = {}) {
   function freezeZombie(Z, P) {
     if (!Z || Z.state === 'dead') return;
     const ms = R.freezeMs * (1 + 0.35 * (P.perks.nadeFreeze - 1)) * (Z.boss ? 0.5 : 1);
-    Z.frozenUntil = Math.max(Z.frozenUntil || 0, S.clock + ms);
-    if (Z.state === 'wind') Z.state = 'move';
+    holdZombie(Z, ms, 'frozenUntil');
+  }
+  function holdZombie(Z, ms, until) {
+    Z[until] = Math.max(Z[until] || 0, S.clock + ms);
+    if (Z.state === 'wind') { Z.state = 'move'; Z.windRanged = Z.windGrab = false; }
     if (Z.skill && Z.skill.phase === 'wind') Z.skill = null;
   }
   /** 어그로 수류탄 분신: 내 최대 체력만큼 버티며 decoyPullM 안의 좀비를 끌어모은다. 한 사람 2개, 전체 maxDecoys개까지 */
@@ -1519,8 +1524,9 @@ export function createHorde(o = {}) {
   }
 
   /** 카드 전용 무기는 그 증강을 가진 사람만 쓴다 */
-  const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword'))
-    || (def.id === 'pt_inf' && P.cards.includes('infMagnum'));
+  const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) ||
+    (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword')) ||
+    (def.id === 'pt_inf' && P.cards.includes('infMagnum')) || (def.id === 'sg_random' && P.cards.includes('allRandom'));
   /**
    * 자판기·유리·탈것 같은 부술 수 있는 물건을 맞혔다(victimId 'b번호'). 사람이 총(kind 'shot')이나 칼(베기 'slash'·찌르기 'stab')로 맞힌 것만 센다.
    * 검기·어느 검사의 검은 물건에 닿지 않는다(폭발은 blastProps). 피해는 좀비와 같은 공식(치명타 없음)이고, 체력(자판기 R.propHp · 유리 R.glassHp · 탈것 R.vehicles)이 다하면 부서진다.
@@ -1865,6 +1871,31 @@ export function createHorde(o = {}) {
     if (S.phase === 'over' || S.phase === 'warmup') return [];
     const P = players.get(String(c.attackerId));
     if (!P) return [];
+    if (c.kind === 'smoke') return [];
+    if (c.kind === 'flash' || c.kind === 'molotov' || c.kind === 'bowling') {
+      const at = pos3(c.center);
+      if (S.phase !== 'wave' || !at || (P.pos && hyp2(at[0] - P.pos[0], at[2] - P.pos[2]) > 80)) return [];
+      if (c.kind === 'molotov') addField(P, at, true);
+      else if (c.kind === 'flash') {
+        for (const Z of zombies.values()) {
+          if (Z.state === 'dead') continue;
+          const p = Z.body.pos, chest = [p[0], p[1] + Z.scale, p[2]];
+          if (Math.hypot(chest[0] - at[0], chest[1] - at[1], chest[2] - at[2]) <= 6 &&
+              (!world || lineOfSight(world, at, chest))) holdZombie(Z, Z.boss ? 1000 : 2000, 'stunUntil');
+        }
+      } else {
+        const v = c.victims?.[0];
+        const Z = P.cards.includes('allRandom') && v && isZombieId(v.id) ? zombies.get(zombieIdOf(v.id)) : null;
+        if (!Z || Z.state === 'dead' || hyp2(Z.body.pos[0] - at[0], Z.body.pos[2] - at[2]) > 2 ||
+            Math.abs(Z.body.pos[1] - at[1]) > 1.3) return [];
+        const ev = [];
+        hurtZombie(Z, nadeDamage(100, P.perks, !!Z.boss, 'bowling', !!Z.fly), P, { kind: 'nade' }, ev);
+        knockZombie(Z, at, BOWLING_KNOCK);
+        maybeCards(ev);
+        return ev;
+      }
+      return [];
+    }
     const ev = blastProps(c, P);   // 자판기·탈것은 스테이지 사이에도 폭발에 깎인다
     if (S.phase !== 'wave') return ev;
     const k = P.perks;
@@ -2123,11 +2154,11 @@ export function createHorde(o = {}) {
     if (Z.boss && Z.boss.bats) batTick(Z);
     if (Z.boss && Z.boss.meteor && Z.hp < Z.maxHp * Z.boss.meteor.at) meteorTick(Z);
     // 뛰어오르던 러너가 밀리거나 얼거나 끌려가면 뜀은 끊긴다(그 자리에서 떨어진다)
-    if (Z.hop && (Z.knockUntil > now || Z.frozenUntil > now || Z.pullUntil > now)) Z.hop = null;
+    if (Z.hop && (Z.knockUntil > now || Z.frozenUntil > now || Z.stunUntil > now || Z.pullUntil > now)) Z.hop = null;
     // 밀려 날아가는 중(공기총·BC-7 서류 가방): 날아가다 땅에 닿을 때까지 아무것도 못 한다(얼어 있어도 날아간다)
     if (Z.knockUntil > now) { stepKnock(Z, dt); return; }
     // 얼어붙음: 제자리에 서서 아무것도 못 한다
-    if (Z.frozenUntil > now) { Z.body.vel[0] = Z.body.vel[2] = 0; if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius }); return; }
+    if (Z.frozenUntil > now || Z.stunUntil > now) { Z.body.vel[0] = Z.body.vel[2] = 0; if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius }); return; }
     // 특이점포에 끌려가는 중: 폭심으로 빨려 들어가고, 닿으면 그 자리에서 멈춘다(보스는 느리게). 그동안 때리지 못한다
     if (Z.pullUntil > now && Z.pullTo) {
       const p0 = Z.body.pos;
