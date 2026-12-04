@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "대원 모델(assets/models/operators/operators.glb)을 원본 CC0 GLB에서 다시 만드는 도구. 게임 실행에는 필요 없다",
+  "description": "대원 모델(assets/models/operators/operators.glb)을 원본 CC0 자산에서 다시 만드는 도구(operators/). 게임 실행에는 필요 없다",
   "scripts": {
-    "build": "node build-operators.mjs"
+    "build": "node operators/build-operators.mjs"
   },
   "engines": {
     "node": ">=20"

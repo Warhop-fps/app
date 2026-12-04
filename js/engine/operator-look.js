@@ -5,7 +5,7 @@
  *          three.js에 의존하지 않아 node 테스트에서 아트 바이블(PRODUCT_PLAN.md 4.3·4.4) 값과 맞는지 바로 확인한다.
  */
 /*
- * 부품 = [GLB 메시 이름, 재질 이름, 색 칸]. 메시 이름은 tools/models/build-operators.mjs가 만든 operators.glb의 이름이다.
+ * 부품 = [GLB 메시 이름, 재질 이름, 색 칸]. 메시 이름은 tools/models/operators/build-operators.mjs가 만든 operators.glb의 이름이다.
  * 색 칸은 colorOf(look, team, slot)가 실제 색으로 바꾼다. 팀 색 칸은 uniform(어두운 팀 색)과 accent(밝은 팀 색) 두 개뿐이다.
  */
 import { DEFAULT_AVATAR, avatarIdOf } from '../core/avatar-defs.js';
@@ -33,7 +33,8 @@ export const GEAR_COLORS = Object.freeze({
 
 /** 팀·대원과 상관없는 색 */
 export const FIXED_COLORS = Object.freeze({
-  skin: '#C99272', brow: '#3A2A20', eye: '#16130F', visor: '#1B2A36', boot: '#24221F', glove: '#2A2B2D'
+  skin: '#C99272', brow: '#3A2A20', eye: '#16130F', visor: '#1B2A36', boot: '#24221F', glove: '#2A2B2D',
+  sclera: '#D8D2C8', hair: '#2A211C'   // 흰자, 짧게 깎은 머리(머리카락 색이 없는 대원)
 });
 
 /** 머리카락 색(직접 만든 머리 모양·수염, engine/operator-hair.js). 실제 사람 머리 색 범위 안에서 고른다(물들인 색은 백금색 하나) */
@@ -57,29 +58,36 @@ export function browColorOf(look) {
   return h ? mixHex(h, '#1A1412', 0.3) : FIXED_COLORS.brow;
 }
 
-/** 몸(모든 대원 같음): SWAT 다리·발·몸통·손 */
-export const BODY_PARTS = Object.freeze([
-  ['Swat_Legs', 'Swat', 'uniform'],
-  ['Swat_Legs', 'Swat_Black', 'gear'],
-  ['Swat_Feet', 'Swat_Black', 'boot'],
-  ['Swat_Body', 'Swat', 'uniform'],
-  ['Swat_Body', 'Swat_Black', 'gear'],
-  ['Swat_Body', 'Skin', 'glove']
+/**
+ * 몸 부품 묶음(실제 비율 사람 몸, MakeHuman CC0). 'f' = 여성 몸(체형 'f'인 대원), 'm' = 남성 몸(나머지).
+ * 전투복(셔츠·바지 한 벌)·신발·손. 손은 glove 칸이라 장갑 색이 없으면 기본 장갑 색이다
+ */
+export const BODY_PARTS = Object.freeze({
+  m: Object.freeze([['Male_Body', 'Male_Uniform', 'uniform'], ['Male_Body', 'Male_Boot', 'boot'], ['Male_Body', 'Male_Hand', 'glove']]),
+  f: Object.freeze([['Female_Body', 'Female_Uniform', 'uniform'], ['Female_Body', 'Female_Boot', 'boot'], ['Female_Body', 'Female_Hand', 'glove']])
+});
+
+/** 얼굴을 드러낸 머리: 살·짧게 깎은 머리·눈썹·눈동자·흰자 */
+const face = (who) => Object.freeze([
+  [who + '_Head', who + '_Skin', 'skin'], [who + '_Head', who + '_Scalp', 'hair'], [who + '_Head', who + '_Brow', 'brow'],
+  [who + '_Head', who + '_Eye', 'eye'], [who + '_Head', who + '_Sclera', 'sclera']
 ]);
 
-/** 머리 부품 묶음 */
+/** 머리 부품 묶음. 남녀 머리는 같은 자리·거의 같은 크기라(여성이 조금 작다) 모자·머리 장비 하나가 둘 다 맞는다 */
 export const HEAD_PARTS = Object.freeze({
-  swat: Object.freeze([['Swat_Head', 'Swat', 'mask'], ['Swat_Head', 'Swat_Black', 'helmet'], ['Swat_Head', 'Visor', 'visor']]),
-  bare: Object.freeze([['Bare_Head', 'Bare_Head_Skin', 'skin'], ['Bare_Head', 'Bare_Head_Eyebrows', 'brow'], ['Bare_Head', 'Bare_Head_Eye', 'eye']]),
-  // 복면: 맨머리를 검게 칠하고 눈 둘레만 살색으로 둔다(눈썹은 복면 안이라 뺀다)
-  balaclava: Object.freeze([['Bare_Head', 'Bare_Head_Skin', 'balaclava'], ['Bare_Head', 'Bare_Head_Eye', 'eye']]),
-  // 여성 얼굴: 맨머리에서 굵은 눈썹을 빼고 가는 눈썹·속눈썹·입술을 직접 붙인다(engine/operator-hair.js)
-  bareF: Object.freeze([['Bare_Head', 'Bare_Head_Skin', 'skin'], ['Bare_Head', 'Bare_Head_Eye', 'eye']]),
+  // 예전 헬멧·복면 머리(swat)는 헬멧 없이 얼굴을 드러낸 남성 머리로 바뀌었다
+  swat: face('Male'),
+  bare: face('Male'),
+  // 복면: 머리 전체를 장비 색으로 칠하고 눈 둘레만 살색으로 둔다(눈썹은 복면 안이라 뺀다)
+  balaclava: Object.freeze([
+    ['Male_Head', 'Male_Skin', 'balaclava'], ['Male_Head', 'Male_Scalp', 'balaclava'], ['Male_Head', 'Male_Eye', 'eye'], ['Male_Head', 'Male_Sclera', 'sclera']
+  ]),
+  bareF: face('Female'),
   // 머리 없음: 기계 머리처럼 장비가 머리를 통째로 대신한다
   none: Object.freeze([])
 });
 
-/** 모자 부품 묶음(같은 팩의 다른 인물에서 가져온 것) */
+/** 모자 부품 묶음(같은 팩의 다른 인물에서 가져와 새 머리 크기에 맞춘 것). 남녀 머리 둘 다에 맞는다 */
 export const HAT_PARTS = Object.freeze({
   hardhat: Object.freeze([['Hardhat', 'Hardhat_Worker_Yellow', 'hat']]),
   brim: Object.freeze([['Brim_Hat', 'Brim_Hat_Beige', 'hat'], ['Brim_Hat', 'Brim_Hat_Red', 'accent']])
@@ -126,9 +134,18 @@ export function heightOf(id) { return lookOf(id).height || 1; }
 /** 팀 id → 팀 색 층(모르는 팀은 블루) */
 export function teamLookOf(team) { return TEAM_LOOK[team] || TEAM_LOOK.owner; }
 
+/** 대원이 입는 GLB 몸: 체형 'f'는 여성 몸, 나머지는 남성 몸 */
+export function bodyOf(look) { return look.build === 'f' ? 'f' : 'm'; }
+
+/**
+ * GLB 몸·머리에 줄 체형 보정(engine/operator-build.js) 이름. 여성 몸은 이미 여성 체형이라 보정하지 않는다(두 번 좁아지지 않게).
+ * 장비·머리 모양(operator-gear.js·operator-kits.js·operator-hair.js)은 예전 남성 몸에 맞춰 만든 것이라 그대로 look.build로 보정한다
+ */
+export function meshBuildOf(look) { return bodyOf(look) === 'f' ? null : look.build || null; }
+
 /** 대원 모양이 쓰는 GLB 부품 목록 */
 export function partsOf(look) {
-  return [...BODY_PARTS, ...HEAD_PARTS[look.head], ...(look.hat ? HAT_PARTS[look.hat] : [])];
+  return [...BODY_PARTS[bodyOf(look)], ...HEAD_PARTS[look.head], ...(look.hat ? HAT_PARTS[look.hat] : [])];
 }
 
 /** 색 칸 → '#RRGGBB'. balaclava는 장비 색(검정)이고 눈 둘레는 그리는 쪽이 skin으로 칠한다. brow(맨머리 눈썹)는 머리카락 색을 따른다 */
@@ -144,6 +161,7 @@ export function colorOf(look, team, slot) {
     case 'skin': return look.skin || FIXED_COLORS.skin;
     case 'brow': return browColorOf(look);
     case 'glove': return look.glove || FIXED_COLORS.glove;
+    case 'hair': return HAIR_COLORS[look.hairColor] || FIXED_COLORS.hair;
     default: return FIXED_COLORS[slot] || GEAR_COLORS[look.gear];
   }
 }

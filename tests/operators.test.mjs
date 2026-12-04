@@ -68,9 +68,9 @@ test('대원 GLB: 1 MB 이하, 디코더가 필요 없는 압축, 단색, 뼈대
 
 test('출처 기록: 원본 해시가 빌드 도구와 같고 CC0 문구가 함께 있다', () => {
   const notes = readFileSync(new URL('../assets/models/operators/LICENSE.md', import.meta.url), 'utf8');
-  const tool = readFileSync(new URL('../tools/models/build-operators.mjs', import.meta.url), 'utf8');
+  const tool = readFileSync(new URL('../tools/models/operators/build-operators.mjs', import.meta.url), 'utf8');
   const hashes = [...tool.matchAll(/'([0-9a-f]{64})'/g)].map((m) => m[1]);
-  assert.equal(hashes.length, 4);
+  assert.equal(hashes.length, 5, 'Quaternius GLB 셋(뼈대·동작·모자) + MakeHuman 압축 둘(몸)');
   for (const h of hashes) assert.ok(notes.includes(h), h);
   assert.match(notes, /CC0/);
   assert.match(readFileSync(new URL('../assets/models/operators/CC0-1.0.txt', import.meta.url), 'utf8'), /CC0 1\.0 Universal/);
