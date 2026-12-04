@@ -180,3 +180,13 @@ update public.fps_admin_settings set mfa_required = false, updated_at = now();  
 | 꺼 두었는데 아직 인증 앱 화면이 나옴 | 0011 실행 전, 또는 콘솔을 다시 올리지 않음 | 7-1의 1·3단계. 확인 SQL이 `false`인지 |
 | 콘솔은 열리는데 공지·관전에서 "이 계정으로는 들어갈 수 없어요" 또는 "권한" 오류 | API Worker를 다시 배포하지 않음 | 7-1의 2단계 |
 | `relation "public.fps_admin_settings" does not exist` | 0011 실행 전 | 7-1의 1단계 |
+
+## 8. 아이디로 로그인하는 계정(이메일 없이)
+
+콘솔 로그인 칸에 `@`가 없는 값(예: `1000Pro`)을 넣으면 콘솔이 뒤에 `@id.minkyulabs.com`을 붙여 Supabase에 보낸다. 대소문자는 가리지 않는다(모두 소문자로 바꾼다).
+이 주소로는 메일이 가지 않으므로 반드시 **Auto Confirm User**로 만든다. 비밀번호 찾기 메일도 오지 않는다(잊으면 소유자가 대시보드에서 바꾼다).
+
+1. Authentication → Users → Add user → Create new user. 이메일 칸에 `<아이디 소문자>@id.minkyulabs.com`(예: `1000pro@id.minkyulabs.com`), 비밀번호, **Auto Confirm User** 켜기.
+2. 3절 2단계처럼 UID를 `fps_admins`에 넣는다.
+3. Cloudflare Access를 켜 두었다면 이 주소로는 Access 일회용 코드 메일을 받을 수 없다. 그 사람의 진짜 메일을 Access 허용 목록에 넣는다.
+4. 계정 이메일을 바꾸는 대신 옛 계정을 지우고(Authentication → Users → Delete user, `fps_admins` 줄도 같이 지워진다) 새로 만든다.

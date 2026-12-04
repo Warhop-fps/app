@@ -11,7 +11,9 @@ export const API = Object.freeze({
   STORAGE_KEY: 'warhop.admin.session.v1',
   TIMEOUT_MS: 12000,
   REFRESH_SKEW_MS: 60000,
-  ISSUER: 'Warhop 운영 콘솔'
+  ISSUER: 'Warhop 운영 콘솔',
+  // 아이디 로그인: '@'가 없는 값은 이 주소를 붙여 Supabase 이메일로 쓴다(메일은 가지 않는다. 계정은 Auto Confirm으로 만든다)
+  ID_DOMAIN: 'id.minkyulabs.com'
 });
 
 const fail = (reason, extra = {}) => ({ ok: false, reason, message: messageOf(reason), ...extra });
@@ -102,6 +104,13 @@ function storedSession(text) {
   } catch (_) {
     return null;
   }
+}
+
+/** 로그인 칸의 값 → Supabase 이메일. '1000Pro' → '1000pro@id.minkyulabs.com', 이메일은 그대로(소문자). 아이디 모양이 아니면 그대로 둔다 */
+export function loginEmail(input) {
+  const v = String(input ?? '').trim().toLowerCase();
+  if (!v || v.includes('@')) return v;
+  return /^[a-z0-9][a-z0-9._-]{1,31}$/.test(v) ? `${v}@${API.ID_DOMAIN}` : v;
 }
 
 /** Supabase Auth 오류 → 이유. 로그인 실패는 이유를 나누지 않는다(credentials 하나) */
@@ -308,7 +317,7 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
 
     async signIn(email, password) {
       if (!cfg.enabled) return fail('config');
-      const e = String(email ?? '').trim().toLowerCase();
+      const e = loginEmail(email);
       const p = String(password ?? '');
       if (!e || !p) return fail('fields');
       const res = await raw('POST', `${cfg.url}/auth/v1/token?grant_type=password`, anonHeaders(), { email: e, password: p });

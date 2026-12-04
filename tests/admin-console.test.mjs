@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as M from '../admin/src/model.js';
-import { API, consoleConfig, createConsoleApi, decodeJwtPayload, nextStep, restFailure, workerFailure } from '../admin/src/api.js';
+import { API, consoleConfig, createConsoleApi, decodeJwtPayload, loginEmail, nextStep, restFailure, workerFailure } from '../admin/src/api.js';
 import { ADMIN_OUT, adminConfig, buildAdmin, connectSources, metaCsp } from '../tools/build-admin.mjs';
 import { PORTAL_SHIPPED, SHIPPED } from '../tools/build-site.mjs';
 import { FAKE_TOTP_CODE, createFakeAdmin, seedAdminData } from '../tools/qa/fake-admin.mjs';
@@ -220,6 +220,17 @@ describe('로그인·2단계 인증(api.js)', () => {
     assert.equal((await api.mfaConfirm(second.factorId, '000000')).reason, 'mfaCode');
     assert.equal((await api.mfaConfirm(second.factorId, FAKE_TOTP_CODE)).ok, true);
     assert.equal(api.state().aal, 'aal2');
+  });
+
+  test('아이디 로그인: @가 없으면 ID_DOMAIN을 붙인다, 이메일은 소문자로 그대로', async () => {
+    assert.equal(loginEmail(' 1000Pro '), `1000pro@${API.ID_DOMAIN}`);
+    assert.equal(loginEmail('A@B.com'), 'a@b.com');
+    assert.equal(loginEmail(''), '');
+    assert.equal(loginEmail('공백 있는 값'), '공백 있는 값', '아이디 모양이 아니면 그대로(서버가 거절)');
+    const { api, fake } = await setup();
+    fake.addUser({ email: `1000pro@${API.ID_DOMAIN}`, password: 'id-login-test-pw', admin: true });
+    fake.setMfaRequired(false);
+    assert.deepEqual(await api.signIn('1000Pro', 'id-login-test-pw'), { ok: true, step: 'ready' });
   });
 
   test('2단계 인증 스위치(0011)를 끄면 비밀번호만으로 ready, RPC가 열린다. 관리자 표에 없으면 그래도 막힌다', async () => {
