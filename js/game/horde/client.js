@@ -13,6 +13,7 @@ import { HORDE, HORDE_DIFFICULTY, fmtClock, hordeAmmo, autoRevives } from './rul
 import { zombieHitDamage, nadeDamage } from './damage.js';
 import { WEAPONS } from '../../weapons/defs.js';
 import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
+import { ZF } from './wire.js';
 import { t, loc } from '../../core/i18n.js';
 import { pickableWeapons } from '../modes.js';
 
@@ -942,6 +943,11 @@ export function createHordeClient(o) {
   const airNow = () => { const s = W('getLocalState'); return !!s && s.onGround === false; };
   /** 좀비 한 마리(스냅샷의 좀비 행) */
   const zombieOf = (vid) => { const n = Number(String(vid).slice(1)) | 0; return last ? last.zombies.find((z) => z.id === n) : null; };
+  /**
+   * 이 좀비 행이 하늘을 나는 적인가(director Z.fly와 같게): 나는 좀비·자폭 새·나는 보스, 그리고 날아오른 보스(전설의 화룡 flight, 날아 있는 동안 ZF.air).
+   * 대공 사격(antiAir) 피해 숫자 미리 보기가 쓴다
+   */
+  const fliesNow = (z) => !!z && !!((z.type && z.type.flying) || (z.boss && (z.boss.flying || (z.boss.flight && (z.flags & ZF.air)))));
   const offHit = typeof world.on === 'function' ? world.on('hitClaim', (c) => {
     if (!c || c.kind === 'yasuoSwing' || String(c.victimId)[0] !== 'z') return;
     // 피해 숫자: 방장과 같은 공식. 치명타는 방장이 굴려 'crit' 이벤트로 오면 따로 크게 띄운다(onCrit). 머리는 크고 노랗게, 몸은 작게
@@ -951,7 +957,7 @@ export function createHordeClient(o) {
     const shot = Number(c.shotId) | 0;
     if (!wave) myShot = shot && shot === myShot.id ? { id: shot, n: myShot.n + 1 } : { id: shot, n: 0 };
     const me = last && last.players.find((p) => p.id === meId);
-    const hit = zombieHitDamage(c, perks, { boss: !!(z && z.boss), hpFrac: z ? z.hpFrac : 1 }, { myHpFrac: me ? me.hp / Math.max(1, me.maxHp) : 1, nth: wave ? 0 : myShot.n, air: airNow() });
+    const hit = zombieHitDamage(c, perks, { boss: !!(z && z.boss), hpFrac: z ? z.hpFrac : 1, air: fliesNow(z) }, { myHpFrac: me ? me.hp / Math.max(1, me.maxHp) : 1, nth: wave ? 0 : myShot.n, air: airNow() });
     if (!hit) return;
     // 방장과 같은 부위 판정으로 히트마커를 표시한다. 처치 표시는 스냅샷이 확인한다.
     W('feedbackDamage', { amount: 0, head: hit.head, kill: false, incoming: false });
@@ -978,7 +984,7 @@ export function createHordeClient(o) {
       if (String(v.id)[0] !== 'z') continue;
       const z = zombieOf(v.id);
       if (!z) continue;
-      W('hordeDamageNumber', [z.pos[0], z.pos[1] + 1.4 * (z.boss ? z.boss.scale || 1 : 1), z.pos[2]], Math.max(1, Math.round(nadeDamage(v.dmg, perks, !!z.boss, x.kind))), 'nade');
+      W('hordeDamageNumber', [z.pos[0], z.pos[1] + 1.4 * (z.boss ? z.boss.scale || 1 : 1), z.pos[2]], Math.max(1, Math.round(nadeDamage(v.dmg, perks, !!z.boss, x.kind, fliesNow(z)))), 'nade');
     }
   }) : null;
 

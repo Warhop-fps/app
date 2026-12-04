@@ -313,7 +313,7 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
   const OLD_SPECIALS = ('second glass wall chain luck wide medkit syringe drop hunter thrift perfect giant thirst runngun drum samurai iron ' +
     'tactical react dread coin adrenaline bunker fireNade iceNade decoyNade multiNade rearm sideGl sideRl').split(' ');
   const OLD = [...OLD_FAMILIES.flatMap((f) => [1, 2, 3, 4].map((n) => `${f}${n}`)), ...OLD_SPECIALS];
-  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash', 'hazBoots'];
+  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash', 'hazBoots', 'antiAir'];
 
   test('기존 카드 번호는 유지하고 신규 전설 증강은 맨 뒤에 붙는다', () => {
     assert.equal(OLD.length, 187);
@@ -349,6 +349,34 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
     };
     const a = lost([]), b = lost(['hazBoots']);
     assert.ok(a > 30 && near(b, a / 2, 1e-6), `장화 없음 ${a}, 장화 ${b}`);
+  });
+
+  test('대공 사격: 모든 난이도에서 나오고(희귀, 한 장), 하늘을 나는 적에게 주는 총·수류탄 피해만 +50%', () => {
+    const c = cardById('antiAir');
+    assert.deepEqual([c.tier, c.max, c.difficulty, c.fx.antiAir], ['rare', 1, undefined, 0.5]);
+    const seen = (difficulty) => { for (let r = 0; r < 400; r++) if (makeOffer({ seed: 5, playerId: 'p1', stage: 10, round: r, difficulty }).includes('antiAir')) return true; return false; };
+    assert.ok(seen('easy') && seen('normal') && seen('hard'), '이지·노말·하드 모두');
+    // 방장 판정: 같은 총 한 발이 나는 좀비에게는 1.5배, 걷는 좀비에게는 그대로(카드가 없으면 둘이 같다)
+    const shotOn = (cards) => {
+      const { d, P } = makeFlat({ startStage: 25 });
+      const S = d.internals.S;
+      S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity;
+      const p = P('p1');
+      p.cards = cards.slice(); p.perks = computePerks(p.cards);
+      const fly = d.internals.spawn({ type: 'flyer' }, [0, 0, 8]), walk = d.internals.spawn({ type: 'walker' }, [0, 0, -8]);
+      fly.state = walk.state = 'move';
+      const hit = (Z) => { const hp = Z.hp; d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 8, kind: 'shot', count: 1, shotId: 1 + Z.id }); return hp - Z.hp; };
+      return [hit(fly), hit(walk)];
+    };
+    const [f0, w0] = shotOn([]), [f1, w1] = shotOn(['antiAir']);
+    assert.equal(f0, w0, '카드가 없으면 나는 좀비와 걷는 좀비의 피해가 같다');
+    assert.equal(w1, w0, '걷는 좀비 피해는 그대로');
+    assert.ok(Math.abs(f1 - Math.round(f0 * 1.5)) <= 1, `나는 좀비 ${f0} → ${f1}`);
+    // 화면의 피해 숫자도 같은 공식(damage.js): 수류탄 피해도 1.5배
+    const k = computePerks(['antiAir']);
+    assert.equal(nadeDamage(50, k, false, null, true), nadeDamage(50, k, false, null, false) * 1.5);
+    const shot = { weaponId: 'ar_std', part: 'body', dist: 5 };
+    assert.equal(zombieHitDamage(shot, k, { air: true }).dmg, zombieHitDamage(shot, k, {}).dmg * 1.5);
   });
 
   test('반사 신경·검기·부동자세·C4: 등급·능력치·상한·요약', () => {

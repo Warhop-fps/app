@@ -86,7 +86,8 @@ export const PERK_BASE = Object.freeze({
   autoAim: 0,      // C  총을 쏠 때 앞쪽 조준 원뿔 안의 좀비 몸통을 자동 조준
   sideMaster: 0,   // HC 1이면 주무기를 못 쓰고 보조무기 연사 2배 · 피해 +500% · 탄창 2배
   throwCut: 0,     // C  투척무기를 던진 뒤 딜레이 −비율(근력팔, 0.9까지)
-  fieldGuard: 0    // H  장판 피해 −비율(하드 전용 방호 장화, 장판 디버프가 남은 동안의 피해도. 0.9까지)
+  fieldGuard: 0,   // H  장판 피해 −비율(하드 전용 방호 장화, 장판 디버프가 남은 동안의 피해도. 0.9까지)
+  antiAir: 0       // HC 하늘을 나는 적(비행 좀비·자폭 새·나는 보스·날아오른 화룡)에게 주는 피해 +%(damage.js targetDamageMul)
 });
 
 /* ------------------------------------------------------------------ 카드 표 (바꾸면 docs/AUGMENTS.md도 고친다) */
@@ -229,7 +230,9 @@ const ADDED = [
   // 보호막 강타(요청 2026-12-01): 다음 근접 공격이 보호막을 모두 써서 보호막의 10배를 기본 피해에 더한다(증강 배율은 그 위에 곱해진다)
   { key: 'shieldBash', name: t('horde.card.shieldBash'), icon: '💥', tier: 'epic', max: 1, fx: { shieldBash: 10 }, desc: t('horde.cardDesc.shieldBash') },
   // 방호 장화(요청 2026-12-04): 하드에서만 제안에 나온다(difficulty). 장판 피해 −50%(하드 장판 디버프가 남은 동안의 피해도)
-  { key: 'hazBoots', name: t('horde.card.hazBoots'), icon: '🥾', tier: 'epic', max: 1, difficulty: 'hard', fx: { fieldGuard: 0.5 }, desc: t('horde.cardDesc.hazBoots') }
+  { key: 'hazBoots', name: t('horde.card.hazBoots'), icon: '🥾', tier: 'epic', max: 1, difficulty: 'hard', fx: { fieldGuard: 0.5 }, desc: t('horde.cardDesc.hazBoots') },
+  // 대공 사격(요청 2026-12-04): 모든 난이도. 하늘을 나는 적에게 주는 피해 +50%(총·칼·수류탄·불길·연쇄 폭발 모두)
+  { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, fx: { antiAir: 0.5 }, desc: t('horde.cardDesc.antiAir') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */
@@ -414,5 +417,6 @@ export function perkSummary(stats) {
   add(t('horde.perk.sideMaster'), s.sideMaster, () => t('horde.perkVal.sideMaster'));
   add(t('horde.perk.reactive'), s.reactive, (v) => t('horde.perkVal.every', { v: fx(1 / v) }));
   add(t('horde.perk.fieldGuard'), s.fieldGuard, (v) => `−${Math.round(Math.min(0.9, v) * 100)}%`);
+  add(t('horde.perk.antiAir'), s.antiAir, plus);
   return rows;
 }
