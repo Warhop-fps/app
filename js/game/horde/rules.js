@@ -128,18 +128,32 @@ export function autoRevives(nextStage, difficulty, from = HORDE.noAutoReviveStag
 
 /**
  * 좀비가 쓰러지며 떨어뜨리는 보급품. 걸어서 닿으면 줍는다(방장이 확인한다).
- * mag = 탄창(든 총의 장전 1회분 예비 탄), med = 구급 상자(체력 HORDE.medHeal), chest = 보스의 보물 상자(주운 사람이 증강 하나를 고른다),
+ * mag = 탄창(든 총의 장전 1회분 예비 탄), med = 구급 상자(체력 HORDE.medHeal),
+ * 보스의 보물 상자(주운 사람이 증강 하나를 고른다. 빛기둥 색이 등급): chestRare = 파란 기둥(희귀 이상), chest = 보라 기둥(영웅 이상), chestLegend = 황금 기둥(전설),
  * shield = 무적의 방패(부순 자판기에서 나온다. 주운 사람이 HORDE.shieldInvulnMs 동안 무적)
  * 코드 2·3은 예전 탄약 상자·수류탄 자리라 비워 둔다.
  */
 export const LOOT_TYPES = Object.freeze({
   mag: Object.freeze({ id: 'mag', code: 1, name: t('horde.loot.mag'), icon: '🧷', color: 0xd8b24a }),
   med: Object.freeze({ id: 'med', code: 4, name: t('horde.loot.med'), icon: '➕', color: 0x20bd63 }),
-  chest: Object.freeze({ id: 'chest', code: 5, name: t('horde.loot.chest'), icon: '🎁', color: 0xe0a428 }),
-  shield: Object.freeze({ id: 'shield', code: 6, name: t('horde.loot.shield'), icon: '🛡', color: 0xffd23a })
+  chest: Object.freeze({ id: 'chest', code: 5, name: t('horde.loot.chest'), icon: '🎁', color: 0xe0a428, grade: 'epic', beam: 0xac62ff }),
+  shield: Object.freeze({ id: 'shield', code: 6, name: t('horde.loot.shield'), icon: '🛡', color: 0xffd23a }),
+  chestRare: Object.freeze({ id: 'chestRare', code: 7, name: t('horde.loot.chestRare'), icon: '🎁', color: 0x4f9bff, grade: 'rare', beam: 0x3f8cff }),
+  chestLegend: Object.freeze({ id: 'chestLegend', code: 8, name: t('horde.loot.chestLegend'), icon: '🎁', color: 0xffc83a, grade: 'legend', beam: 0xffc23a })
 });
 const LOOT_BY_CODE = new Map(Object.values(LOOT_TYPES).map((l) => [l.code, l]));
 export const lootByCode = (code) => LOOT_BY_CODE.get(code | 0) || null;
+/** 보물 상자 종류인가(chestRare·chest·chestLegend) */
+export const isChest = (kind) => !!(LOOT_TYPES[kind] && LOOT_TYPES[kind].grade);
+/** 보물 상자 확률(요청 2026-12-04, %): 파란 기둥(희귀 이상) 70 · 보라 기둥(영웅 이상) 27 · 황금 기둥(전설) 3 */
+export const CHEST_ODDS = Object.freeze([['chestRare', 70], ['chest', 27], ['chestLegend', 3]]);
+/** 보스가 떨어뜨릴 보물 상자 종류를 한 번 굴린다(정수 %로 쌓아 경계가 어긋나지 않게) */
+export function rollChest(rng) {
+  const r = rng() * 100;
+  let acc = 0;
+  for (const [kind, p] of CHEST_ODDS) { acc += p; if (r < acc) return kind; }
+  return CHEST_ODDS[CHEST_ODDS.length - 1][0];
+}
 
 /**
  * 일반 좀비 한 마리가 떨어뜨릴 보급품(없으면 null). 한 번 굴려 구급 상자(medP) → 탄창(magP) 순서로 본다.

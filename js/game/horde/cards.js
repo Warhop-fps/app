@@ -336,29 +336,31 @@ export function cardAvailable(card, taken = []) {
 /**
  * 카드 제안. 같은 입력이면 늘 같은 결과다(방장이 바뀌어도 스냅샷의 제안을 그대로 쓰지만, 시험에서 재현하기 위해).
  * { seed, playerId, stage, roll(다시 뽑은 횟수), round(이번 판의 몇 번째 제안), taken: 고른 카드 id들, count, exclude: 이번 제안에서 빼고 싶은 id들,
- *   high: 보물 상자 제안이면 true → 모든 장이 영웅 이상(남은 영웅·전설 카드가 모자라면 희귀로 채우고, 일반 카드는 절대 내지 않는다. 희귀도 없으면 장 수가 줄어든다),
+ *   minTier: 보물 상자 제안의 가장 낮은 등급('rare' 파란 기둥 · 'epic' 보라 기둥 · 'legend' 황금 기둥, 없으면 레벨업 제안) → 모든 장이 그 등급 이상
+ *   (그 등급 이상이 모자라면 한 등급씩 낮춰 채우되 일반 카드는 절대 내지 않는다. 희귀도 없으면 장 수가 줄어든다. 전설 상자는 4스테이지 전에도 전설을 낸다),
  *   difficulty: 이 판의 난이도. 난이도 전용 카드(difficulty)는 그 난이도에서만 나온다 }
  * → 카드 id 배열(겹치지 않는다).
  */
-export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round = 0, taken = [], count = 3, exclude = [], high = false, difficulty = 'normal' } = {}) {
+export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round = 0, taken = [], count = 3, exclude = [], minTier = null, difficulty = 'normal' } = {}) {
   const rng = makeRng(hashSeed(seed, playerId, stage, roll, round));
   const ex = new Set(exclude);
   const s = Math.max(1, stage | 0);
   const pool = CARDS.filter((c) => !c.retired && s >= c.minStage && !ex.has(c.id) && (!c.difficulty || c.difficulty === difficulty) && cardAvailable(c, taken));
   const chosen = [];
   const need = Math.max(1, Math.min(6, count | 0));
-  const tierWeights = Object.values(TIERS).map((t) => ({ id: t.id, weight: t.weight * (t.id === 'legend' && s < 4 ? 0 : 1) }));
-  // 보물 상자 제안(처음·다시 뽑기 모두)은 영웅 이상, 모자라면 희귀. 일반은 내지 않는다
-  const tw = high ? tierWeights.filter((t) => t.id === 'epic' || t.id === 'legend') : tierWeights;
+  const tierWeights = Object.values(TIERS).map((t) => ({ id: t.id, weight: t.weight * (t.id === 'legend' && s < 4 && minTier !== 'legend' ? 0 : 1) }));
+  // 보물 상자 제안(처음·다시 뽑기 모두)은 minTier 이상만 뽑고, 모자라면 한 등급씩 낮춘다. 일반은 내지 않는다
+  const lo = minTier ? Math.max(1, TIER_OF_LEVEL.indexOf(minTier)) : 0;
+  const rank = (tier) => TIER_OF_LEVEL.indexOf(tier);
+  const tw = lo ? tierWeights.filter((t) => rank(t.id) >= lo) : tierWeights;
   let guard = 0;
   while (chosen.length < need && guard++ < 200) {
     const left = pool.filter((c) => !chosen.includes(c.id));
     if (!left.length) break;
     const tier = pickWeighted(tw, rng);
     let cands = left.filter((c) => c.tier === (tier && tier.id));
-    if (!cands.length && high) cands = left.filter((c) => c.tier === 'epic' || c.tier === 'legend');
-    if (!cands.length && high) cands = left.filter((c) => c.tier === 'rare');
-    if (!cands.length && high) break;
+    for (let i = lo; !cands.length && i >= 1; i--) cands = left.filter((c) => rank(c.tier) >= i);
+    if (!cands.length && lo) break;
     if (!cands.length) cands = left;
     // 같은 묶음(family) 카드가 한 제안에 두 장 나오지 않게
     const fams = new Set(chosen.map((id) => cardById(id).family));
