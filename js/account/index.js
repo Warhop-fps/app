@@ -29,7 +29,7 @@
  *   account.canSell(id)           지금 포인트로 살 수 있는 물건인가. 서버를 쓰면 fps_features의 prices(서버 가격표)에 같은 값으로 있어야 한다.
  *                                 아니면 buy는 { ok:false, reason:'closed' }다(서버가 모르는 물건을 사면 포인트만 잃으므로)
  *                                 코인 전용 캐릭터(avatar-defs coinOnly)는 늘 false이고 buy는 { ok:false, reason:'coinOnly' }다(포인트가 넉넉해도)
- *   account.isCoinOnly(id)        코인으로만 사는 물건인가(지금은 캐릭터 av_nova, av_gust, av_vector, av_baekho, av_titan)
+ *   account.isCoinOnly(id)        코인으로만 사는 물건인가(지금은 캐릭터 av_nova, av_gust, av_vector, av_baekho, av_titan, av_idol_m, av_idol_f)
  *   account.canSellForCoins(id)   코인으로 팔아도 되는 물건인가: 코인 가격이 있고(꾸미기) 서버 가격표에 같은 값으로 있다. 코인 잔액·결제 상태는 online.state가 따로 안다
  *   recordMatch의 summary에 knifeKills를 넣으면 전적에 쌓인다(선택).
  *   recordMatch(summary, { serverJudged:true, serverReward? })  서버가 판정한 방(게임 서버)의 경기. 전적만 쌓고 **포인트는 더하지 않는다**.

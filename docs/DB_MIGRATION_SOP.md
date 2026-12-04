@@ -29,7 +29,7 @@
 | 무엇 | 값 / 자리 |
 |---|---|
 | 실서버 Supabase 주소 | `js/config.js`의 `supabase.url` (`https://zqlsrkxxibfnsfahkogn.supabase.co`) |
-| 실행할 파일 | `supabase/migrations/0001_baseline.sql`, `0002_events.sql`, `0003_match_results.sql`, `0004_characters.sql`, `0005_admin_console.sql`, `0006_height_characters.sql` (이 순서. 0005는 관리자 콘솔 절차 `docs/ADMIN_CONSOLE_SOP.md`에서 했다면 건너뛴다) |
+| 실행할 파일 | `supabase/migrations/0001_baseline.sql`, `0002_events.sql`, `0003_match_results.sql`, `0004_characters.sql`, `0005_admin_console.sql`, `0006_height_characters.sql`, 그 뒤 번호들(0007부터, 이 브랜치의 새 파일은 `0013_idol_characters.sql`) (이 순서. 0005는 관리자 콘솔 절차 `docs/ADMIN_CONSOLE_SOP.md`에서 했다면 건너뛴다) |
 | 확인 SQL | `select version from public.fps_schema_migrations order by version;` → `1`부터 `6`까지 여섯 줄 |
 | 경기 결과 받는 주소 | `https://warhop-api.minkyulabs.com/v1/match-result` (게임 서버만. 서명 값 `GAME_RESULT_SECRET`이 없으면 404) |
 | API Worker 이름·주소 | `skala-api`, `https://skala-api.skala-fps.workers.dev` (`js/config.js`의 `api.url`) |
@@ -68,6 +68,7 @@ git pull
 6. 새 query를 열고 `0006_height_characters.sql` 전체를 같은 방법으로 **Run**(0005 관리자 콘솔은 0004, 0006과 서로 기대지 않아 언제 해도 된다).
    - 옛 이름 `0005_height_characters.sql`을 이미 실행했어도 0006을 한 번 더 실행한다(내용이 같고 번호 기록 6을 남긴다).
    - 성공 모습: `Success. No rows returned`. 키가 다른 코인 전용 캐릭터 3종(돌풍, 벡터, 타이탄)이 가격표와 코인 전용 목록에 들어간다. 표와 데이터는 건드리지 않고, API Worker는 다시 배포하지 않아도 된다. 확인은 `docs/CHARACTER_SOP.md` 0절.
+   - 0013(`0013_idol_characters.sql`, 무대 차림 코인 전용 캐릭터 에이스, 아리아)도 같은 방법으로 **Run**. 0006 뒤라면 언제 해도 되고 0012와 서로 기대지 않는다. 성공 모습과 확인은 `docs/CHARACTER_SOP.md` 00절.
 7. 확인:
 
 ```sql
@@ -145,6 +146,7 @@ from public.fps_events where name = 'error' order by id desc limit 30;
 | `max(version)`이 2 | 0003을 아직 안 했다 | 3-2의 4번 |
 | `max(version)`이 3 | 0004를 아직 안 했다(새 캐릭터·이모트가 "구매 준비 중") | 3-2의 5번 |
 | 버전 목록에 6이 없다 | 0006을 아직 안 했다(돌풍, 벡터, 타이탄 카드에 "서버 업데이트 뒤에 열려요") | 3-2의 6번 |
+| 버전 목록에 13이 없다 | 0013을 아직 안 했다(에이스, 아리아 카드에 "서버 업데이트 뒤에 열려요") | `docs/CHARACTER_SOP.md` 00절 |
 | 0003 실행 중 `relation "public.fps_players" does not exist` | 0001을 안 했거나 다른 프로젝트에 실행했다 | 프로젝트 주소 확인, 0001부터 |
 | `/v1/match-result` **404** | Worker가 옛 코드이거나 `GAME_RESULT_SECRET`이 없다 | 3-3, 그 다음 `docs/GAME_RESULT_SECRET_SOP.md` |
 | `/v1/match-result` **503** `DB_MISSING` | 0003을 안 했다 | 3-2의 4번. 그래도면 `notify pgrst, 'reload schema';` |

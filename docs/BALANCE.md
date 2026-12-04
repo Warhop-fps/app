@@ -181,7 +181,7 @@ LN-3·VX-3·BX-12·S-3·H-50·P-9·칼·수류탄은 그대로다. 각자 약점
 
 | 항목 | 내용 |
 |---|---|
-| 쓰는 캐릭터 | `av_medic` 의무병 · `av_marksman` 저격수 · `av_pilot` 파일럿(정예), `av_specter` 스펙터 · `av_mech` 기계병(특수), `av_nova` 노바, `av_gust` 돌풍, `av_vector` 벡터, `av_baekho` 백호, `av_titan` 타이탄(코인 전용). 정본은 `js/core/avatar-defs.js`의 `intel: true`(`avatarHasIntel`) |
+| 쓰는 캐릭터 | `av_medic` 의무병 · `av_marksman` 저격수 · `av_pilot` 파일럿(정예), `av_specter` 스펙터 · `av_mech` 기계병(특수), `av_nova` 노바, `av_gust` 돌풍, `av_vector` 벡터, `av_baekho` 백호, `av_titan` 타이탄, `av_idol_m` 에이스, `av_idol_f` 아리아(코인 전용). 정본은 `js/core/avatar-defs.js`의 `intel: true`(`avatarHasIntel`) |
 | 보이는 것 ① 맞힌 적 | 크로스헤어 아래 가는 막대에 그 적의 **남은 체력 / 최대 체력**(방금 깎은 만큼이 잠깐 색으로 남는다)과 숫자, 그리고 **방금 입힌 피해**(`−34`). 같은 적을 3초 안에 다시 맞히면 그동안의 **합계**(`합계 −82`)가 옆에 붙는다. 헤드샷은 헤드샷 색, 처치하면 막대가 비고 `처치`가 뜬다. 마지막 타격 2.5초 뒤 사라진다 |
 | 보이는 것 ② 조준한 적 | 크로스헤어가 적을 가리키면 같은 막대가 흐리게 뜬다(남은 체력만, 피해 숫자 없음). 60 m 안, 벽·연막에 가리지 않은 살아 있는 적만. 초당 10번 확인한다 |
 | 보이지 않는 것 | 적의 이름(이름표 규칙 그대로 숨긴다), 벽 뒤·연막 너머·60 m 밖의 적, 아군, 내가 맞히지도 조준하지도 않은 적 |
