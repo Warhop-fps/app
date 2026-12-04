@@ -28,7 +28,7 @@
 
 ## 로그인 흐름
 
-1. 게임이 `state`·`nonce`·PKCE `code_verifier`를 만들어 sessionStorage에 두고 구글(또는 카카오) 인가 화면으로 보낸다(`code_challenge` = SHA-256, `prompt=select_account`).
+1. 게임이 `state`·`nonce`·PKCE `code_verifier`를 만들어 sessionStorage에 두고 구글(또는 카카오) 인가 화면으로 보낸다(`code_challenge` = SHA-256, 구글만 `prompt=select_account`).
 2. 제공자가 게임 주소로 `?code=…&state=…`를 붙여 돌려보낸다. 게임은 `state`를 대조하고 주소에서 code를 지운다.
 3. 게임이 `POST /auth/exchange { code, codeVerifier, redirectUri, nonce }`. Worker가 client secret과 verifier로 code를 토큰으로 바꾸고, **ID 토큰을 검증**한다: RS256 서명(제공자 JWKS, 열쇠는 1시간 캐시·모르는 kid면 1분에 한 번 다시 받음), `iss`, `aud`(우리 client id), `exp`·`iat`(2분 여유), `nonce`. 액세스 토큰은 버린다.
 4. Worker가 **로그인 표**(10분, HMAC 서명, `jti`)와 "이 계정에 이어진 닉네임"을 돌려준다.
@@ -73,7 +73,13 @@
 
 ### 3. 카카오 로그인 (선택)
 
-developers.kakao.com → 내 애플리케이션 → 앱 키의 **REST API 키**가 client id다. 카카오 로그인 활성화, **OpenID Connect 활성화**, Redirect URI에 위와 같은 게임 주소를 넣는다. 보안 → Client Secret을 켰다면 그 값도 넣는다. 개인 개발자도 쓸 수 있고 이메일은 받지 않으므로 비즈 앱 전환이 필요 없다. 카카오의 PKCE는 공식 문서에 표가 없고 개발자 포럼 답변 기준으로 지원된다.
+developers.kakao.com의 내 앱에서(2025-12-03 콘솔 개편 뒤 메뉴 이름):
+
+- **[앱] > [플랫폼 키] > [REST API 키]**: 키 값이 client id다. 같은 화면의 **리다이렉트 URI**에 위와 같은 게임 주소를 글자 그대로 넣고, **클라이언트 시크릿** 코드를 복사한다. 새 키는 시크릿이 켜진 채 만들어지고, 켜져 있으면 토큰 요청에 꼭 넣어야 한다. 그래서 Worker는 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`이 **둘 다** 있어야 카카오 버튼을 보인다.
+- **[카카오 로그인] > [사용 설정]** 상태 ON, **[카카오 로그인] > [OpenID Connect]** 상태 ON.
+- 동의항목은 켜지 않는다(`scope=openid`, 고유 id만). 이메일을 받지 않으므로 비즈 앱 전환과 심사가 필요 없다.
+
+카카오 문서의 인가, 토큰 요청 표에는 PKCE 칸이 없다. 게임은 PKCE 값을 보내지만(무시돼도 안전하다) 실제 방어는 클라이언트 시크릿, state, nonce다. 콘솔 클릭 순서, 확인, 실패 표는 `docs/KAKAO_LOGIN_STRATEGY.md`.
 
 ### 4. 토스페이먼츠 테스트 키
 
@@ -94,7 +100,7 @@ npx wrangler secret put NOTICE_PRIVATE_KEY       # 운영 콘솔 공지 서명 �
 npm run deploy
 ```
 
-`AUTH_SECRET`은 `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`로 만든다. 카카오를 쓰면 `KAKAO_CLIENT_ID`(와 켰다면 `KAKAO_CLIENT_SECRET`)도 넣는다. 배포 전 묶음 검사는 `npm run check`(wrangler dry-run)다.
+`AUTH_SECRET`은 `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`로 만든다. 카카오를 쓰면 `KAKAO_CLIENT_ID`와 `KAKAO_CLIENT_SECRET`을 둘 다 넣는다(하나라도 없으면 카카오 버튼이 나오지 않는다). 배포 전 묶음 검사는 `npm run check`(wrangler dry-run)다.
 
 **운영 콘솔 공지 서명(`POST /admin/notice`)**: `ADMIN_ORIGINS`(운영 콘솔 주소)에서 온 요청만 받는다. 본문의 사용자 토큰이 `aal2`인지 먼저 보고, 그 토큰과 `SUPABASE_PUBLISHABLE_KEY`로 `fps_admin_audit_add`를 불러 관리자 확인과 관리 기록을 한 뒤에만 `NOTICE_PRIVATE_KEY`로 서명한 줄을 돌려준다. secret이 없으면 503(`NOT_CONFIGURED`). 절차는 `docs/ADMIN_CONSOLE_SOP.md`.
 
@@ -126,8 +132,9 @@ Cloudflare에서 산 도메인이 있으면 Workers & Pages → `skala-api` → 
 | 증상 | 원인 |
 |---|---|
 | `/features`가 `db:false` | `schema.sql`을 다시 실행하지 않았거나(`fps_api_ping`이 404) `SUPABASE_SECRET_KEY`가 틀렸다 |
-| `login.providers`가 비었다 | `AUTH_SECRET`이 없거나 32글자보다 짧다, 구글은 client secret도 있어야 한다 |
+| `login.providers`가 비었다 | `AUTH_SECRET`이 없거나 32글자보다 짧다, 구글과 카카오는 client secret도 있어야 한다 |
 | 구글 화면에 `redirect_uri_mismatch` | 콘솔의 리디렉션 URI가 게임 주소와 글자 하나라도 다르다(끝의 `/` 포함) |
+| 카카오 화면에 `KOE006` / `KOE004` | 리다이렉트 URI가 다르다 / 카카오 로그인 사용 설정이 OFF다(`docs/KAKAO_LOGIN_STRATEGY.md` 실패 표) |
 | 로그인 뒤 "로그인 정보를 확인하지 못했어요" | Worker 로그(`npm run tail`)의 `id_token_rejected` 이유: `aud`면 client id가 다르다 |
 | `pay.reason`이 `keys`·`key_mismatch`·`live_key` | 토스 키가 없다·한 쌍이 아니다·라이브 키다 |
 | 브라우저 콘솔에 CSP·CORS 오류 | `index.html` connect-src에 Worker 주소가 없거나, 게임 주소가 `ALLOWED_ORIGINS`에 없다 |

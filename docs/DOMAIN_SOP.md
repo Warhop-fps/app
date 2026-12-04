@@ -161,10 +161,10 @@ npx wrangler pages deploy dist --project-name warhop --branch main
 **B. 카카오 로그인**
 
 1. `https://developers.kakao.com/console/app` → 게임 앱 선택
-2. 왼쪽 **앱 설정 → 플랫폼** → **Web** 칸의 **수정**(또는 **사이트 도메인 등록**) → 새 줄에 `https://warhop.minkyulabs.com` → **저장**
-3. 왼쪽 **제품 설정 → 카카오 로그인** → 아래 **Redirect URI** → **수정**(또는 **등록**) → 새 줄에 `https://warhop.minkyulabs.com/` → **저장**
+2. **[앱] → [플랫폼 키] → [REST API 키]** → 키 이름 → **[리다이렉트 URI]**에 새 줄 `https://warhop.minkyulabs.com/` → **저장** (2025-12-03 콘솔 개편 뒤 위치. 개편 전의 "제품 설정 → 카카오 로그인 → Redirect URI"는 없어졌다)
+3. 게임은 카카오 JavaScript SDK를 쓰지 않으므로 JavaScript 키의 도메인 칸은 넣지 않아도 된다.
 
-(콘솔 메뉴 이름은 카카오가 가끔 바꾼다. 못 찾으면 페이지에서 "Redirect URI"를 Ctrl+F로 찾는다.)
+(콘솔 메뉴 이름은 카카오가 가끔 바꾼다. 못 찾으면 페이지에서 "리다이렉트"를 Ctrl+F로 찾는다. 클릭 순서와 실패 표 전체는 `docs/KAKAO_LOGIN_STRATEGY.md` 6절.)
 
 **C. 토스 결제 웹훅**
 
