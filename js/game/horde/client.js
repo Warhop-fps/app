@@ -146,7 +146,8 @@ export function hordeStatusList(o) {
     const ms = left(fd.leftMs);
     if (!s || ms <= 0) continue;
     lingering.add(name);
-    const effects = [fd.dps > 0 ? t('horde.st.fx.dmg', { n: +(fd.dps * 0.5).toFixed(1) }) : '', fd.slow > 0 ? t('horde.st.fx.slow', { pct: Math.round(fd.slow * 100) }) : '', t('horde.st.fx.heal')].filter(Boolean).join(', ');
+    const tick = fd.dps * 0.5 * (1 - Math.min(0.9, Math.max(0, k.fieldGuard || 0)));   // 방호 장화만큼 줄인 0.5초 피해(director fieldDmgMul과 같다)
+    const effects = [fd.dps > 0 ? t('horde.st.fx.dmg', { n: +tick.toFixed(1) }) : '', fd.slow > 0 ? t('horde.st.fx.slow', { pct: Math.round(fd.slow * 100) }) : '', t('horde.st.fx.heal')].filter(Boolean).join(', ');
     out.push({ id: 'linger:' + name, kind: 'debuff', icon: s[0], name: s[1], desc: t('horde.st.fieldLingerDesc', { name: s[1], effects }), leftMs: ms, totalMs: HORDE_DIFFICULTY.hard.fieldLingerMs });
   }
   const f = o.field && !lingering.has(o.field.kind) && FIELD_STATUS[o.field.kind];

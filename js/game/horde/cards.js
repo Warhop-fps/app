@@ -85,7 +85,8 @@ export const PERK_BASE = Object.freeze({
   airDmg: 0,       // H  점프로 떠 있는 동안 주는 피해 +배율(5 = +500%)
   autoAim: 0,      // C  총을 쏠 때 앞쪽 조준 원뿔 안의 좀비 몸통을 자동 조준
   sideMaster: 0,   // HC 1이면 주무기를 못 쓰고 보조무기 연사 2배 · 피해 +500% · 탄창 2배
-  throwCut: 0      // C  투척무기를 던진 뒤 딜레이 −비율(근력팔, 0.9까지)
+  throwCut: 0,     // C  투척무기를 던진 뒤 딜레이 −비율(근력팔, 0.9까지)
+  fieldGuard: 0    // H  장판 피해 −비율(하드 전용 방호 장화, 장판 디버프가 남은 동안의 피해도. 0.9까지)
 });
 
 /* ------------------------------------------------------------------ 카드 표 (바꾸면 docs/AUGMENTS.md도 고친다) */
@@ -226,7 +227,9 @@ const ADDED = [
   // 근력팔(요청 2026-11-20): 투척무기(수류탄·도끼)를 던진 뒤 딜레이 −45%. 두 장까지(−90%)
   { key: 'strongArm', name: t('horde.card.strongArm'), icon: '💪', tier: 'rare', max: 2, fx: { throwCut: 0.45 }, desc: t('horde.cardDesc.strongArm') },
   // 보호막 강타(요청 2026-12-01): 다음 근접 공격이 보호막을 모두 써서 보호막의 10배를 기본 피해에 더한다(증강 배율은 그 위에 곱해진다)
-  { key: 'shieldBash', name: t('horde.card.shieldBash'), icon: '💥', tier: 'epic', max: 1, fx: { shieldBash: 10 }, desc: t('horde.cardDesc.shieldBash') }
+  { key: 'shieldBash', name: t('horde.card.shieldBash'), icon: '💥', tier: 'epic', max: 1, fx: { shieldBash: 10 }, desc: t('horde.cardDesc.shieldBash') },
+  // 방호 장화(요청 2026-12-04): 하드에서만 제안에 나온다(difficulty). 장판 피해 −50%(하드 장판 디버프가 남은 동안의 피해도)
+  { key: 'hazBoots', name: t('horde.card.hazBoots'), icon: '🥾', tier: 'epic', max: 1, difficulty: 'hard', fx: { fieldGuard: 0.5 }, desc: t('horde.cardDesc.hazBoots') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */
@@ -256,6 +259,7 @@ function specialCard(s) {
   };
   if (s.retired) card.retired = true;
   if (s.nade) card.nade = true;
+  if (s.difficulty) card.difficulty = s.difficulty;   // 이 난이도에서만 제안에 나온다
   return card;
 }
 
@@ -329,14 +333,15 @@ export function cardAvailable(card, taken = []) {
 /**
  * 카드 제안. 같은 입력이면 늘 같은 결과다(방장이 바뀌어도 스냅샷의 제안을 그대로 쓰지만, 시험에서 재현하기 위해).
  * { seed, playerId, stage, roll(다시 뽑은 횟수), round(이번 판의 몇 번째 제안), taken: 고른 카드 id들, count, exclude: 이번 제안에서 빼고 싶은 id들,
- *   high: 보물 상자 제안이면 true → 모든 장이 영웅 이상(남은 영웅·전설 카드가 모자라면 희귀로 채우고, 일반 카드는 절대 내지 않는다. 희귀도 없으면 장 수가 줄어든다) }
+ *   high: 보물 상자 제안이면 true → 모든 장이 영웅 이상(남은 영웅·전설 카드가 모자라면 희귀로 채우고, 일반 카드는 절대 내지 않는다. 희귀도 없으면 장 수가 줄어든다),
+ *   difficulty: 이 판의 난이도. 난이도 전용 카드(difficulty)는 그 난이도에서만 나온다 }
  * → 카드 id 배열(겹치지 않는다).
  */
-export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round = 0, taken = [], count = 3, exclude = [], high = false } = {}) {
+export function makeOffer({ seed = 1, playerId = '', stage = 1, roll = 0, round = 0, taken = [], count = 3, exclude = [], high = false, difficulty = 'normal' } = {}) {
   const rng = makeRng(hashSeed(seed, playerId, stage, roll, round));
   const ex = new Set(exclude);
   const s = Math.max(1, stage | 0);
-  const pool = CARDS.filter((c) => !c.retired && s >= c.minStage && !ex.has(c.id) && cardAvailable(c, taken));
+  const pool = CARDS.filter((c) => !c.retired && s >= c.minStage && !ex.has(c.id) && (!c.difficulty || c.difficulty === difficulty) && cardAvailable(c, taken));
   const chosen = [];
   const need = Math.max(1, Math.min(6, count | 0));
   const tierWeights = Object.values(TIERS).map((t) => ({ id: t.id, weight: t.weight * (t.id === 'legend' && s < 4 ? 0 : 1) }));
@@ -408,5 +413,6 @@ export function perkSummary(stats) {
   add(t('horde.perk.airDmg'), s.airDmg, (v) => `+${Math.round(v * 100)}%`);
   add(t('horde.perk.sideMaster'), s.sideMaster, () => t('horde.perkVal.sideMaster'));
   add(t('horde.perk.reactive'), s.reactive, (v) => t('horde.perkVal.every', { v: fx(1 / v) }));
+  add(t('horde.perk.fieldGuard'), s.fieldGuard, (v) => `−${Math.round(Math.min(0.9, v) * 100)}%`);
   return rows;
 }
