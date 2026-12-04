@@ -15,7 +15,11 @@ import {
   CODE_CHARS, FRIEND_CODE_RE, FRIEND_LIMITS, LIST_MIN_MS, LIST_POLL_MS, SEEN_CAP_MIN,
   createFriends, friendFail, friendResult, normalizeFriendCode, normalizeFriendList, seenText
 } from '../js/account/friends.js';
-import { copyText, findFriendRoom, friendInviteLink, roomInviteLink, roomVerdict } from '../js/ui/friends.js';
+import * as friendsUi from '../js/ui/friends.js';
+import { findFriendRoom, roomInviteLink, roomVerdict } from '../js/ui/friends.js';
+import { createWebPlatform } from '../js/platform/web.js';
+import { createItchPlatform } from '../js/platform/itch.js';
+import { createPlatform } from '../js/platform/index.js';
 import { createFakeFriends, seenMinOf } from '../tools/qa/fake-friends.mjs';
 import { t } from '../js/core/i18n.js';
 
@@ -317,20 +321,25 @@ describe('account.friends 상태 흐름', () => {
 });
 
 describe('같이 하기의 작은 함수', () => {
-  test('초대 링크는 주소 + ?join=방 번호뿐이다(다른 인자, 조각, 닉네임, 토큰 없음)', () => {
-    assert.equal(friendInviteLink('https://warhop.example/play/?debug=1&nick=x#top', 'room_1-A'), 'https://warhop.example/play/?join=room_1-A');
-    assert.equal(friendInviteLink('http://127.0.0.1:8080/', 'abc'), 'http://127.0.0.1:8080/?join=abc');
-    for (const bad of ['', 'a b', 'a/b', 'x'.repeat(41), null, 7]) assert.equal(friendInviteLink('https://warhop.example/', bad), null, String(bad));
-    for (const href of ['javascript:alert(1)', 'file:///c:/x.html', 'not a url', '', null]) assert.equal(friendInviteLink(href, 'abc'), null, String(href));
+  test('초대 링크는 #90의 창구(platform.inviteLink)로 만든다: 웹은 주소 + ?join=방 번호뿐, itch는 null', () => {
+    const noBlock = { show() {}, hide() {} };
+    const web = createPlatform(createWebPlatform({ location: { href: 'https://warhop.example/play/?debug=1&nick=x#top', search: '?debug=1&nick=x' } }), { blocker: noBlock });
+    assert.equal(roomInviteLink('room_1-A', web), 'https://warhop.example/play/?join=room_1-A', '다른 인자, 조각, 닉네임은 떼고 방 번호만');
+    for (const bad of ['', 'a b', 'a/b', 'x'.repeat(41), null, 7]) assert.equal(roomInviteLink(bad, web), null, String(bad));
+    assert.equal(roomInviteLink('abc', createPlatform(createWebPlatform({}), { blocker: noBlock })), null, '브라우저 주소가 없으면 null');
+    assert.equal(roomInviteLink('abc', createPlatform(createItchPlatform(), { blocker: noBlock })), null, 'itch는 링크가 없다(방 번호를 알린다)');
   });
 
-  test('포털은 포털이 주는 링크, 링크가 없거나 오류면 null(방 번호를 알린다), 웹은 friendInviteLink', () => {
-    const portal = (fn) => ({ isPortal: true, inviteLink: fn });
-    assert.equal(roomInviteLink('abc', { pf: portal((id) => `https://portal.example/g?room=${id}`), href: 'https://warhop.example/' }), 'https://portal.example/g?room=abc');
-    assert.equal(roomInviteLink('abc', { pf: portal(() => null) }), null);
-    assert.equal(roomInviteLink('abc', { pf: portal(() => { throw new Error('x'); }) }), null);
-    assert.equal(roomInviteLink('abc', { pf: { isPortal: false }, href: 'https://warhop.example/?a=1' }), 'https://warhop.example/?join=abc');
-    assert.equal(roomInviteLink('a b', { pf: { isPortal: false }, href: 'https://warhop.example/' }), null);
+  test('포털 링크는 그대로, 링크가 없거나 창구가 던지면 null. 복사와 링크 만들기는 따로 두지 않는다(invite.js, platform)', () => {
+    assert.equal(roomInviteLink('abc', { inviteLink: (id) => `https://portal.example/g?room=${id}` }), 'https://portal.example/g?room=abc');
+    assert.equal(roomInviteLink('abc', { inviteLink: () => null }), null);
+    assert.equal(roomInviteLink('abc', { inviteLink: () => { throw new Error('x'); } }), null);
+    assert.equal(roomInviteLink('abc', {}), null);
+    let asked = 0;
+    assert.equal(roomInviteLink('a b', { inviteLink: () => { asked++; return 'x'; } }), null);
+    assert.equal(asked, 0, '틀린 방 번호는 창구에 묻지 않는다');
+    assert.equal(friendsUi.copyText, undefined, '복사는 js/ui/invite.js의 copyText를 쓴다');
+    assert.equal(friendsUi.friendInviteLink, undefined, '웹 링크는 js/platform/web.js의 buildInviteLink가 만든다');
   });
 
   const room = (over) => ({ roomId: 'r1', name: '방', hostName: '방장친구', players: 1, max: 6, status: 'waiting', mode: 'team', ...over });
@@ -359,27 +368,6 @@ describe('같이 하기의 작은 함수', () => {
     assert.equal(findFriendRoom(rooms, ''), null);
     assert.equal(findFriendRoom(null, 'pal'), null);
     assert.equal(findFriendRoom([null, 3, room({ roomId: 7, hostName: 'pal' })], 'pal'), null);
-  });
-
-  test('복사: 클립보드 API, 막히면 보이지 않는 입력칸, 둘 다 안 되면 false', async () => {
-    let got = null;
-    assert.equal(await copyText('https://x/?join=a', { nav: { clipboard: { writeText: async (s) => { got = s; } } }, doc: null }), true);
-    assert.equal(got, 'https://x/?join=a');
-    assert.equal(await copyText('', { nav: { clipboard: { writeText: async () => {} } } }), false);
-
-    const added = [];
-    let focused = 0;
-    const ta = { value: '', style: {}, setAttribute() {}, select() {}, remove() { added.splice(added.indexOf(ta), 1); } };
-    const doc = {
-      body: { append: (n) => added.push(n) },
-      activeElement: { focus: () => { focused++; } },
-      createElement: () => ta,
-      execCommand: (cmd) => cmd === 'copy' && ta.value === 'abc'
-    };
-    assert.equal(await copyText('abc', { nav: { clipboard: { writeText: async () => { throw new Error('denied'); } } }, doc }), true);
-    assert.equal(added.length, 0, '입력칸을 치운다');
-    assert.equal(focused, 1, '포커스를 돌려준다');
-    assert.equal(await copyText('abc', { nav: {}, doc: { body: {} } }), false);
   });
 });
 

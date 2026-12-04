@@ -4,8 +4,7 @@
  * Purpose: 친구 목록 화면(docs/SOCIAL_PLAN.md 5절 S2). 마이페이지 친구 탭(createFriendsPanel)과 기록 탭의 친구 코드 줄,
  *          친구와 같이 하기(createFriendPlay): 로비를 열어 친구가 만든 방을 찾아 들어가고, 없으면 내가 방을 만든 뒤 대기실에 초대 링크 복사 띠를 띄운다.
  *          데이터와 서버 결과는 account.friends(js/account/friends.js). 남이 정한 이름은 textContent로만 그린다. 스타일은 css/friends.css(처음 쓸 때 붙인다).
- *          초대 링크 만들기(friendInviteLink)와 복사(copyText)는 파티 초대 링크(#90의 js/platform/web.js buildInviteLink, js/ui/invite.js copyText)와 같은 모양이다.
- *          #90이 머지되면 그 함수로 바꾼다.
+ *          초대 링크는 파티 초대 링크(#90)와 같은 창구(platform.inviteLink)로 만들고, 복사는 js/ui/invite.js의 copyText를 쓴다.
  */
 import { h, btn, setText, num, modeKey } from './dom.js';
 import { avatarArtEl, createModal, sheet } from './parts.js';
@@ -15,12 +14,11 @@ import { PASSWORD_MAX } from '../net/secret.js';
 import { FRIEND_LIMITS, seenText } from '../account/friends.js';
 import { DEFAULT_AVATAR, avatarById } from '../core/avatar-defs.js';
 import { TEAM_IDS } from '../core/consts.js';
-import { platform } from '../platform/index.js';
+import { platform, ROOM_ID_RE } from '../platform/index.js';
+import { copyText } from './invite.js';
 import { t } from '../core/i18n.js';
 
 const STYLE_ATTR = 'data-sk-friends';
-/** 방 번호 모양. js/net/room.js의 ROOM_ID_RE와 같다 */
-const ROOM_ID_RE = /^[a-z0-9_-]{1,40}$/i;
 /** 친구 코드 입력칸의 보기(코드 글자표에 맞는 모양) */
 const CODE_EXAMPLE = 'WH-7K3Q-9P';
 /** 붙여 넣은 코드에 띄어쓰기가 섞여도 받는다(모양은 account/friends.js normalizeFriendCode가 고른다) */
@@ -57,59 +55,16 @@ export function ensureFriendStyles(doc = globalThis.document) {
 }
 
 /**
- * 웹 초대 링크: 지금 주소의 경로에 ?join=<방 번호> 하나만 붙인다. 다른 인자와 조각(#)은 뗀다. 닉네임, 토큰, 비밀번호는 넣지 않는다.
- * 방 번호가 틀리거나 주소를 읽을 수 없으면 null. #90의 buildInviteLink와 같다(#90 머지 뒤 그 함수로 바꾼다)
- */
-export function friendInviteLink(href, roomId) {
-  const id = typeof roomId === 'string' && ROOM_ID_RE.test(roomId) ? roomId : null;
-  if (!id) return null;
-  let url;
-  try { url = new URL(String(href || '')); } catch (_) { return null; }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-  return `${url.origin}${url.pathname}?join=${encodeURIComponent(id)}`;
-}
-
-/**
- * 지금 쓰는 곳의 방 초대 링크. 포털은 포털이 주는 링크(itch처럼 링크가 없으면 null: 방 번호를 알린다), 그 밖의 웹은 friendInviteLink.
+ * 지금 쓰는 곳의 방 초대 링크(platform.inviteLink: 우리 도메인은 주소 + ?join=<방 번호>, CrazyGames는 SDK 링크, itch는 null).
+ * 방 번호가 틀리거나, 링크가 없거나, 창구가 던지면 null(띠가 방 번호를 대신 알린다)
  * @param {string} roomId
- * @param {{ pf?: object, href?: string }} [o] 시험에서 가짜 창구와 주소를 넣는다
+ * @param {{ inviteLink?: (roomId: string) => string|null }} [pf] 시험에서 가짜 창구를 넣는다
  */
-export function roomInviteLink(roomId, { pf = platform, href = globalThis.location && globalThis.location.href } = {}) {
-  if (typeof roomId !== 'string' || !ROOM_ID_RE.test(roomId)) return null;
-  if (pf && pf.isPortal) {
-    let link = null;
-    try { link = pf.inviteLink(roomId); } catch (_) { link = null; }
-    return typeof link === 'string' && link ? link : null;
-  }
-  return friendInviteLink(href, roomId);
-}
-
-/**
- * 글자를 클립보드에 넣는다. 클립보드 API가 막힌 곳(권한 없는 iframe 등)에서는 보이지 않는 입력칸과 execCommand('copy')로 한 번 더 해 본다.
- * #90의 copyText와 같다(#90 머지 뒤 그 함수로 바꾼다). → Promise<boolean> 넣었으면 true
- */
-export async function copyText(text, { doc = globalThis.document, nav = globalThis.navigator } = {}) {
-  const s = String(text == null ? '' : text);
-  if (!s) return false;
-  try {
-    if (nav && nav.clipboard && typeof nav.clipboard.writeText === 'function') {
-      await nav.clipboard.writeText(s);
-      return true;
-    }
-  } catch (_) { /* 아래 방법으로 한 번 더 */ }
-  if (!doc || !doc.body || typeof doc.execCommand !== 'function') return false;
-  const prev = doc.activeElement;
-  const ta = doc.createElement('textarea');
-  ta.value = s;
-  ta.setAttribute('readonly', '');
-  ta.setAttribute('aria-hidden', 'true');
-  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
-  doc.body.append(ta);
-  let ok = false;
-  try { ta.select(); ok = !!doc.execCommand('copy'); } catch (_) { ok = false; }
-  ta.remove();
-  if (prev && typeof prev.focus === 'function') { try { prev.focus({ preventScroll: true }); } catch (_) { /* 복사 결과는 그대로 */ } }
-  return ok;
+export function roomInviteLink(roomId, pf = platform) {
+  if (typeof roomId !== 'string' || !ROOM_ID_RE.test(roomId) || !pf || typeof pf.inviteLink !== 'function') return null;
+  let link = null;
+  try { link = pf.inviteLink(roomId); } catch (_) { link = null; }
+  return typeof link === 'string' && link ? link : null;
 }
 
 const countOf = (v) => (Array.isArray(v) ? v.length : num(v, 0));
@@ -413,14 +368,13 @@ export function createFriendsPanel(ctx, { onLink } = {}) {
  * 초대 띠: 친구 방을 못 찾은 뒤 INVITE_ARM_MS 안에 들어간 대기실 위에 '{이름}님에게 이 방 초대 링크를 보내세요 [초대 링크 복사]'를 한 번 띄운다.
  * @param {object} ctx UI 내부 ctx(emit, every, later, cancel, hooks, account, playerName)
  * @param {{ lobby: object, room: object, nickname: object }} screens UI 화면(visible, props, el, update)
- * @param {{ tickMs?: number, now?: () => number, platform?: object, href?: () => string }} [opt] 시험에서 시계, 창구, 주소를 넣는다
+ * @param {{ tickMs?: number, now?: () => number, platform?: object }} [opt] 시험에서 시계와 창구(inviteLink)를 넣는다
  * @returns {() => void} 정리 함수
  */
 export function createFriendPlay(ctx, screens, opt = {}) {
   const tickMs = opt.tickMs || PLAY_TICK_MS;
   const now = opt.now || (() => Date.now());
   const pf = opt.platform || platform;
-  const href = opt.href || (() => (globalThis.location ? globalThis.location.href : ''));
   let pending = null;   // { name, stage: 'opening' | 'finding' | 'asking', openedAt, findAt, syncedAt }
   let armed = null;     // { name, until } 다음 대기실에 띄울 초대 띠
   let strip = null;     // { roomId, el } 대기실에 붙인 초대 띠
@@ -579,7 +533,7 @@ export function createFriendPlay(ctx, screens, opt = {}) {
     }
   }
   function addStrip(roomId, name) {
-    const link = roomInviteLink(roomId, { pf, href: href() });
+    const link = roomInviteLink(roomId, pf);
     const note = h('span', { class: 'sk-fr-invnote', role: 'status' });
     if (!link) setText(note, t('friends.invite.roomId', { id: roomId }));
     const copy = link ? btn(t('friends.invite.copy'), async () => {
