@@ -38,7 +38,7 @@ export const VIEWMODEL_LAYER = 30;
 /** 모형을 가진 무기 id(DESIGN 3.2 표 순서) */
 export const VIEWMODEL_IDS = Object.freeze([
   'ar_std', 'ar_rapid', 'ar_line', 'ar_burst', 'dm_mark', 'sm_vx3', 'sg_bx12', 'sg_pump', 'sg_double', 'sg_auto', 'sm_uzi_dual', 'mg_minigun',
-  'sr_bolt', 'sr_twin', 'sr_swift', 'sr_heavy', 'mg_m249', 'fl_horde', 'rg_horde', 'zs_bolt', 'pt_std', 'pt_magnum', 'sg_shorty', 'pn_air', 'sk_stake', 'gl_m32', 'rl_b9', 'gv_gun', 'th_axe',
+  'sr_bolt', 'sr_twin', 'sr_swift', 'sr_heavy', 'mg_m249', 'fl_horde', 'rg_horde', 'zs_bolt', 'pt_std', 'pt_magnum', 'pt_inf', 'sg_shorty', 'pn_air', 'sk_stake', 'gl_m32', 'rl_b9', 'gv_gun', 'th_axe',
   'ml_knife', 'ml_tanto', 'ml_gurkha', 'ml_katana', 'ml_yasuo', 'ml_case', 'ml_saw', 'gr_frag', 'gr_smoke', 'gr_flash',
 ]);
 
@@ -2437,15 +2437,18 @@ export function createViewmodel(camera, opts = {}) {
     };
   }
 
-  // ── 매그넘 M-44 ─────────────────────────────────────────────
-  /** 긴 총열의 6연발 회전식. 쏠 때마다 약실 뭉치가 돌고 공이치기가 튄다 */
-  function buildPtMagnum() {
+  // ── 매그넘 M-44 · 무한의 매그넘 INF-44 ───────────────────────
+  /**
+   * 긴 총열의 6연발 회전식. 쏠 때마다 약실 뭉치가 돌고 공이치기가 튄다.
+   * 무한의 매그넘(pt_inf, 좀비 전설 증강)은 같은 모양에 금빛 뼈대·검은 손잡이다(재장전이 없어 약실 뭉치를 여는 동작은 나오지 않는다)
+   */
+  function buildPtMagnum(id = 'pt_magnum') {
     const g = new THREE.Group();
     const parts = {};
-    const id = 'pt_magnum';
-    const frame = paint(0x8d939b, { rough: 0.3, metal: 0.9, glow: 0.03 });
-    const wood = paint(0x5f3a20, { rough: 0.62, metal: 0.05, glow: 0.14 });
-    const accent = paint(accentOf(id, 0xb5651d), { rough: 0.4, metal: 0.5, glow: 0.2 });
+    const inf = id === 'pt_inf';
+    const frame = paint(inf ? 0xd4a640 : 0x8d939b, { rough: 0.3, metal: 0.9, glow: inf ? 0.12 : 0.03 });
+    const wood = paint(inf ? 0x1c1a1e : 0x5f3a20, { rough: 0.62, metal: 0.05, glow: 0.14 });
+    const accent = paint(accentOf(id, inf ? 0xd4a640 : 0xb5651d), { rough: 0.4, metal: 0.5, glow: 0.2 });
     prof([[-0.082, 0.041], [0.036, 0.041], [0.054, 0.024], [0.05, -0.012], [0.012, -0.018], [-0.018, -0.018], [-0.032, -0.006], [-0.082, -0.006]], 0.024, frame, g, 0, 0, 0, 0.0016,
       [[[-0.06, 0.033], [0.0, 0.033], [0.0, -0.006], [-0.06, -0.006]]]);
     // 긴 총열 + 위쪽 리브 + 아래 무게 덮개
@@ -3102,6 +3105,7 @@ export function createViewmodel(camera, opts = {}) {
     zs_bolt: buildZsBolt,
     pt_std: buildPtStd,
     pt_magnum: buildPtMagnum,
+    pt_inf: () => buildPtMagnum('pt_inf'),
     sg_shorty: () => buildSgDouble({
       id: 'sg_shorty', len: 0.2, fore: -0.15, leftZ: -0.15, stock: false, wood: 0x6b3a1f,
       hip: [0.13, -0.13, -0.3], hipRot: [0.02, 0.1, -0.03], kick: { z: 0.075, pitch: 0.28, roll: 0.05 }, flash: 1.6,

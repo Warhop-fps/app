@@ -1519,7 +1519,8 @@ export function createHorde(o = {}) {
   }
 
   /** 카드 전용 무기는 그 증강을 가진 사람만 쓴다 */
-  const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword'));
+  const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword'))
+    || (def.id === 'pt_inf' && P.cards.includes('infMagnum'));
   /**
    * 자판기·유리·탈것 같은 부술 수 있는 물건을 맞혔다(victimId 'b번호'). 사람이 총(kind 'shot')이나 칼(베기 'slash'·찌르기 'stab')로 맞힌 것만 센다.
    * 검기·어느 검사의 검은 물건에 닿지 않는다(폭발은 blastProps). 피해는 좀비와 같은 공식(치명타 없음)이고, 체력(자판기 R.propHp · 유리 R.glassHp · 탈것 R.vehicles)이 다하면 부서진다.

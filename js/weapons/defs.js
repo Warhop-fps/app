@@ -1203,6 +1203,27 @@ const WEAPON_TABLE = {
     projectile: { kind: 'bolt', speed: 40, pitchUp: 0.03, fuse: 3.0 },
     explosion: { radius: 8, inner: 8, max: 100 },   // radius는 튀는 거리 표기용. 피해는 맞은 좀비마다 max(폭발 반경 피해는 없다)
   }),
+  // 무한의 매그넘(증강 카드 'infMagnum' 전용 보조무기, 요청 2026-12-04): M-44 매그넘과 같은 피해·연사인데 재장전이 없다(noReload).
+  // 쏠 때마다 예비 탄에서 탄창을 곧바로 채워 탄창이 빌 일이 없다(logic.js topUp). 탄은 유한해서 예비 탄이 다하면 남은 탄창 여섯 발로 끝난다
+  pt_inf: gun({
+    id: 'pt_inf', slot: 2, kind: 'pistol', category: 'pistol', fire: 'semi', price: 0, zombieOnly: true, cardOnly: true, noReload: true,
+    name: '무한의 매그넘', nameEn: 'Infinity Magnum', short: 'INF-44', role: '무재장전 보조', roleEn: 'No-Reload Sidearm',
+    icon: '♾️', color: '#d4a640', sound: 'magnum', fxKind: 'pistol',
+    tagline: '재장전 없이 계속 쏜다. 탄이 다할 때까지.', taglineEn: 'Never reloads. Fires until the ammo runs out.',
+    desc: '좀비 물량 막기의 전설 증강으로만 얻는 보조무기다. M-44 매그넘과 같은 피해에 재장전이 없어, 예비 탄이 남아 있는 한 탄창이 비지 않는다. 탄은 유한하다.', descEn: 'A sidearm only obtained from a legendary Horde augment. Hits like the M-44 Magnum but never reloads: the mag never empties while reserve ammo lasts. Ammo is finite.',
+    recoilNote: '한 발에 크게 튄다', recoilNoteEn: 'Heavy kick per shot',
+    bars: { power: 68, rate: 21, accuracy: 66, mobility: 82 },
+    damage: { head: 110, body: 55, legs: 38, hand: 25, foot: 25 },
+    falloff: { start: 25, end: 60, min: 0.7 },
+    maxRange: 170,
+    rpm: 109, fireInterval: 0.55,
+    mag: 6, reserve: 60, reload: 2.2, reloadEmpty: 2.5,
+    drawTime: 0.55, moveMul: 0.97,
+    spread: { hip: 1.1, move: 2.0, air: 5, bloomPerShot: 0.9, bloomMax: 2.6, bloomDecay: 3.6, max: 9 },
+    recoil: { pattern: PT_MAGNUM_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 8, maxYaw: 3,
+      recoverDelay: 0.12, recoverRate: 6, patternRecover: 8 },
+    zoom: null,
+  }),
 
   // ───────────── 전술 투척(모든 모드, 상점 판매). 피해는 없고 throwable 종류로 효과가 갈린다(weapons/tactical.js) ─────────────
   // 물리·투척·굴리기는 수류탄과 같다. 신관이 다 되면 연막은 구름을 펼치고, 섬광은 시선·거리만큼 눈을 멀게 한다.

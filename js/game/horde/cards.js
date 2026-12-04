@@ -232,7 +232,9 @@ const ADDED = [
   // 방호 장화(요청 2026-12-04): 하드에서만 제안에 나온다(difficulty). 장판 피해 −50%(하드 장판 디버프가 남은 동안의 피해도)
   { key: 'hazBoots', name: t('horde.card.hazBoots'), icon: '🥾', tier: 'epic', max: 1, difficulty: 'hard', fx: { fieldGuard: 0.5 }, desc: t('horde.cardDesc.hazBoots') },
   // 대공 사격(요청 2026-12-04): 모든 난이도. 하늘을 나는 적에게 주는 피해 +50%(총·칼·수류탄·불길·연쇄 폭발 모두)
-  { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, fx: { antiAir: 0.5 }, desc: t('horde.cardDesc.antiAir') }
+  { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, fx: { antiAir: 0.5 }, desc: t('horde.cardDesc.antiAir') },
+  // 무한의 매그넘(요청 2026-12-04): 보조무기가 재장전 없는 매그넘(pt_inf)으로 바뀐다. 쏠 때마다 예비 탄에서 탄창을 채워 탄창이 비지 않고, 탄은 유한하다
+  { key: 'infMagnum', name: t('horde.card.infMagnum'), icon: '♾️', tier: 'legend', max: 1, minStage: 3, instant: { side: 'pt_inf' }, desc: t('horde.cardDesc.infMagnum') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */

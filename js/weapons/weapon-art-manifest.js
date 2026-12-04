@@ -202,6 +202,16 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 291552,
     "tris": 3180
   },
+  "pt_inf": {
+    "file": "pt_inf-56069713.glb",
+    "thumb": "pt_inf-27662372.webp",
+    "parts": [
+      "cylinder",
+      "hammer"
+    ],
+    "bytes": 344532,
+    "tris": 3876
+  },
   "pt_magnum": {
     "file": "pt_magnum-a7e74787.glb",
     "thumb": "pt_magnum-4eb3b096.webp",
