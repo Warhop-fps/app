@@ -10,9 +10,10 @@
  * 확인 순서(앞에서 걸리면 서명하지 않는다)
  *   1) Origin: ADMIN_ORIGINS(운영 콘솔 주소)에 있어야 한다. Origin이 없는 요청(서버·curl)도 받지 않는다.
  *   2) NOTICE_PRIVATE_KEY, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY가 있어야 한다(없으면 503 NOT_CONFIGURED).
- *   3) 토큰 모양: JWT 세 덩어리, role=authenticated, aal=aal2(인증 앱 코드까지 넣은 로그인), exp가 지나지 않음.
+ *   3) 토큰 모양: JWT 세 덩어리, role=authenticated, aal=aal1 또는 aal2, exp가 지나지 않음. aal1(비밀번호만)을 받을지는 4)의 DB가 정한다
+ *      (마이그레이션 0011의 2단계 인증 스위치. 켜져 있으면 aal1은 4)에서 403 FORBIDDEN).
  *      여기서는 서명을 보지 않는다(빠르게 걸러 낼 뿐이다). 진짜 확인은 4)에서 Supabase가 한다.
- *   4) 그 토큰 그대로 Supabase RPC fps_admin_audit_add를 부른다. Supabase가 토큰 서명·만료를 확인하고, 함수가 관리자 표와 aal2를 확인한 뒤
+ *   4) 그 토큰 그대로 Supabase RPC fps_admin_audit_add를 부른다. Supabase가 토큰 서명·만료를 확인하고, 함수가 관리자 표와 aal2(스위치가 켜져 있을 때)를 확인한 뒤
  *      기록(fps_admin_audit)을 한 줄 넣는다. 통과하지 못하면 403. 이 Worker는 Supabase 비밀 키를 이 주소에 쓰지 않는다.
  *   5) 서명해 돌려준다. 시각(at)은 Worker 시계로 정한다.
  *
@@ -56,7 +57,7 @@ export function precheckToken(token, nowMs) {
   try { claims = JSON.parse(b64urlText(parts[1])); } catch (_) { return { ok: false, error: 'NO_TOKEN', status: 401 }; }
   if (!claims || typeof claims !== 'object' || claims.role !== 'authenticated' || typeof claims.sub !== 'string') return { ok: false, error: 'NO_TOKEN', status: 401 };
   if (!(Number(claims.exp) * 1000 > nowMs)) return { ok: false, error: 'EXPIRED', status: 401 };
-  if (claims.aal !== 'aal2') return { ok: false, error: 'AAL2_REQUIRED', status: 403 };
+  if (claims.aal !== 'aal2' && claims.aal !== 'aal1') return { ok: false, error: 'AAL2_REQUIRED', status: 403 };
   return { ok: true, claims };
 }
 

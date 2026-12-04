@@ -37,6 +37,9 @@ export const HORDE = Object.freeze({
   flowMs: 400,            // 흐름장(길찾기)을 다시 만드는 간격
   spawnSafeM: 16,         // 좀비가 나오는 자리는 살아 있는 사람에게서 이만큼 떨어져야 한다
   grabSlow: 0.72,         // 좀비 몸에 붙잡히면 이동 속도 배율(화면마다 자기 몸으로 잰다)
+  // 빙결 장판 디버프(발밑 빙결 장판, 하드는 벗어난 뒤 남은 빙결 디버프도): 이동은 느려지지 않고, 무기 교체(꺼내기) 시간 ×3(+200%)과 공격 속도 ×0.5(−50%, 총·칼 모두)
+  frostSwapTime: 3,
+  frostAttack: 0.5,
   grabRadius: 0.75,
   maxSummons: 16,         // 보스가 불러낸 좀비 상한
   maxProjectiles: 40,
@@ -106,14 +109,14 @@ export const HORDE = Object.freeze({
  * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
  * autoRevive = 스테이지가 넘어갈 때 쓰러진 사람의 자동 부활(요청 2026-12-03): 'always' 늘(이지), 'stage' HORDE.noAutoReviveStage 전까지(노말), 'never' 늘 안 함(하드)
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
- * fieldDmg = 장판 피해 배율(고정 피해 장판 fixed는 빼고), fieldLingerMs = 장판을 밟으면 그 종류의 디버프(0.5초마다 장판 피해·받는 회복 절반·거미줄과 빙결은 느려짐)가
- * 장판을 벗어난 뒤에도 이어지는 시간(0이면 장판 안에서만, 요청 2026-12-04 하드 2배·10초)
+ * fieldLingerMs = 장판을 밟으면 그 종류의 디버프(0.5초마다 장판 피해·받는 회복 절반·거미줄은 느려짐·빙결은 무기 교체와 공격이 느려짐)가 장판을 벗어난 뒤에도 이어지는 시간
+ * (0이면 장판 안에서만, 요청 2026-12-04 하드 10초). 장판 피해 자체는 모든 난이도가 같다(하드 2배는 요청 2026-12-04에 되돌렸다)
  */
 export const HORDE_DIFFICULTY = Object.freeze({
-  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1, autoRevive: 'always', fieldDmg: 1, fieldLingerMs: 0 }),
-  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1, autoRevive: 'stage', fieldDmg: 1, fieldLingerMs: 0 }),
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1, autoRevive: 'always', fieldLingerMs: 0 }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1, autoRevive: 'stage', fieldLingerMs: 0 }),
   // 하드 자폭 새: 5스테이지마다(요청 2026-12-03, 예전에는 모든 스테이지)
-  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5, autoRevive: 'never', fieldDmg: 2, fieldLingerMs: 10000 })
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5, autoRevive: 'never', fieldLingerMs: 10000 })
 });
 export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
 /** 모르는 값은 normal */
@@ -128,18 +131,32 @@ export function autoRevives(nextStage, difficulty, from = HORDE.noAutoReviveStag
 
 /**
  * 좀비가 쓰러지며 떨어뜨리는 보급품. 걸어서 닿으면 줍는다(방장이 확인한다).
- * mag = 탄창(든 총의 장전 1회분 예비 탄), med = 구급 상자(체력 HORDE.medHeal), chest = 보스의 보물 상자(주운 사람이 증강 하나를 고른다),
+ * mag = 탄창(든 총의 장전 1회분 예비 탄), med = 구급 상자(체력 HORDE.medHeal),
+ * 보스의 보물 상자(주운 사람이 증강 하나를 고른다. 빛기둥 색이 등급): chestRare = 파란 기둥(희귀 이상), chest = 보라 기둥(영웅 이상), chestLegend = 황금 기둥(전설),
  * shield = 무적의 방패(부순 자판기에서 나온다. 주운 사람이 HORDE.shieldInvulnMs 동안 무적)
  * 코드 2·3은 예전 탄약 상자·수류탄 자리라 비워 둔다.
  */
 export const LOOT_TYPES = Object.freeze({
   mag: Object.freeze({ id: 'mag', code: 1, name: t('horde.loot.mag'), icon: '🧷', color: 0xd8b24a }),
   med: Object.freeze({ id: 'med', code: 4, name: t('horde.loot.med'), icon: '➕', color: 0x20bd63 }),
-  chest: Object.freeze({ id: 'chest', code: 5, name: t('horde.loot.chest'), icon: '🎁', color: 0xe0a428 }),
-  shield: Object.freeze({ id: 'shield', code: 6, name: t('horde.loot.shield'), icon: '🛡', color: 0xffd23a })
+  chest: Object.freeze({ id: 'chest', code: 5, name: t('horde.loot.chest'), icon: '🎁', color: 0xe0a428, grade: 'epic', beam: 0xac62ff }),
+  shield: Object.freeze({ id: 'shield', code: 6, name: t('horde.loot.shield'), icon: '🛡', color: 0xffd23a }),
+  chestRare: Object.freeze({ id: 'chestRare', code: 7, name: t('horde.loot.chestRare'), icon: '🎁', color: 0x4f9bff, grade: 'rare', beam: 0x3f8cff }),
+  chestLegend: Object.freeze({ id: 'chestLegend', code: 8, name: t('horde.loot.chestLegend'), icon: '🎁', color: 0xffc83a, grade: 'legend', beam: 0xffc23a })
 });
 const LOOT_BY_CODE = new Map(Object.values(LOOT_TYPES).map((l) => [l.code, l]));
 export const lootByCode = (code) => LOOT_BY_CODE.get(code | 0) || null;
+/** 보물 상자 종류인가(chestRare·chest·chestLegend) */
+export const isChest = (kind) => !!(LOOT_TYPES[kind] && LOOT_TYPES[kind].grade);
+/** 보물 상자 확률(요청 2026-12-04, %): 파란 기둥(희귀 이상) 70 · 보라 기둥(영웅 이상) 27 · 황금 기둥(전설) 3 */
+export const CHEST_ODDS = Object.freeze([['chestRare', 70], ['chest', 27], ['chestLegend', 3]]);
+/** 보스가 떨어뜨릴 보물 상자 종류를 한 번 굴린다(정수 %로 쌓아 경계가 어긋나지 않게) */
+export function rollChest(rng) {
+  const r = rng() * 100;
+  let acc = 0;
+  for (const [kind, p] of CHEST_ODDS) { acc += p; if (r < acc) return kind; }
+  return CHEST_ODDS[CHEST_ODDS.length - 1][0];
+}
 
 /**
  * 일반 좀비 한 마리가 떨어뜨릴 보급품(없으면 null). 한 번 굴려 구급 상자(medP) → 탄창(magP) 순서로 본다.

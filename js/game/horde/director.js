@@ -32,14 +32,14 @@ import { PLAYER } from '../../core/consts.js';
 import { getDef, explosionFalloff } from '../../weapons/defs.js';
 import {
   HORDE, ZOMBIE_TYPES, zombieCount, hpMul, dmgMul, speedMul, spawnGapMs, spawnBurst, bossCount, isFinalStage, bossHpMul, birdTimes, hordeDifficulty, difficultyOf, autoRevives,
-  zombieMix, makeRng, hashSeed, pickWeighted, LOOT_TYPES, rollDrop, zombieXp, xpNeed, timeBonusXp, frostSlowMs
+  zombieMix, makeRng, hashSeed, pickWeighted, LOOT_TYPES, rollDrop, rollChest, isChest, zombieXp, xpNeed, timeBonusXp, frostSlowMs
 } from './rules.js';
 import { playerPerks, perkMaxHp, makeOffer, encodeCards, cardById } from './cards.js';
 import { normalizeTitleId } from '../../account/titles.js';
 import { BOSSES, bossById, pickBosses, stageBoss, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { BLAST_MUL, targetDamageMul, nadeDamage, zombieHitDamage } from './damage.js';
 import {
-  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, zombieIdOf, isZombieId, propIdOf, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
+  HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, CHEST_GRADE_CODE, zombieIdOf, isZombieId, propIdOf, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
 } from './wire.js';
 
 const DECOY_PREFIX = '#d';        // 분신 표적 번호(사람 id와 겹치지 않게)
@@ -210,7 +210,7 @@ export function createHorde(o = {}) {
       hp: R.baseHp, maxHp: R.baseHp, shield: 0, cards: [], perks: playerPerks([], ttl),
       kills: 0, heads: 0, bossKills: 0, damage: 0, downs: 0,
       offer: null, picked: false, secondUsed: false, regenAcc: 0, hurtAt: -Infinity, hurtFrom: null, pos: null,
-      picks: 0, chestPicks: 0,        // 고를 증강 수(레벨업은 모두, 보물 상자는 주운 사람), 그중 보물 상자 몫
+      picks: 0, chestQueue: [],       // 고를 증강 수(레벨업은 모두, 보물 상자는 주운 사람), 그중 보물 상자 몫의 등급 차례('rare'·'epic'·'legend')
       offerUntil: 0, invulnUntil: 0,  // 이 제안의 마감 시각(멀티), 증강을 고른 뒤 무적이 끝나는 시각
       hitUntil: 0,                    // 맞은 뒤 무적이 끝나는 시각(HORDE.hitInvulnMs + 증강 '반사 신경')
       burnUntil: 0, burnNext: 0, noHealUntil: 0, // 보스 화상·마녀 저주 회복 금지(방장 이전에도 남긴다)
@@ -438,13 +438,13 @@ export function createHorde(o = {}) {
     ev.push({ type: 'levelUp', level: S.level, ups });
   }
 
-  /** 증강 제안 하나를 만든다. 보물 상자 몫이 남아 있으면 모든 장이 영웅 이상 */
+  /** 증강 제안 하나를 만든다. 보물 상자 몫이 남아 있으면 그 상자의 등급(chest = 'rare'·'epic'·'legend') 이상만 */
   function giveOffer(P) {
     const count = 3 + Math.round(P.perks.offers || 0);
-    const chest = P.chestPicks > 0;
+    const chest = P.chestQueue.length ? P.chestQueue[0] : null;
     S.offerRound++;
     P.offer = {
-      cards: makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll: 0, round: S.offerRound, taken: P.cards, count, high: chest, difficulty: DIFF_ID }),
+      cards: makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll: 0, round: S.offerRound, taken: P.cards, count, minTier: chest, difficulty: DIFF_ID }),
       roll: 0, round: S.offerRound, rerolls: 1 + Math.round(P.perks.rerolls || 0), count, chest
     };
     P.picked = false;
@@ -496,7 +496,7 @@ export function createHorde(o = {}) {
       let guard = 0;
       while ((P.offer || P.picks > 0) && guard++ < 50) {
         if (!P.offer) giveOffer(P);
-        if (!P.offer.cards.length) { P.offer = null; P.picks = 0; P.chestPicks = 0; break; }
+        if (!P.offer.cards.length) { P.offer = null; P.picks = 0; P.chestQueue.length = 0; break; }
         takeOffered(P, randomCard(P), ev, true);
       }
     }
@@ -507,7 +507,7 @@ export function createHorde(o = {}) {
   function expireOffers(ev) {
     for (const P of players.values()) {
       if (!P.offer || S.clock < P.offerUntil) continue;
-      if (!P.connected || !P.offer.cards.length) { P.offer = null; P.picks = 0; P.chestPicks = 0; continue; }
+      if (!P.connected || !P.offer.cards.length) { P.offer = null; P.picks = 0; P.chestQueue.length = 0; continue; }
       takeOffered(P, randomCard(P), ev, true);
       if (P.offer) ev.push({ type: 'offer', id: P.id, chest: !!P.offer.chest });
     }
@@ -558,7 +558,7 @@ export function createHorde(o = {}) {
     const chest = !!(P.offer && P.offer.chest);
     if (!takeCard(P, cardId, ev, auto)) { P.offer = null; return false; }
     P.picks = Math.max(0, P.picks - 1);
-    if (chest) P.chestPicks = Math.max(0, P.chestPicks - 1);
+    if (chest) P.chestQueue.shift();
     // 고른 직후 멀티는 2초, 혼자는 3초 무적(멀티는 고르는 동안에도 무적이었다)
     P.invulnUntil = S.clock + R.pickInvulnMs;
     if (P.picks > 0) giveOffer(P);
@@ -573,7 +573,7 @@ export function createHorde(o = {}) {
     if (act === 'reroll') {
       if (P.offer.rerolls <= 0) return [{ type: 'reject', reason: 'no_reroll', id }];
       const roll = P.offer.roll + 1;
-      const cards = makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll, round: P.offer.round, taken: P.cards, count: P.offer.count, exclude: P.offer.cards, high: P.offer.chest, difficulty: DIFF_ID });
+      const cards = makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll, round: P.offer.round, taken: P.cards, count: P.offer.count, exclude: P.offer.cards, minTier: P.offer.chest, difficulty: DIFF_ID });
       P.offer = { ...P.offer, cards: cards.length ? cards : P.offer.cards, roll, rerolls: P.offer.rerolls - 1 };
       ev.push({ type: 'reroll', id: P.id });
       return ev;
@@ -1276,14 +1276,15 @@ export function createHorde(o = {}) {
    */
   function dropLoot(Z) {
     if (Z.summoned) return;
-    const kind = Z.boss ? 'chest' : rollDrop(rng, R.medChance, R.magChance);
+    // 보스는 보물 상자: 파란 기둥(희귀 이상) 70% · 보라 기둥(영웅 이상) 27% · 황금 기둥(전설) 3%
+    const kind = Z.boss ? rollChest(rng) : rollDrop(rng, R.medChance, R.magChance);
     if (!kind) return;
     const p = Z.body.pos;
-    const L = { id: S.nextLoot++, kind, x: p[0], y: p[1], z: p[2], until: S.clock + (kind === 'chest' ? R.chestMs : R.lootMs) };
+    const L = { id: S.nextLoot++, kind, x: p[0], y: p[1], z: p[2], until: S.clock + (isChest(kind) ? R.chestMs : R.lootMs) };
     settleLoot(L);
     loot.set(L.id, L);
     if (loot.size > R.maxLoot) {
-      for (const [id, old] of loot) { if (loot.size <= R.maxLoot) break; if (old.kind !== 'chest' && old.kind !== 'shield') loot.delete(id); }
+      for (const [id, old] of loot) { if (loot.size <= R.maxLoot) break; if (!isChest(old.kind) && old.kind !== 'shield') loot.delete(id); }
     }
   }
   /** 보급품 아래 바닥을 찾는다. 조금 묻혔으면 바닥 위로 올리고, 떠 있으면 떨어질 바닥(fallY)과 낙하 속도(vy)를 단다 */
@@ -1324,8 +1325,8 @@ export function createHorde(o = {}) {
     // 탄약 폭주(증강): 탄창 보급품마다 남은 시간에 ammoRush초를 더한다
     if (L.kind === 'mag' && P.perks.ammoRush > 0) { P.rushUntil = Math.max(P.rushUntil, S.clock) + P.perks.ammoRush * 1000; e.rushMs = Math.round(P.rushUntil - S.clock); }
     const ev = [e];
-    // 보물 상자: 주운 사람이 증강 하나를 고른다(모든 장이 영웅 이상). 바로 증강 고르기로 간다
-    if (L.kind === 'chest') { P.picks++; P.chestPicks++; maybeCards(ev); }
+    // 보물 상자: 주운 사람이 증강 하나를 고른다(모든 장이 그 상자의 등급 이상). 바로 증강 고르기로 간다
+    if (isChest(L.kind)) { P.picks++; P.chestQueue.push(LOOT_TYPES[L.kind].grade); maybeCards(ev); }
     // 무적의 방패(부순 자판기): 주운 사람이 shieldInvulnMs 동안 무적. 이미 무적이면 더 긴 쪽을 남긴다
     if (L.kind === 'shield') { P.invulnUntil = Math.max(P.invulnUntil, S.clock + R.shieldInvulnMs); e.invulnMs = Math.round(P.invulnUntil - S.clock); }
     return ev;
@@ -2370,8 +2371,8 @@ export function createHorde(o = {}) {
   }
   function addHazard(kind, x, y, z, h, boss = false) {
     if (hazards.length >= R.maxHazards) hazards.shift();
-    // fixed: 피해에 스테이지·난이도 배율을 곱하지 않는다(전설의 용의 불길처럼 정해진 피해). 그 밖은 하드에서 DIF.fieldDmg배(2배)
-    const dps = (h.dps || 0) * (h.fixed ? 1 : dmgMul(S.stage) * (DIF.fieldDmg || 1));
+    // fixed: 피해에 스테이지 배율을 곱하지 않는다(전설의 용의 불길처럼 정해진 피해)
+    const dps = (h.dps || 0) * (h.fixed ? 1 : dmgMul(S.stage));
     hazards.push({ id: S.nextHaz++, kind: HAZARD_KINDS[kind] || 1, kindName: kind, x, y, z, r: h.r, until: S.clock + h.ms, ms: h.ms, dps, slow: h.slow || 0, boss, afflicted: boss ? new Set() : null, tick: 0 });
   }
   /** 하드 장판 디버프가 하나라도 남았는가(받는 회복 절반) */
@@ -2380,7 +2381,8 @@ export function createHorde(o = {}) {
   const fieldDmgMul = (P) => 1 - Math.min(0.9, Math.max(0, P.perks.fieldGuard || 0));
   /**
    * 하드: 장판을 밟으면 그 종류의 디버프를 DIF.fieldLingerMs(10초) 동안 건다(밟고 있는 동안은 계속 새로 건다). 디버프가 남은 동안
-   * 0.5초마다 그 장판의 피해(stepFieldDebuffs, 같은 종류는 몇 겹을 밟아도 한 번), 받는 회복 절반, 거미줄·빙결은 느려짐(slow, 1초마다 다시 알린다)
+   * 0.5초마다 그 장판의 피해(stepFieldDebuffs, 같은 종류는 몇 겹을 밟아도 한 번), 받는 회복 절반, 거미줄은 느려짐(slow, 1초마다 다시 알린다).
+   * 빙결의 무기 교체·공격 속도 디버프는 각 화면이 스냅샷 fd로 건다(client.js frostNow)
    */
   function lingerField(P, h, ev) {
     const until = S.clock + DIF.fieldLingerMs;
@@ -2389,7 +2391,7 @@ export function createHorde(o = {}) {
     else P.fields.set(h.kind, { until, dps: h.dps, slow: h.slow, tick: 0, slowAt: -Infinity });
     const g = P.fields.get(h.kind);
     if (g.slow > 0 && S.clock - g.slowAt >= 1000) {
-      ev.push({ type: 'slow', id: P.id, mul: g.slow, ms: DIF.fieldLingerMs, ...(g.slowAt > -Infinity ? { refresh: true } : {}) });
+      ev.push({ type: 'slow', id: P.id, mul: g.slow, ms: DIF.fieldLingerMs, src: 'field', ...(g.slowAt > -Infinity ? { refresh: true } : {}) });
       g.slowAt = S.clock;
     }
   }
@@ -3298,7 +3300,7 @@ export function createHorde(o = {}) {
     P.connected = false;
     const ev = [{ type: 'leave', id: P.id }];
     if (P.alive) { P.alive = false; }
-    P.offer = null; P.picks = 0; P.chestPicks = 0;
+    P.offer = null; P.picks = 0; P.chestQueue.length = 0;
     P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null;
     // 나간 사람은 쓰러진 몸도 없다(다시 들어오면 다음 스테이지에 나온다). 이 사람이 하던 살리기, 이 사람을 살리던 것도 끝
     P.downPos = null;
@@ -3328,7 +3330,7 @@ export function createHorde(o = {}) {
       p.push([
         P.id, P.name, Math.round(P.hp), P.maxHp, P.alive ? 1 : 0, P.kills, P.connected ? 1 : 0, encodeCards(P.cards),
         P.offer ? encodeCards(P.offer.cards) : '', P.offer ? P.offer.rerolls : 0, P.picked ? 1 : 0, P.downs, Math.round(P.damage),
-        Math.round(P.shield), P.heads, P.bossKills, hurt, P.spawned ? 1 : 0, P.picks, P.offer && P.offer.chest ? 1 : 0,
+        Math.round(P.shield), P.heads, P.bossKills, hurt, P.spawned ? 1 : 0, P.picks, P.offer && P.offer.chest ? CHEST_GRADE_CODE[P.offer.chest] : 0,
         P.offer && !R.pauseOnCards ? Math.max(0, Math.round(P.offerUntil - now)) : 0, invulnerable(P) ? Math.max(1, Math.round((P.offer ? 0 : P.invulnUntil - now))) : 0,
         kn, dn,
         Math.max(0, Math.round((P.burnUntil || 0) - now)), Math.max(0, Math.round((P.burnNext || 0) - now)),
@@ -3433,8 +3435,8 @@ export function createHorde(o = {}) {
       P.kills = vp.kills; P.heads = vp.heads; P.bossKills = vp.bossKills; P.damage = vp.damage; P.downs = vp.downs; P.shield = vp.shield;
       P.picked = !!vp.picked;
       P.picks = Math.max(0, vp.picks | 0);
-      P.chestPicks = vp.chest ? 1 : 0;
-      P.offer = vp.offer.length ? { cards: vp.offer.slice(), roll: 5, round: ++S.offerRound, rerolls: vp.rerolls, count: vp.offer.length, chest: !!vp.chest } : null;
+      P.chestQueue = vp.chest ? [vp.chest] : [];
+      P.offer = vp.offer.length ? { cards: vp.offer.slice(), roll: 5, round: ++S.offerRound, rerolls: vp.rerolls, count: vp.offer.length, chest: vp.chest || null } : null;
       if (P.offer && P.picks < 1) P.picks = 1;
       P.offerUntil = S.clock + Math.max(5000, vp.offerLeftMs || R.cardMs);
       // 남은 무적(증강을 고른 직후·무적의 방패)은 그 종류의 최대 시간 안에서 잇는다

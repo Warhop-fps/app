@@ -113,7 +113,7 @@ export default {
       await login(page, { email: OWNER.email, password: 'wrong-pass' });
       await page.waitFor('(() => { const m = document.getElementById("auth-msg"); return m && !m.hidden; })()', 10000, { label: '실패 문구' });
       v = await page.fn(look);
-      t.check(v.login && /이메일과 비밀번호/.test(v.msg), '틀린 비밀번호는 이유를 나누지 않는 문구', v.msg);
+      t.check(v.login && /비밀번호를 확인/.test(v.msg), '틀린 비밀번호는 이유를 나누지 않는 문구', v.msg);
       t.check(await page.eval('document.getElementById("login-password").value === ""'), '실패하면 비밀번호 칸을 비운다');
       await login(page, OWNER);
       await page.waitFor('!!document.getElementById("mfa-form")', 10000, { label: '2단계 인증 화면' });

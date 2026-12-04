@@ -86,7 +86,18 @@ export function isWeaponAllowed(rulesetId, weaponId, zombie = false) {
 }
 
 /**
- * 라운드 전 화면에서 고를 수 있는 무기 id. owned를 주면 가진 것만 남긴다(비면 기본 무기 하나는 남는다).
+ * 이 무기를 가졌는가(owned: 계정이 가진 id 목록이나 Set). 상점에서 팔지 않는 좀비 전용 무기(기관총처럼 zombieOnly이면서 shop이 아닌 것)는
+ * 사고팔 수 없으므로 누구나 가진 것으로 본다. 상점에서 파는 좀비 전용 무기(공기총·말뚝건·투척 도끼)는 산 사람만
+ */
+export function ownsWeapon(owned, id) {
+  const def = getDef(id);
+  if (!def) return false;
+  if (def.zombieOnly && def.shop !== true) return true;
+  return owned instanceof Set ? owned.has(id) : Array.isArray(owned) && owned.includes(id);
+}
+
+/**
+ * 라운드 전 화면에서 고를 수 있는 무기 id. owned를 주면 가진 것만 남긴다(ownsWeapon, 비면 기본 무기 하나는 남는다).
  * zombie가 true면 좀비 전용 주무기도 목록에 든다(증강 카드 전용 무기는 제외).
  */
 export function pickableWeapons(rulesetId, owned = null, zombie = false) {
@@ -95,7 +106,7 @@ export function pickableWeapons(rulesetId, owned = null, zombie = false) {
   const all = base.filter((id) => !getDef(id).cardOnly && isWeaponAllowed(rs.id, id, zombie));
   if (!owned) return all.slice();
   const has = owned instanceof Set ? owned : new Set(owned);
-  const mine = all.filter((id) => has.has(id));
+  const mine = all.filter((id) => ownsWeapon(has, id));
   return mine.length ? mine : [rs.defaultPick];
 }
 

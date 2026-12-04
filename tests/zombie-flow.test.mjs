@@ -11,6 +11,7 @@ import { createHordeClient } from '../js/game/horde/client.js';
 import { HORDE } from '../js/game/horde/rules.js';
 import { GRENADE_IDS, PRIMARY_IDS, WEAPONS } from '../js/weapons/defs.js';
 import { createBus } from '../js/core/bus.js';
+import { HAZARD_KINDS, bossById } from '../js/game/horde/bosses.js';
 
 const NAMES = { me: '하늘', b: '구름', c: '바다' };
 const NADE = GRENADE_IDS[0];
@@ -98,7 +99,7 @@ function fakeUi() {
 }
 
 /** 화면 쪽 진행 하나: 멀티(살리기 있음)가 기본. sent = 방장에게 보낸 살리기 [id, on] */
-function rig(t, { solo = false, revive = true, touchMode = false } = {}) {
+function rig(t, { solo = false, revive = true, touchMode = false, owned } = {}) {
   const clock = mockNow(t);
   const world = fakeWorld();
   const ui = fakeUi();
@@ -108,7 +109,7 @@ function rig(t, { solo = false, revive = true, touchMode = false } = {}) {
   const picked = [];
   const actions = { pick(id) { picked.push(id); }, reroll() {}, loot() {} };
   if (revive) actions.revive = (id, on) => sent.push([id, on]);
-  const client = createHordeClient({ world, ui, meId: 'me', myName: () => NAMES.me, input, solo, actions, onFeed: (line) => feed.push(line) });
+  const client = createHordeClient({ world, ui, meId: 'me', myName: () => NAMES.me, input, solo, actions, onFeed: (line) => feed.push(line), ...(owned ? { owned: () => owned } : {}) });
   const env = {
     clock, world, ui, input, sent, feed, client, picked,
     apply(players, events = [], over = {}) { client.apply(view(players, over), events, clock.t); },
@@ -118,19 +119,25 @@ function rig(t, { solo = false, revive = true, touchMode = false } = {}) {
 }
 
 describe('무기 고르기 창(준비 시간)', () => {
-  test('모든 주무기와 함께 좀비 전용 기관총이 목록 끝에 들고, 카드의 탄은 이 모드의 양(예비 3배)이다', (t) => {
-    const env = rig(t, { solo: true });
+  test('상점에서 산 주무기와 좀비 전용 기관총(팔지 않아 누구나)만 목록에 들고, 카드의 탄은 이 모드의 양(예비 3배)이다', (t) => {
+    const env = rig(t, { solo: true, owned: ['ar_std', 'sr_bolt', 'ar_line', 'pt_std', 'ml_knife', 'gr_frag'] });
     env.apply([player('me')], [{ type: 'spawn', id: 'me', spawn: { x: 1, y: 0, z: 2 } }], { phase: 'prep', stage: 0 });
     const swap = env.world.last('openSwap');
     assert.ok(swap, '처음 나올 때 무기 고르기 창을 연다');
     assert.equal(swap.free, true);
     assert.equal(swap.ruleset, 'classic');
     // 카드는 무기 id로 그린다(UI 무기 표에 좀비 전용 무기도 들어 있다: game/index.js ui.setWeapons)
-    assert.deepEqual(swap.weapons, PRIMARY_IDS.filter((id) => !WEAPONS[id].cardOnly), '카드 전용 주무기는 준비 목록에서 제외');
+    assert.deepEqual(swap.weapons, PRIMARY_IDS.filter((id) => ['ar_std', 'sr_bolt', 'ar_line', 'mg_m249'].includes(id)), '사지 않은 총과 카드 전용 주무기는 빠진다');
     assert.equal(swap.weapons.at(-1), 'mg_m249');
     assert.ok(WEAPONS.mg_m249.stats.some((s) => s.label === '이동' && s.value === '70%'), '카드 자료에 이동 70%가 있다');
     assert.equal(swap.ammo.mg_m249, '100/600');
     assert.equal(swap.ammo.ar_std, '30/180');
+  });
+
+  test('계정이 가진 무기를 모르면 기본 지급 주무기와 기관총만 보인다', (t) => {
+    const env = rig(t, { solo: true });
+    env.apply([player('me')], [{ type: 'spawn', id: 'me', spawn: { x: 1, y: 0, z: 2 } }], { phase: 'prep', stage: 0 });
+    assert.deepEqual(env.world.last('openSwap').weapons, PRIMARY_IDS.filter((id) => ['ar_std', 'sr_bolt', 'mg_m249'].includes(id)));
   });
 
   test('기관총을 든 채 쓰러졌다 일어나도 고른 무기를 그대로 쓰도록 loadout 값을 넘긴다', (t) => {
@@ -672,5 +679,99 @@ describe('증강 고르기 창: 제안이 이어질 때', () => {
     env.clock.t += 1600;
     env.apply([player('me', { offer: A, picks: 2, rerolls: 1 })]);
     assert.equal(shows(env).length, before + 1, '카드가 같아도 새로 그려 다시 고를 수 있다');
+  });
+});
+
+describe('디버프 알림', () => {
+  const acid = { id: 1, kind: HAZARD_KINDS.acid, pos: [0, 0, 0], r: 2, leftMs: 4000, ms: 4000 };
+
+  test('장판을 밟으면 종류마다 한 번 알리고, 1.5초 넘게 벗어났다 다시 밟아야 다시 알린다', (t) => {
+    const env = rig(t);
+    env.apply([player('me')], [], { hazards: [acid] });
+    assert.deepEqual(env.ui.hud.callouts, ['☣️ 산성에 부식되었습니다']);
+    env.frame(300); env.apply([player('me')], [], { hazards: [acid] });
+    assert.equal(env.ui.hud.callouts.length, 1, '서 있는 동안은 다시 알리지 않는다');
+    env.frame(500); env.apply([player('me')], [], { hazards: [] });
+    env.frame(500); env.apply([player('me')], [], { hazards: [acid] });
+    assert.equal(env.ui.hud.callouts.length, 1, '잠깐 벗어났다 돌아오면 그대로');
+    env.frame(2000); env.apply([player('me')], [], { hazards: [] });
+    env.apply([player('me')], [], { hazards: [acid] });
+    assert.equal(env.ui.hud.callouts.at(-1), '☣️ 산성에 부식되었습니다');
+    assert.equal(env.ui.hud.callouts.length, 2);
+  });
+
+  test('하드 장판 디버프(벗어난 뒤에도 남은 것)와 핵심 연구원의 중독도 알리고, 장판 느려짐은 따로 알리지 않는다', (t) => {
+    const env = rig(t);
+    const fields = [{ kind: HAZARD_KINDS.fire, leftMs: 8000, dps: 10, slow: 0 }, { kind: HAZARD_KINDS.web, leftMs: 8000, dps: 0, slow: 0.5 }];
+    env.apply([player('me', { fields })], [{ type: 'slow', id: 'me', mul: 0.5, ms: 10000, src: 'field' }]);
+    assert.deepEqual(env.ui.hud.callouts, ['🔥 불이 붙었습니다', '🕸️ 거미줄에 걸렸습니다']);
+    const researcher = bossById('researcher');
+    env.frame(100);
+    env.apply([player('me', { fields })], [], { bosses: [{ id: 9, def: researcher, hp: 100, maxHp: 100 }] });
+    assert.equal(env.ui.hud.callouts.at(-1), '🤢 중독되었습니다');
+  });
+});
+
+describe('무적 알림', () => {
+  test('무적이 걸리면 한 번 "n초간 무적입니다", 고르는 동안·무적의 방패·늘지 않은 같은 무적은 따로 알리지 않는다', (t) => {
+    const env = rig(t);
+    const callouts = () => env.ui.hud.callouts.filter((c) => c.includes('무적'));
+    env.apply([player('me', { offer: ['hp1', 'regen1', 'leech1'], picks: 1, invuln: true, invulnMs: 1 })]);
+    assert.deepEqual(callouts(), [], '증강을 고르는 동안은 알리지 않는다');
+    env.apply([player('me', { invuln: true, invulnMs: 2000 })]);
+    assert.deepEqual(callouts(), ['🛡 2초간 무적입니다']);
+    env.frame(300); env.apply([player('me', { invuln: true, invulnMs: 1700 })]);
+    assert.equal(callouts().length, 1, '같은 무적은 다시 알리지 않는다');
+    // 무적의 방패: 방패 알림만(같은 무적을 두 번 알리지 않는다)
+    env.frame(300);
+    env.apply([player('me', { invuln: true, invulnMs: 10000 })], [{ type: 'loot', id: 5, kind: 'shield', by: 'me', invulnMs: 10000 }]);
+    assert.deepEqual(callouts(), ['🛡 2초간 무적입니다', '🛡 무적의 방패! 10초간 무적입니다']);
+  });
+});
+
+describe('디버프 화면 효과', () => {
+  test('화상이면 불길, 발밑 장판·하드 장판 디버프는 그 종류의 가장자리 효과를 켜고, 끝나거나 쓰러지면 끈다', (t) => {
+    const env = rig(t);
+    const sets = [];
+    env.ui.hud.set = (p) => { if ('debuffFx' in p) sets.push(p.debuffFx); };
+    env.apply([player('me', { burnMs: 1000 })]);
+    env.frame(16);
+    assert.deepEqual(sets.at(-1), ['fire'], '보스 화상');
+    env.frame(1100);
+    assert.deepEqual(sets.at(-1), [], '화상이 끝나면 끈다');
+    const acid = { id: 1, kind: HAZARD_KINDS.acid, pos: [0, 0, 0], r: 2, leftMs: 4000, ms: 4000 };
+    env.apply([player('me', { fields: [{ kind: HAZARD_KINDS.frost, leftMs: 8000, dps: 6, slow: 0.4 }] })], [], { hazards: [acid] });
+    env.frame(16);
+    assert.deepEqual(sets.at(-1), ['acid', 'frost'], '발밑 산성 + 남은 빙결 디버프');
+    const n = sets.length;
+    env.frame(16);
+    assert.equal(sets.length, n, '같은 효과는 다시 보내지 않는다');
+    env.apply([player('me', { alive: false, hp: 0 })], [], { hazards: [acid] });
+    env.frame(16);
+    assert.deepEqual(sets.at(-1), [], '쓰러지면 끈다');
+  });
+});
+
+describe('빙결 디버프', () => {
+  test('빙결 장판을 밟거나 하드의 빙결 디버프가 남은 동안 무기 교체 시간 ×3, 공격 속도 절반이고, 풀리면 되돌린다', (t) => {
+    const env = rig(t);
+    const mods = () => env.world.last('setHordePerks').mods;
+    env.apply([player('me')]);
+    env.frame(16);
+    assert.equal(mods().fire, 1);
+    assert.equal(mods().draw, 1);
+    const frost = { id: 1, kind: HAZARD_KINDS.frost, pos: [0, 0, 0], r: 4, leftMs: 5000, ms: 5500 };
+    env.apply([player('me')], [], { hazards: [frost] });
+    env.frame(16);
+    assert.equal(mods().fire, HORDE.frostAttack, '공격 속도 −50%');
+    assert.ok(Math.abs(mods().draw - 1 / HORDE.frostSwapTime) < 1e-9, '꺼내는 시간 3배(+200%)');
+    env.apply([player('me')], [], { hazards: [] });
+    env.frame(16);
+    assert.equal(mods().fire, 1, '장판을 벗어나면(노말) 바로 풀린다');
+    env.apply([player('me', { fields: [{ kind: HAZARD_KINDS.frost, leftMs: 1000, dps: 6, slow: 0 }] })]);
+    env.frame(16);
+    assert.equal(mods().fire, HORDE.frostAttack, '하드: 벗어난 뒤 남은 빙결 디버프 동안');
+    env.frame(1100);
+    assert.equal(mods().fire, 1, '남은 시간이 끝나면 풀린다');
   });
 });

@@ -140,3 +140,32 @@ describe('예약 번호', () => {
     assert.deepEqual(checkMigrationFiles([...files.slice(0, 3), mig(4, 'chars'), mig(5, 'admin')]).errors, [], '0004가 들어와도 그대로 통과');
   });
 });
+
+describe('0011_admin_mfa_switch.sql: 2단계 인증 스위치', () => {
+  const M11 = readFileSync(new URL('../supabase/migrations/0011_admin_mfa_switch.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const code11 = M11.replace(/--[^\n]*/g, '');
+  const f11 = functions(code11);
+  const one = (n) => f11.find((f) => f.name === n);
+
+  test('관리자 판단 = (aal2 또는 스위치 꺼짐) + 관리자 표(and)', () => {
+    const f = one('fps_is_admin');
+    assert.ok(f);
+    assert.match(f.body, /\(coalesce\(auth\.jwt\(\) ->> 'aal', ''\) = 'aal2' or not public\.fps_admin_mfa_required\(\)\)\s+and exists \(select 1 from public\.fps_admins a where a\.user_id = auth\.uid\(\)\)/);
+  });
+
+  test('스위치 줄이 없으면 켜진 것(true)으로 본다. 표는 아무에게도 열지 않는다', () => {
+    assert.match(one('fps_admin_mfa_required').body, /coalesce\([\s\S]*, true\)/);
+    assert.match(code11, /revoke all on table public\.fps_admin_settings from public, anon, authenticated;/);
+    assert.match(code11, /alter table public\.fps_admin_settings enable row level security;/);
+    assert.ok(!/grant[^;]*\banon\b/.test(code11), 'anon에게 주는 권한이 없다');
+    for (const n of ['fps_admin_mfa_required', 'fps_is_admin']) {
+      assert.ok(code11.includes(`revoke all on function public.${n}() from public, anon, authenticated;\ngrant execute on function public.${n}() to authenticated;`), n);
+    }
+  });
+
+  test('처음 실행만 꺼진 상태로 넣고, 다시 실행해도 값을 바꾸지 않는다. 마지막에 번호 11', () => {
+    assert.match(code11, /insert into public\.fps_admin_settings \(one, mfa_required\) values \(true, false\) on conflict \(one\) do nothing;/);
+    assert.ok(!/update public\.fps_admin_settings/.test(code11));
+    assert.ok(M11.trimEnd().endsWith(recordLine(11, 'admin_mfa_switch')));
+  });
+});

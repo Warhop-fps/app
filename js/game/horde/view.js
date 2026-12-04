@@ -8,7 +8,7 @@
  *          칼의 검기(빛나는 초승달)를 날려 내 검기가 지나간 좀비를 알리고, 쓰러진 동료 자리에 고리와 벽 너머로 보이는 이름표를 띄운다.
  */
 import { ZF, BOSS_CODE_BASE, FIELD_KINDS } from './wire.js';
-import { zombieByCode, HORDE, LOOT_TYPES } from './rules.js';
+import { zombieByCode, HORDE, LOOT_TYPES, isChest } from './rules.js';
 import { bossByCode, SKILL_KINDS, HAZARD_KINDS, PROJECTILE_KINDS } from './bosses.js';
 import { waveHitT, waveHitPoint, losReach } from './contact.js';
 import { crackTextures } from '../../engine/cracks.js';
@@ -19,7 +19,7 @@ const MAX_HAZ = 40;            // 바닥 장판 수(rules.js HORDE.maxHazards와
 const MAX_LOOT = HORDE.maxLoot + 4;
 const LOOT_BLINK_MS = 5000;     // 사라지기 이만큼 전부터 깜박인다
 // 보급품 몸체는 같은 상자/원통 인스턴스 풀에 부품별로 채운다.
-const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff, shield: 0xffd23a });
+const LOOT_RING = Object.freeze({ mag: 0xffd34a, med: 0x45ff83, chest: 0xb66bff, chestRare: 0x4f9bff, chestLegend: 0xffd23a, shield: 0xffd23a });
 const LOOT_GRAVITY = 12;        // 떨어지는 보급품의 화면 중력(m/s², director.js GRAVITY와 같은 크기)
 const MAX_BARS = 48;            // 한 번에 그리는 체력바(다친 좀비·분신)
 const BAR_RANGE = 40;           // 이 거리 안의 다친 좀비만 체력바를 띄운다
@@ -273,7 +273,8 @@ export function createHordeView(o) {
   const lootBoxMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const lootRoundMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const lootTipMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const lootBeaconMat = new THREE.MeshBasicMaterial({ color: 0xac62ff, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending });
+  // 보물 상자 빛기둥: 색은 상자 등급마다(LOOT_TYPES의 beam, 인스턴스 색) 파랑·보라·황금
+  const lootBeaconMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending });
   const lootSparkMat = new THREE.MeshBasicMaterial({ color: 0x91ffab, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
   const lootBoxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lootBoxMat, MAX_LOOT * 10);
   const lootRounds = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 8), lootRoundMat, MAX_LOOT * 3);
@@ -287,10 +288,10 @@ export function createHordeView(o) {
   for (const m of lootMeshes) {
     m.frustumCulled = false; m.count = 0; m.visible = false; m.name = 'horde:loot';
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (m !== lootBeacon && m !== lootSparkles && m !== lootGold) {
+    if (m !== lootSparkles && m !== lootGold) {
       m.setColorAt(0, new THREE.Color(0xffffff));
       m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      m.castShadow = true;
+      if (m !== lootBeacon) m.castShadow = true;
     }
     scene.add(m);
   }
@@ -1633,16 +1634,26 @@ export function createHordeView(o) {
           const size = 0.026 + 0.016 * (0.5 + 0.5 * Math.sin(phase * 1.7));
           lootPart(lootSparkles, sparks++, M, Math.cos(phase) * 0.32, 0.08 + (phase % 2.6) * 0.14, Math.sin(phase) * 0.25, size, size, size);
         }
-      } else if (L.kind === 'chest') {
+      } else if (isChest(L.kind)) {
+        // 보물 상자: 뚜껑과 빛기둥 색이 등급(파랑 희귀 이상 · 보라 영웅 이상 · 황금 전설). 황금 상자는 둘레에 금빛 반짝임이 돈다
+        const def = LOOT_TYPES[L.kind];
         lootPart(lootBoxes, boxes++, M, 0, -0.045, 0, 0.70, 0.34, 0.48, 0x815126);
-        lootPart(lootBoxes, boxes++, M, 0, 0.17, 0, 0.75, 0.13, 0.51, LOOT_TYPES.chest.color);
+        lootPart(lootBoxes, boxes++, M, 0, 0.17, 0, 0.75, 0.13, 0.51, def.color);
         lootPart(lootBoxes, boxes++, M, -0.22, 0.01, 0, 0.07, 0.47, 0.54, 0xe5b857);
         lootPart(lootBoxes, boxes++, M, 0.22, 0.01, 0, 0.07, 0.47, 0.54, 0xe5b857);
         lootPart(lootBoxes, boxes++, M, 0, 0.10, -0.265, 0.12, 0.18, 0.035, 0xffe287);
-        // 투명한 세로 빛기둥은 상자 위에 고정돼 먼 곳에서도 위치를 알 수 있다.
+        if (def.grade === 'legend') {
+          for (let j = 0; j < 6; j++) {
+            const phase = now / 340 + L.id + j * (Math.PI / 3);
+            const size = 0.035 + 0.035 * Math.max(0, Math.sin(phase * 2.1));
+            lootPart(lootGold, golds++, M, Math.cos(phase) * 0.55, -0.1 + ((phase * 0.45) % 1.3) * 0.7, Math.sin(phase) * 0.55, size, size, size);
+          }
+        }
+        // 투명한 세로 빛기둥은 상자 위에 고정돼 먼 곳에서도 위치를 알 수 있다(색 = 등급).
         T.makeTranslation(L.pos[0], ly + 3.15, L.pos[2]);
         S.makeScale(1, 6.3, 1);
         P.copy(T).multiply(S);
+        lootBeacon.setColorAt(beacons, C.setHex(def.beam));
         lootBeacon.setMatrixAt(beacons++, P);
       } else if (L.kind === 'shield') {
         // 무적의 방패: 선 금빛 방패(테두리·앞판·아래로 좁아지는 끝·흰 금빛 십자), 둘레를 도는 금빛 반짝임과 번쩍이는 별빛
@@ -1675,7 +1686,7 @@ export function createHordeView(o) {
       if (r) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 210 + L.id);
         r.position.set(L.pos[0], ly + 0.03, L.pos[2]);
-        r.scale.setScalar(L.kind === 'med' ? 0.39 + 0.16 * pulse : L.kind === 'chest' ? 0.52 : L.kind === 'shield' ? 0.5 + 0.12 * pulse : 0.42);
+        r.scale.setScalar(L.kind === 'med' ? 0.39 + 0.16 * pulse : isChest(L.kind) ? 0.52 : L.kind === 'shield' ? 0.5 + 0.12 * pulse : 0.42);
         r.material.color.setHex(LOOT_RING[L.kind] || LOOT_RING.mag);
         r.material.opacity = 0.42 + 0.32 * pulse;
       }

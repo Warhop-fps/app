@@ -1058,6 +1058,75 @@
 .sk-tint { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; background: radial-gradient(ellipse at center, rgba(170, 235, 150, .10) 25%, rgba(140, 215, 120, .28) 70%, rgba(110, 190, 95, .45) 100%); }
 .sk-tint.is-poison { opacity: 1; animation: sk-tint-breathe 3s ease-in-out infinite; }
 @keyframes sk-tint-breathe { 50% { opacity: .82; } }
+/*
+ * 디버프 화면 효과(hud.set({ debuffFx })): 걸린 디버프마다 가장자리에 한 겹. 가운데는 비워 조준을 가리지 않는다. 켜진 겹만 움직인다.
+ * 불 = 주황 불빛이 일렁이고 아래 가장자리에서 불꽃 혀가 날름거린다 · 서리 = 하얀 서리가 가장자리에 끼고 성에 결이 반짝인다 ·
+ * 전기 = 청록 불빛이 지직거리고 가장자리에 번갯줄이 튄다 · 산 = 위 가장자리에서 연두 산이 방울져 흘러내린다 · 독가스 = 초록 안개가 숨 쉬듯 낀다 · 거미줄 = 두 귀퉁이에 거미줄
+ */
+.sk-dfx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sk-dfx-l { position: absolute; inset: 0; opacity: 0; transition: opacity .45s ease; }
+.sk-dfx-l::before, .sk-dfx-l::after { content: ""; position: absolute; }
+.sk-dfx-l.is-on { opacity: 1; }
+
+.sk-dfx-fire { background: radial-gradient(ellipse at center, rgba(255, 120, 20, 0) 48%, rgba(255, 110, 20, .26) 74%, rgba(255, 70, 0, .55) 92%, rgba(230, 40, 0, .75) 100%); mix-blend-mode: screen; }
+.sk-dfx-fire::before, .sk-dfx-fire::after {
+  left: 0; bottom: -6%; width: calc(100% + 240px); height: 34%; transform-origin: 50% 100%;
+  background: radial-gradient(ellipse 34px 92% at 50% 100%, rgba(255, 236, 140, .95), rgba(255, 150, 30, .75) 35%, rgba(255, 70, 0, .35) 62%, rgba(255, 40, 0, 0) 80%) 0 100% / 60px 100% repeat-x;
+}
+.sk-dfx-fire::after { height: 24%; bottom: -4%; opacity: .8; background-size: 84px 100%; }
+.sk-dfx-fire.is-on { animation: sk-dfx-flicker 1.3s ease-in-out infinite; }
+.sk-dfx-fire.is-on::before { animation: sk-dfx-flames 1.1s linear infinite, sk-dfx-lick .45s ease-in-out infinite alternate; }
+.sk-dfx-fire.is-on::after { animation: sk-dfx-flames-b 1.6s linear infinite reverse, sk-dfx-lick .6s ease-in-out infinite alternate-reverse; }
+@keyframes sk-dfx-flicker { 0%, 100% { opacity: 1; } 22% { opacity: .78; } 48% { opacity: .95; } 71% { opacity: .7; } }
+@keyframes sk-dfx-flames { to { transform: translateX(-120px); } }
+@keyframes sk-dfx-flames-b { to { transform: translateX(-168px); } }
+@keyframes sk-dfx-lick { from { scale: 1 .82; } to { scale: 1 1.12; } }
+
+.sk-dfx-frost { background: radial-gradient(ellipse at center, rgba(200, 235, 255, 0) 52%, rgba(170, 220, 255, .3) 78%, rgba(225, 245, 255, .72) 100%); }
+.sk-dfx-frost::before {
+  inset: 0;
+  background: repeating-linear-gradient(60deg, rgba(255, 255, 255, .2) 0 2px, transparent 2px 15px), repeating-linear-gradient(-60deg, rgba(255, 255, 255, .16) 0 1px, transparent 1px 11px), repeating-linear-gradient(0deg, rgba(220, 245, 255, .12) 0 1px, transparent 1px 19px);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 60%, #000 95%); mask-image: radial-gradient(ellipse at center, transparent 60%, #000 95%);
+}
+.sk-dfx-frost.is-on::before { animation: sk-dfx-glint 2.6s ease-in-out infinite; }
+@keyframes sk-dfx-glint { 50% { opacity: .55; } }
+
+.sk-dfx-shock { background: radial-gradient(ellipse at center, rgba(90, 240, 255, 0) 55%, rgba(80, 230, 255, .28) 80%, rgba(170, 250, 255, .6) 100%); mix-blend-mode: screen; }
+.sk-dfx-shock::before, .sk-dfx-shock::after {
+  inset: 0;
+  background: repeating-linear-gradient(115deg, transparent 0 26px, rgba(190, 255, 255, .7) 26px 28px, transparent 28px 41px, rgba(120, 240, 255, .45) 41px 42px, transparent 42px 70px);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 68%, #000 100%); mask-image: radial-gradient(ellipse at center, transparent 68%, #000 100%);
+}
+.sk-dfx-shock::after { background: repeating-linear-gradient(-70deg, transparent 0 33px, rgba(210, 255, 255, .6) 33px 35px, transparent 35px 64px); }
+.sk-dfx-shock.is-on { animation: sk-dfx-buzz .5s steps(4) infinite; }
+.sk-dfx-shock.is-on::before { animation: sk-dfx-zap .35s steps(3) infinite; }
+.sk-dfx-shock.is-on::after { animation: sk-dfx-zap .47s steps(3) infinite reverse; }
+@keyframes sk-dfx-buzz { 0% { opacity: 1; } 25% { opacity: .55; } 50% { opacity: .9; } 75% { opacity: .4; } }
+@keyframes sk-dfx-zap { 0% { opacity: 0; transform: translate(0, 0); } 34% { opacity: 1; transform: translate(9px, -6px); } 67% { opacity: .2; transform: translate(-7px, 5px); } }
+
+.sk-dfx-acid { background: radial-gradient(ellipse at center, rgba(190, 255, 60, 0) 52%, rgba(170, 240, 40, .24) 78%, rgba(140, 220, 20, .5) 100%); }
+.sk-dfx-acid::before, .sk-dfx-acid::after {
+  left: 0; top: 0; width: 100%; height: 24%; transform-origin: 50% 0;
+  background: radial-gradient(ellipse 9px 80% at 50% 0, rgba(200, 255, 70, .75), rgba(150, 230, 30, .35) 55%, rgba(150, 230, 30, 0) 78%) 0 0 / 47px 100% repeat-x;
+}
+.sk-dfx-acid::after { height: 16%; opacity: .8; background-position: 23px 0; background-size: 71px 100%; }
+.sk-dfx-acid.is-on::before { animation: sk-dfx-ooze 1.7s ease-in-out infinite alternate; }
+.sk-dfx-acid.is-on::after { animation: sk-dfx-ooze 2.3s ease-in-out infinite alternate-reverse; }
+@keyframes sk-dfx-ooze { from { transform: scaleY(.8); } to { transform: scaleY(1.2); } }
+
+.sk-dfx-gas { background: radial-gradient(ellipse at center, rgba(170, 225, 110, 0) 40%, rgba(150, 210, 90, .3) 70%, rgba(120, 190, 70, .55) 100%); }
+.sk-dfx-gas.is-on { animation: sk-tint-breathe 2.2s ease-in-out infinite; }
+
+.sk-dfx-web::before, .sk-dfx-web::after {
+  width: 42vmin; height: 42vmin;
+  background: repeating-conic-gradient(from 0deg at 0 0, rgba(245, 242, 230, .5) 0 .6deg, transparent .6deg 11deg), repeating-radial-gradient(circle at 0 0, transparent 0 17px, rgba(245, 242, 230, .4) 17px 18.5px);
+  -webkit-mask-image: radial-gradient(circle at 0 0, #000 30%, transparent 72%); mask-image: radial-gradient(circle at 0 0, #000 30%, transparent 72%);
+}
+.sk-dfx-web::before { left: 0; top: 0; }
+.sk-dfx-web::after { right: 0; bottom: 0; transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .sk-dfx-l.is-on, .sk-dfx-l.is-on::before, .sk-dfx-l.is-on::after { animation: none; }
+}
 /* 피격 번쩍임(hud.hurt): 화면 가장자리만 빨갛게, 가운데는 비운다 */
 .sk-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(255, 30, 20, 0) 42%, rgba(230, 24, 16, .38) 70%, rgba(200, 10, 6, .8) 100%); }
 

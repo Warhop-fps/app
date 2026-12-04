@@ -22,6 +22,7 @@ import { prefetchPaint } from '../engine/operator-model.js';
 import { setPaintEnabled, setPaintMaxSize } from '../engine/operator-paint.js';
 import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
+import { ownsWeapon } from './modes.js';
 import { wirePlatform } from '../platform/wire.js';
 import { t } from '../core/i18n.js';
 import { createPrep } from './prep.js';
@@ -332,8 +333,8 @@ export async function install(ctx) {
   }
   /** 로드아웃 화면의 보조·근접 빠른 교체. 이미 스폰한 뒤에도 바로 적용한다. */
   function equipFromLoadout(e) {
-    // 좀비 물량 막기의 교체 창(free)은 가진 것과 상관없이 모든 무기를 쓴다: 계정 장비는 그대로 두고 손에 든 장비만 바꾼다
-    if (e && e.free) { world.setLocalLoadout(e.id); return; }
+    // 좀비 물량 막기의 교체 창(free)은 계정 장비는 그대로 두고 손에 든 장비만 바꾼다. 상점에서 사지 않은 무기는 받지 않는다(modes.js ownsWeapon)
+    if (e && e.free) { if (ownsWeapon(account.profile.owned, e.id)) world.setLocalLoadout(e.id); return; }
     if (e && account.equip(e.slot, e.id).ok) world.setLocalLoadout(e.id);
   }
 

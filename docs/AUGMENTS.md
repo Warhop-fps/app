@@ -1,11 +1,7 @@
 # 좀비 물량 막기 증강 표
 
 좀비 물량 막기의 레벨·증강 카드를 한곳에 모은 표다. 수치의 정본은 `js/game/horde/cards.js`(카드)와 `js/game/horde/rules.js`(경험치·보급품)이고, 고르기·동기화 규칙은 `docs/MODES.md` 13절이다.
-카드를 고치면 이 표도 함께 고친다. 지금 값은 아래 명령으로 뽑아 볼 수 있다.
-
-```bash
-node -e "import('./js/game/horde/cards.js').then(m=>{for(const c of m.CARDS)console.log(c.idx,c.id,c.tier,c.name,c.retired?'(빠짐)':'',c.desc)})"
-```
+카드를 고치면 이 표도 함께 고친다. 등급별 전체 카드 목록은 카드 표에서 만든 `docs/AUGMENT_LIST.md`다(카드를 바꾸면 `node tools/build-augment-list.mjs`로 다시 만들고, `tests/augment-list.test.mjs`가 어긋남을 잡는다).
 
 카드 전송 목록에는 제안에 나오는 카드와, 예전 기록·전송 번호를 읽기 위해 남긴 카드(`retired`)가 함께 들어 있다.
 
@@ -20,7 +16,7 @@ node -e "import('./js/game/horde/cards.js').then(m=>{for(const c of m.CARDS)cons
 | 보스 처치 | 20 (보물 상자는 따로 떨어진다) | `rules.js bossXp` |
 | 시간 보너스 | 40초 안에 다 잡으면 남은 1초당 1 | `rules.js timeXpMs` |
 | 레벨 업 | 접속한 모두가 증강 1개씩. 여러 레벨이 한꺼번에 오르면 그만큼 이어서 | `director.js` |
-| 보물 상자 | 주운 사람이 증강 1개. 처음 제안과 다시 뽑기 모두 모든 장이 영웅 이상(4스테이지 전에는 영웅만). 영웅·전설이 모자라면 희귀로 채우고 일반은 절대 나오지 않는다 | `cards.js makeOffer({ high })` |
+| 보물 상자 | 주운 사람이 증강 1개. 빛기둥 색이 등급이다(요청 2026-12-04): 파랑 70%는 희귀 이상, 보라 27%는 영웅 이상(4스테이지 전에는 영웅만), 황금 3%는 전설만. 처음 제안과 다시 뽑기 모두 같은 등급이고, 그 등급 이상이 모자라면 한 등급씩 낮춰 채우며 일반은 절대 나오지 않는다 | `rules.js rollChest`·`CHEST_ODDS`, `cards.js makeOffer({ minTier })` |
 
 ## 2. 제안 규칙
 
@@ -34,7 +30,7 @@ node -e "import('./js/game/horde/cards.js').then(m=>{for(const c of m.CARDS)cons
 | 같은 제안 | 같은 묶음(예: 화력 I과 화력 III)은 한 제안에 두 장 나오지 않는다 |
 | 같은 등급 안 | 카드의 `w`(기본 1)만큼 나온다. 유탄 발사기·특이점포 2, 바주카포 5 |
 | 다 쓴 카드 | 한 장 카드는 고를 수 있는 횟수(`max`)를 다 쓰면 제안에서 빠진다. 능력치에는 상한이 없어 묶음 카드는 계속 나온다 |
-| 난이도 전용 | 카드에 `difficulty`가 있으면 그 난이도 판에서만 제안에 나온다(`makeOffer`의 `difficulty`, 방장이 판의 난이도를 넘긴다). 지금은 🥾 방호 장화(하드)뿐 |
+| 난이도 전용 | 카드에 `difficulty`가 있으면 그 난이도 판에서만 제안에 나온다(`makeOffer`의 `difficulty`, 방장이 판의 난이도를 넘긴다). 지금은 🥾 방호 장화(하드)뿐. 게임 안 카드 설명에는 '하드 전용' 같은 난이도 표시를 쓰지 않는다(요청 2026-12-04) |
 
 고르는 방법(선택 후 확인, 1초 잠금, 멀티 20초 제한·고르는 동안 무적, 혼자면 게임 멈춤)은 `docs/MODES.md` 13절 '증강 고르기'.
 

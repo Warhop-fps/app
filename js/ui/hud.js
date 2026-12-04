@@ -213,6 +213,9 @@ export function createHud(ctx) {
   const vignette = h('div', { class: 'sk-vignette', 'aria-hidden': 'true' });
   // 화면 덮개(set({ tint })): 'poison' = 좀비 하드 핵심 연구원의 연한 초록 독안개. null이면 걷힌다
   const tint = h('div', { class: 'sk-tint', 'aria-hidden': 'true' });
+  // 디버프 화면 효과(set({ debuffFx: ['fire', …] })): 걸린 디버프마다 화면 가장자리 효과 한 겹(불길·서리·전기·산·독가스·거미줄). 빈 목록이면 모두 걷힌다
+  const DFX_KINDS = ['fire', 'frost', 'shock', 'acid', 'gas', 'web'];
+  const dfx = h('div', { class: 'sk-dfx', 'aria-hidden': 'true' }, DFX_KINDS.map((k) => h('div', { class: `sk-dfx-l sk-dfx-${k}` })));
   const flash = h('div', { class: 'sk-flash', 'aria-hidden': 'true' });
   const dmgs = h('div', { class: 'sk-dmgs', 'aria-hidden': 'true' });
   const xhair = h('div', { class: 'sk-xhair', 'aria-hidden': 'true' }, ['t', 'b', 'l', 'r', 'dot'].map((k) => h('i', { class: `sk-xh-${k}` })));
@@ -391,7 +394,7 @@ export function createHud(ctx) {
 
   // 순서: 설치/해체 막대 → 폭탄 안내 → 이모트 안내. css가 형제 선택자로 겹침을 푼다(안내가 뜨면 이모트 안내를 올리고, 터치 화면은 막대가 뜨면 안내를 가린다)
   const el = h('section', { class: 'sk-screen sk-hud', hidden: true, 'aria-label': 'HUD' },
-    tint, vignette, flash, dmgs, bombMarks, xhair, hit, calloutBox, mkEl, protectEl, bombProg, chanEl, intelEl, top, bombPanel, royalePanel, bannerEl, minimap, feed, centerEl, respawnEl, specEl,
+    tint, dfx, vignette, flash, dmgs, bombMarks, xhair, hit, calloutBox, mkEl, protectEl, bombProg, chanEl, intelEl, top, bombPanel, royalePanel, bannerEl, minimap, feed, centerEl, respawnEl, specEl,
     bombPrompt, emoteEl, swapEl, hintEl, speedEl, hpEl,
     h('div', { class: 'sk-br' }, invEl, slotsEl, ammoEl));
 
@@ -1016,6 +1019,10 @@ export function createHud(ctx) {
     if ('protect' in p) applyProtect(p.protect);
     if ('status' in p) statusRow.apply(p.status);
     if ('tint' in p) tint.className = 'sk-tint' + (p.tint === 'poison' ? ' is-poison' : '');
+    if ('debuffFx' in p) {
+      const on = Array.isArray(p.debuffFx) ? p.debuffFx : [];
+      DFX_KINDS.forEach((k, i) => dfx.children[i].classList.toggle('is-on', on.includes(k)));
+    }
     if ('emote' in p) {
       // emote: { name, icon } | null — 아이콘이 없으면 🕺
       const e = p.emote && typeof p.emote === 'object' ? p.emote : null;

@@ -206,10 +206,10 @@ props 없음. 계정에서 읽습니다. 닉네임 변경(같은 검사 + 저장
 
 ### `loadout`
 ```js
-{ weapons?: [id | def, ...] /*11~12개. 생략하면 pickableWeapons(ruleset, 보유 무기). 좀비 물량 막기는 좀비 전용 기관총을 더한 12개*/, ruleset? /*'classic'|'knife'|'sniper'*/,
+{ weapons?: [id | def, ...] /*11~12개. 생략하면 pickableWeapons(ruleset, 보유 무기). 좀비 물량 막기는 가진 무기에 좀비 전용 기관총을 더한 것*/, ruleset? /*'classic'|'knife'|'sniper'*/,
   seconds = 5 /*0·null이면 타이머 없음*/, selected? /*지난 선택, 시간 초과 시 기본값. 없으면 계정 장비 → 첫 무기*/, round?, title?,
   compact? /*true = 하단 작은 패널(개인전 부활 대기)*/,
-  free? /*true = 가진 것과 상관없이 모든 무기(좀비 물량 막기)*/, current? /*free의 지금 장비 { primary, secondary, melee }*/,
+  free? /*true = 좀비 물량 막기 창(계정 장비는 그대로, 다른 장비 줄은 가진 무기 + 상점에서 산 좀비 전용 무기)*/, current? /*free의 지금 장비 { primary, secondary, melee }*/,
   ammo? /*{ id: '30/180' } 카드의 '탄' 칸을 이 글자로*/, foot? /*아래 안내 글을 이 글로*/ }
 ```
 무기 def에서 읽는 필드는 이름이 조금 달라도 받습니다.

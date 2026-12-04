@@ -9,13 +9,14 @@
  *          방장이 잰 밀려남(좀비에게 맞음)을 내 몸에 한 번 걸고, 멀티에서는 쓰러진 동료 옆에서 F(E·휴대폰 살리기 버튼)를 누르는 동안 방장에게 살리기를 청한다.
  */
 import { computePerks, playerPerks, perkSummary, cardById, TIERS } from './cards.js';
-import { HORDE, HORDE_DIFFICULTY, fmtClock, hordeAmmo, autoRevives } from './rules.js';
+import { HORDE, HORDE_DIFFICULTY, LOOT_TYPES, isChest, fmtClock, hordeAmmo, autoRevives } from './rules.js';
 import { zombieHitDamage, nadeDamage } from './damage.js';
 import { WEAPONS } from '../../weapons/defs.js';
 import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
 import { ZF } from './wire.js';
 import { t, loc } from '../../core/i18n.js';
 import { pickableWeapons } from '../modes.js';
+import { defaultOwned } from '../../account/economy.js';
 
 const FRENZY_MAX = 300;          // 광란 최대 겹 수
 const FRENZY_IDLE_MS = 5000;     // 광란: 총으로 좀비를 이만큼 못 맞히면 그때부터 겹이 줄어든다(맞히면 다시 이만큼 기다린다)
@@ -39,14 +40,17 @@ const HAZARD_LABEL = Object.freeze({
   [HAZARD_KINDS.frost]: 'frost', [HAZARD_KINDS.shock]: 'shock', [HAZARD_KINDS.gas]: 'gas'
 });
 
-/** 카드 능력치 → 무기 배율(arsenal.setMods). rush = 탄약 폭주 중(탄이 줄지 않고 연사 2배) */
-export function modsFromPerks(k, frenzyStacks = 0, rush = false) {
+/**
+ * 카드 능력치 → 무기 배율(arsenal.setMods). rush = 탄약 폭주 중(탄이 줄지 않고 연사 2배).
+ * frost = 빙결 장판 디버프 중(무기 교체 시간 ×HORDE.frostSwapTime, 공격 속도 ×HORDE.frostAttack: 총의 연사·볼트·점사와 칼질 모두)
+ */
+export function modsFromPerks(k, frenzyStacks = 0, rush = false, frost = false) {
   // 재장전 시간 −reloadCut(0.5 = 절반, 1 = 거의 즉시). 탄은 그대로 줄고 가진 탄만큼만 쏜다
   const cut = Math.min(1, Math.max(0, k.reloadCut || 0));
   return {
-    mag: 1 + k.mag, fire: (1 + k.fireRate) * (1 + (k.frenzy || 0) * Math.min(FRENZY_MAX, frenzyStacks)) * (rush ? 2 : 1),
+    mag: 1 + k.mag, fire: (1 + k.fireRate) * (1 + (k.frenzy || 0) * Math.min(FRENZY_MAX, frenzyStacks)) * (rush ? 2 : 1) * (frost ? HORDE.frostAttack : 1),
     reload: Math.max(0.3, 1 + k.reload) / Math.max(0.02, 1 - cut),
-    draw: 1 + k.draw, spread: Math.max(0.2, 1 - k.spread), recoil: Math.max(0.2, 1 - k.recoil),
+    draw: (1 + k.draw) / (frost ? HORDE.frostSwapTime : 1), spread: Math.max(0.2, 1 - k.spread), recoil: Math.max(0.2, 1 - k.recoil),
     reserve: HORDE.reserveMul * (1 + k.reserve), finiteMags: HORDE.premiumReserveMags, nades: Math.round(k.nades), thrift: rush ? 1 : k.thrift,
     // 보조무기 마스터: 보조무기만 연사 2배 · 탄창 2배
     sideFire: k.sideMaster > 0 ? 2 : 1, sideMag: k.sideMaster > 0 ? 2 : 1,
@@ -60,6 +64,8 @@ const FIELD_STATUS = Object.freeze({
   acid: ['☣️', t('horde.field.acid'), true], fire: ['🌋', t('horde.field.fire'), true], web: ['🕸️', t('horde.field.web'), false], frost: ['🧊', t('horde.field.frost'), true], shock: ['⚡', t('horde.field.shock'), true],
   gas: ['☁️', t('horde.field.gas'), true]
 });
+/** 빙결 장판 디버프 설명 조각: '무기 교체 시간 +200%, 공격 속도 −50%'(HORDE.frostSwapTime·frostAttack에서 읽는다) */
+const frostFx = () => t('horde.st.fx.frost', { swap: Math.round((HORDE.frostSwapTime - 1) * 100), atk: Math.round((1 - HORDE.frostAttack) * 100) });
 
 /** 이 스테이지에 쓰러지면 다음 스테이지에 자동 부활하지 않는가(director nextStage와 같은 rules.js autoRevives: 이지 늘 부활, 노말 HORDE.noAutoReviveStage부터 안 함, 하드 늘 안 함) */
 export const noAutoRevive = (stage, difficulty) => !autoRevives((Number(stage) || 0) + 1, difficulty);
@@ -148,13 +154,14 @@ export function hordeStatusList(o) {
     if (!s || ms <= 0) continue;
     lingering.add(name);
     const tick = fd.dps * 0.5 * (1 - Math.min(0.9, Math.max(0, k.fieldGuard || 0)));   // 방호 장화만큼 줄인 0.5초 피해(director fieldDmgMul과 같다)
-    const effects = [fd.dps > 0 ? t('horde.st.fx.dmg', { n: +tick.toFixed(1) }) : '', fd.slow > 0 ? t('horde.st.fx.slow', { pct: Math.round(fd.slow * 100) }) : '', t('horde.st.fx.heal')].filter(Boolean).join(', ');
+    const effects = [fd.dps > 0 ? t('horde.st.fx.dmg', { n: +tick.toFixed(1) }) : '', fd.slow > 0 ? t('horde.st.fx.slow', { pct: Math.round(fd.slow * 100) }) : '', name === 'frost' ? frostFx() : '', t('horde.st.fx.heal')].filter(Boolean).join(', ');
     out.push({ id: 'linger:' + name, kind: 'debuff', icon: s[0], name: s[1], desc: t('horde.st.fieldLingerDesc', { name: s[1], effects }), leftMs: ms, totalMs: HORDE_DIFFICULTY.hard.fieldLingerMs });
   }
   const f = o.field && !lingering.has(o.field.kind) && FIELD_STATUS[o.field.kind];
   if (f) {
     const ms = Math.max(0, Number(o.field.leftMs) || 0);
-    out.push({ id: 'field', kind: 'debuff', icon: f[0], name: f[1], desc: t(f[2] ? 'horde.st.fieldDmgDesc' : 'horde.st.fieldDesc', { name: f[1] }), ...(ms > 0 ? { leftMs: ms } : {}) });
+    const desc = o.field.kind === 'frost' ? t('horde.st.fieldFrostDesc', { name: f[1], frost: frostFx() }) : t(f[2] ? 'horde.st.fieldDmgDesc' : 'horde.st.fieldDesc', { name: f[1] });
+    out.push({ id: 'field', kind: 'debuff', icon: f[0], name: f[1], desc, ...(ms > 0 ? { leftMs: ms } : {}) });
   }
   if (noRevive) out.push(noRevive);
   return out;
@@ -166,6 +173,7 @@ export function hordeStatusList(o) {
  * @param {string} o.meId
  * @param {() => string} [o.myName]
  * @param {() => string} [o.loadout]    내 주무기(스폰할 때)
+ * @param {() => string[] | null} [o.owned]   계정이 가진 무기 id(상점에서 산 것과 기본 지급). 무기 고르기 창은 이것만 보인다. 없으면 기본 지급 무기만
  * @param {{ pick(id), reroll(), loot?(id), revive?(id, on) }} o.actions   카드 고르기·보급품 줍기·동료 살리기(멀티만)를 방장에게(혼자면 시뮬레이션에) 보낸다
  * @param {object} [o.input]           engine/input.js(살리기: state.interact·state.use, touchMode)
  * @param {(view) => void} [o.onOver]     전멸 뒤 결과 화면을 띄울 때
@@ -183,6 +191,7 @@ export function createHordeClient(o) {
   const nameOf = (id) => { const p = last && last.players.find((x) => x.id === id); return p ? p.name : ''; };
   let last = null;
   let tintShown = null;   // 화면 덮개(HUD tint): 중독 보스가 살아 있으면 'poison'
+  let dfxShown = '';      // 화면 가장자리 디버프 효과(HUD debuffFx)로 지금 켜 둔 종류들(쉼표로 이은 글자)
   /** 이 스냅샷에 살아 있는 중독 보스의 중독 값(bosses.js poison) 또는 null */
   const poisonOf = (v) => { const b = v && v.phase !== 'over' ? (v.bosses || []).find((x) => x.def && x.def.poison) : null; return b ? b.def.poison : null; };
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
@@ -191,6 +200,7 @@ export function createHordeClient(o) {
   let frenzy = { n: 0, at: 0 };    // 광란: 마지막으로 맞혔을 때의 겹 수와 그 시각(frenzyStacks)
   let frenzyOn = 0;                // 무기에 걸어 둔 광란 겹 수(줄어들면 다시 건다)
   let rushEnd = 0, rushOn = false; // 탄약 폭주(증강)가 끝나는 때(performance.now)와 무기에 걸어 두었는가
+  let frostOn = false;             // 빙결 장판 디버프를 무기에 걸어 두었는가(교체 시간 ×3, 공격 속도 −50%)
   let swordUlt = false;            // 어느 검사의 검 공중 연타로 내 몸이 묶여 있는가(이벤트를 놓쳐도 스냅샷으로 맞춘다)
   let swordUltCd = 0;              // 지난 스냅샷의 공중 연타 재사용 대기(ms). 0이 되는 순간 준비 알림
   let ammoAcc = 0, hudAt = 0, timeBase = null, timeAt = 0;
@@ -216,11 +226,18 @@ export function createHordeClient(o) {
   let reviveId = null, reviveSentAt = 0, interactSig = '';
   // 버프·디버프 줄: 두 번째 기회를 쓴 스테이지, 마지막 기절·그랩 시각(그랩과 같이 온 기절은 그랩으로 보인다), 발밑 장판 행(hud()가 잰다)
   let secondUsedStage = -1, stunAt = -Infinity, grabbedAt = -Infinity, fieldHaz = null;
+  // 디버프 알림: 걸린 디버프 종류 → 마지막으로 걸려 있던 시각(1.5초 넘게 풀렸다가 다시 걸려야 다시 알린다, noteDebuffs)
+  const debuffSeen = new Map();
+  // 무적 알림: 알린(또는 다른 알림이 대신 알린) 무적이 끝나는 시각(performance.now). 이보다 0.5초 넘게 늘어날 때만 'n초간 무적입니다'
+  let invulnEnd = -Infinity;
 
-  /** 좀비 물량 막기의 무기 고르기 창(World openSwap free): 모든 무기. 1스테이지가 시작되기 전 준비 시간에만 연다 */
+  /**
+   * 좀비 물량 막기의 무기 고르기 창(World openSwap free): 상점에서 산(가진) 무기만. 상점에서 팔지 않는 좀비 전용 기관총은 누구나(modes.js ownsWeapon).
+   * 1스테이지가 시작되기 전 준비 시간에만 연다
+   */
   function swapProps() {
     // 좀비 전용 주무기(기관총)도 이 목록에만 든다(다른 모드의 pickableWeapons에는 나오지 않는다)
-    const weapons = pickableWeapons('classic', null, true);
+    const weapons = pickableWeapons('classic', (o.owned && o.owned()) || defaultOwned(), true);
     // 카드의 '탄' 칸은 이 모드의 탄(예비 3배, 프리미엄 총도 탄창 2개 × 3)으로 보여 준다
     const ammo = Object.fromEntries(weapons.map((id) => { const a = hordeAmmo(WEAPONS[id]); return [id, a ? `${a.mag}/${a.reserve}` : '']; }));
     return {
@@ -245,7 +262,7 @@ export function createHordeClient(o) {
 
   function applyPerks() {
     W('setHordePerks', {
-      mods: modsFromPerks(perks, frenzyOn, rushOn), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
+      mods: modsFromPerks(perks, frenzyOn, rushOn, frostOn), speed: 1 + perks.move, maxSpeed: 1 + perks.maxSpeed, jump: 1 + perks.jump,
       pierce: perks.pierce, maxHp, nadeMulti: Math.round(perks.nadeMulti || 0), guard: perks.guard || 0,
       // 수류탄 폭발 반경은 던진 사람의 증강을 따른다(방장 화면이 남의 수류탄 피해도 잰다)
       nadeRadiusOf: (owner) => { const k = perksOf(owner); return 1 + ((k && k.nadeRadius) || 0); },
@@ -340,15 +357,15 @@ export function createHordeClient(o) {
         // 동료가 F를 눌러 쓰러진 사람을 그 자리에서 일으켰다(멀티). 일어난 사람의 스폰은 같은 메시지의 'spawn'이 한다
         const id = String(ev.id), by = String(ev.by);
         const name = nameOf(id) || t('horde.mate'), byName = nameOf(by) || t('horde.mate');
-        if (id === meId) { if (H) H.center(t('horde.c.revived'), 1800, { sub: t('horde.c.revivedSub', { name: byName, secs: Math.round(HORDE.reviveInvulnMs / 1000) }), tone: 'warn' }); }
+        if (id === meId) { invulnEnd = performance.now() + HORDE.reviveInvulnMs; if (H) H.center(t('horde.c.revived'), 1800, { sub: t('horde.c.revivedSub', { name: byName, secs: Math.round(HORDE.reviveInvulnMs / 1000) }), tone: 'warn' }); }
         else if (by === meId) { if (H) H.callout(t('horde.c.iRevived', { name })); }
         else if (H) H.callout(t('horde.c.revivedBy', { by: byName, name }));
         if (o.onFeed) o.onFeed(t('horde.c.revivedBy', { by: byName, name }));
         break;
       }
       case 'knock': if (String(ev.id) === meId) W('pushLocal', ev.v); break;
-      // 느려짐: 하드 장판 디버프는 밟고 있는 동안 1초마다 다시 건다(refresh). 알림은 처음 걸릴 때만
-      case 'slow': if (String(ev.id) === meId) { W('slowLocal', 1 - (Number(ev.mul) || 0), ev.ms); if (H && !ev.refresh) H.callout(t('horde.c.slowed')); } break;
+      // 느려짐: 하드 장판 디버프는 밟고 있는 동안 1초마다 다시 건다(refresh). 알림은 처음 걸릴 때만, 장판 디버프(src 'field')는 장판 알림(noteDebuffs)이 대신 알린다
+      case 'slow': if (String(ev.id) === meId) { W('slowLocal', 1 - (Number(ev.mul) || 0), ev.ms); if (H && !ev.refresh && ev.src !== 'field') H.callout(t('horde.c.slowed')); } break;
       case 'shielded': if (String(ev.id) === meId) W('hurtLocal', ev.amount); break;
       case 'stun': if (String(ev.id) === meId) { stunAt = performance.now(); W('stunLocal', ev.ms); if (H) H.callout(t('horde.c.stunned')); } break;
       case 'grabbed': if (String(ev.id) === meId) { grabbedAt = performance.now(); if (H) H.callout(t('horde.c.grabbed')); } break;
@@ -474,11 +491,12 @@ export function createHordeClient(o) {
         text = text ? `${text}, ${shield}` : t('horde.c.lootMedShieldOnly', { shield });
       }
       if (!text) text = t('horde.c.lootMedNoHeal');
-    } else if (ev.kind === 'chest') {
-      text = t('horde.c.lootChest');
+    } else if (isChest(ev.kind)) {
+      text = t('horde.c.lootChest', { grade: t('horde.c.chestGrade.' + LOOT_TYPES[ev.kind].grade) });
     } else if (ev.kind === 'shield') {
       // 무적의 방패: 남은 무적 시간을 알린다(HUD의 무적 표시는 다음 스냅샷이 맞춘다)
       text = t('horde.c.lootShield', { s: Math.ceil((ev.invulnMs || HORDE.shieldInvulnMs) / 1000) });
+      invulnEnd = Math.max(invulnEnd, performance.now() + (ev.invulnMs || HORDE.shieldInvulnMs));   // 방패 알림이 무적 시간을 알렸다
     }
     W('sound', ev.kind === 'shield' ? 'secret_found' : 'loot_pick');
     if (ui && ui.hud && text) ui.hud.callout(text);
@@ -635,7 +653,7 @@ export function createHordeClient(o) {
     const lv = last && last.xp ? last.xp.level : 1;
     return {
       stage, picked: false, rerolls: me.rerolls,
-      title: me.chest ? t('horde.c.chestTitle') : `⭐ ${t('horde.c.levelUp', { lv })}`,
+      title: me.chest ? t('horde.c.chestTitle', { grade: t('horde.c.chestGrade.' + me.chest) }) : `⭐ ${t('horde.c.levelUp', { lv })}`,
       // 멀티는 고르는 동안 무적이고 20초 뒤 무작위로 정해진다. 혼자는 게임이 멈춰 있어 시간을 보여 주지 않는다
       sub: o.solo ? t('horde.c.pickPaused') : t('horde.c.pickInvuln'),
       seconds: !o.solo ? (me.offerLeftMs || 0) / 1000 : 0,
@@ -716,7 +734,40 @@ export function createHordeClient(o) {
     // 중독 보스가 살아 있는 동안 화면 가장자리에 연한 초록 독안개(쓰러지면 걷힌다)
     const tint = poisonOf(last) ? 'poison' : null;
     if (tint !== tintShown) { tintShown = tint; H.set({ tint }); }
+    // 디버프가 걸린 동안 화면 가장자리 효과(불이 붙으면 불길, 빙결 서리, 감전 번갯줄 등)
+    const fx = debuffFxNow(now).join(',');
+    if (fx !== dfxShown) { dfxShown = fx; H.set({ debuffFx: fx ? fx.split(',') : [] }); }
     if (typeof ui.isVisible === 'function' && ui.isVisible('pause')) ui.update('pause', { status: list || [] });
+  }
+
+  /** 살아 있는 내 스냅샷 행(판이 끝났거나 쓰러졌으면 null) */
+  function aliveMe() {
+    const v = last;
+    const me = v && v.phase !== 'over' ? v.players.find((p) => p.id === meId) : null;
+    return me && me.alive && myAlive && world.localAlive ? me : null;
+  }
+  /** 마지막 스냅샷 뒤로 흐른 방장 시간(ms). 혼자 하기의 증강 고르기(phase 'cards')는 방장 시계가 멈춰 있다 */
+  const sinceSnap = (now) => (last && last.phase !== 'cards' ? Math.max(0, now - timeAt) : 0);
+
+  /** 화면 가장자리 디버프 효과의 종류(hud debuffFx): 발밑 장판과 하드 장판 디버프의 종류, 보스 화상은 'fire'. 살아 있을 때만 */
+  function debuffFxNow(now) {
+    const me = aliveMe();
+    if (!me) return [];
+    const since = sinceSnap(now);
+    const out = new Set();
+    for (const f of me.fields || []) if (HAZARD_LABEL[f.kind] && f.leftMs - since > 0) out.add(HAZARD_LABEL[f.kind]);
+    if (fieldHaz && HAZARD_LABEL[fieldHaz.kind]) out.add(HAZARD_LABEL[fieldHaz.kind]);
+    if (me.burnMs - since > 0) out.add('fire');
+    return [...out].sort();
+  }
+
+  /** 빙결 장판 디버프가 걸려 있는가(발밑 빙결 장판, 하드는 벗어난 뒤 남은 빙결 디버프도). 살아 있을 때만 */
+  function frostNow(now) {
+    const me = aliveMe();
+    if (!me) return false;
+    if (fieldHaz && fieldHaz.kind === HAZARD_KINDS.frost) return true;
+    const since = sinceSnap(now);
+    return (me.fields || []).some((f) => f.kind === HAZARD_KINDS.frost && f.leftMs - since > 0);
   }
 
   function hud(now) {
@@ -748,6 +799,27 @@ export function createHordeClient(o) {
       pickWhy: picking.some((p) => p.chest) ? 'chest' : 'level',
       warn, revive, field: fieldUnderfoot(v, now)
     });
+    noteDebuffs(v, me, fieldHaz ? HAZARD_LABEL[fieldHaz.kind] : null, now);
+  }
+
+  /**
+   * 새로 걸린 디버프를 알림 줄로 알린다: 발밑 장판·하드 장판 디버프(me.fields)는 종류마다 '산성에 부식되었습니다'·'불이 붙었습니다' 등,
+   * 핵심 연구원의 중독은 '중독되었습니다'. 같은 종류는 1.5초 넘게 풀렸다가 다시 걸릴 때만 다시 알린다(장판 가장자리에서 들락날락해도 한 번).
+   * 쓰러지면 기록을 비우고, 증강 고르기 등 웨이브 밖에서는 알리지도 비우지도 않는다
+   */
+  function noteDebuffs(v, me, underfoot, now) {
+    const H = ui && ui.hud;
+    if (!H || !me || !me.alive || !myAlive) { debuffSeen.clear(); return; }
+    if (v.phase !== 'wave') return;
+    const kinds = [];
+    for (const f of me.fields || []) if (HAZARD_LABEL[f.kind]) kinds.push(HAZARD_LABEL[f.kind]);
+    if (underfoot) kinds.push(underfoot);
+    if (poisonOf(v)) kinds.push('poison');
+    for (const k of kinds) {
+      const seen = debuffSeen.get(k);
+      if (seen == null || now - seen > 1500) H.callout(t('horde.c.debuff.' + k));
+      debuffSeen.set(k, now);
+    }
   }
 
   /**
@@ -822,6 +894,12 @@ export function createHordeClient(o) {
         W('setLocalHp', me.hp);
       }
       myHp = me.hp;
+      // 무적이 새로 걸리거나 늘면 'n초간 무적입니다'(증강을 고르는 동안은 빼고, 살리기·무적의 방패는 그 알림이 대신 알린다)
+      if (me.alive && me.invuln && !me.offer.length && me.invulnMs > 0) {
+        const end = at + me.invulnMs;
+        if (end > invulnEnd + 500 && ui && ui.hud) ui.hud.callout(t('horde.c.invulnStart', { secs: Math.max(1, Math.round(me.invulnMs / 1000)) }));
+        invulnEnd = Math.max(invulnEnd, end);
+      }
       // 처치: 탄약 회수, 내가 마무리한 좀비는 킬 표시
       if (me.kills > myKills && perks.killAmmo > 0) W('addMagAmmo', perks.killAmmo * (me.kills - myKills));
       myKills = me.kills;
@@ -890,6 +968,9 @@ export function createHordeClient(o) {
     if (fzNow !== frenzyOn) { frenzyOn = fzNow; applyPerks(); }
     const rushNow = now < rushEnd;
     if (rushNow !== rushOn) { rushOn = rushNow; applyPerks(); }
+    // 빙결 장판 디버프: 걸리면 무기 교체가 느려지고 공격 속도가 절반, 풀리면 되돌린다
+    const frz = frostNow(now);
+    if (frz !== frostOn) { frostOn = frz; applyPerks(); }
     // 탄약 제조: 1초마다 탄창 크기의 일정 비율을 예비 탄에
     if (perks.ammoRegen > 0 && myAlive && phase === 'wave' && world.internals) {
       ammoAcc += dt;
@@ -1000,7 +1081,7 @@ export function createHordeClient(o) {
     if (canRevive) stopRevive();
     interactSig = '';
     W('setHordeInteract', null);
-    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null, tint: null }); }
+    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null, tint: null, debuffFx: [] }); }
     W('closeSwap');
     W('setHordePerks', null);
     W('setPauseDetails', null);
