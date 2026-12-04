@@ -1,3 +1,8 @@
+/*
+ * Date: 06NOV2026
+ * Author: Minkyu Jung
+ * Purpose: 증강 카드 그림 꾸미기. 카드 종류마다 문양(SVG)과 등급 색을 카드 요소에 입힌다(카드 화면과 연출 시험 페이지가 같이 쓴다).
+ */
 import { t } from '../core/i18n.js';
 
 const SIGILS = {

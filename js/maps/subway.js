@@ -5,10 +5,12 @@
  *          스테이지마다 양쪽 선로로 들어오는 열차에서 쏟아지는 좀비를 막는다(요청 2026-12-02).
  *          1층 섬식 승강장의 양쪽 끝은 스크린 도어다. 열차가 서면 스크린 도어와 열차 문이 열리고 좀비가 열차 객실 안(좀비 문)에서
  *          걸어 나오며, 다 나오면 문이 닫히고 열차가 떠난다(director.js 열차 단계, horde.train). 문이 열린 동안 사람도 열차에 탈 수 있지만
- *          탄 채로 문이 닫히면 열차는 3초 동안 서서 칸 양 끝에서 좀비를 쏟아 낸 뒤 사람·좀비를 태운 채 떠나 굴 속(맵 밖)에 내려놓는다. 들어오는 열차의 차체에 몸이 닿으면 치인다
- *          (10000 피해, 닿지 않으면 무사, 요청 2026-12-03). 열차와 스크린 도어 사이는 0.25 m다. 객실(좌석·손잡이·선반·조명)은 좀비 화면(horde/view.js)이 열차와 함께 그리고,
- *          객실 충돌체(solids의 train: 'car')는 열차가 서 있는 동안과 떠나며 싣고 가는 동안만, 스크린 도어 문간 막이(train: 'door')는 문이 닫혀 있는 동안만,
- *          굴 입구 장막의 막이(train: 'curtain')는 열차가 떠나는 동안 말고는 늘 켜진다.
+ *          탄 채로 문이 닫히면 열차는 3초 동안 서서 칸 양 끝에서 좀비를 쏟아 낸 뒤 사람·좀비를 태운 채 떠난다. 떠나는 열차는 굴 입구 장막을 지나가고,
+ *          장막 너머(굴 속)로 실려 간 사람은 쓰러져 승강장으로 돌아오며 탄 좀비는 사라진다. 사람을 싣고 떠난 열차는 곧 역으로 다시 들어온다(요청 2026-12-04).
+ *          들어오는 열차의 차체에 몸이 닿으면 사람은 치이고(10000 피해, 닿지 않으면 무사, 요청 2026-12-03) 좀비는 죽는다(경험치·보급품 없음, 요청 2026-12-04).
+ *          열차와 스크린 도어 사이는 0.25 m다. 객실(좌석·손잡이·선반·조명)은 좀비 화면(horde/view.js)이 열차와 함께 그리고,
+ *          객실 충돌체(solids의 train: 'car')는 열차가 서 있는 동안과 떠나며 꼬리가 굴 입구를 지날 때까지만, 스크린 도어 문간 막이(train: 'door')는 문이 닫혀 있는 동안만 켜진다.
+ *          굴 입구 장막(train: 'curtain', 그림과 막이)은 떠나는 열차가 그 입구를 지나가는 동안만 걷힌다.
  *          2층으로는 승강장 동쪽 끝 계단으로만 오른다. 서쪽 계단은 무너져 아랫단 두 칸과 매달린 윗단만 남았고(요청 2026-12-03),
  *          가운데 엘리베이터는 고장 나 1층에 멈춘 채 두 층의 문이 열려 있다. 2층 문으로 뛰어내리면 막힌 칸 지붕(3.15 m 아래, 낙하 피해 없음)에 서고,
  *          승강로 유리를 깨야 승강장으로 내려갈 수 있다(요청 2026-12-03, 점검구 없음). 스크린 도어 고정 유리와 승강로 유리는 총·칼로 맞으면 금이 가다 깨진다.
@@ -89,7 +91,7 @@ const shell = [
   ...both((s) => rect(-HALL_X + T / 2, s > 0 ? TRACK_WALL : -HALL_Z + T / 2, HALL_X - T / 2, s > 0 ? HALL_Z - T / 2 : -TRACK_WALL, TRACK_Y, SLAB_B, 'tile'))
 ].flat();
 
-/** 굴 입구 네 곳(동서 × 남북 선로)의 장막: 역사 벽 안쪽 면에 맵 끝 표시와 같은 파란 빗금 판(builder.js curtains)과 막이(clip). 열차는 그림이라 그대로 지나간다(요청 2026-12-03) */
+/** 굴 입구 네 곳(동서 × 남북 선로)의 장막: 역사 벽 안쪽 면에 맵 끝 표시와 같은 파란 빗금 판(builder.js curtains)과 막이(clip). 떠나는 열차가 지나가는 동안만 판과 막이가 함께 걷힌다(요청 2026-12-04) */
 const CURTAIN_X = HALL_X - T / 2 - 0.02;
 const tunnelCurtains = [-1, 1].flatMap((e) => [-1, 1].map((s) => ({
   x0: e * CURTAIN_X, z0: s * TRACK_C - TUNNEL_W / 2, x1: e * CURTAIN_X, z1: s * TRACK_C + TUNNEL_W / 2, y0: TRACK_Y, y1: TRACK_Y + TUNNEL_H
@@ -155,7 +157,7 @@ const SKY = {
   holes: [{ x0: -26, z0: -8, x1: -17, z1: 8.5 }, { x0: -15.3, z0: -8, x1: -0.5, z1: 8.5 }, { x0: 2, z0: -8, x1: 13, z1: 8.5 }, { x0: 15, z0: -8, x1: 26, z1: 8.5 }]
 };
 
-// 굴 속(역사 벽 바깥 ~ 맵 끝): 선로를 남북 벽으로 두르고 끝을 막고 천장을 덮는다. 열차는 이 어둠 속으로 들어갔다 나온다
+// 굴 속(역사 벽 바깥 ~ 맵 끝): 선로를 남북 벽으로 두르고 끝을 막고 천장을 덮는다. 열차는 이 어둠 속으로 들어갔다 나온다(사람이 들어서면 쓰러져 승강장으로 돌아온다)
 const pocket = (east, zc) => {
   const xa = east ? HALL_X + T / 2 : -HALF_X, xb = east ? HALF_X : -HALL_X - T / 2;
   const z0 = zc - 2.2, z1 = zc + 2.2, top = 4.6;
@@ -516,8 +518,8 @@ const TRAIN = {
   tracks: [{ z: -TRACK_C, dir: 1 }, { z: TRACK_C, dir: -1 }],
   edge: EDGE, doors: DOOR_X, doorW: DOOR_W, doorH: SD_TOP, x0: TRAIN_X0, x1: TRAIN_X1, y: TRACK_Y,
   cars: CARS.length, hw: CAR_HW, floor: CAR_FLOOR, travel: 95,
-  // 굴 속(역사 벽 바깥 ~ 굴 끝 막이): 사람이 탄 채 떠나는 열차는 맨 앞이 굴 끝에 닿을 때까지 싣고 가서 여기 내려놓는다(요청 2026-12-03)
-  pocket: [HALL_X + T / 2, HALF_X - T],
+  // 굴 입구(장막 선)의 |x|: 떠나는 열차는 탄 사람·좀비를 싣고 이 선을 지나간다. 넘어간 사람은 쓰러져 승강장으로 돌아온다(요청 2026-12-04)
+  mouth: HALL_X + T / 2,
   arriveMs: 4500, openMs: 1200, waitMs: 3000, closeMs: 1200, departMs: 4500
 };
 
@@ -525,7 +527,7 @@ export default {
   id: 'subway',
   name: '지하철 환승역',
   nameEn: 'Transfer Station',
-  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차 안에서 걸어 나오는 좀비를 막는다. 열차에 탈 수는 있지만 탄 채로 문이 닫히면 칸 양 끝에서 좀비가 쏟아지고 열차는 좀비와 함께 맵 밖 굴 속으로 실어 간다. 들어오는 열차에 몸이 닿으면 치인다. 서쪽 계단은 무너져 동쪽 계단으로만 올라가고, 문이 열린 채 1층에 멈춘 엘리베이터 승강로로 뛰어내리면 칸 지붕에 서고, 승강로 유리를 깨야 1층으로 내려갈 수 있다. 스크린 도어와 승강로 유리는 총에 맞으면 금이 가다 깨진다. 2층 천장은 대부분 무너져 하늘을 나는 적이 그 구멍으로 내려온다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that walk out of the trains pulling in on both tracks every stage. You can board a train, but stay aboard when the doors shut and zombies pour in from both ends, then the train hauls you and them off into the tunnel beyond the map; get in the way of an arriving train and it runs you over. The west stairs have collapsed so the east stairs are the only way up, and you can drop down the open shaft onto the roof of the elevator stuck on the ground floor, then shoot out the shaft glass to get down. Screen-door and shaft glass cracks and shatters under fire. Most of the concourse ceiling has caved in, and flying enemies swoop down through the gaps.',
+  desc: '운행이 끊긴 지하 환승역. 2층 대합실에서 시작해, 스테이지마다 양쪽 선로로 들어오는 열차 안에서 걸어 나오는 좀비를 막는다. 열차에 탈 수는 있지만 탄 채로 문이 닫히면 칸 양 끝에서 좀비가 쏟아지고 열차가 떠나 굴로 들어가는 순간 쓰러진다. 들어오는 열차에 닿으면 사람은 치이고 좀비는 죽는다(경험치·보급품 없음). 서쪽 계단은 무너져 동쪽 계단으로만 올라가고, 문이 열린 채 1층에 멈춘 엘리베이터 승강로로 뛰어내리면 칸 지붕에 서고, 승강로 유리를 깨야 1층으로 내려갈 수 있다. 스크린 도어와 승강로 유리는 총에 맞으면 금이 가다 깨진다. 2층 천장은 대부분 무너져 하늘을 나는 적이 그 구멍으로 내려온다.', descEn: 'A dead underground transfer station. Start in the upper concourse and hold off the zombies that walk out of the trains pulling in on both tracks every stage. You can board a train, but stay aboard when the doors shut and zombies pour in from both ends, and you go down the moment the departing train carries you into the tunnel; an arriving train runs over anyone in its way, and zombies it hits die without giving XP or drops. The west stairs have collapsed so the east stairs are the only way up, and you can drop down the open shaft onto the roof of the elevator stuck on the ground floor, then shoot out the shaft glass to get down. Screen-door and shaft glass cracks and shatters under fire. Most of the concourse ceiling has caved in, and flying enemies swoop down through the gaps.',
   tag: '좀비 전용', tagEn: 'Zombies Only',
   size: { x: HALF_X * 2, z: HALF_Z * 2 },
   rulesets: ['classic'],

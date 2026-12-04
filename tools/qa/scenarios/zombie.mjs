@@ -329,8 +329,8 @@ export default {
       title: __qa.text('.sk-lo-title'), count: !document.querySelector('.sk-lo-count').hidden })`);
     const primaries = Object.values(WEAPONS).filter((w) => w.slot === 1 && !w.cardOnly).length;
     t.check(list.cards.length === primaries && list.cards[primaries - 1] === WEAPONS.mg_m249.name, `준비 시간에 고를 수 있는 주무기 ${primaries}자루(카드 전용 무기 제외, 좀비 전용 기관총이 맨 끝)`, list.cards);
-    // 빠른 교체 줄(보조·근접·투척): 좀비 전용 무기는 상점 물건만 나오고 발사기(gl·rl·gv)는 증강으로만 얻는다(ui/loadout.js)
-    const extraWant = [2, 3, 4].map((s) => Object.values(WEAPONS).filter((w) => w.slot === s && (!w.zombieOnly || w.shop)).length);
+    // 빠른 교체 줄(보조·근접·투척): 좀비 전용 무기는 상점 물건과 팔지 않는 좀비 장비(hordeGear, 화염병)만 나오고 발사기(gl·rl·gv)는 증강으로만 얻는다(ui/loadout.js)
+    const extraWant = [2, 3, 4].map((s) => Object.values(WEAPONS).filter((w) => w.slot === s && (!w.zombieOnly || w.shop || w.hordeGear)).length);
     t.check(JSON.stringify(list.extras) === JSON.stringify(extraWant), `보조 ${extraWant[0]}·근접 ${extraWant[1]}·투척 ${extraWant[2]} 빠른 교체 줄도 모두(좀비 전용 발사기는 증강으로만)`, { got: list.extras, want: extraWant });
     t.check(/좀비 물량 막기/.test(list.title) && !list.count, '좀비 모드 교체 창은 시간 막대 없이 준비 시간 동안 열린다', list);
     await t.shot('swap-list');

@@ -1,4 +1,8 @@
-/* Shared augment card artwork and reveal choreography. */
+/*
+ * Date: 06NOV2026
+ * Author: Minkyu Jung
+ * Purpose: 증강 카드 그림과 등장 연출(뒤집기·착지·등급별 충격 파문). 게임의 카드 화면과 dev/augment-demo.html이 같이 쓴다.
+ */
 .aug-deal .aug-slot { position: relative; min-width: 0; --tone: #cad9e1; --deep: #252d35; --reach: 68px; --rise: -19px; --impact-size: 1.25; }
 .aug-deal .rare { --tone: #70d4ff; --deep: #102e4b; --reach: 75px; }
 .aug-deal .epic { --tone: #d8a4ff; --deep: #382054; --reach: 120px; --rise: -30px; --impact-size: 1.6; --ripple-angle: 45deg; }

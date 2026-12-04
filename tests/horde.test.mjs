@@ -3103,15 +3103,30 @@ describe('열차 맵(지하철 horde.train)', () => {
     assert.equal(P('p2').hp, P('p2').maxHp, '승강장의 사람은 다치지 않는다');
     assert.equal(P('p3').hp, P('p3').maxHp, '차체에 닿지 않으면 다치지 않는다');
   });
-  test('열차에 탄 채 문이 닫히면 서서 그 칸 양 끝에서 습격 좀비를 쏟아 내다(스테이지 전체 수에는 들지 않는다) 태운 채 떠나고, 탄 좀비는 굴 속에 내려진다', () => {
-    const { d, pos, P } = makeFlat({ startStage: 1, train: { ...TRAIN, pocket: [21, 30] } });
+  test('들어오는 열차에 닿은 좀비는 죽지만 처치한 사람·경험치·보급품이 없고, 스테이지 처치 수에는 든다', () => {
+    const { d } = makeFlat({ startStage: 1, train: TRAIN });
+    const S = d.internals.S;
+    assert.equal(S.train.state, 'arrive');
+    const Z = d.internals.spawn({ type: 'walker' }, [0, -0.4, -8]);   // 북쪽 선로(z −8) 차체 자리
+    Z.state = 'move'; Z.speed = 0;
+    const xp = S.xpTotal, killed = S.killedStage, loot = d.internals.loot.size;
+    for (let i = 0; i < 400 && Z.state !== 'dead'; i++) step(d);
+    assert.equal(Z.state, 'dead', '치여 죽는다');
+    assert.ok(S.train.state === 'arrive', '들어오는 동안 죽는다');
+    assert.equal(Z.killer, null, '처치한 사람이 없다');
+    assert.equal(S.xpTotal, xp, '경험치가 없다');
+    assert.equal(d.internals.loot.size, loot, '보급품이 없다');
+    assert.equal(S.killedStage, killed + 1, '스테이지 처치 수에는 든다');
+  });
+  test('열차에 탄 채 문이 닫히면 서서 그 칸 양 끝에서 습격 좀비를 쏟아 내다(스테이지 전체 수에는 들지 않는다) 태운 채 떠나고, 굴 입구를 넘으면 탄 사람은 쓰러져 승강장으로 돌아오고 탄 좀비는 사라지며, 열차는 역으로 다시 들어온다', () => {
+    const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'], startStage: 1, train: { ...TRAIN, mouth: 21 } });
     const S = d.internals.S;
     const ambush = () => [...d.internals.zombies.values()].filter((z) => z.ambush && z.state !== 'dead');
     for (let i = 0; i < 400 && S.train.state !== 'open'; i++) step(d);
-    P('p1').hp = P('p1').maxHp = 1e9;
+    for (const id of ['p1', 'p2']) P(id).hp = P(id).maxHp = 1e9;
     for (let i = 0; i < 600 && !alive(d).length; i++) step(d);   // 멀리서 한 마리가 살아 있어 스테이지가 끝나지 않는다
     S.queue.length = 0;
-    pos.p1 = [0, 0.08, -8];     // 가운데 칸(x −6.47 ~ 6.47) 안
+    pos.p1 = [0, 0.08, -8];     // 가운데 칸(x −6.47 ~ 6.47) 안. p2는 승강장에 남는다
     step(d, 30);
     assert.equal(ambush().length, 0, '문이 열려 있는 동안은 나오지 않는다');
     // 나올 좀비가 다 나왔다: waitMs 뒤 문이 닫힌다
@@ -3129,10 +3144,15 @@ describe('열차 맵(지하철 horde.train)', () => {
     assert.ok(S.train.at - closedAt >= TRAIN.closeMs + 3000 - STEP, `문이 닫히고 3초 동안 서 있다가 떠난다 ${S.train.at - closedAt}`);
     const riders = ambush().filter((z) => Math.abs(z.body.pos[2] + 8) < 1.45 && Math.abs(z.body.pos[0]) < 20);
     assert.ok(riders.length >= 16, `칸 안 좀비는 실려 가려고 남는다 ${riders.length}`);
-    // 맨 앞(x1 20)이 굴 끝(30)에 닿을 때까지 10 m(떠난 지 약 1.3초) 싣고 가서 굴 속(|x| 21 ~ 30)에 내려놓는다
-    for (let i = 0; i < 200 && S.clock - S.train.at < 1400; i++) step(d);
-    const dropped = riders.filter((z) => d.internals.zombies.has(z.id) && z.state !== 'dead');
-    assert.ok(dropped.length >= 16 && dropped.every((z) => z.body.pos[0] > 21 && z.body.pos[0] < 30 && Math.abs(z.body.pos[1] + 0.4) < 0.6), `굴 속에 내려진다 ${dropped.map((z) => z.body.pos.map((v) => v.toFixed(1)).join(','))}`);
+    // 내 화면처럼 p1을 열차와 함께 옮긴다: 굴 입구(x 21)를 넘으면 체력·두 번째 기회와 관계없이 쓰러진다
+    for (let i = 0; i < 400 && S.train.state === 'depart' && P('p1').alive; i++) { pos.p1 = [S.train.offs ? S.train.offs[0] : 0, 0.08, -8]; step(d); }
+    assert.equal(P('p1').alive, false, '굴 입구를 넘으면 쓰러진다');
+    assert.ok(pos.p1[0] > 21 && pos.p1[0] < 22, `굴 입구를 넘는 순간 ${pos.p1[0]}`);
+    assert.deepEqual(P('p1').downPos, [0, 0.08, -4.7], '쓰러진 몸은 그 선로의 나가는 쪽 끝 문 앞 승강장으로 돌아온다');
+    assert.ok(P('p2').alive, '승강장의 사람은 그대로다');
+    for (let i = 0; i < 400 && S.train.state === 'depart'; i++) step(d);
+    assert.ok(riders.every((z) => !d.internals.zombies.has(z.id)), '탄 습격 좀비는 굴 입구를 넘으며 사라진다');
+    assert.equal(S.train.state, 'arrive', '사람을 태우고 떠난 열차는 역으로 다시 들어온다');
   });
 });
 

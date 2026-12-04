@@ -27,7 +27,7 @@
  * 좀비 전용 맵(o.gates)이면 좀비는 그 좀비 문에서만 나온다.
  */
 import { moveCharacter, lineOfSight, getGroundY, raycastWorld, disableCollider, enableCollider } from '../../engine/physics.js';
-import { breakableList, vehicleKind, normalizeTrain, trainSolids, setTrainSolids, trainShift, trainRideM, inTrainCar, trainDropAt } from '../../maps/collision.js';
+import { breakableList, vehicleKind, normalizeTrain, trainSolids, setTrainSolids, trainShift, trainRideM, inTrainCar, trainOut, trainReturnAt } from '../../maps/collision.js';
 import { PLAYER } from '../../core/consts.js';
 import { getDef, explosionFalloff } from '../../weapons/defs.js';
 import {
@@ -691,10 +691,10 @@ export function createHorde(o = {}) {
     return Z;
   }
 
-  /** 열차 단계 바꾸기. again = 떠난 뒤 곧바로 다시 들어온다(떠나는 중에 다음 스테이지가 시작됨). 객실·스크린 도어 문간 충돌체도 맞춘다.
-   *  ride = 사람을 태운 채 떠난다(탄 좀비도 함께 실려 간다), offs = 떠나는 열차의 선로마다 옮겨 간 거리, swept = 들어오는 열차가 굴 속을 쓸었다 */
+  /** 열차 단계 바꾸기. again = 떠난 뒤 곧바로 다시 들어온다(떠나는 중에 다음 스테이지가 시작됨). 객실·스크린 도어 문간·굴 입구 장막 충돌체도 맞춘다.
+   *  ride = 사람을 태운 채 떠난다(탄 좀비도 함께 실려 가고, 다 떠나면 역으로 다시 들어온다), offs = 떠나는 열차의 선로마다 옮겨 간 거리 */
   function setTrain(state, again = false) {
-    S.train = { state, at: S.clock, emptyAt: null, again, ride: false, offs: null, swept: false };
+    S.train = { state, at: S.clock, emptyAt: null, again, ride: false, offs: null };
     setTrainSolids(trainParts, state, train, 0);
   }
   /**
@@ -711,8 +711,9 @@ export function createHorde(o = {}) {
   /**
    * 열차 한 간격: 들어와 서면 문을 열고, 그 스테이지의 좀비가 다 나온 뒤 waitMs가 지나면 문을 닫는다.
    * 문이 다 닫혔을 때 칸 안에 사람이 타고 있으면 AMBUSH.holdMs 동안 서서 칸 양 끝에서 습격 좀비를 쏟아 낸 뒤 사람을 태운 채 떠난다(요청 2026-12-03).
-   * 떠나는 열차는 탄 사람·좀비를 싣고 가다 맨 앞이 굴 끝에 닿으면 굴 속(맵 밖)에 내려놓는다(rideTrain, 사람은 각자 화면이 같은 규칙으로 옮긴다).
-   * 아무도 안 탔으면 곧바로 떠나고, 그때 열차 안·선로에 남은 좀비는 실려 간다. 들어오는 열차의 몸에 닿는 사람은 치이고, 굴 속에 남은 사람도 치인다(sweepTunnels)
+   * 떠나는 열차는 꼬리가 굴 입구를 지날 때까지 탄 사람·좀비를 싣고 가고(rideTrain, 사람은 각자 화면이 같은 규칙으로 옮긴다), 굴 입구 장막 너머로 간 사람은 쓰러져
+   * 승강장으로 돌아오고 좀비는 실려 간다(intoTunnel). 사람을 태우고 떠난 열차는 다 떠나면 곧바로 역으로 다시 들어온다(요청 2026-12-04).
+   * 아무도 안 탔으면 곧바로 떠나고, 그때 열차 안·선로에 남은 좀비는 실려 간다. 들어오는 열차의 몸에 닿는 사람은 치이고 좀비는 죽는다(trainHits)
    */
   function stepTrain(ev) {
     const tr = S.train, since = S.clock - tr.at;
@@ -726,15 +727,13 @@ export function createHorde(o = {}) {
       if (ride) ambushTick();
       if (!ride || since >= train.closeMs + AMBUSH.holdMs) { setTrain('depart', tr.again); S.train.ride = ride; carryOff(ride); }
     } else if (tr.state === 'depart') {
-      if (since >= train.departMs) { setTrain(tr.again ? 'arrive' : 'gone'); clearTunnels(); }
+      if (since >= train.departMs) setTrain(tr.again || tr.ride ? 'arrive' : 'gone');
       else rideTrain(since);
     }
-    if (S.train.state === 'arrive') {
-      if (!S.train.swept) { S.train.swept = true; sweepTunnels(ev); }
-      trainHits(ev);
-    }
+    if (S.train.state === 'arrive') trainHits(ev);
+    if (train.mouth) intoTunnel(ev);
   }
-  /** 떠나는 열차: 객실 충돌체를 옮기고, 사람을 태우고 떠났으면 객실 안 좀비를 같이 옮기다 싣고 가는 거리(trainRideM)가 끝나면 굴 속에 내려놓는다. 탄 사람이 있는 동안 습격은 이어진다 */
+  /** 떠나는 열차: 객실 충돌체를 옮기고, 사람을 태우고 떠났으면 객실 안 좀비를 꼬리가 굴 입구를 지날 때까지(trainRideM) 같이 옮긴다. 탄 사람이 있는 동안 습격은 이어진다 */
   function rideTrain(since) {
     setTrainSolids(trainParts, 'depart', train, since);
     const prev = S.train.offs || train.tracks.map(() => 0);
@@ -746,27 +745,21 @@ export function createHorde(o = {}) {
       const p = Z.body.pos;
       train.tracks.forEach((tk, i) => {
         const ride = trainRideM(train, tk);
-        if (Math.abs(prev[i]) >= ride || !inTrainCar(train, tk, prev[i], p)) return;
-        if (Math.abs(offs[i]) < ride) { p[0] += offs[i] - prev[i]; return; }
-        const at = trainDropAt(train, tk, p, prev[i]);
-        p[0] = at[0]; p[1] = at[1]; p[2] = at[2];
-        Z.body.vel[0] = Z.body.vel[1] = Z.body.vel[2] = 0;
-        Z.node = -1;
+        if (Math.abs(prev[i]) < ride && Math.abs(offs[i]) < ride && inTrainCar(train, tk, prev[i], p)) p[0] += offs[i] - prev[i];
       });
     }
     if (aliveList().some((P) => carOf(P.pos))) ambushTick();
   }
-  /** 굴 속(역사 벽 바깥, train.pocket)의 선로에 있는가 */
-  const inTunnel = (p) => !!(train && train.pocket && p && trackOf(p) && Math.abs(p[0]) > train.pocket[0] - 0.5);
-  /** 열차가 다 떠났을 때 굴 속에 아무도 살아 있지 않으면 거기 내려진 좀비를 거둔다(습격 좀비는 사라지고 나머지는 줄 끝으로) */
-  function clearTunnels() {
-    if (aliveList().some((P) => inTunnel(P.pos))) return;
-    for (const Z of [...zombies.values()]) if (Z.state !== 'dead' && inTunnel(Z.body.pos)) requeue(Z);
-  }
-  /** 다음 열차가 들어올 때: 굴 속에 남은 사람은 치이고(TRAIN_HIT_DMG), 좀비는 거둔다 */
-  function sweepTunnels(ev) {
-    for (const Z of [...zombies.values()]) if (Z.state !== 'dead' && inTunnel(Z.body.pos)) requeue(Z);
-    for (const P of aliveList()) if (inTunnel(P.pos)) { applyHpLoss(P, TRAIN_HIT_DMG, ev); P.hurtAt = S.clock; }
+  /**
+   * 굴 입구 장막 너머(굴 속, collision.js trainOut)에 들어선 사람은 쓰러져(두 번째 기회·무적과 관계없음) 그 선로의 승강장 끝 문 앞으로 돌아오고(요청 2026-12-04),
+   * 좀비는 실려 간다(습격 좀비·소환수는 사라지고 나머지는 줄 끝으로). 굴에는 떠나는 열차에 실려서만 들어간다
+   */
+  function intoTunnel(ev) {
+    for (const P of aliveList()) {
+      const tk = trainOut(train, P.pos);
+      if (tk) { P.hurtAt = S.clock; downPlayer(P, ev, trainReturnAt(train, tk)); }
+    }
+    for (const Z of [...zombies.values()]) if (Z.state !== 'dead' && !Z.fly && !isBird(Z) && trainOut(train, Z.body.pos)) requeue(Z);
   }
   /** 선로 쪽(스크린 도어 너머, 서 있는 열차 안 포함)에 있는가 → 그 선로 또는 null */
   function trackOf(p) {
@@ -793,26 +786,41 @@ export function createHorde(o = {}) {
     return Math.abs(o) < trainRideM(train, train.tracks[ti]) ? o : NaN;
   }
   /**
-   * 들어오는 열차에 치임(요청 2026-12-03): 몸(발 둘레 PLAYER_R)이 열차 차체(선로 가운데 ± hw, 객실 바닥 위 3.2 m까지)와 겹치고
-   * 열차가 이미 그 x까지 들어왔으면 TRAIN_HIT_DMG(방어·보호막·무적과 관계없음)를 받고 열차가 가는 쪽으로 튕긴다. 차체에 닿지 않으면(선로 바깥쪽 끝 등) 다치지 않는다.
-   * 한 번 들어오는 동안 한 번만 맞는다
+   * 들어오는 열차에 치임(요청 2026-12-03·04): 몸(발 둘레 반지름 r)이 열차 차체(선로 가운데 ± hw, 객실 바닥 위 3.2 m까지)와 겹치고 열차가 이미 그 x까지 들어왔는가 → 그 선로 또는 null.
+   * u = 들어온 정도(0~1)
+   */
+  function trainReach(p, r, u) {
+    if (!p || p[1] > train.floor + 3.2) return null;
+    const tk = train.tracks.find((k) => Math.abs(p[2] - k.z) < train.hw + r);
+    if (!tk) return null;
+    const off = -tk.dir * train.travel * (1 - u) * (1 - u);
+    return p[0] < train.x0 + off - r || p[0] > train.x1 + off + r ? null : tk;
+  }
+  /**
+   * 들어오는 열차에 닿은 사람은 TRAIN_HIT_DMG(방어·보호막·무적과 관계없음)를 받고 열차가 가는 쪽으로 튕긴다(한 번 들어오는 동안 한 번만).
+   * 닿은 좀비(보스·나는 적 빼고)는 죽는다(trainKill). 차체에 닿지 않으면(선로 바깥쪽 끝 등) 다치지 않는다
    */
   function trainHits(ev) {
     const u = clamp((S.clock - S.train.at) / train.arriveMs, 0, 1);
     for (const P of aliveList()) {
-      const p = P.pos;
-      if (!p || P.trainHitAt === S.train.at || p[1] > train.floor + 3.2) continue;
-      const tk = train.tracks.find((k) => Math.abs(p[2] - k.z) < train.hw + PLAYER_R);
+      if (P.trainHitAt === S.train.at) continue;
+      const tk = trainReach(P.pos, PLAYER_R, u);
       if (!tk) continue;
-      const off = -tk.dir * train.travel * (1 - u) * (1 - u);
-      const x = p[0];
-      if (x < train.x0 + off - PLAYER_R || x > train.x1 + off + PLAYER_R) continue;
       P.trainHitAt = S.train.at;
       applyHpLoss(P, TRAIN_HIT_DMG, ev);
       P.hurtAt = S.clock;
-      P.hurtFrom = [x - tk.dir, P.pos[1] + 1.2, tk.z];
+      P.hurtFrom = [P.pos[0] - tk.dir, P.pos[1] + 1.2, tk.z];
       if (P.alive) setKnock(P, [tk.dir * 14, 5, 0]);
     }
+    for (const Z of zombies.values()) {
+      if (Z.state === 'dead' || Z.boss || Z.fly || isBird(Z)) continue;
+      if (trainReach(Z.body.pos, Z.radius, u)) trainKill(Z);
+    }
+  }
+  /** 열차에 치여 죽은 좀비(요청 2026-12-04): 스테이지 처치 수에는 들지만 처치한 사람·경험치·보급품이 없고, 폭발 좀비도 터지지 않는다 */
+  function trainKill(Z) {
+    Z.hp = 0; Z.state = 'dead'; Z.deadAt = S.clock; Z.killer = null; Z.skill = null; Z.exploded = true;
+    if (!Z.summoned) S.killedStage++;
   }
   /** 열차가 떠날 때 열차 안·선로에 남은 좀비는 실려 간다: 습격 좀비·소환수는 사라지고, 나머지는 줄 끝으로 돌아가 열차가 다시 들어와 내보낸다.
    *  ride(사람을 태우고 떠난다)면 객실 안 좀비는 남아 함께 실려 간다(rideTrain) */
@@ -1124,7 +1132,8 @@ export function createHorde(o = {}) {
     return dmg;
   }
 
-  function downPlayer(P, ev) {
+  /** 쓰러진다. at = 쓰러진 몸이 놓일 자리(없으면 지금 발 위치. 굴 속에 들어가 쓰러진 사람은 승강장 자리, intoTunnel) */
+  function downPlayer(P, ev, at = null) {
     if (!P.alive) return;
     P.alive = false;
     P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null;
@@ -1132,7 +1141,7 @@ export function createHorde(o = {}) {
     P.downs++;
     // 쓰러진 자리(멀티에서 동료가 여기서 살린다). 이 사람이 하던 살리기는 끊긴다.
     // 뛰다가·떨어지다가 쓰러졌으면 발 위치가 공중이라, 보급품·분신처럼 바로 아래 바닥으로 내린다(표시가 뜨지 않고 바닥에서 살릴 수 있게)
-    P.downPos = P.pos ? P.pos.slice() : null;
+    P.downPos = at ? at.slice() : P.pos ? P.pos.slice() : null;
     if (world && P.downPos) {
       const g = getGroundY(world, P.downPos[0], P.downPos[2], P.downPos[1] + 0.2);
       if (Number.isFinite(g) && g <= P.downPos[1] + 0.05 && g > P.downPos[1] - 3) P.downPos[1] = g;

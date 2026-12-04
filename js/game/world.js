@@ -34,7 +34,7 @@ import { avatarIdOf, avatarHasIntel } from '../core/avatar-defs.js';
 import { DEFAULT_RULESET, normalizeRuleset, rulesetOf, pickableWeapons, isWeaponAllowed, shotTargets } from './modes.js';
 import { createDrops, DROP_RADIUS, DROP_MAX, SUPPLY_KINDS } from './drops.js';
 import { normalizeMission, placeMission } from './mission.js';
-import { missionCrowd, hordeTrain, trainShift, trainRideM, inTrainCar, trainDropAt } from '../maps/collision.js';
+import { missionCrowd, hordeTrain, trainShift, trainRideM, inTrainCar, trainOut, trainReturnAt } from '../maps/collision.js';
 import { createBombView } from './bombview.js';
 import { createMultiKill, multiKillTier } from './multikill.js';
 import { isBackshot } from './backshot.js';
@@ -2452,7 +2452,8 @@ function buildWorld(ctx, opts) {
   let hookPull = null, hookAt = 0;
   const hookFeet = { x: 0, y: 0, z: 0 };
   // 지하철 열차(좀비 맵 horde.train): 방장이 보낸 단계 { state, ms, at = 받은 시각 }. 틱마다 객실 충돌체를 그 시각의 자리로 옮기고(map.setTrain),
-  // 떠나는 열차에 타 있으면 같이 실려 가다 맨 앞이 굴 끝에 닿을 때 굴 속에 내려진다(요청 2026-12-03, maps/collision.js trainRideM·trainDropAt). 좀비는 방장이 같은 규칙으로 옮긴다
+  // 떠나는 열차에 타 있으면 꼬리가 굴 입구를 지날 때까지 같이 실려 간다. 굴 입구 장막 너머로 가면 방장이 쓰러뜨리고, 쓰러진 몸은 승강장으로 돌아온다
+  // (요청 2026-12-04, maps/collision.js trainRideM·trainOut·trainReturnAt). 좀비는 방장이 같은 규칙으로 옮긴다
   let trainCfg = null, trainSeen = null, trainOffs = null;
   function rideTrain() {
     if (!trainCfg || !trainSeen) return;
@@ -2462,14 +2463,15 @@ function buildWorld(ctx, opts) {
     const prev = trainOffs;
     trainOffs = trainSeen.state === 'depart' ? offs : null;
     const st = player.state;
-    if (!prev || !trainOffs || !local.spawned || !(local.alive || st.crawl)) return;
-    trainCfg.tracks.forEach((tk, i) => {
-      const ride = trainRideM(trainCfg, tk);
-      if (Math.abs(prev[i]) >= ride || !inTrainCar(trainCfg, tk, prev[i], st.pos)) return;
-      if (Math.abs(offs[i]) < ride) { st.pos[0] += offs[i] - prev[i]; return; }
-      const at = trainDropAt(trainCfg, tk, st.pos, prev[i]);
-      player.teleport({ x: at[0], y: at[1], z: at[2] });
-    });
+    if (!local.spawned || !(local.alive || st.crawl)) return;
+    if (prev && trainOffs) {
+      trainCfg.tracks.forEach((tk, i) => {
+        const ride = trainRideM(trainCfg, tk);
+        if (Math.abs(prev[i]) < ride && Math.abs(offs[i]) < ride && inTrainCar(trainCfg, tk, prev[i], st.pos)) st.pos[0] += offs[i] - prev[i];
+      });
+    }
+    const out = local.alive ? null : trainOut(trainCfg, st.pos);
+    if (out) { const at = trainReturnAt(trainCfg, out); player.teleport({ x: at[0], y: at[1], z: at[2] }); }
   }
 
   function followHook(now) {

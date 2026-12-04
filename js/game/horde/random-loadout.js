@@ -1,3 +1,8 @@
+/*
+ * Date: 06NOV2026
+ * Author: Minkyu Jung
+ * Purpose: 올랜덤 증강의 무작위 장비. 같은 판·스테이지·사람이면 늘 같은 네 슬롯(주무기·보조·칼·투척)을 고르고, 낮은 확률로 전용 장비(무한 연사 샷건·볼링공)를 준다.
+ */
 import { GRENADE_IDS, MELEE_IDS, PRIMARY_IDS, SECONDARY_IDS, getDef } from '../../weapons/defs.js';
 import { hashSeed, makeRng } from './rules.js';
 

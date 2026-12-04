@@ -1,3 +1,8 @@
+/*
+ * Date: 06NOV2026
+ * Author: Minkyu Jung
+ * Purpose: 증강 카드 등장 연출 시험 페이지의 동작. 카드 표에서 카드를 골라 ui/augment-card.js로 꾸미고 연출을 다시 돌린다.
+ */
 import { setLang, t } from '../js/core/i18n.js';
 import { decorateAugmentCard } from '../js/ui/augment-card.js';
 
