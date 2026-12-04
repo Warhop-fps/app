@@ -44,6 +44,7 @@ import { buildNavGrid } from './navgrid.js';
 import { meleeTrace } from './world.js';
 import { isBackshot } from './backshot.js';
 import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
+import { equippedTitle } from '../account/titles.js';
 import { startHordeSolo } from './horde/solo.js';
 import { h, btn } from '../ui/dom.js';
 import { sheet, createModal, mapCard } from '../ui/parts.js';
@@ -367,6 +368,17 @@ export function createPractice({ ctx, world, ui }) {
     if (royal) for (const b of bots) b.arsenal.setMods({ finiteMags: BR.finiteMags });
     const botById = new Map(bots.map((b) => [b.id, b]));
     const nameOf = (id) => (id === me.id ? me.name : botById.has(id) ? botById.get(id).name : String(id || ''));
+    // 칭호: 내 것만(봇은 칭호가 없다). 화면이 이름 앞 [칭호]로 그린다(ui/title-tag.js)
+    const myTitle = equippedTitle(ctx.account);
+    const ttlOf = (id) => (id != null && id === me.id ? myTitle : '');
+    const titled = (props) => {
+      if (!myTitle || !props) return props;
+      const tag = (x) => (x && x.id === me.id ? { ...x, ttl: myTitle } : x);
+      const out = { ...props };
+      for (const k of ['players', 'ranking']) if (Array.isArray(out[k])) out[k] = out[k].map(tag);
+      if (out.mvp) out.mvp = tag(out.mvp);
+      return out;
+    };
 
     const meAlive = () => !!alive.get(me.id) && world.localAlive;
     const players = [{ id: me.id, name: me.name, team: me.team }, ...bots.map((b) => ({ id: b.id, name: b.name, team: b.team, bot: true }))];
@@ -810,9 +822,9 @@ export function createPractice({ ctx, world, ui }) {
 
     function onKill(ev) {
       if (ui) {
-        if (ev.cause === 'zone') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'zone', weaponName: t('game.br.zoneName'), weaponIcon: '⛔', weaponShort: t('game.br.zoneShort'), mode: 'ffa' });
-        else if (ev.cause === 'fall') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'fall', weaponName: t('game.br.fallName'), weaponIcon: '🪂', weaponShort: t('game.br.fallShort'), mode: 'ffa' });
-        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, weaponId: ev.weaponId, head: ev.head, back: !!ev.back, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
+        if (ev.cause === 'zone') ui.killfeed.push({ killer: '', victim: ev.victimName, victimTtl: ttlOf(ev.victim), weaponId: 'zone', weaponName: t('game.br.zoneName'), weaponIcon: '⛔', weaponShort: t('game.br.zoneShort'), mode: 'ffa' });
+        else if (ev.cause === 'fall') ui.killfeed.push({ killer: '', victim: ev.victimName, victimTtl: ttlOf(ev.victim), weaponId: 'fall', weaponName: t('game.br.fallName'), weaponIcon: '🪂', weaponShort: t('game.br.fallShort'), mode: 'ffa' });
+        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, killerTtl: ttlOf(ev.killer), victimTtl: ttlOf(ev.victim), weaponId: ev.weaponId, head: ev.head, back: !!ev.back, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
       }
       world.noteKill({ killer: ev.killer, victim: ev.victim, killerTeam: ev.killerTeam, victimTeam: ev.victimTeam });   // 연속 킬(내 킬만 센다)
       alive.set(ev.victim, false);
@@ -904,10 +916,10 @@ export function createPractice({ ctx, world, ui }) {
       if (royale) {
         // 탈락 순위표. 내가 먼저 탈락해 결과를 봤으면 아직 싸우는 사람은 '생존 중'이고, 경기가 끝나면 다시 그린다
         const winnerId = royale.winnerId;
-        ui.show('results', {
+        ui.show('results', titled({
           mode: 'br', ruleset: rs.id, ranking: royale.ranking(), total: royale.total, winnerId, winnerName: winnerId ? nameOf(winnerId) : '',
           mapId: opts.mapId, meId: me.id, reward, backLabel: t('game.practice.again'), lobbyLabel: t('game.practice.toMenu')
-        });
+        }));
         return;
       }
       if (ffa) {
@@ -917,17 +929,17 @@ export function createPractice({ ctx, world, ui }) {
           : Array.isArray(st.ranking) && st.ranking.length ? st.ranking : ffaRanking();
         ranking = ranking.map((r, i) => ({ rank: r.rank || i + 1, id: r.id, name: r.name || nameOf(r.id), kills: r.kills | 0, deaths: r.deaths | 0, head: (r.head ?? r.headshots) | 0, back: (r.back ?? r.backshots) | 0, me: r.id === me.id, bot: r.bot ?? (r.id !== me.id) }));
         const winnerId = resultsEv ? resultsEv.winner || null : st.winnerId || null;
-        ui.show('results', {
+        ui.show('results', titled({
           mode: 'ffa', ruleset: rs.id, ranking, winnerId, winnerName: winnerId ? nameOf(winnerId) : '', reason: resultsEv ? resultsEv.reason : '',
           target: opts.killTarget, mapId: opts.mapId, meId: me.id, reward,
           backLabel: t('game.practice.again'), lobbyLabel: t('game.practice.toMenu')
-        });
+        }));
         return;
       }
       const view = match.state;
       const { stats, mvp } = standings(view);
       const res = view.result || {};
-      ui.show('results', {
+      ui.show('results', titled({
         ruleset: rs.id, reward,
         ...(bomb ? { mode: 'bomb' } : {}),
         winner: res.winner || (resultsEv && resultsEv.winner) || 'draw',
@@ -939,7 +951,7 @@ export function createPractice({ ctx, world, ui }) {
         mvp: mvp ? { id: mvp.id, name: mvp.name, team: mvp.team, kills: mvp.kills, deaths: mvp.deaths, head: mvp.headshots } : undefined,
         myTeam: me.team, mapId: opts.mapId, meId: me.id,
         backLabel: t('game.practice.again'), lobbyLabel: t('game.practice.toMenu')
-      });
+      }));
     }
 
     /* ---------- 내 판정 → match ---------- */
@@ -1015,7 +1027,8 @@ export function createPractice({ ctx, world, ui }) {
     world.setPauseOptions({ leaveLabel: t('game.practice.leave'), note: t('game.practice.pauseNote') });
     world.setControlsEnabled(true);
     world.setHint('');
-    world.setScoreboard(() => {
+    world.setScoreboard(() => titled(scoreRows()));
+    function scoreRows() {
       const view = match.state;
       if (royale) {
         // 배틀로얄: 순위 = 탈락 순서(살아 있는 사람은 공동 1위). 데스 칸은 탈락 여부
@@ -1039,7 +1052,7 @@ export function createPractice({ ctx, world, ui }) {
         players: view.players.map((p) => ({ id: p.id, name: p.name, team: p.team, kills: p.kills, deaths: p.deaths, head: p.headshots, ping: p.bot ? null : 0, alive: p.alive, me: p.id === me.id, bot: p.bot, ...(carrier && p.id === carrier ? { bomb: true } : {}) })),
         score: view.score, round: view.round, mapId: opts.mapId, meId: me.id
       };
-    });
+    }
 
     /* ---------- 봇 이모트 (MODES.md 4.4): 팀전 라운드 승리·개인전 킬 때 30%, 2~3초, 그동안 멈춤 ---------- */
     function startBotEmote(b) {

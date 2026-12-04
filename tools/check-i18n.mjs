@@ -35,6 +35,7 @@ export const PAIRED_DATA = Object.freeze([
   'js/core/brand.js',
   'js/core/consts.js',
   'js/core/avatar-defs.js',
+  'js/account/titles.js',
   'js/weapons/defs.js',
   'js/game/modes.js',
   'js/maps/alley.js',

@@ -8,7 +8,7 @@
  */
 /**
  *   const room = createHordeServerRoom({ send, id: 'abc', map: 'restarea', seed: () => 1234, onMatchEnd: (summary) => ... });
- *   room.join(pid, { name });   room.input(pid, msg);   room.tick();   room.leave(pid);
+ *   room.join(pid, { name, ttl });   room.input(pid, msg);   room.tick();   room.leave(pid);
  *
  * 흐름: 대기실(lobby) → 방장(먼저 들어온 사람)의 start → 판(playing, 준비 12초 → 스테이지) → 끝(over) → 방장의 start로 새 씨앗의 새 판.
  * 판 도중에 들어온 사람은 다음 스테이지에 나온다(director.addPlayer). 나간 사람은 판에서 빠진다(다시 들어오면 새 사람이다: 신원은 접속마다 서버가 정한다).
@@ -20,6 +20,7 @@
 import { isZombieMap } from '../../js/maps/collision.js';
 import { MAP_IDS } from '../../js/maps/index.js';
 import { createHordeRoom } from '../../js/game/horde/sim/room.js';
+import { normalizeTitleId } from '../../js/account/titles.js';
 import { HORDE } from '../../js/game/horde/rules.js';
 import { hordeSummary } from '../../js/game/horde/wire.js';
 import { HORDE_EVENT_TTL_MS, HORDE_MODE, HORDE_SNAP_HZ, isReliableEvent } from '../../js/net/hordeproto.js';
@@ -111,7 +112,7 @@ export function createHordeServerRoom(o) {
   function sendLobby() {
     lobbyDirty = false;
     if (!members.size) return;
-    broadcast(JSON.stringify({ t: 'zlobby', tick: tickNo, phase, leader, players: [...members].map(([pid, m]) => ({ id: pid, name: m.name })) }));
+    broadcast(JSON.stringify({ t: 'zlobby', tick: tickNo, phase, leader, players: [...members].map(([pid, m]) => ({ id: pid, name: m.name, ...(m.ttl ? { ttl: m.ttl } : {}) })) }));
   }
   function sendSnapshot() {
     if (!hr || !members.size) return;
@@ -181,7 +182,7 @@ export function createHordeServerRoom(o) {
   function begin() {
     if (hr) { try { hr.dispose(); } catch { /* 이미 닫힘 */ } }
     seed = nextSeed();
-    const players = [...members].slice(0, roomSize).map(([pid, m]) => ({ id: pid, name: m.name }));
+    const players = [...members].slice(0, roomSize).map(([pid, m]) => ({ id: pid, name: m.name, ttl: m.ttl }));
     hr = createHordeRoom({ map: data, players, seed, rules, startStage });
     counters.matches++;
     ended = false;
@@ -235,16 +236,17 @@ export function createHordeServerRoom(o) {
   }
 
   // ── 공개 API ──────────────────────────────────────────
-  function join(pid, { name } = {}) {
+  function join(pid, { name, ttl = '' } = {}) {
     if (disposed) return { ok: false, code: 'room_closed' };
     if (typeof pid !== 'string' || !pid) return { ok: false, code: 'bad_id' };
     if (members.has(pid)) return { ok: false, code: 'duplicate_id' };
     if (members.size >= roomSize) return { ok: false, code: 'room_full' };
     const nm = (typeof name === 'string' && name) || `손님${members.size + 1}`;   // i18n-ok: 이름이 빈 손님의 기본 이름(브라우저 방과 같은 꼴)
-    members.set(pid, { name: nm, last: null });
+    const title = normalizeTitleId(ttl);   // 칭호 id: 이름표와 좀비 피해 보너스(account/titles.js titleZombieDmg)
+    members.set(pid, { name: nm, ttl: title, last: null });
     if (!leader) leader = pid;
     send(pid, welcome(pid));
-    if (hr && phase !== 'lobby') emit(hr.addPlayer({ id: pid, name: nm }));
+    if (hr && phase !== 'lobby') emit(hr.addPlayer({ id: pid, name: nm, ttl: title }));
     lobbyDirty = true;
     if (log) log.info({ room: id, player: pid, players: members.size, phase }, 'player joined');
     return { ok: true, team: 'owner' };

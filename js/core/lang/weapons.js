@@ -48,6 +48,7 @@ export default {
   'weapons.stat.ammo': ['탄약', 'Ammo'],
   'weapons.stat.move': ['이동', 'Mobility'],
   'weapons.stat.knock': ['밀어내기', 'Knockback'],
+  'weapons.stat.zombieMul': ['좀비 피해', 'Vs. zombies'],
   'weapons.val.burst': ['{count}발 | {gap} 간격 | 재사격 {interval}', '{count}-rd | {gap} gap | {interval} reset'],
   'weapons.val.bolt': ['{time} | 사격 후 줌 해제', '{time} | unscopes on fire'],
   'weapons.val.semi': ['반자동 | {interval}', 'Semi-auto | {interval}'],
@@ -64,4 +65,5 @@ export default {
   'weapons.val.knockHit': ['맞히면', 'On hit'],
   'weapons.val.knockPart': ['{name} {speed} m/s, 위 {up}°', '{name} {speed} m/s, up {up}°'],
   'weapons.val.knock': ['{parts} (좀비 모드)', '{parts} (Horde)'],
+  'weapons.val.zombieMul': ['펠릿 피해 ×{mul} (좀비 모드)', 'Pellet damage ×{mul} (Horde)'],
 };

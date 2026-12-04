@@ -2753,3 +2753,80 @@ describe('로비·대기실 화면', () => {
     hud.dispose();
   });
 });
+
+describe('칭호(presence ttl)', () => {
+  function fakeBus() {
+    const subs = new Map();
+    return {
+      on(evt, fn) { if (!subs.has(evt)) subs.set(evt, new Set()); subs.get(evt).add(fn); return () => subs.get(evt).delete(fn); },
+      emit(evt, data) { for (const fn of [...(subs.get(evt) || [])]) fn(data); }
+    };
+  }
+  const withTitle = (nickname, title) => ({ profile: { nickname, owned: OWNED.slice(), loadout: { title } } });
+  const lastState = (c, id) => { const list = c.world.calls('setActorState').filter(([who]) => who === id); return list.length ? list[list.length - 1][1] : null; };
+
+  test('장착한 칭호 id가 presence로 가서 액터·점수판·채팅·킬 피드에 실리고, 이름은 그대로다. 모르는 id는 칭호 없음', async (t) => {
+    const env = stage(t);
+    const bus = fakeBus();
+    const a = env.client('a', '하늘', withTitle('하늘', 'endless120'));
+    const b = env.client('b', '구름', withTitle('구름', 'recruit'), { bus });
+    await startMatch(env, [a, b], { mapId: 'jetty' });
+    b.ui.fire('loadout:pick', { id: 'sg_bx12' });
+    await env.run(1500);
+    assert.equal(a.session.state.matchPhase, 'live');
+    assert.equal(env.hub.members.get('a').ttl, 'endless120', '방장도 칭호를 presence에 싣는다');
+    assert.equal(env.hub.members.get('b').ttl, 'recruit');
+    assert.equal(env.hub.members.get('b').name, '구름', '이름에 칭호를 붙이지 않는다');
+
+    const added = a.world.calls('addActor').map(([o]) => o).filter((o) => o.id === 'b');
+    assert.ok(added.length >= 1 && added.every((o) => o.title === 'recruit'), '액터를 만들 때부터 칭호를 안다');
+    env.frames();
+    assert.equal(lastState(a, 'b').title, 'recruit');
+    assert.equal(lastState(b, 'a').title, 'endless120');
+
+    const board = a.world.last('setScoreboard')[0]();
+    assert.deepEqual(board.players.map((p) => [p.id, p.name, p.ttl]).sort(), [['a', '하늘', 'endless120'], ['b', '구름', 'recruit']]);
+
+    // 채팅: 보낸 사람의 칭호 id가 줄에 붙는다(이름은 그대로)
+    a.ui.fire('chat:send', { text: '안녕' });
+    await env.run(200);
+    const line = b.ui.chat.lines.filter((l) => !l.system).at(-1);
+    assert.equal(line.name, '하늘');
+    assert.equal(line.ttl, 'endless120');
+    assert.equal(a.ui.chat.lines.at(-1).ttl, 'endless120', '내 줄에도');
+
+    // 고친 클라이언트가 모르는 칭호를 실어도 칭호 없음으로 본다
+    for (const bad of ['hacker', '<b>왕</b>', 42, null]) {
+      env.hub.members.get('b').ttl = bad;
+      env.hub.announce('players');
+      env.frames();
+      assert.equal(lastState(a, 'b').title, '', String(bad));
+    }
+    env.hub.members.get('b').ttl = 'recruit';
+    env.hub.announce('players');
+
+    // 킬 피드: 이름은 그대로, 칭호는 따로
+    await standNear(env, b, a, 3);
+    b.world.fire('hitClaim', { victimId: 'a', part: 'body', weaponId: 'sg_bx12', dist: 5, kind: 'shot', t: env.clock.t, count: 8, shotId: 7, point: [0, 0, 0], origin: [0, 0, 0] });
+    await env.run(1000);
+    b.world.fire('hitClaim', { victimId: 'a', part: 'body', weaponId: 'sg_bx12', dist: 5, kind: 'shot', t: env.clock.t, count: 8, shotId: 8, point: [0, 0, 0], origin: [0, 0, 0] });
+    await env.run(200);
+    const kill = b.ui.feed.at(-1);
+    assert.equal(kill.killer, '구름');
+    assert.equal(kill.victim, '하늘');
+    assert.equal(kill.killerTtl, 'recruit');
+    assert.equal(kill.victimTtl, 'endless120');
+
+    // 칭호를 떼면 계정 변경으로 presence를 고친다. 같으면 다시 고치지 않는다
+    b.account.profile.loadout.title = '';
+    bus.emit('account:change', {});
+    assert.equal(env.hub.members.get('b').ttl, '');
+    const room = b.session.room;
+    const updates = [];
+    const real = room.updateMe.bind(room);
+    room.updateMe = (fields) => { updates.push(fields); return real(fields); };
+    bus.emit('account:change', {});
+    assert.deepEqual(updates, [], '칭호가 같으면 presence를 다시 고치지 않는다');
+
+  });
+});

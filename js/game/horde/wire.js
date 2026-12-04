@@ -8,6 +8,7 @@
 import { zombieByCode, lootByCode, hordeDifficulty } from './rules.js';
 import { decodeCards } from './cards.js';
 import { bossByCode } from './bosses.js';
+import { normalizeTitleId } from '../../account/titles.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const num = (v, d = 0) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : d);
@@ -74,7 +75,9 @@ export function applyHordeSnapshot(s) {
       // 공중 연타를 다시 쓰기까지 남은 ms(0 = 준비됨)
       yasuoUltCdMs: Math.max(0, num(r[29]) | 0),
       // 탄약 폭주(증강) 남은 ms(0 = 없음). 화면이 이 동안 탄을 줄이지 않고 연사를 2배로 건다
-      rushMs: Math.max(0, num(r[30]) | 0)
+      rushMs: Math.max(0, num(r[30]) | 0),
+      // 칭호 id(모르는 값·옛 행은 ''). 이름표 [칭호]와 피해 숫자 미리 보기(칭호 보너스)가 읽는다
+      ttl: normalizeTitleId(r[31])
     });
   }
   const zombies = [];

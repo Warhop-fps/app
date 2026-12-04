@@ -339,6 +339,7 @@ export default {
   'horde.p.aoeLeech': ['광역 공격 흡혈', 'Area lifesteal'],
   'horde.perk.maxHp': ['최대 체력', 'Max HP'],
   'horde.perk.dmg': ['피해', 'Damage'],
+  'horde.perk.titleDmg': ['칭호 피해', 'Title damage'],
   'horde.perk.head': ['머리', 'Headshot'],
   'horde.perk.bodyPenalty': ['몸 총 피해', 'Body gun dmg'],
   'horde.perk.boss': ['보스', 'Boss'],
