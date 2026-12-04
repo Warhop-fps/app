@@ -2390,7 +2390,7 @@ export function createHorde(o = {}) {
     else P.fields.set(h.kind, { until, dps: h.dps, slow: h.slow, tick: 0, slowAt: -Infinity });
     const g = P.fields.get(h.kind);
     if (g.slow > 0 && S.clock - g.slowAt >= 1000) {
-      ev.push({ type: 'slow', id: P.id, mul: g.slow, ms: DIF.fieldLingerMs, ...(g.slowAt > -Infinity ? { refresh: true } : {}) });
+      ev.push({ type: 'slow', id: P.id, mul: g.slow, ms: DIF.fieldLingerMs, src: 'field', ...(g.slowAt > -Infinity ? { refresh: true } : {}) });
       g.slowAt = S.clock;
     }
   }

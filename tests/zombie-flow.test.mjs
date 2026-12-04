@@ -11,6 +11,7 @@ import { createHordeClient } from '../js/game/horde/client.js';
 import { HORDE } from '../js/game/horde/rules.js';
 import { GRENADE_IDS, PRIMARY_IDS, WEAPONS } from '../js/weapons/defs.js';
 import { createBus } from '../js/core/bus.js';
+import { HAZARD_KINDS, bossById } from '../js/game/horde/bosses.js';
 
 const NAMES = { me: '하늘', b: '구름', c: '바다' };
 const NADE = GRENADE_IDS[0];
@@ -672,5 +673,35 @@ describe('증강 고르기 창: 제안이 이어질 때', () => {
     env.clock.t += 1600;
     env.apply([player('me', { offer: A, picks: 2, rerolls: 1 })]);
     assert.equal(shows(env).length, before + 1, '카드가 같아도 새로 그려 다시 고를 수 있다');
+  });
+});
+
+describe('디버프 알림', () => {
+  const acid = { id: 1, kind: HAZARD_KINDS.acid, pos: [0, 0, 0], r: 2, leftMs: 4000, ms: 4000 };
+
+  test('장판을 밟으면 종류마다 한 번 알리고, 1.5초 넘게 벗어났다 다시 밟아야 다시 알린다', (t) => {
+    const env = rig(t);
+    env.apply([player('me')], [], { hazards: [acid] });
+    assert.deepEqual(env.ui.hud.callouts, ['☣️ 산성에 부식되었습니다']);
+    env.frame(300); env.apply([player('me')], [], { hazards: [acid] });
+    assert.equal(env.ui.hud.callouts.length, 1, '서 있는 동안은 다시 알리지 않는다');
+    env.frame(500); env.apply([player('me')], [], { hazards: [] });
+    env.frame(500); env.apply([player('me')], [], { hazards: [acid] });
+    assert.equal(env.ui.hud.callouts.length, 1, '잠깐 벗어났다 돌아오면 그대로');
+    env.frame(2000); env.apply([player('me')], [], { hazards: [] });
+    env.apply([player('me')], [], { hazards: [acid] });
+    assert.equal(env.ui.hud.callouts.at(-1), '☣️ 산성에 부식되었습니다');
+    assert.equal(env.ui.hud.callouts.length, 2);
+  });
+
+  test('하드 장판 디버프(벗어난 뒤에도 남은 것)와 핵심 연구원의 중독도 알리고, 장판 느려짐은 따로 알리지 않는다', (t) => {
+    const env = rig(t);
+    const fields = [{ kind: HAZARD_KINDS.fire, leftMs: 8000, dps: 10, slow: 0 }, { kind: HAZARD_KINDS.web, leftMs: 8000, dps: 0, slow: 0.5 }];
+    env.apply([player('me', { fields })], [{ type: 'slow', id: 'me', mul: 0.5, ms: 10000, src: 'field' }]);
+    assert.deepEqual(env.ui.hud.callouts, ['🔥 불이 붙었습니다', '🕸️ 거미줄에 걸렸습니다']);
+    const researcher = bossById('researcher');
+    env.frame(100);
+    env.apply([player('me', { fields })], [], { bosses: [{ id: 9, def: researcher, hp: 100, maxHp: 100 }] });
+    assert.equal(env.ui.hud.callouts.at(-1), '🤢 중독되었습니다');
   });
 });
