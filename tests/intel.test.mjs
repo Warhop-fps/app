@@ -14,11 +14,11 @@ import { intelHit, intelAim, intelPick, intelState, intelDamageText, INTEL_WINDO
 import hudLang from '../js/core/lang/hud.js';
 
 const read = (rel) => fs.readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8');
-const INTEL_IDS = ['av_medic', 'av_marksman', 'av_pilot', 'av_specter', 'av_mech', 'av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan'];
+const INTEL_IDS = ['av_medic', 'av_marksman', 'av_pilot', 'av_specter', 'av_mech', 'av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan', 'av_idol_m', 'av_idol_f'];
 
 describe('전투 분석 장비를 쓰는 캐릭터', () => {
-  test('캐릭터 17종 가운데 기본 7종을 뺀 10종만 쓴다', () => {
-    assert.equal(AVATAR_IDS.length, 17);
+  test('캐릭터 19종 가운데 기본 7종을 뺀 12종만 쓴다', () => {
+    assert.equal(AVATAR_IDS.length, 19);
     assert.deepEqual(AVATAR_IDS.filter((id) => avatarHasIntel(id)), INTEL_IDS);
     for (const id of AVATAR_IDS) assert.equal(avatarHasIntel(id), INTEL_IDS.includes(id), id);
     for (const id of ['av_trooper', 'av_scout', 'av_sapper', 'av_signal', 'av_ranger', 'av_night', 'av_heavy']) assert.equal(avatarHasIntel(id), false, id);
@@ -28,9 +28,9 @@ describe('전투 분석 장비를 쓰는 캐릭터', () => {
     for (const bad of [undefined, null, '', 'av_nope', 'nova', 7, {}, ['av_nova']]) assert.equal(avatarHasIntel(bad), false, String(bad));
   });
 
-  test('등급과 맞물린다: 기본 등급은 쓰지 않고 그 밖의 등급은 모두 쓴다. 코인 전용은 다섯', () => {
+  test('등급과 맞물린다: 기본 등급은 쓰지 않고 그 밖의 등급은 모두 쓴다. 코인 전용은 일곱', () => {
     for (const a of AVATARS) assert.equal(a.intel, a.tier !== 'standard', a.id);
-    assert.deepEqual(AVATAR_IDS.filter((id) => isCoinOnlyAvatar(id)), ['av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan']);
+    assert.deepEqual(AVATAR_IDS.filter((id) => isCoinOnlyAvatar(id)), ['av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan', 'av_idol_m', 'av_idol_f']);
   });
 });
 
