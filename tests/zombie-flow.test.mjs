@@ -340,6 +340,38 @@ describe('살리기·쓰러짐 소식', () => {
     solo.apply([downed('me', [0, 0, 0])], [{ type: 'down', id: 'me' }]);
     assert.equal(solo.ui.hud.centers.at(-1).sub, '동료가 이번 스테이지를 깨면 다음 스테이지에 일어나요');
   });
+
+  test('멀티에서 쓰러져 기어 다니면 E로 관전하기, 다시 E로 관전 취소(휴대폰 버튼 글자도 바뀐다). 일어나면 관전이 꺼진다', (t) => {
+    const env = rig(t);
+    const w = env.world;
+    let watching = false;
+    Object.defineProperty(w, 'localCrawling', { get: () => !w.localAlive });
+    Object.defineProperty(w, 'crawlSpectating', { get: () => watching });
+    w.setCrawlSpectate = (on) => { w.log.push(['setCrawlSpectate', on]); watching = !!on && !w.localAlive; return watching; };
+    const press = (down) => { env.input.state.interact = down; env.frame(16); };
+    env.apply([player('me'), player('b')]);
+    env.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me' }]);
+    env.frame(16);
+    assert.match(w.last('setHordeInteract').hint, /관전하기/);
+    assert.equal(w.last('setHordeInteract').label, '관전');
+    press(true);
+    assert.equal(watching, true, 'E를 누른 순간 관전');
+    press(true);
+    assert.deepEqual(w.calls('setCrawlSpectate'), [true], '누르고 있는 동안은 다시 바꾸지 않는다');
+    assert.match(w.last('setHordeInteract').hint, /관전 취소/);
+    assert.equal(w.last('setHordeInteract').label, '관전 취소');
+    press(false);
+    press(true);
+    assert.equal(watching, false, '다시 누르면 기어 다니기로');
+    press(false);
+    assert.deepEqual(env.sent, [], '쓰러진 동안 E는 살리기를 보내지 않는다');
+    press(true);
+    assert.equal(watching, true);
+    env.apply([player('me'), player('b')], [{ type: 'revive', id: 'me', by: 'b' }]);
+    env.frame(16);
+    assert.equal(w.calls('setCrawlSpectate').at(-1), false, '일어나면 관전을 끈다');
+    assert.equal(w.last('setHordeInteract'), null, '안내도 지운다');
+  });
 });
 
 describe('밀려남', () => {

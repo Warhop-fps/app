@@ -87,12 +87,12 @@ export function isWeaponAllowed(rulesetId, weaponId, zombie = false) {
 
 /**
  * 이 무기를 가졌는가(owned: 계정이 가진 id 목록이나 Set). 상점에서 팔지 않는 좀비 전용 무기(기관총처럼 zombieOnly이면서 shop이 아닌 것)는
- * 사고팔 수 없으므로 누구나 가진 것으로 본다. 상점에서 파는 좀비 전용 무기(공기총·말뚝건·투척 도끼)는 산 사람만
+ * 사고팔 수 없으므로 누구나 가진 것으로 본다(증강 카드로만 얻는 cardOnly 무기는 빼고). 상점에서 파는 좀비 전용 무기(공기총·말뚝건·투척 도끼)는 산 사람만
  */
 export function ownsWeapon(owned, id) {
   const def = getDef(id);
   if (!def) return false;
-  if (def.zombieOnly && def.shop !== true) return true;
+  if (def.zombieOnly && def.shop !== true && !def.cardOnly) return true;
   return owned instanceof Set ? owned.has(id) : Array.isArray(owned) && owned.includes(id);
 }
 
