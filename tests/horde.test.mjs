@@ -993,7 +993,7 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(step(d, 16).some((e) => e.type === 'stun'), '나갔다 다시 밟으면 다시 적용');
   });
 
-  test('하드: 장판 피해는 노말의 2배(전설의 용처럼 고정 피해 장판은 그대로)', () => {
+  test('하드: 장판 피해는 노말과 같다(2배는 되돌렸다. 하드는 디버프가 10초 이어지는 것만 다르다)', () => {
     const dpsOf = (difficulty) => {
       const { d } = makeFlat({ rules: { difficulty } });
       d.internals.S.queue.length = 0; d.internals.S.spawnAt = Infinity;
@@ -1001,7 +1001,7 @@ describe('보스 · 스테이지 규칙', () => {
       for (let i = 0; i < 60 && !d.internals.hazards.length; i++) step(d);
       return d.internals.hazards[0].dps;
     };
-    assert.ok(near(dpsOf('hard'), dpsOf('normal') * 2, 1e-9));
+    assert.ok(near(dpsOf('hard'), dpsOf('normal'), 1e-9));
   });
 
   test('하드: 장판을 밟으면 그 종류의 디버프가 벗어난 뒤에도 10초 동안 피해·회복 절반·느려짐으로 이어진다', () => {

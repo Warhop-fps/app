@@ -2371,8 +2371,8 @@ export function createHorde(o = {}) {
   }
   function addHazard(kind, x, y, z, h, boss = false) {
     if (hazards.length >= R.maxHazards) hazards.shift();
-    // fixed: 피해에 스테이지·난이도 배율을 곱하지 않는다(전설의 용의 불길처럼 정해진 피해). 그 밖은 하드에서 DIF.fieldDmg배(2배)
-    const dps = (h.dps || 0) * (h.fixed ? 1 : dmgMul(S.stage) * (DIF.fieldDmg || 1));
+    // fixed: 피해에 스테이지 배율을 곱하지 않는다(전설의 용의 불길처럼 정해진 피해)
+    const dps = (h.dps || 0) * (h.fixed ? 1 : dmgMul(S.stage));
     hazards.push({ id: S.nextHaz++, kind: HAZARD_KINDS[kind] || 1, kindName: kind, x, y, z, r: h.r, until: S.clock + h.ms, ms: h.ms, dps, slow: h.slow || 0, boss, afflicted: boss ? new Set() : null, tick: 0 });
   }
   /** 하드 장판 디버프가 하나라도 남았는가(받는 회복 절반) */
