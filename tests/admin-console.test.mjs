@@ -222,6 +222,31 @@ describe('로그인·2단계 인증(api.js)', () => {
     assert.equal(api.state().aal, 'aal2');
   });
 
+  test('2단계 인증 스위치(0011)를 끄면 비밀번호만으로 ready, RPC가 열린다. 관리자 표에 없으면 그래도 막힌다', async () => {
+    const { api, fake } = await setup();
+    fake.setMfaRequired(false);
+    assert.deepEqual(await api.signIn(OWNER.email, OWNER.password), { ok: true, step: 'ready' });
+    assert.equal(api.state().aal, 'aal1');
+    assert.equal(api.state().mfaOff, true);
+    const who = await api.rpc('fps_admin_whoami');
+    assert.equal(who.ok, true);
+    assert.equal(who.data.email, OWNER.email);
+    await api.signOut();
+    assert.equal(api.state().mfaOff, false);
+    await api.signIn(STRANGER.email, STRANGER.password);
+    assert.equal((await api.rpc('fps_admin_whoami')).reason, 'denied');
+  });
+
+  test('스위치를 다시 켜면 되살린 aal1 세션도 인증 앱 단계로 돌아간다', async () => {
+    const s = await setup();
+    s.fake.setMfaRequired(false);
+    await s.api.signIn(OWNER.email, OWNER.password);
+    s.fake.setMfaRequired(true);
+    const again = createConsoleApi({ fetch: s.fetch, config: s.config, storage: s.storage, now: () => NOW });
+    assert.deepEqual(await again.restore(), { ok: true, restored: true, step: 'verify' });
+    assert.equal((await again.rpc('fps_admin_overview')).reason, 'denied');
+  });
+
   test('관리자 표에 없는 계정은 aal2여도 RPC가 막힌다(denied)', async () => {
     const { api } = await setup();
     await api.signIn(STRANGER.email, STRANGER.password);

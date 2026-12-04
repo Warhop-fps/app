@@ -136,3 +136,47 @@ Purpose: 운영 콘솔(admin/) 켜기 절차. 용어 풀이 → 값 지도 → �
 | 관전 탭에 "방을 찾을 수 없어요" | 그사이 방이 닫힘 | 목록 새로고침 |
 | 새 탭이 안 열림 | 브라우저 팝업 차단 | 주소창 오른쪽의 팝업 차단 표시에서 콘솔 주소를 허용 |
 | "게임 서버 판정 경기는 아직 관전할 수 없어요" | 그 방이 게임 서버(EC2) 판정 경기를 함 | 지금은 볼 수 없다(대기실·다음 판은 보인다) |
+
+## 7. 2단계 인증(인증 앱) 끄고 켜기
+
+12-04 소유자 결정: 팀원 계정을 쓰는 동안 **임시로 끈다**. 꺼져 있으면 관리자 표(`fps_admins`)에 있는 계정은 이메일·비밀번호만으로 콘솔에 들어온다. 비밀번호가 새면 회원 정보·공지·몰래 관전이 모두 열리므로, 다 쓰면 다시 켠다.
+
+| 용어 | 뜻 |
+|---|---|
+| 스위치 | DB 표 `fps_admin_settings`의 한 줄, 칸 `mfa_required`. `true` = 인증 앱 필요, `false` = 비밀번호만 |
+| 0011 | 이 스위치를 만드는 마이그레이션 `supabase/migrations/0011_admin_mfa_switch.sql`. 처음 실행하면 **꺼진 상태**로 들어간다 |
+
+### 7-1. 처음 끄기(한 번만)
+
+1. **DB**: Supabase 대시보드 → SQL Editor → New query → `supabase/migrations/0011_admin_mfa_switch.sql` 내용을 모두 붙여 넣고 Run.
+   기대: `Success. No rows returned`. 확인: `select mfa_required from public.fps_admin_settings;` → `false`.
+2. **API Worker 배포**(공지·몰래 관전이 비밀번호 로그인도 받게):
+   ```powershell
+   cd server/api
+   npx wrangler deploy
+   cd ../..
+   ```
+   기대: 끝에 `Deployed skala-api`.
+3. **콘솔 빌드·올리기**:
+   ```powershell
+   npm run build:admin
+   npx wrangler pages deploy dist-admin --project-name warhop-admin
+   ```
+4. **확인**: 콘솔 주소 → 이메일·비밀번호 → 인증 앱 화면 없이 개요가 열린다.
+
+### 7-2. 다시 켜기 / 다시 끄기
+
+배포는 다시 하지 않는다. SQL Editor에서 한 줄:
+```sql
+update public.fps_admin_settings set mfa_required = true,  updated_at = now();  -- 켜기(인증 앱 필요)
+update public.fps_admin_settings set mfa_required = false, updated_at = now();  -- 끄기
+```
+켜면 이미 비밀번호만으로 들어와 있던 사람도 다음 데이터 요청부터 거절되고(로그아웃), 다시 로그인하면 인증 앱 등록·코드 화면이 나온다.
+
+### 7-3. 실패 표
+
+| 보이는 것 | 까닭 | 할 일 |
+|---|---|---|
+| 꺼 두었는데 아직 인증 앱 화면이 나옴 | 0011 실행 전, 또는 콘솔을 다시 올리지 않음 | 7-1의 1·3단계. 확인 SQL이 `false`인지 |
+| 콘솔은 열리는데 공지·관전에서 "이 계정으로는 들어갈 수 없어요" 또는 "권한" 오류 | API Worker를 다시 배포하지 않음 | 7-1의 2단계 |
+| `relation "public.fps_admin_settings" does not exist` | 0011 실행 전 | 7-1의 1단계 |

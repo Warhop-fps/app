@@ -78,10 +78,13 @@ export function sessionFromAuthBody(body, now, prev = null) {
   };
 }
 
-/** 로그인 다음 단계: 'verify'(등록된 인증 앱 코드 넣기) | 'enroll'(인증 앱 처음 등록) | 'ready'(aal2) | 'none'(로그인 안 함) */
-export function nextStep(session) {
+/**
+ * 로그인 다음 단계: 'verify'(등록된 인증 앱 코드 넣기) | 'enroll'(인증 앱 처음 등록) | 'ready'(aal2, 또는 서버가 2단계 인증을 끔) | 'none'(로그인 안 함)
+ * mfaOff: 서버 스위치(fps_admin_mfa_required, 마이그레이션 0011)가 꺼져 있으면 참. 그때는 비밀번호 로그인(aal1)만으로 들어간다
+ */
+export function nextStep(session, mfaOff = false) {
   if (!session) return 'none';
-  if (session.aal === 'aal2') return 'ready';
+  if (session.aal === 'aal2' || mfaOff) return 'ready';
   return session.factors.some((f) => f.status === 'verified') ? 'verify' : 'enroll';
 }
 
@@ -158,6 +161,7 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
   const send = fetchImpl || ((...a) => globalThis.fetch(...a));
   let session = null;
   let roomsTicket = null;   // 방 목록 표 { ticket, exp }(listRooms)
+  let mfaOff = false;       // 서버가 2단계 인증을 껐는가(로그인·되살리기 때 묻는다). 모르면 거짓(인증 앱을 요구한다)
   let refreshing = null;
   const listeners = new Set();
 
@@ -175,6 +179,7 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
   }
   function setSession(next) {
     const lost = !!session && !next;
+    if (!next) mfaOff = false;
     session = next;
     persist();
     if (lost) for (const fn of listeners) { try { fn(); } catch (_) { /* 듣는 쪽 오류는 무시 */ } }
@@ -246,6 +251,17 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
 
   const isFail = (r) => !!r && r.ok === false && typeof r.reason === 'string';
 
+  /** 데이터를 불러도 되는 로그인인가: aal2, 또는 서버가 2단계 인증을 끔(서버도 같은 규칙으로 다시 확인한다) */
+  const canUse = () => !!session && (session.aal === 'aal2' || mfaOff);
+
+  /** 서버에 2단계 인증 스위치를 묻는다. 함수가 없거나(0011 전) 실패하면 켜진 것으로 본다 */
+  async function loadMfaPolicy() {
+    mfaOff = false;
+    if (!session || session.aal === 'aal2') return;
+    const res = await asUser('POST', '/rest/v1/rpc/fps_admin_mfa_required', { body: {} });
+    mfaOff = !isFail(res) && !!res.ok && res.json === false;
+  }
+
   async function challengeAndVerify(factorId, code) {
     const digits = String(code ?? '').replace(/\s+/g, '');
     if (!/^\d{6}$/.test(digits)) return fail('mfaFormat');
@@ -270,8 +286,8 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
     /** 지금 세션의 겉모습(토큰은 내보내지 않는다) */
     state() {
       return session
-        ? { signedIn: true, email: session.user.email, userId: session.user.id, aal: session.aal, step: nextStep(session), expiresAt: session.expiresAt }
-        : { signedIn: false, email: '', userId: '', aal: null, step: 'none', expiresAt: 0 };
+        ? { signedIn: true, email: session.user.email, userId: session.user.id, aal: session.aal, mfaOff, step: nextStep(session, mfaOff), expiresAt: session.expiresAt }
+        : { signedIn: false, email: '', userId: '', aal: null, mfaOff: false, step: 'none', expiresAt: 0 };
     },
 
     async restore() {
@@ -285,7 +301,9 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
         const r = await refresh();
         if (!r.ok) return r.reason === 'network' ? r : { ok: true, restored: false };
       }
-      return { ok: true, restored: true, step: nextStep(session) };
+      await loadMfaPolicy();
+      if (!session) return { ok: true, restored: false };
+      return { ok: true, restored: true, step: nextStep(session, mfaOff) };
     },
 
     async signIn(email, password) {
@@ -299,7 +317,9 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
       const next = sessionFromAuthBody(res.json, now());
       if (!next) return fail('unknown');
       setSession(next);
-      return { ok: true, step: nextStep(next) };
+      await loadMfaPolicy();
+      if (!session) return fail('expired');
+      return { ok: true, step: nextStep(session, mfaOff) };
     },
 
     async verifyTotp(code) {
@@ -343,11 +363,11 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
       return { ok: true };
     },
 
-    /** 관리자 RPC. aal2가 아니면 부르지 않는다(서버도 거절한다). → { ok:true, data } | 실패 */
+    /** 관리자 RPC. aal2가 아니면(서버가 2단계 인증을 끈 때는 빼고) 부르지 않는다(서버도 거절한다). → { ok:true, data } | 실패 */
     async rpc(fn, args = {}) {
       if (!/^fps_admin_[a-z_]+$/.test(fn)) return fail('invalid');
       if (!session) return fail('expired');
-      if (session.aal !== 'aal2') return fail('denied');
+      if (!canUse()) return fail('denied');
       const res = await asUser('POST', `/rest/v1/rpc/${fn}`, { body: args });
       if (isFail(res)) return res;
       if (!res.ok) return fail(restFailure(res));
@@ -359,7 +379,7 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
     /** API Worker에 공지 서명을 부탁한다. → { ok:true, line } | 실패 */
     async signNotice({ kind, text, ttl, id }) {
       if (!cfg.apiUrl) return fail('noticeOff');
-      if (!session || session.aal !== 'aal2') return fail('denied');
+      if (!canUse()) return fail('denied');
       const f = await fresh();
       if (!f.ok) return f;
       const res = await raw('POST', `${cfg.apiUrl}/admin/notice`, {}, { accessToken: session.accessToken, kind, text, ttl, id });
@@ -375,7 +395,7 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
      */
     async spectateTicket(hub = null) {
       if (!cfg.apiUrl || !cfg.relayUrl) return fail('spectateOff');
-      if (!session || session.aal !== 'aal2') return fail('denied');
+      if (!canUse()) return fail('denied');
       const f = await fresh();
       if (!f.ok) return f;
       const res = await raw('POST', `${cfg.apiUrl}/admin/spectate`, {}, hub ? { accessToken: session.accessToken, hub } : { accessToken: session.accessToken });

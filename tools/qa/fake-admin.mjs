@@ -4,7 +4,7 @@
  * Purpose: 운영 콘솔 시험용 가짜 서버(의존성 없음). Supabase Auth(/auth/v1: 비밀번호 로그인, 새로고침, 로그아웃, TOTP 등록·도전·확인·삭제)와
  *          운영 콘솔 RPC(/rest/v1/rpc/fps_admin_*, supabase/migrations/0005_admin_console.sql과 같은 모양의 JSON)를 흉내 내고,
  *          /admin/notice는 진짜 API Worker 코드(server/api/src/worker.js route)에 넘겨 서명까지 실제로 한다.
- *          규칙: 관리자 표에 있고 토큰이 aal2일 때만 RPC가 열린다(아니면 403 42501). 관리 기록은 넣기만 한다. 인증 앱 코드는 늘 FAKE_TOTP_CODE다.
+ *          규칙: 관리자 표에 있고 토큰이 aal2일 때만 RPC가 열린다(아니면 403 42501). 2단계 인증 스위치(0011, setMfaRequired(false))를 끄면 aal1도 열린다. 관리 기록은 넣기만 한다. 인증 앱 코드는 늘 FAKE_TOTP_CODE다.
  *          실제 Postgres·Supabase와 같다는 보장은 없다. SQL은 tests/admin-sql.test.mjs와 실제 Postgres에서 따로 확인한다.
  */
 import { randomUUID } from 'node:crypto';
@@ -37,6 +37,7 @@ export function createFakeAdmin({ key = 'sb_publishable_test', now = Date.now, t
   const pointsLog = [];
   const audit = [];
   const log = [];
+  let mfaRequired = true;                // 0011 fps_admin_settings.mfa_required
   const rankMarks = new Map();          // 순위 운영자 표시(0010 fps_rank_marks): 회원 번호 → { state, reason, byEmail, at }
   let lifetime = tokenSeconds;
   let nextFeedback = 1;
@@ -301,10 +302,11 @@ export function createFakeAdmin({ key = 'sb_publishable_test', now = Date.now, t
     const w = who(headers);
     if (w.bad) return json(401, { code: 'PGRST301', details: null, hint: null, message: w.bad === 'expired' ? 'JWT expired' : 'JWSError JWSInvalidSignature' });
     const m = /^\/rest\/v1\/rpc\/(fps_admin_[a-z_]+)$/.exec(path);
-    if (method !== 'POST' || !m || !RPC[m[1]]) return json(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function in the schema cache' });
+    if (method !== 'POST' || !m || (!RPC[m[1]] && m[1] !== 'fps_admin_mfa_required')) return json(404, { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function in the schema cache' });
     if (w.anon) return json(401, { code: '42501', details: null, hint: null, message: `permission denied for function ${m[1]}` });
-    // fps_admin_guard(): 관리자 표 + aal2
-    if (!(w.user && w.user.admin && w.session.aal === 'aal2')) return json(403, { code: '42501', details: null, hint: null, message: 'admin only' });
+    if (m[1] === 'fps_admin_mfa_required') return json(200, mfaRequired);   // 0011: 로그인한 누구나 참·거짓만 본다
+    // fps_admin_guard(): 관리자 표 + aal2(스위치가 꺼져 있으면 aal1도)
+    if (!(w.user && w.user.admin && (w.session.aal === 'aal2' || !mfaRequired))) return json(403, { code: '42501', details: null, hint: null, message: 'admin only' });
     return json(200, RPC[m[1]](w.user, body || {}));
   }
 
@@ -331,6 +333,7 @@ export function createFakeAdmin({ key = 'sb_publishable_test', now = Date.now, t
     key, handle, fetch: fakeFetch, users, players, feedback, orders, coinLedger, pointsLog, audit, log, sessions, rankMarks,
     addUser, addPlayer, addFeedback, addAudit,
     setTokenSeconds(s) { lifetime = s; },
+    setMfaRequired(v) { mfaRequired = !!v; },
     expireAll() { for (const s of sessions.values()) s.exp = 0; }
   };
 }
