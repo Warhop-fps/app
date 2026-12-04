@@ -705,3 +705,20 @@ describe('디버프 알림', () => {
     assert.equal(env.ui.hud.callouts.at(-1), '🤢 중독되었습니다');
   });
 });
+
+describe('무적 알림', () => {
+  test('무적이 걸리면 한 번 "n초간 무적입니다", 고르는 동안·무적의 방패·늘지 않은 같은 무적은 따로 알리지 않는다', (t) => {
+    const env = rig(t);
+    const callouts = () => env.ui.hud.callouts.filter((c) => c.includes('무적'));
+    env.apply([player('me', { offer: ['hp1', 'regen1', 'leech1'], picks: 1, invuln: true, invulnMs: 1 })]);
+    assert.deepEqual(callouts(), [], '증강을 고르는 동안은 알리지 않는다');
+    env.apply([player('me', { invuln: true, invulnMs: 2000 })]);
+    assert.deepEqual(callouts(), ['🛡 2초간 무적입니다']);
+    env.frame(300); env.apply([player('me', { invuln: true, invulnMs: 1700 })]);
+    assert.equal(callouts().length, 1, '같은 무적은 다시 알리지 않는다');
+    // 무적의 방패: 방패 알림만(같은 무적을 두 번 알리지 않는다)
+    env.frame(300);
+    env.apply([player('me', { invuln: true, invulnMs: 10000 })], [{ type: 'loot', id: 5, kind: 'shield', by: 'me', invulnMs: 10000 }]);
+    assert.deepEqual(callouts(), ['🛡 2초간 무적입니다', '🛡 무적의 방패! 10초간 무적입니다']);
+  });
+});

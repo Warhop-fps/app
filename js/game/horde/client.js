@@ -218,6 +218,8 @@ export function createHordeClient(o) {
   let secondUsedStage = -1, stunAt = -Infinity, grabbedAt = -Infinity, fieldHaz = null;
   // 디버프 알림: 걸린 디버프 종류 → 마지막으로 걸려 있던 시각(1.5초 넘게 풀렸다가 다시 걸려야 다시 알린다, noteDebuffs)
   const debuffSeen = new Map();
+  // 무적 알림: 알린(또는 다른 알림이 대신 알린) 무적이 끝나는 시각(performance.now). 이보다 0.5초 넘게 늘어날 때만 'n초간 무적입니다'
+  let invulnEnd = -Infinity;
 
   /** 좀비 물량 막기의 무기 고르기 창(World openSwap free): 모든 무기. 1스테이지가 시작되기 전 준비 시간에만 연다 */
   function swapProps() {
@@ -342,7 +344,7 @@ export function createHordeClient(o) {
         // 동료가 F를 눌러 쓰러진 사람을 그 자리에서 일으켰다(멀티). 일어난 사람의 스폰은 같은 메시지의 'spawn'이 한다
         const id = String(ev.id), by = String(ev.by);
         const name = nameOf(id) || t('horde.mate'), byName = nameOf(by) || t('horde.mate');
-        if (id === meId) { if (H) H.center(t('horde.c.revived'), 1800, { sub: t('horde.c.revivedSub', { name: byName, secs: Math.round(HORDE.reviveInvulnMs / 1000) }), tone: 'warn' }); }
+        if (id === meId) { invulnEnd = performance.now() + HORDE.reviveInvulnMs; if (H) H.center(t('horde.c.revived'), 1800, { sub: t('horde.c.revivedSub', { name: byName, secs: Math.round(HORDE.reviveInvulnMs / 1000) }), tone: 'warn' }); }
         else if (by === meId) { if (H) H.callout(t('horde.c.iRevived', { name })); }
         else if (H) H.callout(t('horde.c.revivedBy', { by: byName, name }));
         if (o.onFeed) o.onFeed(t('horde.c.revivedBy', { by: byName, name }));
@@ -481,6 +483,7 @@ export function createHordeClient(o) {
     } else if (ev.kind === 'shield') {
       // 무적의 방패: 남은 무적 시간을 알린다(HUD의 무적 표시는 다음 스냅샷이 맞춘다)
       text = t('horde.c.lootShield', { s: Math.ceil((ev.invulnMs || HORDE.shieldInvulnMs) / 1000) });
+      invulnEnd = Math.max(invulnEnd, performance.now() + (ev.invulnMs || HORDE.shieldInvulnMs));   // 방패 알림이 무적 시간을 알렸다
     }
     W('sound', ev.kind === 'shield' ? 'secret_found' : 'loot_pick');
     if (ui && ui.hud && text) ui.hud.callout(text);
@@ -845,6 +848,12 @@ export function createHordeClient(o) {
         W('setLocalHp', me.hp);
       }
       myHp = me.hp;
+      // 무적이 새로 걸리거나 늘면 'n초간 무적입니다'(증강을 고르는 동안은 빼고, 살리기·무적의 방패는 그 알림이 대신 알린다)
+      if (me.alive && me.invuln && !me.offer.length && me.invulnMs > 0) {
+        const end = at + me.invulnMs;
+        if (end > invulnEnd + 500 && ui && ui.hud) ui.hud.callout(t('horde.c.invulnStart', { secs: Math.max(1, Math.round(me.invulnMs / 1000)) }));
+        invulnEnd = Math.max(invulnEnd, end);
+      }
       // 처치: 탄약 회수, 내가 마무리한 좀비는 킬 표시
       if (me.kills > myKills && perks.killAmmo > 0) W('addMagAmmo', perks.killAmmo * (me.kills - myKills));
       myKills = me.kills;
