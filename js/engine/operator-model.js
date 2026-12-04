@@ -15,7 +15,7 @@
  *   body.swing(kind) / recoil() / reload(sec) / throwNade() / kill(dirLocal) / revive()
  *
  * 좌표: GLB 원본은 +Z를 보고 1.85 m다. 모델 묶음(model)을 Y축으로 π 돌리고 MODEL_SCALE배 해서 아바타 공간에 맞춘다
- *   → 머리 중심 1.632 m(히트박스 머리 구 1.62), 키 약 1.78 m(헬멧 끝). 굽는 지오메트리는 이 아바타 공간의 바인드 자세(T자)다.
+ *   → 머리 중심 약 1.636 m(히트박스 머리 구 1.62), 키 약 1.75 m(정수리). 굽는 지오메트리는 이 아바타 공간의 바인드 자세(T자)다.
  * 뼈 돌리기: 아바타 공간 회전 R(엉뚱한 뼈 축을 몰라도 되게)을 쓴다. 뼈의 아바타 공간 회전 = R × A × 쉬는 회전.
  *   A는 T자 팔을 아래로 내린 자세로 맞추는 회전이고(다리·몸통은 거의 단위), R은 emoteanim 리그와 같은 약속
  *   (단위 = 팔·다리가 아래로 늘어지고 정면 -Z, 팔꿈치·무릎 경첩 = 로컬 X)이다. 그래서 이모트 포즈를 그대로 옮길 수 있다.
@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { EMOTE_BLEND } from '../core/consts.js';
-import { lookOf, partsOf, colorOf, teamLookOf, heightOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
+import { lookOf, partsOf, meshBuildOf, colorOf, teamLookOf, heightOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
 import { gearOf, heldGeometry, glassesGeometry, propGeometry, HEAD_CENTER, merge } from './operator-gear.js';
 import { FX } from './operator-prims.js';
 import { morphPositions } from './operator-build.js';
@@ -41,14 +41,14 @@ export const MODEL_SCALE = 0.96;
  * 히트박스(몸통 상자 z 0 중심, 머리 구 z 0)와 겹친다. 지오메트리·장비·IK 목표는 모두 밀기 전의 '모델 공간'에서 계산한다.
  */
 export const MODEL_SHIFT_Z = 0.065;
-/** 모델 안의 동작 이름(tools/models/build-operators.mjs KEEP_CLIPS) */
+/** 모델 안의 동작 이름(tools/models/operators/build-operators.mjs KEEP_CLIPS) */
 const CLIPS = Object.freeze({ idle: 'Idle', walk: 'Walk', run: 'Run', back: 'Run_Back', left: 'Run_Left', right: 'Run_Right', death: 'Death' });
 
 /** animPose에서 뼈 하나가 차지하는 칸(위치 3 · 회전 4 · 크기 3) */
 const POSE_STRIDE = 10;
 
 /* ---------------- 총 든 자세(아바타 공간, 서 있고 조준 0) ----------------
- * 오른손은 총 손잡이, 왼손은 총몸 아래를 받친다. 이 모델은 팔이 짧아(어깨~손목 0.40 m) 예전 상자 인물보다 손이 몸에 가깝다.
+ * 오른손은 총 손잡이, 왼손은 총몸 아래를 받친다. 예전 몸(어깨~손목 0.40 m)에 맞춘 자리라 손이 몸에 가깝다. 지금 몸은 0.51 m라 팔꿈치가 조금 더 굽는다.
  */
 const HOLD_R = Object.freeze([0.13, 1.22, -0.33]);
 const HOLD_L = Object.freeze([0.055, 1.21, -0.43]);
@@ -355,7 +355,8 @@ const STROBE_KEY = 0xfe00fd;   // 적외선 표시등: 팀 강조색을 흰색 �
 /** GLB 몸 부품의 색 칸 → 표면 종류(engine/operator-prims.js FX) */
 const SLOT_FX = Object.freeze({
   uniform: FX.CLOTH, accent: FX.WEAVE, gear: FX.WEAVE, hat: FX.WEAVE, mask: FX.WEAVE, balaclava: FX.WEAVE, skin: FX.SKIN,
-  visor: FX.GLOSS, eye: FX.GLOSS, helmet: FX.PLAIN, boot: FX.PLAIN, glove: FX.WEAVE, brow: FX.PLAIN, shell: FX.METAL
+  visor: FX.GLOSS, eye: FX.GLOSS, helmet: FX.PLAIN, boot: FX.PLAIN, glove: FX.WEAVE, brow: FX.PLAIN, shell: FX.METAL,
+  sclera: FX.GLOSS, hair: FX.HAIR
 });
 
 /** 대원 모양(팀과 상관없는 부분): 위치·법선·뼈 + 정점마다 기본 색·표면 종류와 팀 색 칸(0 = 기본, 1 = 강조, 2 = 전투복, 3 = 표시등) */
@@ -365,7 +366,7 @@ function shapeOf(tpl, id) {
   if (tpl.shapes.has(key)) return tpl.shapes.get(key);
   const chunks = [];
   const solid = (hex) => new THREE.Color(hex);
-  const build = look.build || null;
+  const build = look.build || null, meshBuild = meshBuildOf(look);   // 여성 몸 GLB는 이미 여성 체형이라 보정하지 않는다
   // 전투복 표면: 기본은 얼룩 무늬 천, suit가 'metal'이면 칠한 장갑, 'sleek'이면 무늬 없는 매끈한 옷
   const suitFx = look.suit === 'metal' ? FX.METAL : look.suit === 'sleek' ? FX.PLAIN : FX.CLOTH;
   for (const [base, mat, slot] of partsOf(look)) {
@@ -383,7 +384,7 @@ function shapeOf(tpl, id) {
       if (eye) fx[i] = FX.SKIN;
       color[i * 3] = cc.r; color[i * 3 + 1] = cc.g; color[i * 3 + 2] = cc.b;
     }
-    chunks.push({ pos: morphPositions(build, p.pos), nor: p.nor, si: p.si, sw: p.sw, index: p.index, count: p.count, color, fx, team: new Uint8Array(p.count).fill(team) });
+    chunks.push({ pos: morphPositions(meshBuild, p.pos), nor: p.nor, si: p.si, sw: p.sw, index: p.index, count: p.count, color, fx, team: new Uint8Array(p.count).fill(team) });
   }
   // 직접 만든 장비·머리 모양: 팀 색 자리표시로 만들고 정점색으로 칸을 찾는다. 몸과 같은 체형 보정을 거쳐 몸에 붙는다
   const accentC = solid(ACCENT_KEY), uniformC = solid(UNIFORM_KEY), strobeC = solid(STROBE_KEY);

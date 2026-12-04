@@ -79,8 +79,9 @@ function viewBounds() {
 
 test('GLB에서 계산한 뼈 위치가 모델의 쉬는 자세와 맞다(머리·손목·발)', () => {
   const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 0.003);
-  assert.ok(near(joints.Head, [0, 1.524, -0.041]), JSON.stringify(joints.Head));
-  assert.ok(near(joints.WristR, [0.545, 1.375, -0.082]), JSON.stringify(joints.WristR));
+  // 실제 비율 몸(tools/models/operators): 머리 관절은 목 위(머리뼈 아래), 팔은 어깨~손목 0.51 m. 다리 관절은 원본 그대로다
+  assert.ok(near(joints.Head, [0, 1.6, -0.085]), JSON.stringify(joints.Head));
+  assert.ok(near(joints.WristR, [0.696, 1.403, -0.057]), JSON.stringify(joints.WristR));
   assert.ok(near(joints.FootL, [-0.116, 0.022, -0.06]), JSON.stringify(joints.FootL));
 });
 
