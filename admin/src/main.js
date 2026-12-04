@@ -13,10 +13,11 @@ import overview from './views/overview.js';
 import inbox from './views/inbox.js';
 import notices from './views/notices.js';
 import players from './views/players.js';
+import ranking from './views/ranking.js';
 import audit from './views/audit.js';
 import rooms from './views/rooms.js';
 
-const PAGES = { overview, inbox, notices, players, rooms, audit };
+const PAGES = { overview, inbox, notices, players, ranking, rooms, audit };
 const ACTIVE_KEY = 'warhop.admin.active.v1';
 const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
 

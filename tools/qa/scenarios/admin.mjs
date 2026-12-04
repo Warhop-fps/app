@@ -229,6 +229,37 @@ export default {
       t.check(fake.audit.filter((a) => a.action === 'player.view').length === viewsBefore + 1, '회원 정보를 연 일이 기록된다');
       await shots(t, page, 'players');
 
+      /* ---------- 순위(랭킹, 0010) ---------- */
+      t.setSection('순위');
+      await goto(page, '#/ranking');
+      await page.waitFor('document.querySelectorAll("#rk-list tbody tr").length > 0', 15000, { label: '순위 표' });
+      const rankRows = () => page.fn(() => [...document.querySelectorAll('#rk-list tbody tr')].map((r) => ({
+        id: Number(r.dataset.id), rank: r.children[0].textContent, tags: r.children[4].textContent, flag: r.children[5].textContent,
+        acts: [...r.querySelectorAll('button')].map((b) => b.dataset.act)
+      })));
+      let rk = await rankRows();
+      t.check(rk.length === 8 && rk[0].rank === '1위' && /순위표에 보임/.test(rk[0].tags) && rk[0].acts.join() === 'excluded,trusted', '공개 등수, 보임 표시, 빼기와 확인함 단추', rk.slice(0, 2));
+      const heldRow = rk.find((r) => /빠른 킬 보류/.test(r.tags));
+      t.check(!!heldRow && heldRow.rank === '–' && /22킬 \/ 1분 50초/.test(heldRow.flag), '보류 줄은 공개 등수 없이 빠른 킬 판을 보인다', heldRow);
+      t.check(rk.some((r) => /로그인 안 함/.test(r.tags)) && rk.some((r) => /판 수 부족 1\/3/.test(r.tags)), '로그인 안 함, 판 수 부족 줄도 같은 순서로 보인다');
+      await fill(page, '#rk-reason', '부계정 의심');
+      await page.click(`#rk-list tr[data-id="${rk[0].id}"] button[data-act="excluded"]`);
+      await page.waitFor(`/순위에서 뺌/.test(document.querySelector('#rk-list tr[data-id="${rk[0].id}"]').textContent)`, 10000, { label: '뺌' });
+      const mk = fake.rankMarks.get(rk[0].id);
+      t.check(!!mk && mk.state === 'excluded' && mk.reason === '부계정 의심' && mk.byEmail === OWNER.email, '빼기는 까닭, 바꾼 사람과 함께 서버에 간다', mk);
+      rk = await rankRows();
+      t.check(rk[0].rank === '–' && rk[1].rank === '1위', '뺀 회원은 공개 등수가 없어지고 다음 사람이 1위', rk.slice(0, 2).map((r) => r.rank));
+      t.check(await page.eval(`/부계정 의심/.test(document.getElementById('rk-marks').textContent)`), '운영자 표시 표에 까닭이 보인다');
+      await page.click(`#rk-list tr[data-id="${heldRow.id}"] button[data-act="trusted"]`);
+      await page.waitFor(`!/빠른 킬 보류/.test(document.querySelector('#rk-list tr[data-id="${heldRow.id}"]').textContent)`, 10000, { label: '확인함' });
+      t.check(fake.rankMarks.get(heldRow.id) && fake.rankMarks.get(heldRow.id).state === 'trusted', '확인함은 보류를 푼다');
+      await shots(t, page, 'ranking');
+      await page.click(`#rk-list tr[data-id="${rk[0].id}"] button[data-act="none"]`);
+      await page.waitFor(`!/순위에서 뺌/.test(document.querySelector('#rk-list tr[data-id="${rk[0].id}"]').textContent)`, 10000, { label: '되돌리기' });
+      t.check(fake.rankMarks.get(rk[0].id) && fake.rankMarks.get(rk[0].id).state === 'none', '되돌리기는 지우지 않고 none으로 남긴다(누가 되돌렸는지)');
+      await page.waitFor(`/운영자 표시 1명/.test(document.getElementById('rk-marks').textContent)`, 10000, { label: '표시 표 갱신' });
+      t.check(await page.eval(`!/부계정 의심/.test(document.getElementById('rk-marks').textContent)`), '되돌린 회원은 운영자 표시 표에서 빠진다(확인함 한 명만 남음)');
+
       /* ---------- 관리 기록 ---------- */
       t.setSection('관리 기록');
       await goto(page, '#/audit');

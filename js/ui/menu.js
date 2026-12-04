@@ -14,6 +14,7 @@ import { uiIcon } from './icons.js';
 import { createSettingsPanel } from './settings.js';
 import { createControlsPanel } from './controls.js';
 import { createFeedbackPanel, readFeedbackLocal } from './feedback.js';
+import { createRankingPanel } from './ranking.js';
 import { latestReplyAt } from '../account/feedback.js';
 import { BRAND } from '../core/brand.js';
 import { VERSION } from '../core/consts.js';
@@ -113,6 +114,7 @@ export function createMenu(ctx) {
   const settingsPanel = createSettingsPanel(ctx, { onClose: () => modal.close() });
   const controlsPanel = createControlsPanel({ onClose: () => modal.close() });
   const feedbackPanel = createFeedbackPanel(ctx, { onClose: () => modal.close(), where: 'menu', onSeen: () => setReplyDot(false) });
+  const rankingPanel = createRankingPanel(ctx, { onClose: () => modal.close(), onLogin: () => { modal.close(); openMyPage('record'); } });
 
   const start = (action) => ctx.emit(action, { name: ctx.playerName, account: !!ctx.account });
 
@@ -210,6 +212,8 @@ export function createMenu(ctx) {
   // 도감: 요원 기록부(마이페이지)를 도감 탭으로 연다. 전적·닉네임·장비가 있는 기록 탭은 오른쪽 위 프로필이 연다
   const recordBtn = menuBtn('file', t('menu.record'), t('menu.recordSub'), () => openMyPage('codex'), 'sk-menu-btn--sub sk-menu-btn--record');
   recordBtn.iconBox.replaceChildren(folderIcon());
+  // 랭킹(서버가 있을 때만): 게임 서버가 서명한 결과로 센 주간, 시즌 순위(ui/ranking.js, docs/RANKING_PLAN.md)
+  const rankBtn = menuBtn('trophy', t('rank.menu'), t('rank.menuSub'), () => { rankingPanel.refresh(); modal.open(rankingPanel.el); }, 'sk-menu-btn--sub sk-menu-btn--rank');
   const feedbackBtn = menuBtn('mail', t('menu.feedback'), FEEDBACK_SUB, () => {
     feedbackPanel.refresh();
     modal.open(feedbackPanel.el);
@@ -246,7 +250,7 @@ export function createMenu(ctx) {
         multiBtn.el,
         h('div', { class: 'sk-cmd-rail' },
           sandboxBtn.el, zombieBtn.el,
-          shopBtn.el, settingsBtn.el, controlsBtn.el, recordBtn.el, feedbackBtn.el)),
+          shopBtn.el, settingsBtn.el, controlsBtn.el, recordBtn.el, rankBtn.el, feedbackBtn.el)),
       stage,
       multiNote,
       h('p', { class: 'sk-menu-ver', text: 'v' + VERSION })),
@@ -274,6 +278,7 @@ export function createMenu(ctx) {
     shopBtn.el.hidden = !ctx.account;
     // 건의는 온라인 서버로만 간다
     feedbackBtn.el.hidden = !ctx.account || !ctx.account.remoteEnabled;
+    rankBtn.el.hidden = !ctx.account || !ctx.account.remoteEnabled || !ctx.account.ranking;
     if (!feedbackBtn.el.hidden) checkReplies();
 
     const block = multiBlock(p);
