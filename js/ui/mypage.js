@@ -6,6 +6,7 @@
  *          여는 쪽이 탭을 고를 수 있다: ctx.hooks.myPageTab('codex' | 'record' | 'friends'). 메뉴의 프로필 단추는 기록 탭(받은 친구 요청이 있으면 친구 탭), 도감 단추는 도감 탭(ui/menu.js).
  *          친구 탭과 기록 탭의 친구 코드 줄은 ui/friends.js가 만든다.
  *          계정 연결 칸(account.online): 구글·카카오 계정 잇기, 다른 닉네임에 연결된 계정으로 이 기기를 바꿀지 묻기, 이 기기에서 로그아웃(두 번 확인).
+ *          기록 탭의 훈장 칸: 장착한 칭호를 붙인 이름('[칭호] 닉네임')과 대표 훈장 그림(작게), 무기고 훈장 탭으로 가는 단추. 머리 줄 이름 앞에도 [칭호]가 붙는다.
  *          이벤트: mypage:back, mypage:shop { tab? }. 계정이 바뀌면 index.js가 다시 그린다.
  */
 import { h, btn, setText, fmtPlayTime } from './dom.js';
@@ -17,8 +18,10 @@ import { createNicknameField } from './nickname.js';
 import { createProviderRow, onlineState, paintNote, providerLabel } from './online.js';
 import { TEAM_IDS } from '../core/consts.js';
 import { AVATARS, DEFAULT_AVATAR, avatarById } from '../core/avatar-defs.js';
-import { t, loc, fmtNum } from '../core/i18n.js';
+import { t, loc, fmtNum, getLang } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
+import { MEDALS, medalById, titleText, withTitle } from '../account/titles.js';
+import { MEDAL_TAB, earnedCount, medalThumb } from './medals.js';
 
 const STAT_CELLS = [
   ['kills', t('account.statKills')], ['deaths', t('account.statDeaths')], ['kd', 'K/D'],
@@ -42,6 +45,7 @@ export function createMyPage(ctx) {
 
   // ---------- 닉네임 ----------
   const nameNow = h('strong', { class: 'sk-my-name' });
+  const titleNow = h('span', { class: 'sk-medal-tag', hidden: true });
   const saveBtn = h('button', { type: 'submit', class: 'sk-btn sk-btn--primary sk-my-save', disabled: true, text: t('account.save') });
   const nameNote = h('p', { class: 'sk-note' });
   const field = createNicknameField(ctx, {
@@ -60,6 +64,9 @@ export function createMyPage(ctx) {
   function renderName() {
     const a = account();
     setText(nameNow, a.profile.nickname || t('account.noNickname'));
+    const title = titleText(a.profile.loadout && a.profile.loadout.title, getLang() === 'en');
+    setText(titleNow, title ? `[${title}]` : '');
+    titleNow.hidden = !title;
     let note = '';
     if (!a.remoteEnabled) note = t('account.offlineMode');
     else if (a.nicknamePending) note = t('account.namePending');
@@ -135,6 +142,29 @@ export function createMyPage(ctx) {
     avPerk.hidden = !perk;
     avArt.paint(ctx.avatarArt, TEAM_IDS[0], now);
     avRow.set(AVATARS.filter((x) => a.isOwned(x.id)).map((x) => ({ id: x.id, label: loc(x, 'name'), title: loc(x, 'name') })), now.id);
+  }
+
+  // ---------- 훈장과 칭호 ----------
+  const medalPlate = h('p', { class: 'sk-medal-nameplate' });
+  const medalCount = h('span', { class: 'sk-medal-count' });
+  const medalRow = h('div', { class: 'sk-my-medalrow' });
+  const medalShopBtn = btn(t('account.medalShop'), () => ctx.emit('mypage:shop', { tab: MEDAL_TAB }), 'sk-btn--sm');
+  let medalKey = null;
+
+  function renderMedals() {
+    const p = account().profile;
+    const title = (p.loadout && p.loadout.title) || '';
+    const nick = p.nickname || t('account.noNickname');
+    setText(medalPlate, withTitle(nick, title, getLang() === 'en'));
+    medalPlate.classList.toggle('has-title', !!title);
+    setText(medalCount, t('account.medalCount', { n: earnedCount(p), total: MEDALS.length }));
+    const list = ((p.loadout && p.loadout.medals) || []).map(medalById).filter(Boolean);
+    const key = list.map((m) => m.id).join(',');
+    if (key === medalKey) return;
+    medalKey = key;
+    medalRow.replaceChildren(...(list.length
+      ? list.map((m) => h('span', { class: 'sk-my-medal', title: loc(m, 'name') }, medalThumb(m, 'sk-medal-thumb--sm'), h('span', { class: 'sk-my-medalname', text: loc(m, 'name') })))
+      : [h('p', { class: 'sk-set-hint', text: t('account.noShowcase') })]));
   }
 
   // ---------- 비밀 스팟 ----------
@@ -307,6 +337,10 @@ export function createMyPage(ctx) {
         h('div', { class: 'sk-my-col' },
           h('section', { class: 'sk-panel sk-steel' },
             h('h2', { class: 'sk-panel-title' }, uiIcon('user'), t('account.panelName')), nameForm, nameNote, friendsPanel.codeRow),
+          h('section', { class: 'sk-panel sk-steel sk-my-medals' },
+            h('div', { class: 'sk-my-panelhead' },
+              h('h2', { class: 'sk-panel-title' }, uiIcon('medal'), t('account.panelMedals'), medalCount), medalShopBtn),
+            medalPlate, medalRow),
           h('section', { class: 'sk-panel sk-steel' },
             h('div', { class: 'sk-my-panelhead' },
               h('h2', { class: 'sk-panel-title' }, uiIcon('armory'), t('account.panelGear')), shopBtn),
@@ -330,7 +364,7 @@ export function createMyPage(ctx) {
         backBtn,
         h('div', { class: 'sk-bar-title' },
           h('h1', { class: 'sk-h1 sk-stencil', text: t('account.title') }),
-          h('p', { class: 'sk-bar-sub' }, h('span', { text: t('account.currentName') }), nameNow)),
+          h('p', { class: 'sk-bar-sub' }, h('span', { text: t('account.currentName') }), titleNow, nameNow)),
         points.el),
       tabBar, codexContent, recordContent, friendsPanel.el));
 
@@ -352,6 +386,7 @@ export function createMyPage(ctx) {
     renderStats(profile.stats);
     renderEquip();
     renderAvatar();
+    renderMedals();
     renderSecrets(profile.secrets);
     codexPanel.render(a.codex);
     renderLink();

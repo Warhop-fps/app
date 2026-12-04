@@ -15,6 +15,8 @@
  *   map.movers / map.tickMovers(dt) / map.setMoverClock(fn)  // 움직이는 지형(engine/movers.js). tickMovers는 틱마다 몸보다 먼저 부른다
  *   map.setMoverBodies(fn)    // 문이 볼 사람들(살아 있는 사람의 발 위치 목록을 돌려주는 함수). 문이 없는 맵에서는 부르지 않는다
  *   map.breakables / map.setBroken(numbers) / map.breakableIndexOf(collider)  // 부술 수 있는 물건(solids의 breakable, 좀비 모드 자판기)
+ *   map.setTrain(state, since?)   // 열차 충돌체(solids의 train)를 좀비 모드 열차 단계(since = 그 단계에 들어간 뒤 ms, 떠나는 열차의 객실 자리)에 맞춘다(그림은 game/horde/view.js)
+ *   map.setCracks(list)       // 금 간 유리(breakable, mat 'glass') [[번호, 단계 1~3]]대로 금 무늬를 보인다(스냅샷마다 부른다)
  *   map.dispose()
  *
  * 렌더: solids는 재질별로 한 메시에 합친다(드로우콜 ≈ 재질 수). 바닥(y=0)은 플레이 영역을 덮는 슬래브로 만들고,
@@ -29,11 +31,12 @@ import { getGroundY as physGroundY, findFloor, raycastWorld, traceShot, sphereSw
 import { GeoBatch } from '../engine/geom.js';
 import { getMaterial, getGroundMaterial, matScale, hasMat, setWaterColor, animateMaterials } from '../engine/materials.js';
 import { buildDecor, buildTriggerVisuals } from '../engine/decor.js';
-import { buildCollision, normalizeTheme, validateMap, breakableList } from './collision.js';
+import { buildCollision, normalizeTheme, validateMap, breakableList, vehicleKind, trainSolids, setTrainSolids, hordeTrain } from './collision.js';
 import { stepMovers } from '../engine/movers.js';
 import { createDress } from '../engine/dress.js';
 import { setSurfaceLevel } from '../engine/surface.js';
 import { dressFor } from './dress/index.js';
+import { CRACK_TILE, crackTextures } from '../engine/cracks.js';
 
 export { normalizeTheme, validateMap };
 
@@ -93,7 +96,7 @@ export function buildMap(data, scene, opts = {}) {
   // 부술 수 있는 물건(breakable)은 합치지 않고 물건마다 따로 그린다(부서지면 그 물건만 감춘다)
   const bkBatches = new Map();   // 이름 → Map(재질 → GeoBatch)
   for (const c of col.solidColliders) {
-    if (c.mat === 'invisible') continue;   // clip 막이는 그리지 않는다
+    if (c.mat === 'invisible' || c.train) continue;   // clip 막이는 그리지 않는다. 열차 객실은 좀비 화면(horde/view.js)이 열차와 함께 그린다
     if (c.breakable) {
       let m = bkBatches.get(c.breakable);
       if (!m) { m = new Map(); bkBatches.set(c.breakable, m); }
@@ -168,9 +171,11 @@ export function buildMap(data, scene, opts = {}) {
   }
 
   // --- 맵 끝 표시: 플레이 영역 둘레에 대각선 빗금이 그려진 반투명 벽(충돌은 collision.js의 보이지 않는 외곽 벽) ---
+  // 맵 안에서 막힌 문간(data.curtains: [{ x0, z0, x1, z1, y0, y1 }] 세로 판, x0 = x1 또는 z0 = z1)도 같은 빗금 장막으로 그린다.
+  // 장막은 맵 끝 표시와 달리 멀리서도 보인다(가까이 갔을 때만 보이는 fadeBorder를 걸지 않는다). 막는 충돌체(clip)는 맵이 solids에 따로 둔다
   {
     const H = BORDER_H, s = BORDER_TILE;
-    const bb = new GeoBatch();
+    const bb = new GeoBatch(), cb = new GeoBatch();
     const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } = bounds;
     // 벽마다 u = 벽을 따라간 거리(m), v = 높이(m). 빗금이 벽 사이에서 끊기지 않게 둘레 길이를 이어 붙인다
     const wx = x1 - x0, wz = z1 - z0;
@@ -178,17 +183,26 @@ export function buildMap(data, scene, opts = {}) {
     bb.quad([x1, 0, z0, wx, 0], [x1, 0, z1, wx + wz, 0], [x1, H, z1, wx + wz, H], [x1, H, z0, wx, H], [-1, 0, 0], s);
     bb.quad([x1, 0, z1, wx + wz, 0], [x0, 0, z1, 2 * wx + wz, 0], [x0, H, z1, 2 * wx + wz, H], [x1, H, z1, wx + wz, H], [0, 0, -1], s);
     bb.quad([x0, 0, z1, 2 * wx + wz, 0], [x0, 0, z0, 2 * (wx + wz), 0], [x0, H, z0, 2 * (wx + wz), H], [x0, H, z1, 2 * wx + wz, H], [1, 0, 0], s);
-    const geo = bb.build();
+    for (const c of listOf(data.curtains)) {
+      const cx0 = +c.x0, cz0 = +c.z0, cx1 = +c.x1, cz1 = +c.z1, y0 = +c.y0, y1 = +c.y1;
+      if (![cx0, cz0, cx1, cz1, y0, y1].every(Number.isFinite) || !(y1 > y0) || (cx0 !== cx1 && cz0 !== cz1)) { warn('curtain needs a vertical rect (x0 = x1 or z0 = z1) and y0 < y1'); continue; }
+      const w = Math.hypot(cx1 - cx0, cz1 - cz0);
+      cb.quad([cx0, y0, cz0, 0, y0], [cx1, y0, cz1, w, y0], [cx1, y1, cz1, w, y1], [cx0, y1, cz0, 0, y1], cx0 === cx1 ? [1, 0, 0] : [0, 0, 1], s);
+    }
     const tex = borderTexture();
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x8fe6ff, map: tex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false
-    });
+    const matOf = () => new THREE.MeshBasicMaterial({ color: 0x8fe6ff, map: tex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const add = (b, name, mat) => {
+      const geo = b.build();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name;
+      mesh.renderOrder = 5;
+      group.add(mesh);
+      disposables.push(geo, mat);
+    };
+    const mat = matOf();
     dress.fadeBorder(mat);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'map-border';
-    mesh.renderOrder = 5;
-    group.add(mesh);
-    disposables.push(geo, mat);
+    add(bb, 'map-border', mat);
+    if (!cb.empty) add(cb, 'map-curtains', matOf());
     if (tex) disposables.push(tex);
   }
 
@@ -227,7 +241,8 @@ export function buildMap(data, scene, opts = {}) {
     drawCalls++;
   }
 
-  // --- 부술 수 있는 물건: 물건마다 그룹 하나(재질마다 메시 하나). 부서지면 그룹을 감추고 충돌체를 끈다(setBroken) ---
+  // --- 부술 수 있는 물건: 물건마다 그룹 하나(재질마다 메시 하나). 부서지면 그룹을 감추고 충돌체를 끈다(setBroken).
+  //     탈것(승용차·버스)은 감추지 않고 불탄 잿더미(유리는 깨져 없고 나머지는 char 재질)로 바꾸며 충돌체도 그대로 둔다 ---
   const breakables = breakableList(world.colliders).map((b, index) => {
     const g = new THREE.Group();
     g.name = 'breakable:' + b.id;
@@ -237,6 +252,7 @@ export function buildMap(data, scene, opts = {}) {
       const mesh = new THREE.Mesh(geo, getMaterial(mat));
       mesh.castShadow = !NO_SHADOW_MATS.has(mat);
       mesh.receiveShadow = true;
+      mesh.userData.mat = mat;
       if (mat === 'glass') mesh.renderOrder = 2;
       g.add(mesh);
       disposables.push(geo);
@@ -244,10 +260,47 @@ export function buildMap(data, scene, opts = {}) {
       drawCalls++;
     }
     group.add(g);
-    return { ...b, index, group: g, broken: false };
+    return { ...b, index, group: g, broken: false, vehicle: vehicleKind(b.id) };
   });
+  /** 탈것을 불탄 잿더미로(on) 또는 처음 모습으로 */
+  function charVehicle(b, on) {
+    for (const m of b.group.children) {
+      const mat = m.userData.mat;
+      if (!mat) continue;
+      if (mat === 'glass') m.visible = !on;
+      else m.material = getMaterial(on ? 'char' : mat);
+    }
+  }
   const bkIndex = new Map();
   for (const b of breakables) for (const c of b.colliders) bkIndex.set(c, b.index);
+  // 금 무늬(유리 breakable): 유리 충돌체마다 판 가운데에 양면 판 하나를 두고, 단계마다 무늬 재질을 바꿔 끼운다(setCracks). 처음엔 숨긴다
+  const crackTex = breakables.some((b) => !b.vehicle && b.colliders.some((c) => c.mat === 'glass' && !c.train)) ? crackTextures(THREE) : null;
+  const crackMats = crackTex ? crackTex.map((tex) => (tex ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }) : null)) : null;
+  if (crackMats) for (const m of crackMats) if (m) disposables.push(m, m.map);
+  for (const b of breakables) {
+    b.crack = 0;
+    b.crackMeshes = [];
+    if (!crackMats || b.vehicle) continue;   // 탈것 유리는 금이 가지 않는다(불붙어 터진다)
+    for (const c of b.colliders) {
+      if (c.mat !== 'glass' || c.kind !== 'box' || c.train) continue;   // 열차 쪽 유리(스크린 도어 문짝)는 움직이므로 좀비 화면(horde/view.js)이 문짝에 금을 그린다
+      const y0 = c.disabled ? c.disabled.minY : c.minY, y1 = c.disabled ? c.disabled.maxY : c.maxY;
+      const alongX = c.maxX - c.minX >= c.maxZ - c.minZ, w = alongX ? c.maxX - c.minX : c.maxZ - c.minZ, h = y1 - y0;
+      const geo = new THREE.PlaneGeometry(w, h);
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / CRACK_TILE), uv.getY(i) * (h / CRACK_TILE));
+      const mesh = new THREE.Mesh(geo, crackMats[1]);
+      mesh.position.set((c.minX + c.maxX) / 2, (y0 + y1) / 2, (c.minZ + c.maxZ) / 2);
+      if (!alongX) mesh.rotation.y = Math.PI / 2;
+      mesh.renderOrder = 3;
+      mesh.visible = false;
+      b.group.add(mesh);
+      b.crackMeshes.push(mesh);
+      disposables.push(geo);
+    }
+  }
+  // 열차 충돌체(좀비 모드 지하철): 그리지 않고, 열차 단계에 맞춰 켜고 끈다(setTrain)
+  const trainParts = trainSolids(world.colliders);
+  const trainCfg = hordeTrain(data);
 
   // --- 움직이는 지형(문 포함): 하나마다 메시 하나(원점 기준 상자). 움직이는 것임을 알아보게 위아래에 띠를 두른다 ---
   const moverMeshes = [];
@@ -308,19 +361,36 @@ export function buildMap(data, scene, opts = {}) {
     props: listOf(data.props),
     movers: world.movers,
     breakables,
-    /** 이 충돌체가 부술 수 있는 물건의 것이면 그 번호, 아니면 -1 */
-    breakableIndexOf: (c) => (c && bkIndex.has(c) ? bkIndex.get(c) : -1),
-    /** 부서진 물건 번호 목록대로 맞춘다: 목록에 있으면 감추고 충돌체를 끄고, 없으면 다시 보이고 켠다(스냅샷마다 부른다. 새 판·방장 이전도 맞춰진다) */
+    /** 이 충돌체가 아직 부서지지 않은 부술 수 있는 물건의 것이면 그 번호, 아니면 -1(잿더미가 된 탈것은 맞혀도 주장하지 않는다) */
+    breakableIndexOf: (c) => (c && bkIndex.has(c) && !breakables[bkIndex.get(c)].broken ? bkIndex.get(c) : -1),
+    /**
+     * 부서진 물건 번호 목록대로 맞춘다: 목록에 있으면 감추고 충돌체를 끄고, 없으면 다시 보이고 켠다(스냅샷마다 부른다. 새 판·방장 이전도 맞춰진다).
+     * 탈것은 감추지 않고 잿더미로 바꾼다(충돌체는 그대로)
+     */
     setBroken(list) {
       const arr = Array.isArray(list) ? list : null;
       for (const b of breakables) {
         const broken = !!arr && arr.includes(b.index);
         if (broken === b.broken) continue;
         b.broken = broken;
+        if (b.vehicle) { charVehicle(b, broken); continue; }
         b.group.visible = !broken;
-        for (const c of b.colliders) (broken ? disableCollider : enableCollider)(c);
+        for (const c of b.colliders) { c.broken = broken; (broken ? disableCollider : enableCollider)(c); }   // broken: 열차 단계가 깨진 스크린 도어 문짝을 다시 켜지 않게(setTrainSolids)
       }
     },
+    /** 금 간 유리 [[번호, 단계 1~3]]대로 금 무늬를 보인다. 목록에 없으면 성한 유리(무늬를 감춘다). 스냅샷마다 부른다 */
+    setCracks(list) {
+      const lv = new Map(Array.isArray(list) ? list : []);
+      for (const b of breakables) {
+        if (!b.crackMeshes.length) continue;
+        const k = Math.max(0, Math.min(3, lv.get(b.index) | 0));
+        if (k === b.crack) continue;
+        b.crack = k;
+        for (const m of b.crackMeshes) { m.visible = k > 0; if (k > 0) m.material = crackMats[k]; }
+      }
+    },
+    /** 열차 충돌체(solids의 train)를 열차 단계('gone'·'arrive'·'open'·'close'·'depart')와 그 단계에 들어간 뒤 ms에 맞춘다(틱마다 부른다. 떠나는 열차의 객실이 함께 옮겨진다) */
+    setTrain(state, since = 0) { setTrainSolids(trainParts, state, trainCfg, since); },
     stats: { solids: solids.length, colliders: world.colliders.length, drawCalls: drawCalls + decor.lightCount + triggerFx.drawCalls + dressed.stats.drawCalls, triangles: Math.round(triangles) + dressed.stats.triangles, decor: decor.counts, lights: decor.lightCount, movers: moverMeshes.length, dress: dressed.stats },
     getGroundY: (x, z, fromY) => physGroundY(world, x, z, fromY),
     findFloor: (x, z, o) => findFloor(world, x, z, o),

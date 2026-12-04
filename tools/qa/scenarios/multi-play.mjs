@@ -107,9 +107,11 @@ export default {
       t.check(/중복이름/.test(await guest.eval(`document.querySelector('.sk-nick .sk-alert').textContent`)), '거절된 이름을 설명한다', await guest.eval(`document.querySelector('.sk-nick .sk-alert').textContent`));
       await guest.fn(() => { const el = document.querySelector('#sk-gate-nick'); el.focus(); el.select(); });
       await guest.type('손님');
-      await guest.waitFor(`!document.querySelector('.sk-nick-submit').disabled`, 5000, { label: '새 이름 사용 가능' });
+      // 손님 화면은 아직 켜지는 중이다. QA는 소프트웨어 그래픽이라 두 게임 화면이 그래픽을 나눠 쓰면 손님 화면이 몇 초씩 대답하지 못한다
+      // (12-03 잰 값: 첫 대답까지 7.4초, 사용 가능까지 8.5초. docs/AUDIT_1203.md 3절). 그래서 5초가 아니라 20초까지 기다린다
+      await guest.waitFor(`!document.querySelector('.sk-nick-submit').disabled`, 20000, { label: '새 이름 사용 가능' });
       await guest.click('.sk-nick-submit');
-      await guest.waitFor(`document.querySelector('.sk-nick').hidden`, 5000, { label: '충돌 해결' });
+      await guest.waitFor(`document.querySelector('.sk-nick').hidden`, 20000, { label: '충돌 해결' });
       await readyGame(guest, { screen: 'menu' });
       t.check((await guest.eval('__qa.ctx.account.nicknamePending')) === false, '새 이름이 등록된다');
       t.check((await guest.eval('__qa.ctx.session.name')) === '손님', '플레이어 이름도 바뀐다');

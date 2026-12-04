@@ -8,7 +8,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCollision, isZombieMap, hordeWire } from '../js/maps/collision.js';
+import { buildCollision, isZombieMap, hordeWire, hordeTrain } from '../js/maps/collision.js';
 import { buildNavGrid } from '../js/game/navgrid.js';
 import { getGroundY, createWorld, makeBox, moveCharacter } from '../js/engine/physics.js';
 import { CARDS, CARD_COUNT, TIERS, computePerks, perkMaxHp, perkSummary, makeOffer, encodeCards, decodeCards, cardById, cardAvailable } from '../js/game/horde/cards.js';
@@ -234,7 +234,7 @@ describe('카드', () => {
     assert.equal(p.shield, 230, '스테이지 시작의 보호막 채우기(카드 보호막 0)가 줄이지 않는다');
   });
 
-  test('구급 상자만 초과 회복의 절반을 보호막으로 바꾼다', () => {
+  test('구급 키트 증강이 있을 때 구급 상자만 초과 회복의 절반을 보호막으로 바꾼다', () => {
     const { d, P } = makeFlat();
     const { S, loot, hazards } = d.internals;
     const p = P('p1');
@@ -249,6 +249,15 @@ describe('카드', () => {
       loot.set(id, { id, kind: 'med', x: 0, y: 0, z: 0, until: S.clock + 30000 });
       return d.claimLoot('p1', id)[0];
     };
+    p.cards = ['medic1'];
+    p.perks = computePerks(p.cards);
+    p.hp = p.maxHp - 4;
+    const plain = pick();
+    assert.equal(plain.heal, 4);
+    assert.equal(plain.shield, undefined, '구급 키트 증강이 없으면 초과 회복은 보호막으로 바뀌지 않는다');
+    assert.equal(p.shield, 0);
+    p.cards = ['medic1', 'kit1'];
+    p.perks = computePerks(p.cards);
     p.hp = p.maxHp - 4;
     const ev = pick();
     assert.equal(ev.heal, 4);
@@ -858,6 +867,32 @@ describe('보스 · 스테이지 규칙', () => {
         assert.equal(p.alive, true, '동료가 살리면 다시 일어난다');
       }
     }
+  });
+
+  test('자동 부활은 난이도를 따른다: 이지는 30스테이지가 넘어도 늘, 하드는 처음부터 안 함', () => {
+    for (const [difficulty, stage, want] of [['easy', 29, true], ['easy', 60, true], ['hard', 1, false], ['hard', 10, false], ['normal', 10, true]]) {
+      const { d, P } = makeFlat({ ids: ['p1', 'p2'], startStage: stage, rules: { difficulty } });
+      const S = d.internals.S, p = P('p1');
+      S.queue.length = 0; S.spawnAt = Infinity;
+      p.alive = false; p.hp = 0; p.downPos = [0, 0, 0];
+      S.stageEnd = S.clock;
+      step(d);
+      assert.equal(S.stage, stage + 1);
+      assert.equal(p.alive, want, `${difficulty} ${stage}스테이지`);
+    }
+  });
+
+  test('쓰러진 사람이 기어 가면 쓰러진 자리가 따라오고, 동료는 옮긴 자리에서 살린다', () => {
+    const { d, pos, P } = makeFlat({ ids: ['p1', 'p2'], startStage: 1, rules: { difficulty: 'hard' } });
+    const S = d.internals.S, p = P('p1');
+    S.spawnAt = Infinity;   // 좀비 줄은 남겨 두어 스테이지가 깨지지 않게(경험치 → 증강 고르기가 살리기를 막는다)
+    p.alive = false; p.hp = 0; p.downPos = [0, 0, 0];
+    pos.p1 = [3, 0, 0]; pos.p2 = [3.5, 0, 0];
+    step(d);
+    assert.deepEqual(p.downPos, [3, 0, 0]);
+    for (let i = 0; i < 15 && !p.alive; i++) { d.reviveAction('p2', 'p1', true); step(d, 8); }
+    assert.equal(p.alive, true);
+    assert.deepEqual(p.pos, [3, 0, 0], '기어 간 자리에서 일어난다');
   });
 
   test('장판 고정 피해는 방어·방패·회피·피격 무적을 무시하고 체력을 직접 깎는다', () => {
@@ -1903,10 +1938,6 @@ describe('동료 살리기(멀티)', () => {
     const ev0 = knockDown(d, pos, 'p2');
     assert.ok(ev0.some((e) => e.type === 'down' && e.id === 'p2'));
     assert.deepEqual(P('p2').downPos, [4, 0, 0]);
-    // 쓰러진 뒤 다른 자리가 와도(지연된 위치) 쓰러진 자리는 그대로. 세션은 쓰러진 사람의 위치를 보내지 않는다
-    pos.p2 = [20, 0, 5];
-    step(d);
-    assert.deepEqual(P('p2').downPos, [4, 0, 0]);
     delete pos.p2;
     let v = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot())));
     assert.deepEqual(v.players.find((x) => x.id === 'p2').down, { pos: [4, 0, 0], progress: 0, by: null });
@@ -2320,7 +2351,7 @@ describe('좀비 전용 맵', () => {
     }
   });
 
-  test('좀비 전용 맵에서 방장 시뮬레이션이 돈다: 문에서 나온 좀비가 사람에게 다가간다', async () => {
+  test('좀비 전용 맵에서 방장 시뮬레이션이 돈다: 문(열차 맵은 선 열차 안)에서 나온 좀비가 사람에게 다가간다', async () => {
     const realWarn = console.warn;
     console.warn = () => {};
     const maps = await import('../js/maps/index.js').finally(() => { console.warn = realWarn; });
@@ -2329,10 +2360,14 @@ describe('좀비 전용 맵', () => {
       const c = buildCollision(data);
       const n = buildNavGrid(data);
       const pos = { p1: [c.spawns.owner[0].x, c.spawns.owner[0].y, c.spawns.owner[0].z] };
-      const d = createHorde({ players: [{ id: 'p1', name: 'a' }], world: c.world, nav: n, spawns: c.spawns, gates: c.spawns.charterer, seed: 5, getPositions: () => pos, rules: { prepMs: 200 } });
+      const d = createHorde({ players: [{ id: 'p1', name: 'a' }], world: c.world, nav: n, spawns: c.spawns, gates: c.spawns.charterer, train: hordeTrain(data), seed: 5, getPositions: () => pos, rules: { prepMs: 200 } });
       d.start();
       runUntil(d, () => d.internals.zombies.size >= 6, 20000);
-      const dist = () => Math.min(...[...d.internals.zombies.values()].map((Z) => Math.hypot(Z.body.pos[0] - pos.p1[0], Z.body.pos[2] - pos.p1[2])));
+      // 걷는 거리(층이 다르면 곧은 거리가 줄지 않을 수 있다: 지하철은 1층 열차에서 나와 계단으로 2층에 오른다)
+      const dist = () => {
+        n.flowField([{ x: pos.p1[0], y: pos.p1[1], z: pos.p1[2] }], 400);
+        return Math.min(...[...d.internals.zombies.values()].map((Z) => n.flowStep({ x: Z.body.pos[0], y: Z.body.pos[1], z: Z.body.pos[2] }, -1)?.dist ?? Infinity));
+      };
       const d0 = dist();
       runUntil(d, () => false, 6000);
       assert.ok(dist() < d0 - 3, `${id}: 좀비가 다가온다 ${d0.toFixed(1)} → ${dist().toFixed(1)} m`);
@@ -2875,6 +2910,48 @@ describe('열차 맵(지하철 horde.train)', () => {
     const withTrain = births({ train: TRAIN }), without = births({});
     assert.ok(withTrain.every((n) => n > 0), `열차 맵은 세 문 모두에서 나온다 ${withTrain}`);
     assert.equal(without[0], 0, `열차가 없으면 사람 3 m 앞 문은 쓰지 않는다 ${without}`);
+  });
+  test('들어오는 열차의 차체에 닿은 사람만 치여 10000 피해로 쓰러지고, 차체에 닿지 않는 선로 끝과 승강장의 사람은 그대로다', () => {
+    const { d, pos, P } = makeFlat({ ids: ['p1', 'p2', 'p3'], startStage: 1, train: TRAIN });
+    pos.p1 = [0, -0.4, -6.5];   // 북쪽 선로(z −8, 차체 반폭 1.45) 차체 자리
+    pos.p2 = [4, 0, -4];        // 승강장
+    pos.p3 = [8, -0.4, -9.9];   // 선로 바깥쪽 끝: 차체에서 0.45 m 떨어져 있다
+    for (let i = 0; i < 400 && d.internals.S.train.state !== 'open'; i++) step(d);
+    assert.equal(d.internals.S.train.state, 'open');
+    assert.equal(P('p1').alive, false, `차체에 닿은 사람은 쓰러진다(체력 ${P('p1').hp})`);
+    assert.equal(P('p2').hp, P('p2').maxHp, '승강장의 사람은 다치지 않는다');
+    assert.equal(P('p3').hp, P('p3').maxHp, '차체에 닿지 않으면 다치지 않는다');
+  });
+  test('열차에 탄 채 문이 닫히면 서서 그 칸 양 끝에서 습격 좀비를 쏟아 내다(스테이지 전체 수에는 들지 않는다) 태운 채 떠나고, 탄 좀비는 굴 속에 내려진다', () => {
+    const { d, pos, P } = makeFlat({ startStage: 1, train: { ...TRAIN, pocket: [21, 30] } });
+    const S = d.internals.S;
+    const ambush = () => [...d.internals.zombies.values()].filter((z) => z.ambush && z.state !== 'dead');
+    for (let i = 0; i < 400 && S.train.state !== 'open'; i++) step(d);
+    P('p1').hp = P('p1').maxHp = 1e9;
+    for (let i = 0; i < 600 && !alive(d).length; i++) step(d);   // 멀리서 한 마리가 살아 있어 스테이지가 끝나지 않는다
+    S.queue.length = 0;
+    pos.p1 = [0, 0.08, -8];     // 가운데 칸(x −6.47 ~ 6.47) 안
+    step(d, 30);
+    assert.equal(ambush().length, 0, '문이 열려 있는 동안은 나오지 않는다');
+    // 나올 좀비가 다 나왔다: waitMs 뒤 문이 닫힌다
+    for (let i = 0; i < 600 && !ambush().length; i++) step(d);
+    assert.equal(S.train.state, 'close');
+    const closedAt = S.train.at;
+    assert.ok(S.clock - closedAt >= TRAIN.closeMs, '문이 다 닫힌 뒤에 나온다');
+    const xs = ambush().map((z) => z.body.pos[0]).sort((a, b) => a - b);
+    assert.ok(xs.length === 2 && Math.abs(xs[0] + 5.67) < 0.4 && Math.abs(xs[1] - 5.67) < 0.4, `칸 양 끝(연결 통로 문 앞)에서 한 마리씩 나온다 ${xs}`);
+    step(d, 60);
+    assert.ok(ambush().length >= 16, '2초에 열여섯 마리 넘게');
+    assert.ok(ambush().every((z) => z.summoned), '소환수라 스테이지 전체 수·처치 수에 들지 않는다');
+    for (let i = 0; i < 300 && S.train.state === 'close'; i++) step(d);
+    assert.equal(S.train.state, 'depart', '타고 있어도 떠난다');
+    assert.ok(S.train.at - closedAt >= TRAIN.closeMs + 3000 - STEP, `문이 닫히고 3초 동안 서 있다가 떠난다 ${S.train.at - closedAt}`);
+    const riders = ambush().filter((z) => Math.abs(z.body.pos[2] + 8) < 1.45 && Math.abs(z.body.pos[0]) < 20);
+    assert.ok(riders.length >= 16, `칸 안 좀비는 실려 가려고 남는다 ${riders.length}`);
+    // 맨 앞(x1 20)이 굴 끝(30)에 닿을 때까지 10 m(떠난 지 약 1.3초) 싣고 가서 굴 속(|x| 21 ~ 30)에 내려놓는다
+    for (let i = 0; i < 200 && S.clock - S.train.at < 1400; i++) step(d);
+    const dropped = riders.filter((z) => d.internals.zombies.has(z.id) && z.state !== 'dead');
+    assert.ok(dropped.length >= 16 && dropped.every((z) => z.body.pos[0] > 21 && z.body.pos[0] < 30 && Math.abs(z.body.pos[1] + 0.4) < 0.6), `굴 속에 내려진다 ${dropped.map((z) => z.body.pos.map((v) => v.toFixed(1)).join(','))}`);
   });
 });
 

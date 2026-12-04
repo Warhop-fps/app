@@ -10,6 +10,7 @@ import { makeScreen, paintWeaponArt } from './parts.js';
 import { headshotIcon, weaponInfo, uiIcon, weaponGlyph } from './icons.js';
 import { multiKillArt, multiKillPalette, MULTI_KILL_ART } from './multikill.js';
 import { createStatusRow } from './status.js';
+import { titleTag } from './title-tag.js';
 import { intelHit, intelAim, intelPick, intelState, INTEL_SHOW_MS, INTEL_LOW } from './intel.js';
 import { PLAYER, MOVE } from '../core/consts.js';
 import { t as tr, isEnglish } from '../core/i18n.js';
@@ -414,7 +415,7 @@ export function createHud(ctx) {
     terrainCtx.lineWidth = 2;
     terrainCtx.strokeRect(mapX - w / 2, mapZ - d / 2, w, d);
     for (const s of mapData.solids || []) {
-      if (!s || s.mat === 'clip') continue;
+      if (!s || s.mat === 'clip' || s.train) continue;   // 막이와 열차(드나든다)는 그리지 않는다
       const x = mapX + s.x * mapScale, z = mapZ + s.z * mapScale;
       terrainCtx.fillStyle = s.type === 'ramp' ? '#486b83' : '#354b60';
       if (s.type === 'cyl') {
@@ -1245,14 +1246,14 @@ export function createHud(ctx) {
     const suicide = !k.killer || k.killer === k.victim;
     const half = !!(k.half || k.halfShot);
     const row = h('div', { class: 'sk-kf' + (mine ? ' is-mine' : '') + (k.head ? ' is-head' : '') + (half ? ' is-half' : '') + (k.back ? ' is-back' : '') + (ffa ? ' is-ffa' : '') },
-      suicide ? null : h('span', { class: `sk-kf-name t-${kt}`, text: k.killer }),
+      suicide ? null : h('span', { class: `sk-kf-name t-${kt}` }, titleTag(k.killerTtl), k.killer),
       h('span', { class: 'sk-kf-wpn', title: w.name },
         h('span', { class: 'sk-kf-ico', text: w.icon, 'aria-hidden': 'true' }),
         w.short ? h('span', { class: 'sk-kf-wn', text: w.short }) : null),
       k.head ? headshotIcon() : null,
       half ? h('span', { class: 'sk-kf-half', text: tr('hud.half') }) : null,
       k.back ? h('span', { class: 'sk-kf-back', text: tr('hud.back'), title: tr('hud.backTitle') }) : null,
-      h('span', { class: `sk-kf-name t-${vt}`, text: k.victim == null ? '' : k.victim }));
+      h('span', { class: `sk-kf-name t-${vt}` }, k.victim == null ? null : titleTag(k.victimTtl), k.victim == null ? '' : k.victim));
     feed.append(row);
     while (feed.children.length > KILLFEED_MAX) feed.firstElementChild.remove();
     ctx.later(() => {

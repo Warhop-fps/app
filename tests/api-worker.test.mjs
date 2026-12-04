@@ -31,6 +31,7 @@ const ENV = Object.freeze({
   GOOGLE_CLIENT_ID: 'gid.apps.test',
   GOOGLE_CLIENT_SECRET: 'g-secret',
   KAKAO_CLIENT_ID: 'kakao-rest-key',
+  KAKAO_CLIENT_SECRET: 'kakao-secret',
   TOSS_CLIENT_KEY: 'test_ck_client',
   TOSS_SECRET_KEY: 'test_sk_secret',
   PAY_DAILY_LIMIT: '3',

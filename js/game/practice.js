@@ -44,6 +44,7 @@ import { buildNavGrid } from './navgrid.js';
 import { meleeTrace } from './world.js';
 import { isBackshot } from './backshot.js';
 import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
+import { equippedTitle } from '../account/titles.js';
 import { startHordeSolo } from './horde/solo.js';
 import { h, btn } from '../ui/dom.js';
 import { sheet, createModal, mapCard } from '../ui/parts.js';
@@ -58,7 +59,7 @@ import { startJumpRun } from './jump/solo.js';
 import { normalizeCourse, bestOf, fmtRunTime, JUMP } from './jump/course.js';
 import { HORDE_DIFFICULTY_IDS, hordeDifficulty } from './horde/rules.js';
 
-export const PRACTICE_DEFAULTS = Object.freeze({ mapId: 'alley', mode: 'ffa', ruleset: 'classic', size: 2, ffaBots: 5, brBots: BR.defaultBots, difficulty: 'normal', hordeDifficulty: 'normal', timeScale: 1 });
+export const PRACTICE_DEFAULTS = Object.freeze({ mapId: 'alley', mode: 'ffa', ruleset: 'classic', size: 2, ffaBots: 5, brBots: BR.defaultBots, difficulty: 'normal', hordeDifficulty: 'normal', infiniteAmmo: false, timeScale: 1 });
 /** 규칙을 고르면 먼저 선택되는 맵 */
 const RULESET_MAP = Object.freeze({ classic: 'alley', knife: 'rooftop', sniper: 'longshot' });
 /** 폭파 미션을 고르면 먼저 선택되는 맵(미션 칸이 있는 맵) */
@@ -124,11 +125,12 @@ export function loadPrefs() {
   o.brBots = clamp(Math.round(num(o.brBots, PRACTICE_DEFAULTS.brBots)), BR.minBots, BR.maxBots);
   if (!DIFFS.includes(o.difficulty)) o.difficulty = PRACTICE_DEFAULTS.difficulty;
   o.hordeDifficulty = hordeDifficulty(o.hordeDifficulty);
+  o.infiniteAmmo = o.infiniteAmmo === true;
   return o;
 }
 function savePrefs(p) {
   try {
-    localStorage.setItem(PREF_KEY, JSON.stringify({ mapId: p.mapId, mode: p.mode, ruleset: p.ruleset, size: p.size, ffaBots: p.ffaBots, brBots: p.brBots, difficulty: p.difficulty, hordeDifficulty: p.hordeDifficulty }));
+    localStorage.setItem(PREF_KEY, JSON.stringify({ mapId: p.mapId, mode: p.mode, ruleset: p.ruleset, size: p.size, ffaBots: p.ffaBots, brBots: p.brBots, difficulty: p.difficulty, hordeDifficulty: p.hordeDifficulty, infiniteAmmo: p.infiniteAmmo === true }));
   } catch (e) { /* ignore */ }
 }
 
@@ -216,7 +218,9 @@ export function practiceOptions(params = {}, maps = null) {
   const hordeRules = prepSec > 0 ? { prepMs: clamp(prepSec, 0.2, 60) * 1000 } : null;
   // 좀비 물량 막기 난이도(easy·normal·hard). 시험용 &zdiff=hard. 하드가 잠겨 있으면 horde/solo.js가 노말로 연다
   const hordeDiff = hordeDifficulty(params.hordeDifficulty || q.get('zdiff') || prefs.hordeDifficulty);
-  return { mapId, mode, ruleset, size, ffaBots, brBots, difficulty, timeScale, killTarget, botWeapon, botEmote, bombCarrier, bombSite, loadoutSec, startStage, seed, hordeRules, hordeDifficulty: hordeDiff };
+  // 탄약 무제한(연습장 설정, 시험용 &ammo=inf)
+  const infiniteAmmo = typeof params.infiniteAmmo === 'boolean' ? params.infiniteAmmo : q.get('ammo') === 'inf' || prefs.infiniteAmmo;
+  return { mapId, mode, ruleset, size, ffaBots, brBots, difficulty, timeScale, killTarget, botWeapon, botEmote, bombCarrier, bombSite, loadoutSec, startStage, seed, hordeRules, hordeDifficulty: hordeDiff, infiniteAmmo };
 }
 
 export function createPractice({ ctx, world, ui }) {
@@ -267,6 +271,7 @@ export function createPractice({ ctx, world, ui }) {
   /* ============================================================ 한 판 */
   function startRun(optsIn, info) {
     const map = info.map;
+    world.setInfiniteAmmo(!!optsIn.infiniteAmmo);
     // 점프맵은 봇이 없어 내비 그리드를 만들지 않는다(jump 칸이 없어 개인전으로 도는 경우만 만든다)
     const nav = optsIn.mode === 'jump' && normalizeCourse(info.data) ? null : navFor(info.data);
     // 좀비 물량 막기(혼자): 봇·match.js 대신 좀비 시뮬레이션(horde/solo.js)
@@ -363,6 +368,17 @@ export function createPractice({ ctx, world, ui }) {
     if (royal) for (const b of bots) b.arsenal.setMods({ finiteMags: BR.finiteMags });
     const botById = new Map(bots.map((b) => [b.id, b]));
     const nameOf = (id) => (id === me.id ? me.name : botById.has(id) ? botById.get(id).name : String(id || ''));
+    // 칭호: 내 것만(봇은 칭호가 없다). 화면이 이름 앞 [칭호]로 그린다(ui/title-tag.js)
+    const myTitle = equippedTitle(ctx.account);
+    const ttlOf = (id) => (id != null && id === me.id ? myTitle : '');
+    const titled = (props) => {
+      if (!myTitle || !props) return props;
+      const tag = (x) => (x && x.id === me.id ? { ...x, ttl: myTitle } : x);
+      const out = { ...props };
+      for (const k of ['players', 'ranking']) if (Array.isArray(out[k])) out[k] = out[k].map(tag);
+      if (out.mvp) out.mvp = tag(out.mvp);
+      return out;
+    };
 
     const meAlive = () => !!alive.get(me.id) && world.localAlive;
     const players = [{ id: me.id, name: me.name, team: me.team }, ...bots.map((b) => ({ id: b.id, name: b.name, team: b.team, bot: true }))];
@@ -806,9 +822,9 @@ export function createPractice({ ctx, world, ui }) {
 
     function onKill(ev) {
       if (ui) {
-        if (ev.cause === 'zone') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'zone', weaponName: t('game.br.zoneName'), weaponIcon: '⛔', weaponShort: t('game.br.zoneShort'), mode: 'ffa' });
-        else if (ev.cause === 'fall') ui.killfeed.push({ killer: '', victim: ev.victimName, weaponId: 'fall', weaponName: t('game.br.fallName'), weaponIcon: '🪂', weaponShort: t('game.br.fallShort'), mode: 'ffa' });
-        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, weaponId: ev.weaponId, head: ev.head, back: !!ev.back, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
+        if (ev.cause === 'zone') ui.killfeed.push({ killer: '', victim: ev.victimName, victimTtl: ttlOf(ev.victim), weaponId: 'zone', weaponName: t('game.br.zoneName'), weaponIcon: '⛔', weaponShort: t('game.br.zoneShort'), mode: 'ffa' });
+        else if (ev.cause === 'fall') ui.killfeed.push({ killer: '', victim: ev.victimName, victimTtl: ttlOf(ev.victim), weaponId: 'fall', weaponName: t('game.br.fallName'), weaponIcon: '🪂', weaponShort: t('game.br.fallShort'), mode: 'ffa' });
+        else ui.killfeed.push({ killer: ev.killerName, victim: ev.victimName, killerTtl: ttlOf(ev.killer), victimTtl: ttlOf(ev.victim), weaponId: ev.weaponId, head: ev.head, back: !!ev.back, killerTeam: ffa ? null : ev.killerTeam, victimTeam: ffa ? null : ev.victimTeam });
       }
       world.noteKill({ killer: ev.killer, victim: ev.victim, killerTeam: ev.killerTeam, victimTeam: ev.victimTeam });   // 연속 킬(내 킬만 센다)
       alive.set(ev.victim, false);
@@ -900,10 +916,10 @@ export function createPractice({ ctx, world, ui }) {
       if (royale) {
         // 탈락 순위표. 내가 먼저 탈락해 결과를 봤으면 아직 싸우는 사람은 '생존 중'이고, 경기가 끝나면 다시 그린다
         const winnerId = royale.winnerId;
-        ui.show('results', {
+        ui.show('results', titled({
           mode: 'br', ruleset: rs.id, ranking: royale.ranking(), total: royale.total, winnerId, winnerName: winnerId ? nameOf(winnerId) : '',
           mapId: opts.mapId, meId: me.id, reward, backLabel: t('game.practice.again'), lobbyLabel: t('game.practice.toMenu')
-        });
+        }));
         return;
       }
       if (ffa) {
@@ -913,17 +929,17 @@ export function createPractice({ ctx, world, ui }) {
           : Array.isArray(st.ranking) && st.ranking.length ? st.ranking : ffaRanking();
         ranking = ranking.map((r, i) => ({ rank: r.rank || i + 1, id: r.id, name: r.name || nameOf(r.id), kills: r.kills | 0, deaths: r.deaths | 0, head: (r.head ?? r.headshots) | 0, back: (r.back ?? r.backshots) | 0, me: r.id === me.id, bot: r.bot ?? (r.id !== me.id) }));
         const winnerId = resultsEv ? resultsEv.winner || null : st.winnerId || null;
-        ui.show('results', {
+        ui.show('results', titled({
           mode: 'ffa', ruleset: rs.id, ranking, winnerId, winnerName: winnerId ? nameOf(winnerId) : '', reason: resultsEv ? resultsEv.reason : '',
           target: opts.killTarget, mapId: opts.mapId, meId: me.id, reward,
           backLabel: t('game.practice.again'), lobbyLabel: t('game.practice.toMenu')
-        });
+        }));
         return;
       }
       const view = match.state;
       const { stats, mvp } = standings(view);
       const res = view.result || {};
-      ui.show('results', {
+      ui.show('results', titled({
         ruleset: rs.id, reward,
         ...(bomb ? { mode: 'bomb' } : {}),
         winner: res.winner || (resultsEv && resultsEv.winner) || 'draw',
@@ -935,7 +951,7 @@ export function createPractice({ ctx, world, ui }) {
         mvp: mvp ? { id: mvp.id, name: mvp.name, team: mvp.team, kills: mvp.kills, deaths: mvp.deaths, head: mvp.headshots } : undefined,
         myTeam: me.team, mapId: opts.mapId, meId: me.id,
         backLabel: t('game.practice.again'), lobbyLabel: t('game.practice.toMenu')
-      });
+      }));
     }
 
     /* ---------- 내 판정 → match ---------- */
@@ -1011,7 +1027,8 @@ export function createPractice({ ctx, world, ui }) {
     world.setPauseOptions({ leaveLabel: t('game.practice.leave'), note: t('game.practice.pauseNote') });
     world.setControlsEnabled(true);
     world.setHint('');
-    world.setScoreboard(() => {
+    world.setScoreboard(() => titled(scoreRows()));
+    function scoreRows() {
       const view = match.state;
       if (royale) {
         // 배틀로얄: 순위 = 탈락 순서(살아 있는 사람은 공동 1위). 데스 칸은 탈락 여부
@@ -1035,7 +1052,7 @@ export function createPractice({ ctx, world, ui }) {
         players: view.players.map((p) => ({ id: p.id, name: p.name, team: p.team, kills: p.kills, deaths: p.deaths, head: p.headshots, ping: p.bot ? null : 0, alive: p.alive, me: p.id === me.id, bot: p.bot, ...(carrier && p.id === carrier ? { bomb: true } : {}) })),
         score: view.score, round: view.round, mapId: opts.mapId, meId: me.id
       };
-    });
+    }
 
     /* ---------- 봇 이모트 (MODES.md 4.4): 팀전 라운드 승리·개인전 킬 때 30%, 2~3초, 그동안 멈춤 ---------- */
     function startBotEmote(b) {
@@ -1457,6 +1474,9 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
     };
     drawZdiff();
     const zdiff = field(t('game.brief.zombieDifficulty'), zdiffBox);
+    // 탄약 무제한(연습장에서만): 점프맵은 총이 없어 숨긴다
+    const ammo = field(t('game.brief.infiniteAmmo'), seg(() => [[false, t('game.brief.ammoOff')], [true, t('game.brief.ammoOn')]], 'infiniteAmmo', t('game.brief.infiniteAmmo')));
+    const ammoHint = h('p', { class: 'sk-field-hint', text: t('game.brief.ammoHint') });
     const drawMode = () => {
       count.lab.textContent = sel.mode === 'ffa' ? t('game.brief.countFfa') : sel.mode === 'br' ? t('game.brief.countBr') : t('game.brief.countTeam');
       hint.textContent = HINTS[sel.mode] || HINTS.team;
@@ -1465,6 +1485,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       zdiff.el.hidden = zdiffHint.hidden = !zombie;
       // 좀비 물량 막기와 점프맵에는 봇이 없다
       count.el.hidden = diff.el.hidden = zombie || sel.mode === 'jump';
+      ammo.el.hidden = ammoHint.hidden = sel.mode === 'jump';
       drawCount();
       drawIntel();
       if (sel.mode !== shownMode) {
@@ -1489,7 +1510,7 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
       // 폭파 미션·좀비는 클래식으로(점프맵은 칼전으로) 출격하지만, 저장하는 규칙은 그 전 규칙이다(다음에 다른 모드로 바꾸면 그 규칙이 돌아온다)
       savePrefs(fixed(sel.mode) ? { ...sel, ruleset: normalizeRuleset(ruleBeforeBomb) } : sel);
       modal.close();
-      onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty, hordeDifficulty: sel.hordeDifficulty });
+      onStart({ mapId: sel.mapId, mode: sel.mode, ruleset: sel.ruleset, size: sel.size, bots: sel.mode === 'br' ? sel.brBots : sel.ffaBots, difficulty: sel.difficulty, hordeDifficulty: sel.hordeDifficulty, infiniteAmmo: sel.infiniteAmmo === true });
     }, 'sk-btn--primary', { 'data-autofocus': '' });
     return sheet({
       title: t('game.brief.title'),
@@ -1505,6 +1526,8 @@ export function createPracticeSetup({ ui, maps, account, onStart }) {
           field(t('game.brief.map'), mapBox).el,
           count.el,
           diff.el,
+          ammo.el,
+          ammoHint,
           hint)),
       foot: [btn(t('game.brief.cancel'), () => modal.close(), 'sk-btn--ghost'), start],
       onClose: () => modal.close()

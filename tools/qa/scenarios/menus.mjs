@@ -166,12 +166,13 @@ export default {
     t.check(broken.icon && !broken.art && broken.w === 0, '그림을 받지 못한 칸은 선 아이콘으로 바뀐다', broken);
 
     t.setSection('상점: 포인트 부족');
-    await page.click('.sk-mypage .sk-my-panelhead .sk-btn--sm');
+    // 기록 탭에는 장비 칸보다 앞에 훈장 칸의 [훈장 보기]도 있으므로 장비 칸의 [무기고로]를 누른다
+    await page.clickText('.sk-mypage .sk-my-panelhead .sk-btn--sm', '무기고로');
     await page.waitFor('__qa.ui.isVisible("shop") && !__qa.ui.isVisible("mypage")', 3000, { label: '상점' });
     t.check((await textOf(page, '.sk-shop .sk-points-val')) === '500 P', '상점 포인트');
-    // 코인 탭은 로그인·결제 API(SKALA_CONFIG.api.url)가 있을 때만 보인다. 이 시험은 API가 없으므로 보이는 큰 탭은 여섯이다
+    // 코인 탭은 로그인, 결제 API(SKALA_CONFIG.api.url)가 있을 때만 보인다. 이 시험은 API가 없으므로 보이는 큰 탭은 일곱이다
     const tabs = await page.eval(`[...document.querySelectorAll('.sk-shop .sk-tab')].filter((b) => !b.hidden).map((b) => b.textContent)`);
-    t.check(tabs.join() === '주무기,보조무기,근접무기,투척무기,이모트,캐릭터', '큰 탭 6개(무기 4묶음 + 이모트 + 캐릭터)', tabs);
+    t.check(tabs.join() === '주무기,보조무기,근접무기,투척무기,이모트,캐릭터,훈장', '큰 탭 7개(무기 4묶음 + 이모트 + 캐릭터 + 훈장)', tabs);
     const subs = await page.eval(`[...document.querySelectorAll('.sk-shop .sk-subtab')].map((b) => b.textContent)`);
     t.check(subs.join() === '라이플,저격,SMG,샷건,기관총', '주무기의 작은 탭', subs);
     const rapid = `.sk-shop-card[aria-label="RX-9 스톰"]`;

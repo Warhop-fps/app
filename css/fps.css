@@ -1128,7 +1128,7 @@ html[lang="en"] .sk-ts.is-mine::before { content: "YOUR TEAM"; }
 .sk-hp.is-crit .sk-hp-bar i { background: var(--sk-bad); }
 .sk-hp.is-dead { opacity: .55; }
 
-/* 버프·디버프 줄(좀비 모드, hud.set({ status })): 체력 칸 바로 위. 버프 = 빨간 테두리, 디버프 = 초록 테두리.
+/* 버프·디버프 줄(좀비 모드, hud.set({ status })): 체력 칸 바로 위. 버프 = 초록 테두리, 디버프 = 빨간 테두리(요청 2026-12-03, 예전에는 반대).
    겹 수·값은 오른쪽 위 숫자, 남은 시간은 아래 글자 + 지나간 만큼 시계 방향으로 어두워지는 부채꼴 + 줄어드는 막대(--f = 남은 비율) */
 .sk-status {
   position: absolute; left: 0; bottom: calc(100% + 8px); display: flex; flex-wrap: wrap-reverse; gap: 6px;
@@ -1136,12 +1136,12 @@ html[lang="en"] .sk-ts.is-mine::before { content: "YOUR TEAM"; }
 }
 .sk-hp.is-dead .sk-status { display: none; }
 .sk-st {
-  --st-c: #ff3b3b; position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  --st-c: #2fe06a; position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
   width: 38px; height: 44px; border: 2px solid var(--st-c); border-radius: 2px; background: rgba(11, 15, 20, .84);
   box-shadow: 0 0 7px color-mix(in srgb, var(--st-c) 45%, transparent); animation: sk-fade .15s ease-out;
 }
-.sk-st.is-buff { --st-c: #ff3b3b; }
-.sk-st.is-debuff { --st-c: #2fe06a; }
+.sk-st.is-buff { --st-c: #2fe06a; }
+.sk-st.is-debuff { --st-c: #ff3b3b; }
 .sk-st-ico { position: relative; z-index: 1; font-size: 20px; line-height: 1; }
 .sk-st.is-timed .sk-st-ico { margin-top: -9px; }
 .sk-st.is-timed::after {
@@ -2086,6 +2086,13 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
 .sk-ui.sk-has-notice .sk-hud-banner { margin-top: var(--sk-notice-h, 0px); }
 @media (prefers-reduced-motion: reduce) { .sk-notice { transition: none; } }
 
+/* ===================== 14-8. 칭호 꼬리표 '[칭호] 닉네임' (ui/title-tag.js) =====================
+   점수판 · 킬 피드 · 채팅 · 대기실 명단 · 결과. 이름보다 조금 작고 금빛이다. 특별 칭호(운영자가 준 훈장)는 붉은 금빛 */
+.sk-title-tag { margin-right: .35em; font-size: .82em; font-weight: 800; letter-spacing: 0; color: #f3c64a; white-space: nowrap; }
+.sk-title-tag.is-special { color: #ff9d3c; text-shadow: 0 0 6px rgba(255, 157, 60, .45); }
+.sk-kf-name .sk-title-tag { font-size: .78em; }
+.sk-kf-name:has(.sk-title-tag) { max-width: 19em; }   /* 칭호가 붙으면 이름이 잘리지 않게 조금 넓힌다 */
+
 /* ===================== 15. 애니메이션 ===================== */
 @keyframes sk-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sk-spin { to { transform: rotate(360deg); } }
@@ -2422,6 +2429,12 @@ html.pc-touch .sk-cb-input { font-size: 16px; }   /* iOS가 16px보다 작은 �
   .sk-range { height: 40px; touch-action: pan-y; }
   .sk-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; }
   .sk-range::-moz-range-thumb { width: 22px; height: 22px; }
+  /* 맵 카드의 크게 보기: 손가락으로 누르는 44px 네모. 약도를 덜 가리게 글자는 숨기고(이름은 aria-label) 약도 왼쪽 아래에 둔다.
+     고르는 카드 옆에 겹친 것의 top = 카드 안쪽 여백 10 + 약도 높이 96 − 44 − 6 */
+  .sk-mapcard-zoom { justify-content: center; width: 44px; height: 44px; padding: 0; }
+  .sk-mapcard-zoom > span { display: none; }
+  .sk-mapcard-zoom .sk-uico { width: 20px; height: 20px; }
+  .sk-mapcard-wrap > .sk-mapcard-zoom { top: 56px; }
   /* iOS는 글자가 16px보다 작은 입력칸을 누르면 화면을 확대한다 */
   .sk-input { font-size: 16px; }
 
@@ -3147,3 +3160,77 @@ html:not(.pc-touch) .sk-slot:not(.is-active) .sk-slot-ico.has-art { opacity: .75
 .sk-emo-stage-close:hover, .sk-emo-stage-close:focus-visible { color: var(--sk-text); background: rgba(255, 255, 255, .08); }
 .sk-emo-stage-view { display: block; width: 160px; height: 213px; border-radius: 4px; background: radial-gradient(circle at 50% 38%, rgba(255, 255, 255, .1), transparent 72%), var(--sk-bg0); }
 @media (max-width: 640px) { .sk-emo-stage { width: 136px; } .sk-emo-stage-view { width: 120px; height: 160px; } }
+
+/* ===================== 19. 무기고 훈장 탭 · 마이페이지 훈장 칸 (js/ui/medals.js) =====================
+ * 등급 색(--medal-c): 동 · 은 · 금 · 특별(보라). 그림이 없으면 등급 색 원에 선 아이콘(is-noimg). 잠긴 훈장은 흑백·어둡게 */
+.sk-medal-card, .sk-medal-thumb, .sk-medal-tier { --medal-c: #c0874a; }
+[data-tier="silver"].sk-medal-card, [data-tier="silver"].sk-medal-thumb, [data-tier="silver"].sk-medal-tier { --medal-c: #c9d3de; }
+[data-tier="gold"].sk-medal-card, [data-tier="gold"].sk-medal-thumb, [data-tier="gold"].sk-medal-tier { --medal-c: #f2c94c; }
+[data-tier="special"].sk-medal-card, [data-tier="special"].sk-medal-thumb, [data-tier="special"].sk-medal-tier { --medal-c: #b993ff; }
+.sk-shop-grid--medal { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.sk-medal-box { align-items: flex-start; }
+.sk-medal-boxtext { display: flex; flex-direction: column; gap: 6px; }
+.sk-medal-boxhead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.sk-medal-count { font-size: 12.5px; font-weight: 800; color: var(--sk-accent-hi); font-variant-numeric: tabular-nums; }
+.sk-panel-title .sk-medal-count { margin-left: auto; padding-left: 8px; }
+.sk-medal-platerow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.sk-medal-nameplate { min-width: 0; padding: 4px 10px; border-radius: 2px; background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); font-size: 16px; font-weight: 800; color: var(--sk-text); overflow-wrap: anywhere; }
+.sk-medal-nameplate.has-title { color: var(--sk-accent-hi); }
+.sk-medal-show { flex: 0 1 auto; display: flex; flex-direction: column; gap: 6px; }
+.sk-medal-showhead { font-size: 12.5px; font-weight: 800; color: var(--sk-muted); }
+.sk-medal-slots { display: flex; flex-wrap: wrap; gap: 8px; }
+.sk-medal-slot {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 92px; min-height: 92px; padding: 6px 4px;
+  border: 1px solid rgba(255, 255, 255, .14); border-radius: 2px; background: rgba(255, 255, 255, .03); color: var(--sk-text); font: inherit; cursor: pointer;
+}
+.sk-medal-slot:hover:not(:disabled), .sk-medal-slot:focus-visible { border-color: var(--sk-accent); }
+.sk-medal-slot.is-empty { border-style: dashed; cursor: default; color: var(--sk-muted); }
+.sk-medal-slotname { max-width: 100%; font-size: 11px; font-weight: 700; line-height: 1.25; text-align: center; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sk-medal-grouphead { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; margin-top: 6px; padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, .1); font-size: 14px; font-weight: 800; letter-spacing: .04em; color: var(--sk-text); }
+.sk-medal-grouphead.is-quiet { color: var(--sk-muted); font-size: 13px; }
+.sk-medal-groupcount { font-size: 12px; color: var(--sk-muted); font-variant-numeric: tabular-nums; }
+.sk-medal-hint { grid-column: 1 / -1; margin-top: -4px; font-size: 12px; color: var(--sk-muted); }
+.sk-medal-hint[hidden] { display: none; }
+.sk-medal-card { border-left: 3px solid var(--medal-c); }
+.sk-medal-card.is-special { box-shadow: inset 0 0 0 1px rgba(185, 147, 255, .45), 0 0 18px rgba(185, 147, 255, .12); }
+.sk-medal-card.is-locked .sk-shop-name, .sk-medal-card.is-locked .sk-medal-title { color: var(--sk-muted); }
+.sk-medal-card.is-locked .sk-shop-state { color: var(--sk-muted); }
+.sk-medal-thumb {
+  position: relative; flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, .08), transparent 70%);
+}
+.sk-medal-thumb--sm { width: 44px; height: 44px; }
+.sk-medal-img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .45)); }
+.sk-medal-img[hidden] { display: none; }
+.sk-medal-glyph { display: none; color: var(--medal-c); font-size: 30px; }
+.sk-medal-thumb--sm .sk-medal-glyph { font-size: 22px; }
+.sk-medal-thumb.is-noimg { box-shadow: inset 0 0 0 2px var(--medal-c); background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, .12), rgba(0, 0, 0, .25) 75%); }
+.sk-medal-thumb.is-noimg .sk-medal-glyph { display: grid; place-items: center; }
+.sk-medal-card.is-locked .sk-medal-thumb { filter: grayscale(1) brightness(.6); opacity: .75; }
+.sk-medal-tier {
+  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 2px; font-size: 11px; font-weight: 800; line-height: 1.5; vertical-align: middle; white-space: nowrap;
+  color: var(--medal-c); box-shadow: inset 0 0 0 1px var(--medal-c);
+}
+.sk-medal-title { margin-top: 4px; font-size: 12.5px; font-weight: 800; color: var(--sk-accent-hi); }
+.sk-medal-prog { display: flex; align-items: center; gap: 8px; }
+.sk-medal-bar { position: relative; flex: 1 1 auto; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .08); }
+.sk-medal-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--medal-c); }
+.sk-medal-progtext { flex: none; font-size: 12px; font-weight: 700; color: var(--sk-muted); font-variant-numeric: tabular-nums; }
+.sk-medal-effect.is-special { border-left-color: #b993ff; color: #e2d4ff; background: rgba(150, 110, 255, .1); padding: 4px 8px; }
+.sk-medal-actions { display: flex; gap: 6px; }
+.sk-medal-actions[hidden] { display: none; }
+.sk-medal-actions .sk-btn { flex: 1 1 0; min-width: 0; width: auto; }
+.sk-medal-pin.is-on { color: var(--sk-accent-hi); box-shadow: inset 0 0 0 1px var(--sk-accent); }
+.sk-medal-pin.is-full { opacity: .6; }
+.sk-medal-tag { margin-right: 4px; font-weight: 800; color: var(--sk-accent-hi); }
+.sk-medal-tag[hidden] { display: none; }
+.sk-my-medals .sk-panel-title { display: flex; align-items: center; gap: 8px; }
+.sk-my-medals .sk-medal-nameplate { margin: 8px 0; }
+.sk-my-medalrow { display: flex; flex-wrap: wrap; gap: 10px; }
+.sk-my-medal { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 76px; }
+.sk-my-medalname { font-size: 11px; font-weight: 700; line-height: 1.25; text-align: center; color: var(--sk-muted); }
+@media (max-width: 640px), (max-height: 480px) {
+  .sk-medal-thumb { width: 48px; height: 48px; }
+  .sk-medal-slot { width: 76px; min-height: 76px; }
+  .sk-medal-thumb--sm { width: 36px; height: 36px; }
+}

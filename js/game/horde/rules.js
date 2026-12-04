@@ -26,7 +26,7 @@ export const HORDE = Object.freeze({
   pickInvulnMs: 2000,     // 멀티에서 증강을 고른 직후 무적 시간(혼자는 별도 규칙)
   clearHealFrac: 0.25,    // 시간 안에 스테이지를 깨면 최대 체력의 25%를 회복한다
   reviveHpFrac: 0.5,      // 쓰러진 사람은 다음 스테이지에 최대 체력의 50%로 일어난다
-  noAutoReviveStage: 30,  // 이 스테이지부터는 쓰러진 사람이 스테이지가 넘어가도 자동 부활하지 않는다(동료가 살려야 한다)
+  noAutoReviveStage: 30,  // 노말: 이 스테이지부터는 쓰러진 사람이 스테이지가 넘어가도 자동 부활하지 않는다(동료가 살려야 한다). 이지·하드는 HORDE_DIFFICULTY.autoRevive
   maxAlive: 34,           // 한 번에 맵에 있는 일반 좀비 상한(보스·소환 제외). 넘으면 죽는 만큼 이어서 나온다
   maxAliveBoss: 18,       // 보스 스테이지의 일반 좀비 상한
   bossEvery: 3,           // 3스테이지마다 보스(3, 6, 9, …)
@@ -46,6 +46,17 @@ export const HORDE = Object.freeze({
   chestMs: 90000,         // 보스의 보물 상자가 사라지기까지
   maxLoot: 24,            // 한 번에 바닥에 있는 보급품 상한(넘으면 가장 오래된 것부터 치운다. 보물 상자·무적의 방패는 치우지 않는다)
   propHp: 300,            // 부술 수 있는 자판기의 체력(총·칼로만 깎인다. 폭발은 닿지 않는다)
+  glassHp: 120,           // 부술 수 있는 유리(지하철 스크린 도어·엘리베이터 승강로)의 체력. 금이 세 단계로 번지다 깨진다(방패는 떨어지지 않는다)
+  // 탈것(breakable 'car' + 번호 · 'bus' + 번호, 휴게소): 총·칼로 깎다가 체력이 vehicleIgniteFrac 밑이면 불이 붙고, vehicleFuseMs 뒤(체력이 다하면 바로) 터진다.
+  // 폭발은 탈것 겉면에서 blastR 안의 사람·분신·좀비에 blastDmg × (1 − 0.6 × 거리/반경)(사람·좀비는 벽에 가리면 안 맞는다), 다른 탈것에는 그 vehicleChainMul배. 터진 탈것은 불탄 잿더미로 남는다
+  vehicles: Object.freeze({
+    car: Object.freeze({ hp: 1500, blastR: 5, blastDmg: 1000 }),   // 승용차(요청 2026-12-03: 체력 1500, 폭발 1000)
+    bus: Object.freeze({ hp: 10000, blastR: 6, blastDmg: 2000 })   // 관광버스(요청 2026-12-03: 체력 1만, 폭발 2000). 반경은 몸집에 맞춰 조금 넓다
+  }),
+  vehicleIgniteFrac: 0.5,
+  vehicleFuseMs: 5000,
+  vehicleChainMul: 0.5,   // 다른 탈것이 받는 폭발 피해 배율(옆 차는 대개 불이 붙어 vehicleFuseMs 뒤에 터진다. 한꺼번에 다 터지지 않게)
+  vehicleChainMs: 300,    // 다른 탈것 폭발로 체력이 다한 탈것은 이만큼 뒤에 터진다(연쇄 폭발이 한꺼번에 터지지 않게)
   shieldInvulnMs: 10000,  // 자판기에서 나온 무적의 방패를 주우면 무적인 시간
   lootPickM: 2.6,         // 방장이 받아 주는 줍기 거리(지연 여유 포함). 화면은 LOOT_TOUCH_M 안에 들어가면 줍는다
   lootTouchM: 1.15,       // 화면에서 줍는 거리(몸 중심과 보급품의 수평 거리)
@@ -93,19 +104,25 @@ export const HORDE = Object.freeze({
  * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎이고 깨지는 한 방의 넘친 피해는 버린다)을 입고 나올 확률.
  * noAir = 공중 적이 나오지 않는다(자폭 새·비행 좀비·하늘을 나는 보스), noFinal = 최종 보스 사신이 나오지 않는다(그 스테이지는 보통 스테이지가 된다).
  * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
+ * autoRevive = 스테이지가 넘어갈 때 쓰러진 사람의 자동 부활(요청 2026-12-03): 'always' 늘(이지), 'stage' HORDE.noAutoReviveStage 전까지(노말), 'never' 늘 안 함(하드)
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
  */
 export const HORDE_DIFFICULTY = Object.freeze({
-  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1 }),
-  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1 }),
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1, autoRevive: 'always' }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1, autoRevive: 'stage' }),
   // 하드 자폭 새: 5스테이지마다(요청 2026-12-03, 예전에는 모든 스테이지)
-  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5 })
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5, autoRevive: 'never' })
 });
 export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
 /** 모르는 값은 normal */
 export const hordeDifficulty = (v) => (HORDE_DIFFICULTY_IDS.includes(v) ? v : 'normal');
 /** 그 난이도의 배율 표 */
 export const difficultyOf = (v) => HORDE_DIFFICULTY[hordeDifficulty(v)];
+/** 스테이지 nextStage가 시작될 때 쓰러진 사람이 자동 부활하는가(난이도의 autoRevive). from = 노말의 기준 스테이지(규칙 R.noAutoReviveStage) */
+export function autoRevives(nextStage, difficulty, from = HORDE.noAutoReviveStage) {
+  const a = difficultyOf(difficulty).autoRevive;
+  return a === 'always' || (a === 'stage' && (Number(nextStage) || 0) < from);
+}
 
 /**
  * 좀비가 쓰러지며 떨어뜨리는 보급품. 걸어서 닿으면 줍는다(방장이 확인한다).

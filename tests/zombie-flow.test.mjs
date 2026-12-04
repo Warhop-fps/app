@@ -55,7 +55,7 @@ function fakeWorld() {
     spawnLocal(o) { log.push(['spawnLocal', o]); w.localAlive = true; },
     openSwap(o) { log.push(['openSwap', o]); },
     closeSwap() { log.push(['closeSwap', {}]); },
-    killLocal() { log.push(['killLocal', {}]); w.localAlive = false; },
+    killLocal(info = {}) { log.push(['killLocal', info]); w.localAlive = false; },
     pushLocal(v) { log.push(['pushLocal', v]); },
     setHordeInteract(o) { log.push(['setHordeInteract', o]); },
     setHordePerks(o) { log.push(['setHordePerks', o]); },
@@ -324,10 +324,10 @@ describe('살리기·쓰러짐 소식', () => {
     const multi = rig(t);
     multi.apply([player('me'), player('b')]);
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me' }]);
-    assert.equal(multi.ui.hud.centers.at(-1).sub, '동료가 E 키를 3초 누르면 일어나요. 아니면 다음 스테이지에');
+    assert.equal(multi.ui.hud.centers.at(-1).sub, '기어서 움직일 수 있어요. 동료가 E 키를 3초 누르면 일어나요. 아니면 다음 스테이지에');
     multi.apply([downed('me', [0, 0, 0]), player('b')], [{ type: 'down', id: 'me', stage: 30 }], { stage: 30 });
     assert.match(multi.ui.hud.centers.at(-1).sub, /라운드 자동 부활 없음/);
-    assert.equal(multi.world.calls('killLocal').length, 1);
+    assert.deepEqual(multi.world.calls('killLocal'), [{ crawl: true }], '멀티는 쓰러진 채 기어 다닌다');
     const solo = rig(t, { solo: true });
     solo.apply([player('me')]);
     solo.apply([downed('me', [0, 0, 0])], [{ type: 'down', id: 'me' }]);

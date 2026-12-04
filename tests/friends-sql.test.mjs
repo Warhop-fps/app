@@ -9,9 +9,9 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { CODE_CHARS, FRIEND_CODE_RE, FRIEND_LIMITS, SEEN_CAP_MIN } from '../js/account/friends.js';
-import { RESERVED, recordLine } from '../tools/check-migrations.mjs';
+import { recordLine } from '../tools/check-migrations.mjs';
 
 const SQL = readFileSync(new URL('../supabase/migrations/0009_friends.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const SCHEMA = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -269,15 +269,20 @@ describe('0009_friends.sql: 차단과 한도', () => {
 });
 
 describe('0009_friends.sql: 번호와 사본', () => {
-  test('맨 끝 문장이 9번 기록이고, 0008은 다른 브랜치(칭호) 몫으로 예약돼 있다', () => {
+  test('맨 끝 문장이 9번 기록이고, 저장소에 있는 0008(칭호) 다음에 실행한다', () => {
     const lines = SQL.trim().split('\n');
     assert.equal(lines[lines.length - 1], recordLine(9, 'friends'));
-    assert.ok(Object.prototype.hasOwnProperty.call(RESERVED, 8));
+    assert.ok(existsSync(new URL('../supabase/migrations/0008_titles.sql', import.meta.url)), '0008_titles.sql이 있다');
     assert.match(SQL, /0008\(칭호\) 다음에 실행한다/);
   });
 
-  test('schema.sql 사본에 0009가 들어 있다', () => {
+  test('schema.sql 사본에 0009가 0008 뒤에 들어 있고, 마지막 fps_get_profile은 0008의 것(honors)이다', () => {
     assert.ok(SCHEMA.includes('create or replace function public.fps_friend_list(p_token text) returns jsonb'));
-    assert.ok(SCHEMA.includes(recordLine(9, 'friends')));
+    const at8 = SCHEMA.indexOf(recordLine(8, 'titles'));
+    const at9 = SCHEMA.indexOf(recordLine(9, 'friends'));
+    assert.ok(at8 > 0 && at9 > at8, '0008 기록 줄 뒤에 0009 기록 줄');
+    const last = SCHEMA.lastIndexOf('create or replace function public.fps_get_profile(');
+    assert.ok(last > 0 && last < at8, '마지막 fps_get_profile 정의는 0008 안에 있다(0009는 다시 정의하지 않는다)');
+    assert.match(SCHEMA.slice(last, SCHEMA.indexOf('$$;', last)), /'honors', v\.honors/);
   });
 });

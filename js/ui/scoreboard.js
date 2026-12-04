@@ -8,6 +8,7 @@ import { h, setText, num, TEAMS, TEAM_KEYS, teamKey, pingText, pingClass, modeKe
 import { makeScreen } from './parts.js';
 import { t, loc } from '../core/i18n.js';
 import { mapInfo } from './icons.js';
+import { titleTag } from './title-tag.js';
 
 export function normStatPlayers(p) {
   let list = Array.isArray(p.players) ? p.players : [];
@@ -17,6 +18,7 @@ export function normStatPlayers(p) {
   return list.map((x) => ({
     id: x.id,
     name: x.name || t('menu.player'),
+    ttl: typeof x.ttl === 'string' ? x.ttl : '',   // 칭호 id(이름 앞 [칭호], ui/title-tag.js)
     team: teamKey(x.team),
     kills: Math.max(0, Math.floor(num(x.kills, 0))),
     deaths: Math.max(0, Math.floor(num(x.deaths, 0))),
@@ -73,7 +75,7 @@ export function createScoreboard(ctx) {
     const T = TEAMS[team];
     const alive = rows.filter((x) => x.alive).length;
     const row = (x) => h('tr', { class: (x.me ? 'is-me ' : '') + (x.alive ? '' : 'is-dead') },
-      h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', { text: (x.bot ? '🤖 ' : '') + x.name }),
+      h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', {}, titleTag(x.ttl), (x.bot ? '🤖 ' : '') + x.name),
         x.bomb ? h('span', { class: 'sk-sb-bomb', text: '💣', title: t('menu.sbBomb'), 'aria-label': t('menu.sbBomb') }) : null,
         x.me ? h('span', { class: 'sk-tag', text: t('menu.sbMe') }) : null),
       h('td', { class: 'num', text: x.kills }),
@@ -99,7 +101,7 @@ export function createScoreboard(ctx) {
   function ffaTable(rows) {
     const row = (x) => h('tr', { class: (x.me ? 'is-me ' : '') + (x.alive ? '' : 'is-dead') },
       h('td', { class: 'num sk-sb-rank', text: x.rank }),
-      h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', { text: (x.bot ? '🤖 ' : '') + x.name }), x.me ? h('span', { class: 'sk-tag', text: t('menu.sbMe') }) : null),
+      h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', {}, titleTag(x.ttl), (x.bot ? '🤖 ' : '') + x.name), x.me ? h('span', { class: 'sk-tag', text: t('menu.sbMe') }) : null),
       h('td', { class: 'num', text: x.kills }),
       h('td', { class: 'num', text: x.deaths }),
       h('td', { class: 'num', text: x.head }),
@@ -114,7 +116,7 @@ export function createScoreboard(ctx) {
   /** 좀비 물량 막기: 한 표(처치·헤드샷·보스·피해·쓰러짐·카드) */
   function zombieTable(rows) {
     const row = (x) => h('tr', { class: (x.me ? 'is-me ' : '') + (x.alive ? '' : 'is-dead') },
-      h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', { text: x.name }), x.me ? h('span', { class: 'sk-tag', text: t('menu.sbMe') }) : null),
+      h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', {}, titleTag(x.ttl), x.name), x.me ? h('span', { class: 'sk-tag', text: t('menu.sbMe') }) : null),
       h('td', { class: 'num', text: x.kills }),
       h('td', { class: 'num', text: x.head }),
       h('td', { class: 'num', text: x.boss }),
@@ -139,7 +141,7 @@ export function createScoreboard(ctx) {
       el.classList.remove('is-crowded');
       scoreLine.hidden = true;
       const rows = (Array.isArray(p.players) ? p.players : []).map((x) => ({
-        id: x.id, name: x.name || t('menu.player'), kills: num(x.kills, 0) | 0, head: num(x.head, 0) | 0, boss: num(x.boss, 0) | 0, damage: num(x.damage, 0) | 0,
+        id: x.id, name: x.name || t('menu.player'), ttl: typeof x.ttl === 'string' ? x.ttl : '', kills: num(x.kills, 0) | 0, head: num(x.head, 0) | 0, boss: num(x.boss, 0) | 0, damage: num(x.damage, 0) | 0,
         deaths: num(x.deaths, 0) | 0, cards: num(x.cards, 0) | 0, ping: x.ping, alive: x.alive !== false, me: !!x.me || (p.meId != null && x.id === p.meId)
       })).sort((a, b) => b.kills - a.kills || b.damage - a.damage);
       const m = p.mapName ? { name: p.mapName } : mapInfo(ctx.maps, p.maps, p.mapId);

@@ -90,7 +90,8 @@ async function goLobby(t, page, label) {
   await page.waitFor(`(() => { const b = [...document.querySelectorAll('.sk-menu-btn')].find((x) => /멀티플레이/.test(x.textContent)); return !!b && !b.disabled; })()`, 15000, { label: `${label} 멀티 단추` });
   await page.clickText('.sk-menu-btn', '멀티플레이');
   try {
-    await page.waitFor('__qa.ctx.screen === "lobby" && __qa.ui.isVisible("lobby")', 15000, { label: `${label} 로비` });
+    // 처음 누르면 멀티 모듈을 받아 세션을 만든다. 보통 1초 안이지만 컴퓨터가 바쁘면 15초를 넘길 때가 있다
+    await page.waitFor('__qa.ctx.screen === "lobby" && __qa.ui.isVisible("lobby")', 30000, { label: `${label} 로비` });
   } catch (err) {
     const why = await page.fn(() => {
       const b = [...document.querySelectorAll('.sk-menu-btn')].find((x) => /멀티플레이/.test(x.textContent));
@@ -104,7 +105,8 @@ async function goLobby(t, page, label) {
         top: top ? `${top.tagName}.${String(top.className && top.className.baseVal !== undefined ? top.className.baseVal : top.className)}` : null
       };
     }).catch((e) => e.message);
-    t.note(`${label} 로비가 열리지 않음: ${JSON.stringify(why)} 오류: ${page.errors.slice(0, 4).map((e) => `${e.type}: ${String(e.text).slice(0, 160)}`).join(' | ')}`);
+    t.note(`${label} 로비가 열리지 않음: ${JSON.stringify(why)} 오류: ${page.errors.slice(0, 4).map((e) => `${e.type}: ${String(e.text).slice(0, 160)}`).join(' | ')}`
+      + ` 콘솔 끝: ${JSON.stringify(page.console.slice(-6).map((c) => `${c.type}: ${String(c.text).slice(0, 120)}`))}`);
     throw err;
   }
   await page.waitFor(`!document.querySelector('.sk-lobby .sk-loading')`, 15000, { label: `${label} 방 목록` });
