@@ -276,8 +276,10 @@ export async function install(ctx) {
   }));
   const setup = createPracticeSetup({
     ui, maps: ctx.maps, account: () => ctx.account,
+    localTestOpen: () => ctx.localTestOpen,
     onStart: (o) => { ctx.setScreen('sandbox', o); },
   });
+  offs.push(bus.on('devtools:visibility', () => setup.refreshDifficulty()));
 
   /* ---------- 메뉴 ---------- */
   function showMenu() {

@@ -58,8 +58,11 @@ export function startHordeSolo(o) {
     const lo = ctx.account && ctx.account.loadout;
     return hordeSpawnPrimary(lastPick || (lo && lo.primary));
   };
-  /** 고른 난이도. 하드는 이 기기에서 열렸을 때만(노말 이상에서 사신 처치), 아니면 노말 */
-  const soloDifficulty = (v) => { const d = hordeDifficulty(v); return d === 'hard' && !(ctx.account && ctx.account.hordeHard) ? 'normal' : d; };
+  /** 도감 해금 또는 로컬 개발 도구 창이 열려 있을 때만 하드로 시작한다. */
+  const soloDifficulty = (v) => {
+    const difficulty = hordeDifficulty(v);
+    return difficulty === 'hard' && !ctx.account?.hordeHard && !ctx.localTestOpen ? 'normal' : difficulty;
+  };
   // 좀비 전용 맵은 좀비가 좀비 문(레드 쪽 스폰 자리)에서만 나온다
   const gates = zombieGates(info.data || map.data, map.spawns);
   const director = createHorde({
