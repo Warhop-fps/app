@@ -4,13 +4,14 @@
  * Purpose: 시나리오. 운영 콘솔(admin/)을 빌드한 그대로(dist-admin과 같은 모양, CSP 포함) 띄워 실제 화면으로 검사한다.
  *          가짜 Supabase + 진짜 API Worker 코드(tools/qa/fake-admin.mjs)와 Node 중계 서버를 쓰고,
  *          로그인(틀린 비밀번호) → 2단계 인증(틀린 코드·맞는 코드) → 개요 → 건의함(고르기·답 저장·상태) → 공지(미리 보기·보내기·게임 쪽 수신·내리기)
- *          → 회원(찾기·자세히, 기록 남음) → 관리 기록 → 로그아웃 → 처음 쓰는 관리자의 인증 앱 등록 → 관리자가 아닌 계정 거절 → 자리 비움 자동 로그아웃을 본다.
+ *          → 회원(찾기·자세히, 기록 남음) → 관리 기록 → 방(관전·운영자 단추, 운영자 탭 주소) → 로그아웃 → 처음 쓰는 관리자의 인증 앱 등록 → 관리자가 아닌 계정 거절 → 자리 비움 자동 로그아웃을 본다.
  *          화면은 기본 960×540(태블릿 폭: 아이콘 메뉴)과, 같은 픽셀 수로 그린 1440×810(데스크톱 폭: 글자 메뉴) 두 가지로 찍는다.
  */
 import { join } from 'node:path';
 import { buildAdmin } from '../../build-admin.mjs';
 import { startRelay } from '../../../server/relay/src/node.js';
 import { createNoticeFeed, generateNoticeKeys } from '../../../js/net/notice.js';
+import { connect } from '../../../js/net/index.js';
 import { FAKE_TOTP_CODE, seedAdminData, startFakeAdmin } from '../fake-admin.mjs';
 import { startServer } from '../server.mjs';
 import { sleep } from '../kit.mjs';
@@ -78,7 +79,9 @@ export default {
   timeoutMs: 6 * 60 * 1000,
   async run(t) {
     const keys = await generateNoticeKeys();
-    const relay = await startRelay({ port: 0 });
+    // 방 목록과 관전 표는 공지와 같은 열쇠로 서명한다(중계 서버는 공개 열쇠로 확인)
+    const relay = await startRelay({ port: 0, spectateKey: keys.publicKey });
+    const nets = [];
     const srv = await startFakeAdmin({ key: KEY, noticePrivateKey: keys.privateKey });
     const fake = srv.fake;
     seedAdminData(fake);
@@ -273,6 +276,31 @@ export default {
       await page.waitFor('document.querySelectorAll("#au-table tbody tr").length > 4', 10000, { label: '전체' });
       await shots(t, page, 'audit');
 
+      /* ---------- 방(관전, 운영자) ---------- */
+      t.setSection('방');
+      const hostNet = await connect({ transport: 'relay', relayUrl: relay.url, playerId: 'qa-host', name: '방장', socket: { backoff: { base: 100, max: 200 } } });
+      nets.push(hostNet);
+      const qaRoom = await hostNet.createRoom({ name: 'QA 방', mapId: 'alley', max: 4 });
+      await goto(page, '#/rooms');
+      await page.waitFor('document.querySelectorAll("#rm-table tbody tr").length > 0', 20000, { label: '방 표' });
+      const rmRow = await page.fn(() => {
+        const r = document.querySelector('#rm-table tbody tr');
+        return { text: r.textContent, buttons: [...r.querySelectorAll('button')].map((b) => ({ text: b.textContent.trim(), act: b.dataset.act || '' })), sub: document.querySelector('.page-sub').textContent };
+      });
+      t.check(rmRow.text.includes(`#${qaRoom.id}`) && rmRow.buttons.map((b) => b.text).join() === '관전,운영자', '방 줄마다 관전과 운영자 단추', rmRow);
+      t.check(/운영자/.test(rmRow.sub) && !rmRow.sub.includes(String.fromCharCode(0xb7)), '쪽 설명에 운영자 모드 안내(가운데 점 없음)', rmRow.sub);
+      // 실제 새 탭(게임 주소)은 열지 않는다: window.open을 가짜 탭으로 바꿔 보낸 주소와 opener를 본다
+      await page.eval('window.__opTab = null; window.open = () => { const tab = { closed: false, opener: window, url: "", close() { tab.closed = true; }, postMessage() {}, location: { replace(u) { tab.url = u; } } }; window.__opTab = tab; return tab; }; true');
+      await page.click('#rm-table tbody tr button[data-act="op"]');
+      await page.waitFor('!!(window.__opTab && window.__opTab.url)', 15000, { label: '운영자 탭 주소' });
+      const opTab = await page.eval('({ url: window.__opTab.url, keepsOpener: window.__opTab.opener === window })');
+      const opHash = new URL(opTab.url).hash;
+      t.check(opHash.startsWith(`#spectate=${encodeURIComponent(qaRoom.topic)}&t=`) && opHash.endsWith('&op=1'), '운영자 탭 주소는 관전 주소 + op=1', opHash.replace(/&t=[^&]+/, '&t=…'));
+      t.check(opTab.keepsOpener, '운영자 탭은 opener를 남긴다(콘솔 탭 다리)');
+      t.check(fake.audit.some((a) => a.action === 'op.enter' && a.actorEmail === OWNER.email), '운영자 표를 받은 일이 기록된다(op.enter)', fake.audit.slice(-3).map((a) => a.action));
+      t.check(await page.eval('[...document.querySelectorAll("#toasts .toast-text")].some((x) => /운영자 탭을 열었어요/.test(x.textContent))'), '운영자 탭을 열었다는 알림');
+      await shots(t, page, 'rooms');
+
       /* ---------- 로그아웃 ---------- */
       t.setSection('로그아웃');
       await page.click('#logout');
@@ -319,6 +347,7 @@ export default {
       t.errorsOk('운영 콘솔 전체', { allow: EXPECTED_HTTP });
     } finally {
       if (feed) feed.dispose();
+      for (const n of nets) { try { await n.close(); } catch (_) { /* 이미 닫힘 */ } }
       await t.closePage();
       await site.close();
       await srv.close();

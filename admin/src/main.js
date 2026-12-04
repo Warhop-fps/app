@@ -3,12 +3,14 @@
  * Author: Minkyu Jung
  * Purpose: 운영 콘솔의 시작점. 로그인 단계(이메일·비밀번호 → 인증 앱 코드 확인 또는 첫 등록 → 관리자 확인)를 거쳐야 화면 틀(왼쪽 메뉴·윗줄)을 열고,
  *          주소(#/overview 등)에 맞는 쪽을 그린다. 30분 동안 아무것도 만지지 않으면 로그아웃한다. 데이터는 aal2 관리자만 불러온다.
+ *          로그인 뒤에는 콘솔 탭 다리(op-bridge.js)를 켜서, 방 쪽에서 연 운영자 게임 탭의 부탁(기록, 조회)을 이 탭의 로그인으로 처리한다.
  */
 import { createConsoleApi } from './api.js';
 import { clear, h, icon, toast } from './dom.js';
 import { IDLE, NAV, idleState, leftText, messageOf, parseRoute } from './model.js';
 import { renderAuth } from './views/auth.js';
 import { createNoticeHub } from './notice-hub.js';
+import { createOpBridge } from './op-bridge.js';
 import overview from './views/overview.js';
 import inbox from './views/inbox.js';
 import notices from './views/notices.js';
@@ -29,6 +31,7 @@ let hub = null;
 let idleTimer = null;
 let idleWarn = null;
 let clockTimer = null;
+let opBridge = null;
 
 function setView(view) {
   state.view = view;
@@ -70,6 +73,19 @@ function stopIdleWatch() {
   for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.removeEventListener(ev, onActivity);
   if (idleWarn) { idleWarn(); idleWarn = null; }
 }
+/** 콘솔 탭 다리: 운영자 게임 탭의 요청도 콘솔을 쓰는 일로 센다(게임 탭에서 일하는 동안 자리 비움으로 로그아웃되지 않게) */
+function getOpBridge() {
+  if (!opBridge) {
+    opBridge = createOpBridge({
+      api,
+      onActivity,
+      onAuthLost: () => { if (state.view === 'app') signOut('expired'); },
+      onConnect: () => toast('운영자 탭이 연결됐어요.', 'ok')
+    });
+  }
+  return opBridge;
+}
+
 /* ------------------------------------------------------------------ 시계 · 세션 표시 */
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -104,6 +120,7 @@ function checkIdle() {
 async function signOut(reason = '') {
   stopIdleWatch();
   stopClock();
+  if (opBridge) opBridge.stop();
   if (pageCleanup) { try { pageCleanup(); } catch (_) { /* 무시 */ } pageCleanup = null; }
   if (hub) { hub.close(); hub = null; }
   if (api.state().step === 'ready' && reason !== 'idle' && reason !== 'expired') await api.rpc('fps_admin_audit_add', { p_action: 'auth.logout' });
@@ -134,6 +151,7 @@ async function enterApp({ fresh = false } = {}) {
   setView('app');
   startIdleWatch();
   startClock();
+  getOpBridge().start();
   route();
 }
 
@@ -182,7 +200,7 @@ async function route() {
   document.title = `${NAV.find((n) => n.id === page).label} · Warhop 운영 콘솔`;
   $('page-title').textContent = NAV.find((n) => n.id === page).label;
   const ctx = {
-    api, params, hub: getHub,
+    api, params, hub: getHub, opBridge: getOpBridge(),
     navigate: (hash) => { if (location.hash === hash) route(); else location.hash = hash; },
     onAuthLost: () => signOut('expired')
   };

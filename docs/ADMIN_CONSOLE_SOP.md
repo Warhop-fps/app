@@ -190,3 +190,25 @@ update public.fps_admin_settings set mfa_required = false, updated_at = now();  
 2. 3절 2단계처럼 UID를 `fps_admins`에 넣는다.
 3. Cloudflare Access를 켜 두었다면 이 주소로는 Access 일회용 코드 메일을 받을 수 없다. 그 사람의 진짜 메일을 Access 허용 목록에 넣는다.
 4. 계정 이메일을 바꾸는 대신 옛 계정을 지우고(Authentication → Users → Delete user, `fps_admins` 줄도 같이 지워진다) 새로 만든다.
+
+## 9. 게임 속 운영자 모드 켜기 (12-04)
+
+무엇: 콘솔 방 탭의 `운영자` 단추 → 게임 탭에서 명령 콘솔(docs/ADMIN_GUIDE.md 4.3, 설계는 docs/ADMIN_INGAME_PLAN.md 7절).
+순서가 중요하다: **SQL → API Worker → 중계 Worker → 게임(머지하면 자동) → 콘솔 Pages**. 중간에 멈춰도 게임은 그대로 돈다(운영자 표만 안 나온다).
+
+1. **SQL 0012** (Supabase SQL Editor, warhop 프로젝트): `supabase/migrations/0012_admin_op.sql` 전체를 붙여 넣고 Run.
+   확인: `select version from public.fps_schema_migrations order by version desc limit 1;` → `12`
+2. **API Worker** (`server/api`에서): `npx wrangler deploy`
+3. **중계 Worker** (`server/relay`에서): `npx wrangler deploy`
+4. **게임**: PR을 main에 합치면 GitHub Actions가 올린다.
+5. **콘솔**: 저장소 맨 위에서 `npm run build:admin` → `npx wrangler pages deploy dist-admin --project-name warhop-admin --branch main`
+6. **확인**: 콘솔 → 방 → `운영자` → 새 탭에서 `` ` `` → `status`가 "콘솔 탭 연결됨, 중계 서버 연결됨"이면 끝.
+
+| 증상 | 원인 | 할 일 |
+|---|---|---|
+| `운영자`를 누르면 "0012를 실행해 주세요" | SQL 0012 안 함 | 1단계 |
+| 게임 탭이 "관전 표가 거절됐어요" | 중계 Worker가 옛 버전(표 범위 op를 모름) | 3단계 |
+| 콘솔에서 `status`가 콘솔 탭 없음 | 콘솔 Pages가 옛 버전(COOP가 연결을 끊음), 또는 콘솔 탭을 닫음/로그아웃 | 5단계, 콘솔 탭을 열어 둔 채로 |
+| `kick`이 no_target | 그 사람이 이미 나감 | `players`로 다시 확인 |
+
+되돌리기: 콘솔 Pages를 이전 배포로(Cloudflare 대시보드 → warhop-admin → Deployments → 이전 것 Rollback). 중계 Worker는 `npx wrangler rollback`(server/relay).

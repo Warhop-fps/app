@@ -29,6 +29,9 @@
  * 운영자 몰래 관전(Room.spectate, 중계 서버만): 방 허브 이름(목록에서 받은 값, 비밀번호 방은 비밀 값까지)으로 듣기만 한다.
  *   presence를 올리지 않고 아무것도 보내지 않으며(_push가 버린다) 방장이 되지 않는다. 방장은 presence에서 가장 이른 사람으로 짐작하고
  *   방장 공지(_meta·_pi)를 보낸 사람을 그대로 따른다. 중계 서버도 숨은 관전자의 송신을 모두 버린다(server/relay/src/hub.js).
+ *   운영자 표로 붙은 관전 연결은 opCommand(cmd, args)로 중계 서버에 강퇴·채팅 금지·안내·방 닫기를 부탁한다(docs/ADMIN_INGAME_PLAN.md 7.2).
+ *   중계 서버가 보내는 제어 프레임(f:'_op')은 중계 서버 방에서만 받는다: '_opkick' → leave('kicked:op'), '_opclose' → leave('closed:op'),
+ *   '_opsay' → 'opnote' { text }, '_opmute' → 'opmute' { on }.
  *
  * 시계: NTP 방식. 퐁에 보낸 시각 t0(내 시계)을 싣고, 방장은 받은 시각 t1과 함께 다음 핑(t2)에 돌려준다.
  *   내가 핑을 받은 시각 t3 → offset = ((t1-t0) + (t2-t3)) / 2, delay = (t3-t0) - (t2-t1)
@@ -43,6 +46,12 @@ import { TokenBucket, frameCost, autoTopology, clampHz, DEFAULT_BUDGET } from '.
 import { lobbyEntry } from './lobby.js';
 
 export const ROOM_TOPIC_PREFIX = NET.ROOM_CHANNEL_PREFIX;
+/** 중계 서버가 운영자 제어 프레임에 적는 보낸 사람 키. 일반 연결은 이 키로 참가할 수 없다(server/relay reserved_key) */
+export const OP_SENDER = '_op';
+/** 운영자 안내 글: 제어 문자를 지우고 max자까지 */
+function cleanOpText(v, max) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
 
 export const ROOM_DEFAULTS = Object.freeze({
   budget: DEFAULT_BUDGET,   // 프로젝트 전체 broadcast 예산(msg/s). 무료 한도 100의 80%
@@ -548,6 +557,8 @@ export class Room extends Emitter {
     if (this._closed || !p || typeof p !== 'object') return;
     const from = typeof p.f === 'string' ? p.f : null;
     if (!from || from === this._meId) return;
+    // 운영자 제어 프레임: 방장 판단·수신 기록(_heard)과 섞지 않는다. 중계 서버만 f:'_op'를 만들 수 있다(보낸 사람 키 검사)
+    if (from === OP_SENDER) { this._onOpFrame(p); return; }
     const now = nowMs();
     const isNew = !this._heard.has(from);
     this._heard.set(from, now);
@@ -561,11 +572,56 @@ export class Room extends Emitter {
       for (const g of p.r) {
         if (!Array.isArray(g)) continue;
         const rf = g[0], rt = +g[1] || t, msgs = g[2];
-        if (typeof rf !== 'string' || rf === this._meId || !Array.isArray(msgs)) continue;
+        if (typeof rf !== 'string' || rf === this._meId || rf === OP_SENDER || !Array.isArray(msgs)) continue;
         this._heard.set(rf, now);
         for (const m of msgs) this._deliver(rf, m, rt);
       }
     }
+  }
+
+  /**
+   * 운영자 제어 프레임 { f:'_op', t, m:[['_opkick'|'_opclose'|'_opsay'|'_opmute', payload]] }(docs/ADMIN_INGAME_PLAN.md 7.2).
+   * Cloudflare 중계 서버로 붙은 방에서만 믿는다. Supabase Realtime 방은 누구나 f를 적을 수 있어 버린다
+   */
+  _onOpFrame(p) {
+    if (!this._fromRelayServer() || !Array.isArray(p.m)) { this.stats.dropped++; return; }
+    for (const m of p.m) {
+      if (this._closed) return;
+      if (!Array.isArray(m) || typeof m[0] !== 'string') continue;
+      const body = m[1] && typeof m[1] === 'object' ? m[1] : {};
+      switch (m[0]) {
+        case '_opkick': this.leave('kicked:op'); return;
+        case '_opclose': this.leave('closed:op'); return;
+        case '_opsay': {
+          const text = cleanOpText(body.text, 120);
+          if (text) this.emit('opnote', { text });
+          break;
+        }
+        case '_opmute': this.emit('opmute', { on: body.on !== false }); break;
+        default: break;
+      }
+    }
+  }
+
+  /** 이 방이 Cloudflare 중계 서버(transport 'relay') 위에 있는가. 운영자 제어는 그때만 오간다 */
+  _fromRelayServer() { return !!this.net && this.net.transport === 'relay'; }
+
+  /**
+   * (운영자 관전 연결만) 중계 서버에 운영자 명령을 보낸다. cmd = 'kick' | 'mute' | 'unmute' | 'say' | 'close',
+   * args = { key?, text?, reason? }. 중계 서버가 phx_reply로 답한다(ok + { n } / error + { reason }).
+   * → Promise<{ ok:true, n } | { ok:false, reason }>. 거절하지 않는다. 일반 연결이나 Supabase 방이면 { ok:false, reason:'not_op' }
+   */
+  async opCommand(cmd, args = {}, timeoutMs = 8000) {
+    if (this._closed) return { ok: false, reason: 'closed' };
+    if (!this._spectator || !this._fromRelayServer() || typeof this.ch.push !== 'function') return { ok: false, reason: 'not_op' };
+    const payload = { cmd: String(cmd || '') };
+    const a = args && typeof args === 'object' ? args : {};
+    for (const k of ['key', 'text', 'reason']) if (typeof a[k] === 'string' && a[k]) payload[k] = a[k];
+    let res;
+    try { res = await this.ch.push('op', payload, timeoutMs); } catch (e) { return { ok: false, reason: (e && e.message) || 'error' }; }
+    const r = (res && res.response) || {};
+    if (res && res.status === 'ok') return { ok: true, n: Number.isFinite(+r.n) ? +r.n : 0 };
+    return { ok: false, reason: String(r.reason || (res && res.status) || 'error') };
   }
 
   /** (방장, relay) uplink 프레임 수신 → 내게 온 것은 처리, 나머지는 중계 큐로 */
