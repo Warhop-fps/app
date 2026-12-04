@@ -1,20 +1,23 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 대원 모델(assets/models/operators/operators.glb)을 만든다. 원본 SWAT 뼈대·동작(Quaternius CC0)에 build_humans.py가 만든
- *          실제 비율의 남녀 몸(MPFB·MakeHuman CC0, humans.json)을 입힌다. 위쪽 관절(척추·목·머리·어깨·팔·손)은 새 몸 자리로 옮기고
- *          (뼈 이름·순서·부모·바인드 회전은 그대로), 같은 팩 인물의 안전모·챙 모자를 새 머리 크기에 맞춰 붙인다.
- *          사용법: cd tools/models && npm install && node operators/build-operators.mjs <원본 GLB 폴더> <humans.json> [--packs <MakeHuman 압축 파일·폴더>...]
+ * Purpose: 대원 모델(assets/models/operators/operators.glb)을 만든다. 원본 SWAT 뼈대·동작(Quaternius CC0)에 build_humans.py·build_textures.py가 만든
+ *          실제 사람 몸·얼굴·머리카락(MPFB·MakeHuman CC0, humans.tex.json, UV 포함)을 입힌다. 위쪽 관절(척추·목·머리·어깨·팔·손)은 새 몸 자리로 옮긴다
+ *          (뼈 이름·순서·부모·바인드 회전은 그대로). 무늬 그림은 GLB에 넣지 않고 assets/models/operators/tex/*.webp로 따로 둔다(게임이 처음 보일 때 받는다).
+ *          사용법: cd tools/models && npm install && node operators/build-operators.mjs <원본 GLB 폴더> <humans.tex.json> [--packs <MakeHuman 압축 파일·폴더>...]
  */
 /*
  * 원본(assets/models/operators/LICENSE.md에 주소·받은 날짜·해시가 있다):
- *   SWAT.glb(뼈대 62관절·동작), Worker.glb(안전모), Farmer.glb(챙 모자·띠) — Quaternius Ultimate Modular Men, CC0
- *   add-on-mpfb-v2.0.18.zip(MPFB: 기본 몸·모양 조절·뼈대·가중치는 CC0 자산), makehuman_system_assets_cc0.zip(몸 대리 메시·옷·신발·눈·눈썹, CC0)
- *     → build_humans.py가 Blender에서 써서 humans.json을 만든다. --packs를 주면 두 압축의 해시도 확인한다.
+ *   SWAT.glb(뼈대 62관절·동작) — Quaternius Ultimate Modular Men, CC0
+ *   add-on-mpfb-v2.0.18.zip(MPFB: 기본 몸·모양 조절·뼈대·가중치는 CC0 자산), makehuman_system_assets_cc0.zip(살·눈·눈썹·속눈썹·머리카락·윗옷, CC0),
+ *   pants01_cc0.zip(건빵 바지)·shoes01_cc0.zip(군화)·gloves01_cc0.zip(장갑)(MakeHuman 커뮤니티 자산 묶음, CC0)
+ *     → build_humans.py가 Blender에서 써서 humans.json을, build_textures.py가 무늬 세 장과 humans.tex.json을 만든다. --packs를 주면 압축 해시도 확인한다.
  * 결과:
- *   - 메시: Male_Body·Male_Head, Female_Body·Female_Head(부품 = 재질 이름, 색 칸은 js/engine/operator-look.js), Hardhat, Brim_Hat
+ *   - 메시: Male_Body·Female_Body(윗옷·바지·군화·장갑·손), <얼굴>_Head(살·눈·눈썹·속눈썹, 얼굴 8개), Male_Hair·Female_Hair(머리카락 메시)
+ *     부품 = 재질 이름. 어느 대원이 어느 부품을 쓰는지는 js/engine/operator-look.js
+ *   - UV(TEXCOORD_0, 왼쪽 위 원점)는 무늬 세 장(살·옷·머리카락) 안의 자리. 장면 extras.operatorTex = 수염 판 거리·살 기준색
  *   - 동작: Idle, Walk, Run, Run_Back, Run_Left, Run_Right, Death (이름 앞의 'CharacterArmature|'는 뗀다)
- *   - 위치는 float 그대로(뼈대 하나·바인드 행렬 하나를 모든 메시가 함께 쓴다). 법선·가중치만 KHR_mesh_quantization으로 줄인다
+ *   - 위치는 float 그대로(뼈대 하나·바인드 행렬 하나를 모든 메시가 함께 쓴다). 법선·가중치·UV만 KHR_mesh_quantization으로 줄인다
  * 좌표: humans.json은 아바타 공간(operator-model.js '모델 공간', 앞 -Z, m). GLB 메시·뼈대 공간(원본과 같은 노드 변환: X축 -90°, 100배)으로는
  *   (x, y, z) → (-x, z, y) / 96 (96 = 100 × MODEL_SCALE 0.96).
  */
@@ -28,32 +31,21 @@ const OUT = join(ROOT, 'assets/models/operators/operators.glb');
 
 /** 받은 원본의 sha256(LICENSE.md와 같다). 다르면 원본이 바뀐 것이니 멈춘다 */
 export const SOURCES = Object.freeze({
-  'SWAT.glb': 'a835107bac833eb916c494e10997ae1709e85957ea6f6c59ace3c9a66f6d1fec',
-  'Worker.glb': '9c28614f465b7dc105f908c20c22fc045f4b07caf8c5ef0e9f8049eceb6dd38d',
-  'Farmer.glb': 'f7ae6e2596c6521d296fa5948783f1dac717807456ce5355e48719e81d15e9a6'
+  'SWAT.glb': 'a835107bac833eb916c494e10997ae1709e85957ea6f6c59ace3c9a66f6d1fec'
 });
-/** build_humans.py가 쓰는 MakeHuman 원본(--packs로 확인) */
+/** build_humans.py·build_textures.py가 쓰는 MakeHuman 원본(--packs로 확인) */
 export const PACKS = Object.freeze({
   'add-on-mpfb-v2.0.18.zip': 'c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad',
-  'makehuman_system_assets_cc0.zip': 'b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107'
+  'makehuman_system_assets_cc0.zip': 'b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107',
+  'pants01_cc0.zip': 'e4e0ec60db34f279be291a83cfd7b342a7c5cf09bb7676682a5f39f4f6ac4ad9',
+  'shoes01_cc0.zip': 'ded3f70428505eabbf1f6d7b5f61196a7366ef20757103d276ad0ed336c35ada',
+  'gloves01_cc0.zip': 'ecdaee1d02749d17352791d415cb622a883350cc8a4b90eda3725aef35d9afb2'
 });
 export const KEEP_CLIPS = Object.freeze(['Idle', 'Walk', 'Run', 'Run_Back', 'Run_Left', 'Run_Right', 'Death']);
-/** 같은 팩 인물에서 가져올 모자: 원본 노드 → 새 메시 이름, 가져올 재질 이름(새 재질 이름 = 메시_재질) */
-export const HATS = Object.freeze([
-  { file: 'Worker.glb', node: 'Worker_Head', name: 'Hardhat', prims: ['Worker_Yellow'] },
-  { file: 'Farmer.glb', node: 'Farmer_Head', name: 'Brim_Hat', prims: ['Beige', 'Red'] }
-]);
-/**
- * 모자를 준 인물의 머리 상자를 잴 재질: 'Skin'은 모자 아래가 잘려 앞쪽 띠만 남고, 'Eyebrows' 재질에 짧은 머리·정수리가 들어 있다.
- * 둘을 합치면 맨머리(Business Man)와 같은 상자가 된다(너비 ±0.102, 꼭대기 1.7527, 앞뒤 -0.164~0.060)
- */
-const DONOR_HEAD = Object.freeze(['Skin', 'Eyebrows']);
-/** 모자 좌우·앞뒤 여유 배율 */
-const HAT_ROOM = 1.05;
-/** 미리보기용 재질 색(게임은 색 칸별 정점색으로 칠한다) */
+/** 미리보기용 재질 색(게임은 색 칸별 정점색 × 무늬로 칠한다) */
 const SLOT_COLOR = Object.freeze({
-  uniform: [0.07, 0.09, 0.12, 1], boot: [0.02, 0.02, 0.02, 1], glove: [0.03, 0.03, 0.035, 1], skin: [0.49, 0.33, 0.19, 1],
-  hair: [0.02, 0.015, 0.012, 1], brow: [0.04, 0.027, 0.018, 1], eye: [0.02, 0.015, 0.01, 1], sclera: [0.7, 0.68, 0.64, 1]
+  uniform: [0.07, 0.09, 0.12, 1], boot: [0.02, 0.02, 0.02, 1], glove: [0.03, 0.03, 0.035, 1], skin: [0.49, 0.33, 0.19, 1], hand: [0.49, 0.33, 0.19, 1],
+  hairmesh: [0.02, 0.015, 0.012, 1], brow: [0.04, 0.027, 0.018, 1], lash: [0.02, 0.02, 0.02, 1], eye: [0.7, 0.68, 0.64, 1]
 });
 
 async function libs() {
@@ -218,66 +210,15 @@ async function main(argv) {
     const prim = doc.createPrimitive()
       .setAttribute('POSITION', acc('VEC3', pos)).setAttribute('NORMAL', acc('VEC3', nor))
       .setAttribute('JOINTS_0', acc('VEC4', jn)).setAttribute('WEIGHTS_0', acc('VEC4', wt))
+      .setAttribute('TEXCOORD_0', acc('VEC2', Float32Array.from(p.uv)))
       .setIndices(acc('SCALAR', n < 65536 ? Uint16Array.from(p.indices) : Uint32Array.from(p.indices)))
       .setMaterial(material(p.material, SLOT_COLOR[p.slot] || [0.5, 0.5, 0.5, 1]));
     meshes.get(p.mesh).addPrimitive(prim);
   }
 
-  // 3) 모자: 원본 머리(모자를 준 인물)의 머리뼈 상자를 새 남성 머리 상자에 맞춘다(눈 높이·앞뒤 가운데 기준, 축마다 배율)
-  const headBox = (verts, eyeY) => {
-    const up = verts.filter((v) => v[1] > eyeY);
-    const xs = up.map((v) => v[0]), zs = up.map((v) => v[2]);
-    return { eyeY, crown: Math.max(...up.map((v) => v[1])), w: Math.max(...xs) - Math.min(...xs), zMid: (Math.max(...zs) + Math.min(...zs)) / 2, d: Math.max(...zs) - Math.min(...zs) };
-  };
-  const partVerts = (mat) => {
-    const p = H.parts.find((q) => q.material === mat);
-    const out = [];
-    for (let i = 0; i < p.position.length; i += 3) out.push(p.position.slice(i, i + 3));
-    return out;
-  };
-  const meanY = (vs) => vs.reduce((s, v) => s + v[1], 0) / vs.length;
-  const newHead = headBox([...partVerts('Male_Skin'), ...partVerts('Male_Scalp')], meanY([...partVerts('Male_Eye'), ...partVerts('Male_Sclera')]));
-  const headJ = index.get('Head');
-  for (const hat of HATS) {
-    const src = await io.read(checkSource(srcDir, hat.file));
-    const snode = src.getRoot().listNodes().find((n) => n.getName() === hat.node);
-    const prims = snode.getMesh().listPrimitives();
-    const verts = (mat) => {
-      const p = prims.find((q) => q.getMaterial().getName() === mat);
-      const a = p.getAttribute('POSITION').getArray(), out = [];
-      for (let i = 0; i < a.length; i += 3) out.push(toAvatar([a[i], a[i + 1], a[i + 2]]));
-      return out;
-    };
-    const oldHead = headBox(DONOR_HEAD.flatMap(verts), meanY(verts('Eye')));
-    // 새 머리는 원본보다 앞뒤로 길고 이마가 나와 있어 상자만 맞추면 이마가 모자 안쪽 면을 뚫는다 → 좌우·앞뒤로 HAT_ROOM만큼 여유
-    const k = [HAT_ROOM * newHead.w / oldHead.w, (newHead.crown - newHead.eyeY) / (oldHead.crown - oldHead.eyeY), HAT_ROOM * newHead.d / oldHead.d];
-    const fit = (v) => [v[0] * k[0], newHead.eyeY + (v[1] - oldHead.eyeY) * k[1], newHead.zMid + (v[2] - oldHead.zMid) * k[2]];
-    const mesh = doc.createMesh(hat.name);
-    for (const p of prims) {
-      const sm = p.getMaterial();
-      if (!hat.prims.includes(sm.getName())) continue;
-      const a = p.getAttribute('POSITION').getArray(), na = p.getAttribute('NORMAL').getArray();
-      const n = a.length / 3;
-      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), jn = new Uint8Array(n * 4), wt = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) {
-        pos.set(toLocal(fit(toAvatar([a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]))), i * 3);
-        // 축마다 다른 배율 → 법선은 역배율로(메시 공간 x·y·z = 아바타 -x·z·y)
-        const q = [na[i * 3] / k[0], na[i * 3 + 1] / k[2], na[i * 3 + 2] / k[1]];
-        const l = Math.hypot(...q) || 1;
-        nor.set([q[0] / l, q[1] / l, q[2] / l], i * 3);
-        jn[i * 4] = headJ; wt[i * 4] = 1;
-      }
-      const prim = doc.createPrimitive()
-        .setAttribute('POSITION', acc('VEC3', pos)).setAttribute('NORMAL', acc('VEC3', nor))
-        .setAttribute('JOINTS_0', acc('VEC4', jn)).setAttribute('WEIGHTS_0', acc('VEC4', wt))
-        .setIndices(acc('SCALAR', Uint16Array.from(p.getIndices().getArray())))
-        .setMaterial(material(`${hat.name}_${sm.getName()}`, sm.getBaseColorFactor()));
-      mesh.addPrimitive(prim);
-    }
-    if (mesh.listPrimitives().length !== hat.prims.length) throw new Error(`${hat.file}: 필요한 재질(${hat.prims.join(',')})을 다 찾지 못했어요`);
-    addNode(hat.name, mesh);
-    console.log(`${hat.name}: 배율 ${k.map((x) => x.toFixed(3)).join(' × ')}`);
-  }
+  // 3) 무늬 자리(build_textures.py): 남성 수염 판까지의 UV 거리와 살 기준색을 장면 extras에 둔다(게임이 GLTFLoader userData로 읽는다)
+  if (!H.atlas) throw new Error('humans.tex.json이 아니에요(build_textures.py를 먼저 돌리세요)');
+  root.listScenes()[0].setExtras({ operatorTex: H.atlas });
 
   // 4) 안 쓰는 동작은 채널·샘플러까지 지운다(애니메이션만 지우면 그 데이터가 파일에 남는다)
   for (const a of root.listAnimations()) {
@@ -290,16 +231,16 @@ async function main(argv) {
   await doc.transform(
     L.resample({ tolerance: 1e-4 }),
     L.dedup({ keepUniqueNames: true }),   // 남녀 재질은 색이 같아도 이름대로 둔다(게임은 '메시/재질' 이름으로 부품을 찾는다)
-    L.prune({ keepLeaves: false }),
-    L.quantize({ pattern: /^(NORMAL|WEIGHTS_0)$/, quantizeNormal: 8, quantizeWeight: 8, cleanup: true }),
-    L.prune({ keepLeaves: false })
+    L.prune({ keepLeaves: false, keepAttributes: true }),
+    L.quantize({ pattern: /^(NORMAL|WEIGHTS_0|TEXCOORD_0)$/, quantizeNormal: 8, quantizeWeight: 8, quantizeTexcoord: 14, cleanup: true }),
+    L.prune({ keepLeaves: false, keepAttributes: true })
   );
   const got = root.listAnimations().map((a) => a.getName()).sort();
   if (got.join() !== [...KEEP_CLIPS].sort().join()) throw new Error('동작 목록이 달라요: ' + got.join());
   if (root.listSkins().length !== 1 || root.listSkins()[0].listJoints().length !== 62) throw new Error('뼈대가 하나(62관절)가 아니에요');
   writeFileSync(OUT, await io.writeBinary(doc));
   const tris = {};
-  for (const p of H.parts) tris[p.mesh.split('_')[0]] = (tris[p.mesh.split('_')[0]] || 0) + p.indices.length / 3;
+  for (const p of H.parts) tris[p.mesh] = (tris[p.mesh] || 0) + p.indices.length / 3;
   console.log(`${OUT}: ${statSync(OUT).size} bytes, clips ${got.join(', ')}, 몸 삼각형 ${JSON.stringify(tris)}, 원본 ${basename(srcDir)}`);
 }
 

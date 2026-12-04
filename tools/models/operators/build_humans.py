@@ -1,12 +1,14 @@
 # Date: 06NOV2026
 # Author: Minkyu Jung
-# Purpose: 실제 사람 비율의 대원 몸(남성·여성)을 MPFB(MakeHuman, CC0 자산)로 만들어 게임 뼈대(SWAT 62관절)의 T자세에 맞추고,
-#          옷 속에 가려진 살을 지우고 줄인 뒤, 부품별 정점·법선·뼈 가중치와 새 관절 위치를 humans.json 하나로 쓴다.
-#          GLB는 build-operators.mjs가 이 파일과 원본 뼈대·동작으로 만든다(순서: assets/models/operators/LICENSE.md '다시 만들기').
+# Purpose: 실제 사람 대원 몸·얼굴·머리카락을 MPFB(MakeHuman, CC0 자산)로 만들어 게임 뼈대(SWAT 62관절)의 T자세에 맞추고,
+#          옷 속에 가려진 살을 지우고 줄인 뒤, 부품별 정점·법선·UV·뼈 가중치와 새 관절 위치를 humans.json 하나로 쓴다.
+#          부품마다 원본 무늬(살·옷·머리카락·눈·눈썹·속눈썹 그림) 경로도 함께 적는다. build_textures.py가 그 그림을 무늬 세 장으로 모으고
+#          UV를 그 무늬 자리로 옮긴 humans.json을 다시 쓰며, GLB는 build-operators.mjs가 만든다(순서: assets/models/operators/LICENSE.md '다시 만들기').
 #
-#   BLENDER_USER_RESOURCES=<MPFB를 설치한 폴더> blender -b --python tools/models/operators/build_humans.py -- <mhdata 폴더> <SWAT.glb> <작업 폴더> [--blend]
-#   <mhdata 폴더> = makehuman_system_assets_cc0.zip을 푼 곳(clothes/, proxymeshes/, eyes/, eyebrows/ ...)
-#   --blend면 마지막 장면을 <작업 폴더>/humans.blend로도 남긴다(미리보기·확인용)
+#   BLENDER_USER_RESOURCES=<MPFB를 설치한 폴더> blender -b --python tools/models/operators/build_humans.py -- <mhdata 폴더> <SWAT.glb> <작업 폴더> [--blend] [--preview <폴더>]
+#   <mhdata 폴더> = makehuman_system_assets_cc0.zip과 pants01·shoes01·gloves01 묶음(_cc0.zip)을 함께 푼 곳(clothes/, skins/, hair/, eyes/ ...)
+#   --blend면 마지막 장면을 <작업 폴더>/humans.blend로도 남긴다(확인용)
+#   --preview면 얼굴마다 원본 무늬를 입혀 Eevee로 앞·3/4 얼굴 사진을 그 폴더에 찍는다(얼굴 조절값을 고를 때 본다)
 #
 # 좌표: Blender(MakeHuman) 좌표 = 앞 -Y, 위 +Z, 왼쪽 +X(m). 게임 아바타 공간(앞 -Z, 오른쪽 +X, 위 +Y)으로는 (x, y, z) → (-x, z, y).
 #       아바타 공간은 operator-model.js의 '모델 공간'(MODEL_SHIFT_Z로 밀기 전)이다.
@@ -24,48 +26,103 @@ from mathutils.bvhtree import BVHTree
 
 ARGV = sys.argv[sys.argv.index('--') + 1:]
 if len(ARGV) < 3:
-    raise SystemExit('사용법: blender -b --python build_humans.py -- <mhdata 폴더> <SWAT.glb> <작업 폴더> [--blend]')
+    raise SystemExit('사용법: blender -b --python build_humans.py -- <mhdata 폴더> <SWAT.glb> <작업 폴더> [--blend] [--preview <폴더>]')
 MH_DIR, SWAT_GLB, WORK = ARGV[0], ARGV[1], ARGV[2]
 SAVE_BLEND = '--blend' in ARGV
+PREVIEW = ARGV[ARGV.index('--preview') + 1] if '--preview' in ARGV else None
 
 from bl_ext.user_default.mpfb.services.humanservice import HumanService  # noqa: E402
 from bl_ext.user_default.mpfb.services.targetservice import TargetService  # noqa: E402
 
-# ---------------- 사람 두 명 ----------------
-# macro = MakeHuman 큰 손잡이(0..1). 나이 0.5 = 25세. race는 섞은 얼굴(특정 인물이 아니다).
-# 옷: male_casualsuit01(긴소매 셔츠 + 바지, 전투복 색으로 칠한다), shoes03(검은 목 긴 신발). 여성도 같은 옷을 몸에 맞춰 입힌다.
-PEOPLE = {
+from bl_ext.user_default.mpfb.services.locationservice import LocationService  # noqa: E402
+
+TARGET_DIR = LocationService.get_mpfb_data('targets')
+
+# ---------------- 몸 두 벌 ----------------
+# macro = MakeHuman 큰 손잡이(0..1). 나이 0.5 = 25세. 몸(옷·신발·장갑·손·머리카락)은 남녀 한 벌씩이고, 얼굴은 아래 FACES마다 따로 만든다.
+# 옷: male_casualsuit05의 윗옷(야전 상의 + 셔츠, 청바지 조각은 지운다), cortu_cargo_pants(건빵 바지), culturalibre_male_boots(군화),
+#     culturalibre_hero-heroine_gloves_2(장갑). 여성도 같은 옷을 몸에 맞춰 입힌다. 옷 색은 게임이 대원·팀 색으로 칠하고 무늬는 주름·솔기·주머니를 준다.
+BODIES = {
     'Male': {
-        'macro': {'gender': 1.0, 'age': 0.5, 'muscle': 0.62, 'weight': 0.5, 'height': 0.5, 'proportions': 0.6},
-        'race': {'asian': 0.6, 'caucasian': 0.3, 'african': 0.1},
-        'proxy': 'proxymeshes/male1591/male1591.proxy',
-        'brows': 'eyebrows/eyebrow001/eyebrow001.mhclo',
-        # 머리선(눈 높이 기준 m): 앞이마·옆(귀 위)·뒤통수 아래 끝. 짧게 깎은 머리 자리를 'hair' 칸으로 칠한다
-        'hairline': {'front': 0.085, 'side': 0.03, 'back': -0.055},
-        # 눈썹 띠(무늬 없이 단색으로 그리는 MakeHuman 눈썹 판)의 세로 두께 배율
-        'brow_thick': 0.75,
+        'macro': {'gender': 1.0, 'age': 0.5, 'muscle': 0.62, 'weight': 0.5, 'height': 0.5, 'proportions': 0.65},
+        'race': {'asian': 0.8, 'caucasian': 0.2, 'african': 0.0},
+        'skin': 'skins/young_asian_male/young_asian_male.mhmat',
         'head_scale': 1.0,
     },
     'Female': {
         'macro': {'gender': 0.0, 'age': 0.42, 'muscle': 0.45, 'weight': 0.45, 'height': 0.6, 'proportions': 0.8},
-        'race': {'asian': 0.5, 'caucasian': 0.45, 'african': 0.05},
-        'proxy': 'proxymeshes/female1605/female1605.proxy',
-        'brows': 'eyebrows/eyebrow001/eyebrow001.mhclo',
-        'hairline': {'front': 0.08, 'side': 0.035, 'back': -0.05},
-        'brow_thick': 0.5,
+        'race': {'asian': 0.8, 'caucasian': 0.2, 'african': 0.0},
+        'skin': 'skins/young_asian_female/young_asian_female.mhmat',
         'head_scale': 0.94,   # 키를 원본 다리에 맞추며 10% 키운 만큼 머리는 조금 되돌린다(남성보다 약간 작게)
     },
 }
-EYES = 'eyes/low-poly/low-poly.mhclo'
-CLOTHES = 'clothes/male_casualsuit01/male_casualsuit01.mhclo'
-BOOTS = 'clothes/shoes03/shoes03.mhclo'
+TOP = 'clothes/male_casualsuit05/male_casualsuit05.mhclo'
+PANTS = 'clothes/cortu_cargo_pants/cortu_cargo_pants.mhclo'
+BOOTS = 'clothes/culturalibre_male_boots/culturalibre_male_boots.mhclo'
+GLOVES = 'clothes/culturalibre_hero-heroine_gloves_2/culturalibre_hero-heroine_gloves_2.mhclo'
+EYES = 'eyes/high-poly/high-poly.mhclo'
+EYE_TEX = 'eyes/materials/brown_eye.png'
+LASHES = 'eyelashes/eyelashes01/eyelashes01.mhclo'
+# 윗옷 무늬에서 청바지 조각이 있는 UV 자리(왼쪽 아래 두 조각). 이 자리의 면은 지우고 건빵 바지를 입힌다
+TOP_JEANS_UV = (0.0, 0.0, 0.62, 0.45)
 
-# 부품별 삼각형 목표(대원 한 명의 몸 + 머리 ≈ 5.7천. 장비·머리카락을 붙여도 1만 아래)
-BUDGET = {'uniform': 2900, 'boot': 700, 'glove': 640, 'brow': 120}
-# 남길 살: 머리·목(목 관절 6 cm 아래부터), 셔츠 앞섶(그 아래 25 cm까지, 가운데 10 cm 폭), 손(팔꿈치와 손목 사이 밖), 발(발목 13 cm 아래, 신발 색으로)
-FOOT_Z, BOOT_TOP = 0.13, 0.16
-# 바짓단 높이(m)와 그 위 신발 목을 발목 축 쪽으로 모으는 비율(맨 위에서 15%)
-HEM_Z, BOOT_PINCH = 0.09, 0.15
+# 머리카락 메시(몸마다 그 몸 머리에 맞춰 입힌다). 이름 = hair/<이름>/<이름>.mhclo
+HAIRS = {
+    'Male': ['short01', 'short02', 'short04'],
+    'Female': ['ponytail01', 'bob02', 'long01', 'short03'],
+}
+
+# ---------------- 얼굴 ----------------
+# 얼굴마다 몸 macro에 나이·인종 섞기와 얼굴 조절값(MPFB targets)을 더한 사람을 하나 더 만들고 머리·목만 가져온다.
+# 이름 앞 '*'는 왼쪽·오른쪽(l-/r-) 조절값 둘을 같은 값으로 건다. 실제 인물을 본뜨지 않은 조절값 조합이다.
+# 머리 너비를 넓히는 조절값은 쓰지 않는다(머리카락은 몸 머리에 맞춰 입히므로 머리가 넓어지면 머리카락을 뚫는다).
+FACES = {
+    'M1': {'body': 'Male', 'age': 0.5, 'race': {'asian': 0.8, 'caucasian': 0.2}, 'brows': 'eyebrow004',
+           'targets': {'head/head-square': 0.15, 'head/head-oval': 0.2, 'chin/chin-width-decr': 0.2, 'chin/chin-height-decr': 0.15, '*cheek/cheek-volume-decr': 0.35,
+                       '*cheek/cheek-bones-incr': 0.2, '*eyes/eye-scale-incr': 0.25, '*eyes/eye-height2-incr': 0.35, 'nose/nose-scale-horiz-decr': 0.15,
+                       'nose/nose-scale-vert-incr': 0.15, 'nose/nose-flaring-decr': 0.25, 'mouth/mouth-scale-horiz-decr': 0.05, 'eyebrows/eyebrows-trans-down': 0.1}},
+    'M2': {'body': 'Male', 'age': 0.47, 'race': {'asian': 0.75, 'caucasian': 0.25}, 'brows': 'eyebrow008',
+           'targets': {'head/head-oval': 0.25, 'head/head-scale-horiz-decr': 0.1, 'chin/chin-width-decr': 0.3, '*cheek/cheek-volume-decr': 0.45,
+                       '*eyes/eye-scale-incr': 0.25, '*eyes/eye-height2-incr': 0.35, 'nose/nose-point-width-decr': 0.3, 'nose/nose-flaring-decr': 0.3,
+                       'nose/nose-hump-decr': 0.2, 'mouth/mouth-cupidsbow-incr': 0.2}},
+    'M3': {'body': 'Male', 'age': 0.56, 'race': {'asian': 0.7, 'caucasian': 0.25, 'african': 0.05}, 'brows': 'eyebrow009',
+           'targets': {'head/head-rectangular': 0.3, 'chin/chin-prominent-incr': 0.3, 'chin/chin-height-incr': 0.1, '*cheek/cheek-bones-incr': 0.3,
+                       '*cheek/cheek-volume-decr': 0.3, '*eyes/eye-scale-incr': 0.2, '*eyes/eye-height2-incr': 0.3, 'nose/nose-scale-vert-incr': 0.2,
+                       'nose/nose-flaring-decr': 0.15, 'eyebrows/eyebrows-trans-down': 0.2}},
+    'MI': {'body': 'Male', 'age': 0.46, 'race': {'asian': 0.85, 'caucasian': 0.15}, 'brows': 'eyebrow012',
+           'targets': {'head/head-oval': 0.4, 'head/head-scale-horiz-decr': 0.18, 'chin/chin-width-decr': 0.5, 'chin/chin-prominent-incr': 0.25,
+                       'chin/chin-height-incr': 0.15, '*cheek/cheek-volume-decr': 0.55, '*cheek/cheek-bones-incr': 0.1, '*eyes/eye-scale-incr': 0.3,
+                       '*eyes/eye-height2-incr': 0.35, '*eyes/eye-eyefold-angle-up': 0.2, 'nose/nose-scale-horiz-decr': 0.3, 'nose/nose-point-width-decr': 0.4,
+                       'nose/nose-flaring-decr': 0.4, 'nose/nose-scale-vert-incr': 0.15, 'nose/nose-hump-decr': 0.3, 'nose/nose-trans-forward': 0.15,
+                       'mouth/mouth-upperlip-volume-incr': 0.05, 'mouth/mouth-lowerlip-volume-incr': 0.05, 'mouth/mouth-cupidsbow-incr': 0.3,
+                       'eyebrows/eyebrows-trans-down': 0.15}},
+    'F1': {'body': 'Female', 'age': 0.42, 'race': {'asian': 0.8, 'caucasian': 0.2}, 'brows': 'eyebrow007',
+           'targets': {'head/head-oval': 0.35, 'chin/chin-width-decr': 0.35, '*cheek/cheek-volume-decr': 0.25, '*eyes/eye-scale-incr': 0.3,
+                       '*eyes/eye-height2-incr': 0.25, 'nose/nose-scale-horiz-decr': 0.25, 'nose/nose-point-width-decr': 0.3, 'nose/nose-flaring-decr': 0.3,
+                       'mouth/mouth-upperlip-volume-incr': 0.2, 'mouth/mouth-lowerlip-volume-incr': 0.2, 'mouth/mouth-cupidsbow-incr': 0.3}},
+    'F2': {'body': 'Female', 'age': 0.45, 'race': {'asian': 0.7, 'caucasian': 0.3}, 'brows': 'eyebrow005',
+           'targets': {'head/head-oval': 0.2, 'head/head-scale-horiz-decr': 0.1, 'chin/chin-width-decr': 0.3, 'chin/chin-prominent-incr': 0.2,
+                       '*cheek/cheek-bones-incr': 0.3, '*cheek/cheek-volume-decr': 0.35, '*eyes/eye-scale-incr': 0.2, '*eyes/eye-corner2-up': 0.3,
+                       '*eyes/eye-height2-incr': 0.15, 'nose/nose-scale-horiz-decr': 0.3, 'nose/nose-point-width-decr': 0.35, 'nose/nose-scale-vert-incr': 0.1,
+                       'mouth/mouth-upperlip-volume-incr': 0.15, 'mouth/mouth-lowerlip-volume-incr': 0.25}},
+    'F3': {'body': 'Female', 'age': 0.44, 'race': {'asian': 0.85, 'caucasian': 0.1, 'african': 0.05}, 'brows': 'eyebrow010',
+           'targets': {'chin/chin-width-decr': 0.25, '*cheek/cheek-volume-decr': 0.2, '*eyes/eye-scale-incr': 0.25, '*eyes/eye-height2-incr': 0.2,
+                       'nose/nose-scale-horiz-decr': 0.3, 'nose/nose-point-width-decr': 0.35, 'nose/nose-flaring-decr': 0.35, 'nose/nose-point-up': 0.15,
+                       'mouth/mouth-upperlip-volume-incr': 0.2, 'mouth/mouth-lowerlip-volume-incr': 0.2, 'mouth/mouth-scale-horiz-decr': 0.1}},
+    'FI': {'body': 'Female', 'age': 0.4, 'race': {'asian': 0.85, 'caucasian': 0.15}, 'brows': 'eyebrow010',
+           'targets': {'head/head-oval': 0.5, 'head/head-scale-horiz-decr': 0.14, 'chin/chin-width-decr': 0.5, 'chin/chin-prominent-incr': 0.15,
+                       '*cheek/cheek-volume-decr': 0.35, '*eyes/eye-scale-incr': 0.4, '*eyes/eye-height2-incr': 0.35, 'nose/nose-scale-horiz-decr': 0.35,
+                       'nose/nose-point-width-decr': 0.45, 'nose/nose-flaring-decr': 0.45, 'nose/nose-hump-decr': 0.3, 'nose/nose-point-up': 0.2,
+                       'mouth/mouth-upperlip-volume-incr': 0.3, 'mouth/mouth-lowerlip-volume-incr': 0.3, 'mouth/mouth-scale-horiz-decr': 0.15,
+                       'mouth/mouth-cupidsbow-incr': 0.4}},
+}
+
+# 부품별 삼각형 목표(몸 ≈ 4.3천, 얼굴 ≈ 3.2천, 머리카락 ≤ 2천. 장비를 붙여도 대원 한 명 1.25만 아래)
+BUDGET = {'top': 1450, 'pants': 700, 'boot': 600, 'glove': 600, 'hand': 640, 'skin': 2300, 'eye': 360, 'brow': 200, 'lash': 380, 'hairmesh': 1750}
+# 남길 살: 머리·목(목 관절 6 cm 아래부터), 손(팔꿈치와 손목 사이 밖)
+# 신발 윗부분은 바지 속이다(바지를 뚫고 나오지 않게 지운다). 바짓단 높이(m)와 그 위 신발 목을 발목 축 쪽으로 모으는 비율(맨 위에서 15%)
+BOOT_TOP = 0.2
+HEM_Z, BOOT_PINCH = 0.1, 0.12
 
 # ---------------- 원본 뼈대(SWAT.glb)의 바인드 관절 ----------------
 
@@ -193,23 +250,6 @@ for s in 'LR':
 
 def upd():
     bpy.context.view_layer.update()
-
-
-def make_person(name, cfg):
-    macro = TargetService.get_default_macro_info_dict()
-    macro.update(cfg['macro'])
-    macro['race'] = dict(cfg['race'])
-    base = HumanService.create_human(macro_detail_dict=macro, feet_on_ground=True, scale=0.1)
-    rig = HumanService.add_builtin_rig(base, 'default', import_weights=True)
-
-    def add(path, kind='Clothes'):
-        return HumanService.add_mhclo_asset(os.path.join(MH_DIR, path), base, asset_type=kind, subdiv_levels=0, material_type='NONE')
-    objs = {'eyes': add(EYES, 'Eyes'), 'brows': add(cfg['brows'], 'Eyebrows'), 'uniform': add(CLOTHES), 'boot': add(BOOTS)}
-    objs['skin'] = add(cfg['proxy'], 'Proxymeshes')   # 몸 대리 메시는 마지막에(먼저 넣으면 옷 맞추기가 실패한다)
-    for k, o in objs.items():
-        o.name = '%s_%s' % (name, k)
-    return base, rig, objs
-
 
 def pose_t(rig):
     """MakeHuman 쉬는 자세 → 게임 뼈대의 T자세: 팔은 수평(팔꿈치 접히는 쪽이 앞), 손바닥은 아래, 손가락은 곧게, 다리는 원본 다리 방향"""
@@ -433,14 +473,99 @@ def triangulate(o):
     o.data.update()
 
 
+# ---------------- 원본 무늬 경로 ----------------
+
+
+def mhmat_of(path):
+    """mhclo가 가리키는 mhmat(같은 폴더 기준). mhmat을 주면 그대로"""
+    full = os.path.join(MH_DIR, path)
+    if full.endswith('.mhmat'):
+        return full
+    with open(full, encoding='utf-8', errors='replace') as f:
+        for line in f:
+            m = re.match(r'material\s+(\S+)', line)
+            if m:
+                return os.path.normpath(os.path.join(os.path.dirname(full), m[1]))
+    for n in os.listdir(os.path.dirname(full)):
+        if n.endswith('.mhmat'):
+            return os.path.join(os.path.dirname(full), n)
+    raise RuntimeError('mhmat이 없어요: ' + path)
+
+
+def tex_of(path, group, **extra):
+    """부품의 원본 무늬: 무늬 묶음(skin·cloth·hair), 색 그림, (있으면) 법선 그림. 경로는 mhdata 기준 상대 경로"""
+    mat = mhmat_of(path)
+    out = {'group': group}
+    with open(mat, encoding='utf-8', errors='replace') as f:
+        for line in f:
+            m = re.match(r'(diffuseTexture|normalmapTexture)\s+(\S+)', line)
+            if m:
+                p = os.path.normpath(os.path.join(os.path.dirname(mat), m[2]))
+                out['src' if m[1] == 'diffuseTexture' else 'normal'] = os.path.relpath(p, MH_DIR).replace('\\', '/')
+    out.update(extra)
+    return out
+
+
+def target_path(name):
+    return os.path.join(TARGET_DIR, name + '.target.gz')
+
+
+# ---------------- 사람 만들기 ----------------
+
+
+def make_person(name, face, full):
+    """얼굴 하나의 사람. full이면 몸 쪽(옷·신발·장갑·머리카락)도 입힌다(몸마다 한 사람)"""
+    body = BODIES[face['body']]
+    macro = TargetService.get_default_macro_info_dict()
+    macro.update(body['macro'])
+    macro['age'] = face['age']
+    macro['race'] = {k: face['race'].get(k, 0.0) for k in ('african', 'asian', 'caucasian')}
+    base = HumanService.create_human(macro_detail_dict=macro, feet_on_ground=True, scale=0.1)
+    for t, v in face['targets'].items():
+        if t.startswith('*'):
+            g, n = t[1:].split('/')
+            for s in 'lr':
+                TargetService.load_target(base, target_path('%s/%s-%s' % (g, s, n)), weight=v)
+        else:
+            TargetService.load_target(base, target_path(t), weight=v)
+    rig = HumanService.add_builtin_rig(base, 'default', import_weights=True)
+
+    def add(path, kind='Clothes', subdiv=0):
+        return HumanService.add_mhclo_asset(os.path.join(MH_DIR, path), base, asset_type=kind, subdiv_levels=subdiv, material_type='NONE')
+    brows = 'eyebrows/%s/%s.mhclo' % (face['brows'], face['brows'])
+    objs = {'eyes': add(EYES, 'Eyes'), 'brows': add(brows, 'Eyebrows'), 'lash': add(LASHES, 'Eyelashes')}
+    tex = {'eyes': {'group': 'hair', 'src': EYE_TEX}, 'brows': tex_of(brows, 'hair'), 'lash': tex_of(LASHES, 'hair')}
+    if full:
+        for k, path, sub in (('top', TOP, 0), ('pants', PANTS, 1), ('boot', BOOTS, 0), ('glove', GLOVES, 0)):
+            objs[k] = add(path, subdiv=sub)
+            tex[k] = tex_of(path, 'cloth')
+        for h in HAIRS[face['body']]:
+            hp = 'hair/%s/%s.mhclo' % (h, h)
+            objs['hair:' + h] = add(hp, 'Hair')
+            tex['hair:' + h] = tex_of(hp, 'hair')
+    # 옷·장갑이 기본 몸에 건 '가린 살 지우기' 가림막을 뗀다(손 살을 맨손 대원에게 쓴다. 가려진 살은 아래에서 직접 지운다)
+    for m in list(base.modifiers):
+        if m.type == 'MASK' and m.vertex_group != 'body':
+            base.modifiers.remove(m)
+    objs['skin'] = base
+    tex['skin'] = tex_of(body['skin'], 'skin')
+    for k, o in objs.items():
+        if o is not base:
+            o.name = '%s_%s' % (name, k.replace(':', '_'))
+    return base, rig, objs, tex
+
+
 # ---------------- 만들기 ----------------
 
 for ob in list(bpy.data.objects):
     bpy.data.objects.remove(ob, do_unlink=True)
 
+# 몸 쪽(옷·머리카락)은 남녀마다 이 얼굴의 사람이 입는다(몸 macro와 나이·인종이 같다)
+BODY_FACE = {'Male': 'M1', 'Female': 'F1'}
 people = {}
-for name, cfg in PEOPLE.items():
-    base, rig, objs = make_person(name, cfg)
+for name, face in FACES.items():
+    full = BODY_FACE[face['body']] == name
+    base, rig, objs, tex = make_person(name, face, full)
     joints = pose_t(rig)
     RIG_BONES = set(b.name for b in rig.data.bones)
     for o in objs.values():
@@ -454,9 +579,10 @@ for name, cfg in PEOPLE.items():
         o.data.transform(T)
         o.data.update()
     joints = {k: T @ v for k, v in joints.items()}
-    people[name] = {'cfg': cfg, 'base': base, 'rig': rig, 'objs': objs, 'joints': joints, 'scale': s}
+    people[name] = {'face': face, 'cfg': BODIES[face['body']], 'full': full, 'base': base, 'rig': rig, 'objs': objs, 'tex': tex, 'joints': joints, 'scale': s}
     print('PERSON %s scale %.4f' % (name, s))
-RIG_BONES = set(b.name for b in people['Male']['rig'].data.bones)
+RIG_BONES = set(b.name for b in people['M1']['rig'].data.bones)
+BODY_PEOPLE = [people[n] for n in BODY_FACE.values()]
 
 
 def mirror_avg(vals, side):
@@ -468,12 +594,12 @@ def mirror_avg(vals, side):
 
 
 def shared(bone):
-    """공용 관절 = 남녀·좌우 평균(좌우 대칭)"""
+    """공용 관절 = 남녀 몸·좌우 평균(좌우 대칭)"""
     if bone.endswith('.L') or bone.endswith('.R'):
         side, stem = bone[-1], bone[:-2]
-        vals = [(P['joints'][stem + '.' + sd], sd) for P in people.values() for sd in 'LR']
+        vals = [(P['joints'][stem + '.' + sd], sd) for P in BODY_PEOPLE for sd in 'LR']
         return mirror_avg(vals, side)
-    v = sum((P['joints'][bone] for P in people.values()), Vector()) / len(people)
+    v = sum((P['joints'][bone] for P in BODY_PEOPLE), Vector()) / len(BODY_PEOPLE)
     return Vector((0.0, v.y, v.z))
 
 
@@ -481,8 +607,7 @@ def hand_len(P, sd):
     return (P['joints']['finger3-1.' + sd] - P['joints']['wrist.' + sd]).length
 
 
-HAND_LEN = sum(hand_len(P, sd) for P in people.values() for sd in 'LR') / 4
-# 공용 팔 관절은 맞추기 전에 정한다(한 사람을 맞춘 뒤에 평균을 다시 내면 두 번째 사람의 목표가 달라진다)
+HAND_LEN = sum(hand_len(P, sd) for P in BODY_PEOPLE for sd in 'LR') / 4
 ARM_TARGET = {b + '.' + sd: shared(b + '.' + sd) for b in ('upperarm01', 'lowerarm01', 'wrist') for sd in 'LR'}
 
 
@@ -499,13 +624,11 @@ def head_anchor(P):
     return Vector((0.0, (min(ys) + max(ys)) / 2, eye.z))
 
 
-# 남녀 머리를 같은 자리에 둔다(머리 장비·모자·머리카락 하나로 둘 다 맞게). 목은 위로 갈수록 많이 따라간다
+# 모든 얼굴을 같은 자리에 둔다(머리카락·머리 장비 하나로 모두 맞게). 목은 위로 갈수록 많이 따라간다
 HEAD_ANCHOR = {name: head_anchor(P) for name, P in people.items()}
-HEAD_TARGET = sum(HEAD_ANCHOR.values(), Vector()) / len(HEAD_ANCHOR)
+HEAD_TARGET = sum((HEAD_ANCHOR[n] for n in BODY_FACE.values()), Vector()) / len(BODY_FACE)
 NECK_FOLLOW = {'neck01': 0.25, 'neck02': 0.5, 'neck03': 0.75}
 
-# 팔·다리 맞추기: 어깨는 공용 자리 쪽으로 반만(남녀 어깨 폭 차이를 남긴다), 팔꿈치·손목은 공용 자리로, 손은 같은 크기로.
-# 다리는 원본 관절(골반·무릎)과 원본 정강이 선 위의 발목으로.
 for name, P in people.items():
     J = P['joints']
     maps = {}
@@ -534,8 +657,6 @@ for name, P in people.items():
         for bn in RIG_BONES:
             if bn.endswith('.' + sd) and re.match(r'(foot|toe\d-\d)\.', bn):
                 maps[bn] = move_map(A2 - A)
-        print('FIT %s.%s shoulder %.4f elbow %.4f wrist %.4f hand x%.3f | hip %.4f knee %.4f ankle %.4f' % (
-            name, sd, (S2 - S).length, (E2 - E).length, (W2 - W).length, HAND_LEN / hand_len(P, sd), (H2 - H).length, (K2 - K).length, (A2 - A).length))
     c = HEAD_ANCHOR[name]
     head = scale_map(c, HEAD_TARGET, P['cfg']['head_scale'])
     for bn in RIG_BONES:
@@ -545,10 +666,9 @@ for name, P in people.items():
         maps[bn] = move_map((HEAD_TARGET - c) * f)
     print('FIT %s head move %s scale %.3f' % (name, tuple(round(x, 4) for x in HEAD_TARGET - c), P['cfg']['head_scale']))
     warp(P['objs'].values(), maps)
-    # 관절도 같은 지도로 옮긴다(관절 = 그 뼈 머리 → 그 뼈와 부모의 지도를 반씩 섞지 않고 '그 뼈'의 지도를 쓴다)
     P['joints'] = {k: (maps[k][0] @ v + maps[k][1]) if k in maps else v.copy() for k, v in J.items()}
 
-# 공용 뼈대(아바타 공간): 다리 쪽은 원본, 위쪽은 두 사람 평균
+# 공용 뼈대(아바타 공간): 다리 쪽은 원본, 위쪽은 두 몸 평균
 NEW = {k: list(v) for k, v in OLD.items()}
 for ours, mh in JOINT_FROM.items():
     NEW[ours] = bl2av(shared(mh))
@@ -556,114 +676,128 @@ for ours, mh in JOINT_FROM.items():
 # ---------------- 부품 나누기·지우기·줄이기 ----------------
 
 
+def delete_faces(o, pick):
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.faces.ensure_lookup_table()
+    uv = bm.loops.layers.uv.active
+    dead = [f for f in bm.faces if pick(f, uv)]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.update()
+
+
+def smooth01(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+# 머리선(눈 높이 기준 m): 앞이마·옆(귀 위)·뒤통수 아래 끝. 두피 무늬(머리카락 밑 짧은 머리 색)를 칠할 자리
+HAIRLINE = {'Male': {'front': 0.085, 'side': 0.03, 'back': -0.055}, 'Female': {'front': 0.08, 'side': 0.035, 'back': -0.05}}
+
+
+def skin_masks(o, eye, gender):
+    """살 정점마다 [두피, 수염] 무게(0..1). build_textures.py가 이 값으로 살 무늬에 짧은 머리·수염 자국을 칠한 판을 만든다"""
+    hl = HAIRLINE[gender]
+    hc = eye.y + 0.075
+    out = []
+    for v in o.data.vertices:
+        c = v.co
+        dx, dy, dz = abs(c.x), c.y - hc, c.z - eye.z
+        ang = math.atan2(dx, -dy)
+        if ang < math.pi / 2:
+            h = hl['side'] + (hl['front'] - hl['side']) * math.cos(ang)
+        else:
+            t = min(1.0, (ang - math.pi / 2) / (math.pi / 4))
+            h = hl['side'] + (hl['back'] - hl['side']) * t * t * (3 - 2 * t)
+        scalp = smooth01(-0.012, 0.01, dz - h) if dz > -0.12 else 0.0
+        beard = 0.0
+        if gender == 'Male':
+            # 앞쪽 아래 얼굴: 코 밑 ~ 턱 밑. 위 경계는 가운데(코 밑)가 낮고 옆(구레나룻)으로 갈수록 올라간다. 입술은 뺀다
+            side = min(1.0, ang / 1.35)
+            top = -0.048 + 0.05 * side * side
+            beard = smooth01(0.006, -0.006, dz - top) * smooth01(-0.175, -0.13, dz) * smooth01(1.62, 1.35, ang)
+            lips = smooth01(0.03, 0.022, dx) * smooth01(-0.094, -0.088, dz) * smooth01(-0.058, -0.064, dz)
+            beard *= 1.0 - lips
+        out.append([round(scalp, 3), round(beard, 3)])
+    return out
+
+
 parts = []
 heads = {}
 for name, P in people.items():
-    objs, cfg = P['objs'], P['cfg']
+    objs, tex = P['objs'], P['tex']
+    gender = P['face']['body']
+    body = people[BODY_FACE[gender]]
     skin = objs['skin']
     wr = abs(P['joints']['wrist.L'].x)
     el = abs(P['joints']['lowerarm01.L'].x)
     hand_x = (el + wr) / 2
     neck_z = P['joints']['neck01'].z
-    cov = covered_skin(skin, [objs['uniform'], objs['boot']])
+    eye = eye_line(P)
+    hide = [body['objs']['top']]
+    cov = covered_skin(skin, hide)
     keep = []
     for v, c in zip(skin.data.vertices, cov):
         x, z = abs(v.co.x), v.co.z
-        if z < FOOT_Z:
-            keep.append(True)            # 발: 신발 입구·발목을 메운다(신발 색 부품으로 옮긴다)
-        elif x > hand_x or (z > neck_z - 0.06 and x < 0.13) or (z > neck_z - 0.31 and x < 0.05):
-            keep.append(not c)           # 손·머리·목·셔츠 앞섶: 옷에 가리지 않은 곳만
+        if P['full'] and x > hand_x:
+            keep.append(not c)           # 손(몸 사람만): 소매에 가리지 않은 곳
+        elif z > neck_z - 0.06 and x < 0.13:
+            keep.append(not c)           # 머리·목: 옷깃에 가리지 않은 곳
         else:
-            keep.append(False)           # 몸통·팔·다리: 옷을 뚫고 나온 살도 지운다
+            keep.append(False)
     keep_faces(skin, keep)
-    hand = split_object(skin, lambda c, f: abs(c.x) > hand_x, name + '_glove')
-    feet = split_object(skin, lambda c, f: c.z < 0.6, name + '_feet')
-    # 신발 윗부분은 바지 속이다(바지를 뚫고 나온 곳이 보이지 않게 지운다). 발 살을 신발에 합친다
-    bm = bmesh.new()
-    bm.from_mesh(objs['boot'].data)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > BOOT_TOP], context='FACES')
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
-    bm.to_mesh(objs['boot'].data)
-    bm.free()
-    with bpy.context.temp_override(active_object=objs['boot'], object=objs['boot'], selected_objects=[objs['boot'], feet],
-                                   selected_editable_objects=[objs['boot'], feet]):
-        bpy.ops.object.join()
-    # 신발 목·발목 살이 바짓단 위로 뚫고 나오지 않게, 바짓단 높이부터 위쪽을 발목 축 쪽으로 조금 모은다
-    boot = objs['boot']
-    for sd in (1, -1):
-        shaft = [v.co for v in boot.data.vertices if v.co.x * sd > 0 and v.co.z > HEM_Z]
-        if not shaft:
-            continue
-        cx, cy = sum(c.x for c in shaft) / len(shaft), sum(c.y for c in shaft) / len(shaft)
-        for v in boot.data.vertices:
-            if v.co.x * sd > 0 and v.co.z > HEM_Z:
-                t = min(1.0, (v.co.z - HEM_Z) / (BOOT_TOP - HEM_Z))
-                k = 1 - BOOT_PINCH * t * t * (3 - 2 * t)
-                v.co.x, v.co.y = cx + (v.co.x - cx) * k, cy + (v.co.y - cy) * k
-    boot.data.update()
-    # 눈썹 띠를 가늘게(띠의 세로 가운데 선 쪽으로)
-    brows = objs['brows']
-    bins = {}
-    for v in brows.data.vertices:
-        bins.setdefault((v.co.x > 0, round(v.co.x / 0.004)), []).append(v)
-    for vs in bins.values():
-        mid = sum(v.co.z for v in vs) / len(vs)
-        midy = sum(v.co.y for v in vs) / len(vs)
-        for v in vs:
-            v.co.z = mid + (v.co.z - mid) * cfg['brow_thick']
-            v.co.y = midy + (v.co.y - midy) * cfg['brow_thick']
-    brows.data.update()
-    # 짧게 깎은 머리 자리: 눈 높이 기준 머리선보다 위(앞이마는 높고 뒤통수는 낮다). 귀는 머리선 아래라 빠진다
-    eye = eye_line(P)
-    hl = cfg['hairline']
-    hc = Vector((0, eye.y + 0.075, 0))   # 머리 가운데(앞뒤)
+    if P['full']:
+        hand = split_object(skin, lambda c, f: abs(c.x) > hand_x, name + '_hand')
+        # 윗옷의 청바지 조각을 지운다(UV 자리로 고른다)
+        u0, v0, u1, v1 = TOP_JEANS_UV
 
-    def is_scalp(c, f, eye=eye, hl=hl, hc=hc):
-        if c.z < eye.z - 0.1:
-            return False
-        d = Vector((c.x, c.y - hc.y, 0))
-        if d.length < 1e-6:
-            return True
-        ang = math.atan2(abs(d.x), -d.y)   # 0 = 앞, π/2 = 옆, π = 뒤. 앞쪽은 코사인으로 부드럽게
-        if ang < math.pi / 2:
-            h = hl['side'] + (hl['front'] - hl['side']) * math.cos(ang)
-        else:
-            # 뒤통수는 귀 뒤에서 빨리 내려와 목덜미에서 거의 수평(가운데만 뾰족하게 내려오지 않게)
-            t = min(1.0, (ang - math.pi / 2) / (math.pi / 4))
-            h = hl['side'] + (hl['back'] - hl['side']) * t * t * (3 - 2 * t)
-        return c.z > eye.z + h
-    scalp = split_object(skin, is_scalp, name + '_scalp')
-    # 눈: 앞쪽 둥근 자리(홍채·동공)와 흰자
-    eyes = objs['eyes']
-    centers = {}
-    for sd in (1, -1):
-        vs = [v.co for v in eyes.data.vertices if v.co.x * sd > 0]
-        centers[sd] = sum(vs, Vector()) / len(vs)
-
-    def is_iris(c, f, centers=centers):
-        e = centers[1 if c.x > 0 else -1]
-        d = (c - e).normalized()
-        return d.dot(Vector((0, -1, 0))) > math.cos(math.radians(32))
-    iris = split_object(eyes, is_iris, name + '_iris')
-    decimate(objs['uniform'], BUDGET['uniform'])
-    decimate(objs['boot'], BUDGET['boot'])
-    decimate(hand, BUDGET['glove'])
+        def jeans(f, uv):
+            c = sum((l[uv].uv for l in f.loops), Vector((0, 0))) / len(f.loops)
+            return u0 <= c.x <= u1 and v0 <= c.y <= v1
+        delete_faces(objs['top'], jeans)
+        boot = objs['boot']
+        delete_faces(boot, lambda f, uv: f.calc_center_median().z > BOOT_TOP)
+        # 신발 목이 바짓단 위로 뚫고 나오지 않게, 바짓단 높이부터 위쪽을 발목 축 쪽으로 조금 모은다
+        for sd in (1, -1):
+            shaft = [v.co for v in boot.data.vertices if v.co.x * sd > 0 and v.co.z > HEM_Z]
+            if not shaft:
+                continue
+            cx, cy = sum(c.x for c in shaft) / len(shaft), sum(c.y for c in shaft) / len(shaft)
+            for v in boot.data.vertices:
+                if v.co.x * sd > 0 and v.co.z > HEM_Z:
+                    t = min(1.0, (v.co.z - HEM_Z) / (BOOT_TOP - HEM_Z))
+                    k = 1 - BOOT_PINCH * t * t * (3 - 2 * t)
+                    v.co.x, v.co.y = cx + (v.co.x - cx) * k, cy + (v.co.y - cy) * k
+        boot.data.update()
+        for k in ('top', 'pants', 'boot', 'glove'):
+            decimate(objs[k], BUDGET[k])
+        decimate(hand, BUDGET['hand'])
+        skin_tex = dict(tex['skin'], island=gender + ':hand')
+        parts.append(('%s_Body' % gender, '%s_Top' % gender, 'uniform', objs['top'], tex['top'], None))
+        parts.append(('%s_Body' % gender, '%s_Pants' % gender, 'uniform', objs['pants'], tex['pants'], None))
+        parts.append(('%s_Body' % gender, '%s_Boot' % gender, 'boot', objs['boot'], tex['boot'], None))
+        parts.append(('%s_Body' % gender, '%s_Glove' % gender, 'glove', objs['glove'], tex['glove'], None))
+        parts.append(('%s_Body' % gender, '%s_Hand' % gender, 'hand', hand, skin_tex, None))
+        for h in HAIRS[gender]:
+            o = objs['hair:' + h]
+            decimate(o, BUDGET['hairmesh'], sym=False)
+            parts.append(('%s_Hair' % gender, '%s_Hair_%s' % (gender, h), 'hairmesh', o, tex['hair:' + h], None))
+    decimate(skin, BUDGET['skin'])
+    # 눈은 안쪽 눈알(무늬)과 바깥 각막(투명해야 하는 껍질) 두 겹이다. 불투명하게 그리면 각막이 눈동자를 가리므로 바깥 겹을 지운다.
+    # 각막 겹은 눈 무늬의 오른쪽 아래 구석(UV u > 0.85, v < 0.15)만 쓴다
+    delete_faces(objs['eyes'], lambda f, uv: (lambda c: c.x > 0.85 and c.y < 0.15)(sum((l[uv].uv for l in f.loops), Vector((0, 0))) / len(f.loops)))
+    decimate(objs['eyes'], BUDGET['eye'])
     decimate(objs['brows'], BUDGET['brow'])
-    groups = [
-        ('%s_Body' % name, '%s_Uniform' % name, 'uniform', objs['uniform']),
-        ('%s_Body' % name, '%s_Boot' % name, 'boot', objs['boot']),
-        ('%s_Body' % name, '%s_Hand' % name, 'glove', hand),
-        ('%s_Head' % name, '%s_Skin' % name, 'skin', skin),
-        ('%s_Head' % name, '%s_Scalp' % name, 'hair', scalp),
-        ('%s_Head' % name, '%s_Brow' % name, 'brow', objs['brows']),
-        ('%s_Head' % name, '%s_Eye' % name, 'eye', iris),
-        ('%s_Head' % name, '%s_Sclera' % name, 'sclera', eyes),
-    ]
-    for mesh, mat, slot, o in groups:
-        triangulate(o)
-        parts.append((mesh, mat, slot, o))
-    # 머리 치수(아바타 공간): 모자·머리카락·장비를 맞출 때 쓴다
-    hv = [v.co for o in (skin, scalp) for v in o.data.vertices if v.co.z > eye.z - 0.16]
+    decimate(objs['lash'], BUDGET['lash'])
+    parts.append(('%s_Head' % name, '%s_Skin' % name, 'skin', skin, dict(tex['skin'], island=gender + ':head'), skin_masks(skin, eye, gender)))
+    parts.append(('%s_Head' % name, '%s_Eye' % name, 'eye', objs['eyes'], tex['eyes'], None))
+    parts.append(('%s_Head' % name, '%s_Brow' % name, 'brow', objs['brows'], tex['brows'], None))
+    parts.append(('%s_Head' % name, '%s_Lash' % name, 'lash', objs['lash'], tex['lash'], None))
+    # 머리 치수(아바타 공간): 머리 장비를 맞출 때 쓴다
+    hv = [v.co for v in skin.data.vertices if v.co.z > eye.z - 0.16]
     top = max(v.z for v in hv)
     chin = min(v.z for v in hv if abs(v.x) < 0.02 and v.y < eye.y + 0.02)
     cranium = [v for v in hv if v.z > eye.z]
@@ -674,17 +808,21 @@ for name, P in people.items():
     }
     print('HEAD %s %s' % (name, json.dumps({k: (round(v, 4) if isinstance(v, float) else [round(x, 4) for x in v]) for k, v in heads[name].items()})))
 
+for p in parts:
+    triangulate(p[3])
+
 # ---------------- 쓰기 ----------------
 
 
-def export(mesh, mat, slot, o):
+def export(mesh, mat, slot, o, tex, masks):
+    """정점은 (위치, UV) 짝마다 하나(UV 이음매에서 나뉜다). UV는 원본 무늬 좌표(아래 왼쪽 원점)"""
     me = o.data
     names = {g.index: g.name for g in o.vertex_groups}
-    pos, nor, jn, wt = [], [], [], []
+    uvl = me.uv_layers.active.data if me.uv_layers.active else None
+    if uvl is None:
+        raise RuntimeError('%s/%s: UV가 없어요' % (mesh, mat))
+    vw = []
     for v in me.vertices:
-        pos += bl2av(v.co)
-        n = v.normal
-        nor += [-n.x, n.z, n.y]
         acc = {}
         for g in v.groups:
             bn = names.get(g.group)
@@ -696,25 +834,43 @@ def export(mesh, mat, slot, o):
         if tot <= 0:
             raise RuntimeError('%s/%s: 뼈 가중치가 없는 정점 %d' % (mesh, mat, v.index))
         top += [('Hips', 0.0)] * (4 - len(top))
-        jn += [b for b, _ in top]
-        wt += [round(x / tot, 5) for _, x in top]
-    idx = [i for p in me.polygons for i in p.vertices]
-    return {'mesh': mesh, 'material': mat, 'slot': slot, 'position': [round(x, 6) for x in pos], 'normal': [round(x, 4) for x in nor],
-            'joints': jn, 'weights': wt, 'indices': idx}
+        vw.append(([b for b, _ in top], [round(x / tot, 5) for _, x in top]))
+    remap = {}
+    pos, nor, uv, jn, wt, msk, idx = [], [], [], [], [], [], []
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            vi = me.loops[li].vertex_index
+            u = uvl[li].uv
+            key = (vi, round(u.x, 5), round(u.y, 5))
+            k = remap.get(key)
+            if k is None:
+                k = remap[key] = len(remap)
+                v = me.vertices[vi]
+                pos += bl2av(v.co)
+                n = v.normal
+                nor += [-n.x, n.z, n.y]
+                uv += [round(u.x, 5), round(u.y, 5)]
+                jn += vw[vi][0]
+                wt += vw[vi][1]
+                if masks:
+                    msk += masks[vi]
+            idx.append(k)
+    out = {'mesh': mesh, 'material': mat, 'slot': slot, 'tex': tex, 'position': [round(x, 6) for x in pos], 'normal': [round(x, 4) for x in nor],
+           'uv': uv, 'joints': jn, 'weights': wt, 'indices': idx}
+    if masks:
+        out['mask'] = msk
+    return out
 
 
 out = {'joints': NEW, 'heads': heads, 'parts': [export(*p) for p in parts]}
 for p in out['parts']:
-    print('PART %-12s %-16s %-8s verts %5d tris %5d' % (p['mesh'], p['material'], p['slot'], len(p['position']) // 3, len(p['indices']) // 3))
-for name in people:
-    print('TOTAL %s %d tris' % (name, sum(len(p['indices']) // 3 for p in out['parts'] if p['mesh'].startswith(name + '_'))))
+    print('PART %-12s %-22s %-8s verts %5d tris %5d' % (p['mesh'], p['material'], p['slot'], len(p['position']) // 3, len(p['indices']) // 3))
 os.makedirs(WORK, exist_ok=True)
 with open(os.path.join(WORK, 'humans.json'), 'w', encoding='utf-8') as f:
     json.dump(out, f, separators=(',', ':'))
 if SAVE_BLEND:
     for P in people.values():
-        for ob in (P['base'], P['rig']):
-            ob.hide_render = True
-            ob.hide_set(True)
+        P['rig'].hide_render = True
+        P['rig'].hide_set(True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(WORK, 'humans.blend'))
 print('WROTE', os.path.join(WORK, 'humans.json'))

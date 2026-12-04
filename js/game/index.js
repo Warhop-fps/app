@@ -20,6 +20,7 @@ import { WEAPONS } from '../weapons/defs.js';
 import { createAvatarPortraits } from '../engine/avatars.js';
 import { prefetchPaint } from '../engine/operator-model.js';
 import { setPaintEnabled, setPaintMaxSize } from '../engine/operator-paint.js';
+import { setOperatorTexMaxSize } from '../engine/operator-tex.js';
 import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
 import { ownsWeapon } from './modes.js';
@@ -207,6 +208,8 @@ export async function install(ctx) {
   function applyPaintQuality(q) {
     setPaintMaxSize(q === 'high' || !(ctx.flags && ctx.flags.touch) ? 2048 : 1024);
     setPaintEnabled(q !== 'low');
+    // 몸 무늬 세 장(살·옷·머리카락)은 품질과 상관없이 받는다(머리카락이 무늬에 있다). 휴대폰과 '낮음'은 1024²로 줄여 올린다
+    setOperatorTexMaxSize(q === 'low' || (ctx.flags && ctx.flags.touch && q !== 'high') ? 1024 : 2048);
   }
   applyPaintQuality(ctx.renderer && ctx.renderer.quality);
   let paintPrefetchOn = false;
