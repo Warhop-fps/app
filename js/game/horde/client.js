@@ -183,6 +183,7 @@ export function createHordeClient(o) {
   const nameOf = (id) => { const p = last && last.players.find((x) => x.id === id); return p ? p.name : ''; };
   let last = null;
   let tintShown = null;   // 화면 덮개(HUD tint): 중독 보스가 살아 있으면 'poison'
+  let dfxShown = '';      // 화면 가장자리 디버프 효과(HUD debuffFx)로 지금 켜 둔 종류들(쉼표로 이은 글자)
   /** 이 스냅샷에 살아 있는 중독 보스의 중독 값(bosses.js poison) 또는 null */
   const poisonOf = (v) => { const b = v && v.phase !== 'over' ? (v.bosses || []).find((x) => x.def && x.def.poison) : null; return b ? b.def.poison : null; };
   let phase = null, stage = 0, ammoStage = 0, overAt = 0, overShown = false;
@@ -721,7 +722,24 @@ export function createHordeClient(o) {
     // 중독 보스가 살아 있는 동안 화면 가장자리에 연한 초록 독안개(쓰러지면 걷힌다)
     const tint = poisonOf(last) ? 'poison' : null;
     if (tint !== tintShown) { tintShown = tint; H.set({ tint }); }
+    // 디버프가 걸린 동안 화면 가장자리 효과(불이 붙으면 불길, 빙결 서리, 감전 번갯줄 등)
+    const fx = debuffFxNow(now).join(',');
+    if (fx !== dfxShown) { dfxShown = fx; H.set({ debuffFx: fx ? fx.split(',') : [] }); }
     if (typeof ui.isVisible === 'function' && ui.isVisible('pause')) ui.update('pause', { status: list || [] });
+  }
+
+  /** 화면 가장자리 디버프 효과의 종류(hud debuffFx): 발밑 장판과 하드 장판 디버프의 종류, 보스 화상은 'fire'. 살아 있을 때만 */
+  function debuffFxNow(now) {
+    const v = last;
+    const me = v && v.phase !== 'over' ? v.players.find((p) => p.id === meId) : null;
+    if (!me || !me.alive || !myAlive || !world.localAlive) return [];
+    // 혼자 하기의 증강 고르기(phase 'cards')는 방장 시계가 멈춰 있다
+    const since = v.phase !== 'cards' ? Math.max(0, now - timeAt) : 0;
+    const out = new Set();
+    for (const f of me.fields || []) if (HAZARD_LABEL[f.kind] && f.leftMs - since > 0) out.add(HAZARD_LABEL[f.kind]);
+    if (fieldHaz && HAZARD_LABEL[fieldHaz.kind]) out.add(HAZARD_LABEL[fieldHaz.kind]);
+    if (me.burnMs - since > 0) out.add('fire');
+    return [...out].sort();
   }
 
   function hud(now) {
@@ -1032,7 +1050,7 @@ export function createHordeClient(o) {
     if (canRevive) stopRevive();
     interactSig = '';
     W('setHordeInteract', null);
-    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null, tint: null }); }
+    if (ui) { ui.hide('cards'); ui.hide('horde'); if (ui.hud && typeof ui.hud.set === 'function') ui.hud.set({ status: null, tint: null, debuffFx: [] }); }
     W('closeSwap');
     W('setHordePerks', null);
     W('setPauseDetails', null);

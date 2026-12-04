@@ -722,3 +722,26 @@ describe('무적 알림', () => {
     assert.deepEqual(callouts(), ['🛡 2초간 무적입니다', '🛡 무적의 방패! 10초간 무적입니다']);
   });
 });
+
+describe('디버프 화면 효과', () => {
+  test('화상이면 불길, 발밑 장판·하드 장판 디버프는 그 종류의 가장자리 효과를 켜고, 끝나거나 쓰러지면 끈다', (t) => {
+    const env = rig(t);
+    const sets = [];
+    env.ui.hud.set = (p) => { if ('debuffFx' in p) sets.push(p.debuffFx); };
+    env.apply([player('me', { burnMs: 1000 })]);
+    env.frame(16);
+    assert.deepEqual(sets.at(-1), ['fire'], '보스 화상');
+    env.frame(1100);
+    assert.deepEqual(sets.at(-1), [], '화상이 끝나면 끈다');
+    const acid = { id: 1, kind: HAZARD_KINDS.acid, pos: [0, 0, 0], r: 2, leftMs: 4000, ms: 4000 };
+    env.apply([player('me', { fields: [{ kind: HAZARD_KINDS.frost, leftMs: 8000, dps: 6, slow: 0.4 }] })], [], { hazards: [acid] });
+    env.frame(16);
+    assert.deepEqual(sets.at(-1), ['acid', 'frost'], '발밑 산성 + 남은 빙결 디버프');
+    const n = sets.length;
+    env.frame(16);
+    assert.equal(sets.length, n, '같은 효과는 다시 보내지 않는다');
+    env.apply([player('me', { alive: false, hp: 0 })], [], { hazards: [acid] });
+    env.frame(16);
+    assert.deepEqual(sets.at(-1), [], '쓰러지면 끈다');
+  });
+});
