@@ -155,7 +155,7 @@ export const PAINT_FRAG_COLOR = [
 /* ---------------- 무늬 불러오기 ---------------- */
 
 /** 덧칠 무늬가 있는 대원 id(tools/paint/bake.py가 굽고 이 목록에 넣는다). 없는 대원은 정점색 그대로 그린다 */
-export const PAINTED = new Set(['av_trooper']);
+export const PAINTED = new Set(['av_trooper', 'av_scout']);
 
 /**
  * 옛 모양으로 구운 무늬. 파일은 무늬 폴더에 남아 있지만 게임은 쓰지 않는다(정점색으로 그린다).
@@ -163,7 +163,7 @@ export const PAINTED = new Set(['av_trooper']);
  * 새 모양으로 다시 찍고 구우면(같은 이름으로 덮고 PAINT_REV를 올린다) 그 id를 여기서 빼고 PAINTED에 넣는다.
  * 검사기(tools/check-operator-paint.mjs)는 이 목록의 파일을 '목록에 없는 파일'로 보지 않고, 두 목록에 함께 든 id는 실패로 본다.
  */
-export const PAINT_STALE = new Set(['av_medic', 'av_sapper', 'av_scout', 'av_signal', 'av_ranger', 'av_night', 'av_heavy', 'av_marksman', 'av_pilot', 'av_specter', 'av_nova', 'av_baekho', 'av_gust', 'av_vector', 'av_titan', 'av_mech']);
+export const PAINT_STALE = new Set(['av_medic', 'av_sapper', 'av_signal', 'av_ranger', 'av_night', 'av_heavy', 'av_marksman', 'av_pilot', 'av_specter', 'av_nova', 'av_baekho', 'av_gust', 'av_vector', 'av_titan', 'av_mech']);
 
 /**
  * 무늬 판(版). 이미 배포한 대원의 무늬를 다시 구워 같은 이름으로 덮을 때 1 올린다.
