@@ -141,8 +141,9 @@ export default {
       const sheet = await page.eval(`(() => {
         const cards = [...document.querySelectorAll('.sk-mapcard')].map((c) => ({ name: c.querySelector('.sk-mapcard-name').textContent, tag: (c.querySelector('.sk-mapcard-tag') || {}).textContent || '', on: c.classList.contains('is-on') }));
         const rows = [...document.querySelectorAll('.sk-brief-row')].map((r) => [r.querySelector('dt').textContent, r.querySelector('dd').textContent]);
-        const hidden = [...document.querySelectorAll('.sk-brief-form .sk-field')].filter((f) => f.hidden).length;
-        return { cards, rows, hidden, hint: document.querySelector('.sk-brief-form > .sk-field-hint:last-child').textContent, rule: [...document.querySelectorAll('.sk-seg')][0].textContent };
+        const fields = [...document.querySelectorAll('.sk-brief-form .sk-field')].map((f) => ({ label: (f.querySelector('.sk-field-label') || {}).textContent || '', hidden: f.hidden }));
+        const shown = fields.filter((f) => !f.hidden).map((f) => f.label), hidden = fields.filter((f) => f.hidden).map((f) => f.label);
+        return { cards, rows, shown, hidden, hint: document.querySelector('.sk-brief-form > .sk-field-hint:last-child').textContent, rule: [...document.querySelectorAll('.sk-seg')][0].textContent };
       })()`);
       t.check(sheet.cards.length === 3 && sheet.cards.every((c) => /점프맵/.test(c.tag)), '맵은 점프 코스 셋뿐이다', sheet.cards);
       t.check(sheet.cards[0].on && /부두/.test(sheet.cards[0].name), '쉬움 코스가 먼저 골라져 있다', sheet.cards);
@@ -156,7 +157,10 @@ export default {
       await page.clickText('.sk-mapcard-name', '부두 점프 코스');
       await sleep(150);
       t.check(sheet.rows.some(([k, v]) => k === '위험도' && v === '낮음') && sheet.rows.some(([k, v]) => k === '인원' && v === '혼자'), '요약: 위험도 낮음 · 혼자', sheet.rows);
-      t.check(sheet.hidden === 2 && sheet.rule === '칼전' && /체크포인트/.test(sheet.hint), '인원·난이도 칸은 숨고 규칙은 칼전 하나', sheet);
+      // 숨은 칸의 수는 다른 모드 전용 칸이 생기면 같이 는다(12-03 좀비 난이도, 12-04 탄약 무제한). 그래서 수를 세지 않고
+      // 보이는 칸이 규칙, 모드, 맵뿐인지와 인원, 봇 난이도 칸이 숨었는지를 본다
+      t.check(sheet.shown.join('|') === '규칙|모드|맵' && sheet.hidden.some((l) => /^인원/.test(l)) && sheet.hidden.includes('봇 난이도') && sheet.rule === '칼전' && /체크포인트/.test(sheet.hint),
+        '보이는 칸은 규칙, 모드, 맵뿐이고(인원, 봇 난이도는 숨는다) 규칙은 칼전 하나', sheet);
       await t.shot('briefing');
       await page.clickText('.sk-sheet-foot .sk-btn', '출격');
       await waitRun(page);
