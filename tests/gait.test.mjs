@@ -5,7 +5,8 @@
  *          걷기·뛰기에서 디딘 발이 3 cm 넘게 미끄러지지 않는지, 무릎이 늘 엉덩이–발목 선보다 앞에 있는지, 옆걸음에서 두 발이
  *          엇갈리지 않는지, 멈추면 서 있는 자세로 돌아오는지, 제자리에서 돌 때 발이 땅에 붙어 있는지 본다.
  *          쉬는 자세 뼈 위치는 대원 GLB의 노드 표에서 직접 계산한다(three.js 없이). three.js를 불러올 수 있으면(npm ci)
- *          실제 OperatorBody에서 다리 뼈가 걸음 관절(무릎·발목)을 그대로 따르는지도 본다.
+ *          실제 OperatorBody에서 다리 뼈가 걸음 관절(무릎·발목)을 그대로 따르는지, 다리 장비가 살에 붙어 따라가는지도 본다.
+ *          사람 걸음 기준: 걷기 디딤 가운데·뒤꿈치 디딤 무릎은 거의 편 다리, 든 다리 50~75°, 뛰기 디딤 30~70°, 무릎은 다 펴지지 않는다.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -189,6 +190,61 @@ test('옆걸음·대각선: 두 발(발목·무릎)이 골반 틀 가로로 엇�
   }
 });
 
+/** 무릎 굽힘(라디안, 0 = 곧은 다리): 넓적다리와 정강이 방향 사이 각 */
+function kneeFlex(F) {
+  const u = [F.knee[0] - F.hip[0], F.knee[1] - F.hip[1], F.knee[2] - F.hip[2]], v = [F.ankle[0] - F.knee[0], F.ankle[1] - F.knee[1], F.ankle[2] - F.knee[2]];
+  const d = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / Math.hypot(...u) / Math.hypot(...v);
+  return Math.acos(Math.max(-1, Math.min(1, d)));
+}
+const DEG = 180 / Math.PI;
+
+test('사람 걸음의 무릎: 걷기는 디딤 가운데·뒤꿈치 디딤에서 거의 편 다리, 든 다리에서 50~75°, 뛰기는 디딤에서 30~70°, 서 있으면 거의 편 다리', () => {
+  for (const vz of [-1.4, -2.4]) {
+    let mid = 0, strike = 0, swing = 0;
+    drive({ vz }, (g) => {
+      for (const F of g.feet) {
+        const a = kneeFlex(F) * DEG;
+        if (F.swing) swing = Math.max(swing, a);
+        else if (F.sigma > 0.3 && F.sigma < 0.6) mid = Math.max(mid, a);
+        else if (F.sigma < 0.03) strike = Math.max(strike, a);
+      }
+    });
+    assert.ok(mid < 25, `걷기 ${-vz} m/s: 디딤 가운데 무릎 ${mid.toFixed(0)}°(25° 아래, 쪼그린 걸음이 아니다)`);
+    assert.ok(strike < 22, `걷기 ${-vz} m/s: 뒤꿈치 디딤 무릎 ${strike.toFixed(0)}°`);
+    assert.ok(swing > 45 && swing < 80, `걷기 ${-vz} m/s: 든 다리 무릎 최대 ${swing.toFixed(0)}°`);
+  }
+  let runMid = 0;
+  drive({ vz: -5.2 }, (g) => { for (const F of g.feet) if (!F.swing && F.sigma > 0.3 && F.sigma < 0.7) runMid = Math.max(runMid, kneeFlex(F) * DEG); });
+  assert.ok(runMid > 30 && runMid < 70, `뛰기: 디딤 무릎 ${runMid.toFixed(0)}°`);
+  let idle = 0;
+  drive({ sec: 3, warm: 0.5 }, (g) => { for (const F of g.feet) idle = Math.max(idle, kneeFlex(F) * DEG); });
+  assert.ok(idle < 18, `서 있기: 무릎 ${idle.toFixed(0)}°(18° 아래)`);
+});
+
+test('무릎은 다 펴지거나 뒤로 꺾이지 않는다(8방향·모든 빠르기에서 7° 넘게 굽어 있다)', () => {
+  for (const [pace, v, crouch] of PACES) {
+    for (const [name, x, z] of DIRS) {
+      let min = Infinity;
+      drive({ vx: v * x, vz: v * z, crouch }, (g) => { for (const F of g.feet) min = Math.min(min, kneeFlex(F) * DEG); });
+      assert.ok(min > 7, `${pace} ${name}: 무릎 ${min.toFixed(1)}°`);
+    }
+  }
+});
+
+test('걸을 때 골반은 디딘 다리 위를 넘으며 오르내린다(2~9 cm, 가장 높은 곳은 한 발 디딤)', () => {
+  let lo = Infinity, hi = -Infinity, hiSingle = false;
+  drive({ vz: -2.4 }, (g) => {
+    const y = g.pelvis.y;
+    if (y < lo) lo = y;
+    if (y > hi) { hi = y; hiSingle = g.feet[0].swing !== g.feet[1].swing; }
+  });
+  assert.ok(hi - lo > 0.02 && hi - lo < 0.09, `골반 오르내림 ${((hi - lo) * 100).toFixed(1)} cm`);
+  assert.ok(hiSingle, '가장 높을 때 한 발로 디딘다');
+  const idle = new Gait(RIG);
+  assert.ok(RIG.pelvis[1] - hi < 0.02, `걸을 때 골반 최고 ${hi.toFixed(3)} / 쉬는 자세 ${RIG.pelvis[1].toFixed(3)}(쪼그려 걷지 않는다)`);
+  assert.ok(RIG.pelvis[1] - idle.pelvis.y < 0.012, `서 있을 때 골반 ${idle.pelvis.y.toFixed(3)}`);
+});
+
 test('발을 드는 높이는 걷기 약 8 cm, 뛰기 약 18 cm를 넘지 않는다(만화처럼 튀지 않게)', () => {
   const lift = (vz) => {
     let m = 0;
@@ -306,5 +362,55 @@ test('OperatorBody: 다리 뼈가 걸음 관절을 따른다(정강이 끝 = 발
     assert.ok(bone < 0.002, `${name}: 다리 뼈가 걸음 관절에서 ${(bone * 1000).toFixed(2)} mm 벗어났다`);
     assert.ok(slide < 0.03, `${name}: 세계에서 디딘 발 미끄러짐 ${(slide * 100).toFixed(2)} cm`);
     assert.ok(knee > 0.005, `${name}: 무릎 ${(knee * 100).toFixed(1)} cm`);
+  }
+});
+
+test('다리·허리 장비(권총집·무릎 보호대·허벅지 띠)는 걷고 뛰고 앉아 걸을 때 바로 밑 살에 붙어 따라간다', { skip: needsThree }, async () => {
+  globalThis.ProgressEvent ??= class extends Event { constructor(type, o = {}) { super(type); Object.assign(this, o); } };
+  const M = await import('../js/engine/operator-model.js');
+  const glb = readFileSync(new URL('../assets/models/operators/operators.glb', import.meta.url));
+  const tpl = await M.loadOperators('data:model/gltf-binary;base64,' + glb.toString('base64'));
+  for (const id of ['av_trooper', 'av_heavy']) {
+    const body = new M.OperatorBody(tpl, id, 'owner');
+    const scene = new THREE.Scene();
+    scene.add(body.root);
+    const mesh = body.mesh, geo = mesh.geometry, from = geo.userData.gearFrom, n = geo.attributes.position.count;
+    const si = geo.attributes.skinIndex, bones = mesh.skeleton.bones, P0 = geo.attributes.position.array;
+    assert.ok(from > 0 && from < n, '몸 정점 다음에 장비 정점이 온다');
+    const bn = (i) => bones[si.getX(i)].name;
+    // 장비 정점마다 바인드 자세에서 가장 가까운 같은 쪽 다리(또는 허리) 살 정점(7 cm 안)을 짝으로 삼는다
+    const LEG = /^(Hips|Body|UpperLeg[RL]|LowerLeg[RL])$/;
+    const pairs = [];
+    for (let i = from; i < n; i++) {
+      const own = bn(i);
+      if (!LEG.test(own)) continue;
+      const side = /Leg[RL]$/.test(own) ? own.slice(-1) : '';
+      const ok = side ? new RegExp(`^(Hips|Body|UpperLeg${side}|LowerLeg${side}|Foot${side})$`) : /^(Hips|Body|Abdomen|UpperLeg[RL])$/;
+      let best = 0.07 ** 2, bj = -1;
+      for (let j = 0; j < from; j++) {
+        if (!ok.test(bn(j))) continue;
+        const d = (P0[j * 3] - P0[i * 3]) ** 2 + (P0[j * 3 + 1] - P0[i * 3 + 1]) ** 2 + (P0[j * 3 + 2] - P0[i * 3 + 2]) ** 2;
+        if (d < best) { best = d; bj = j; }
+      }
+      if (bj >= 0) pairs.push([i, bj, Math.sqrt(best), /^LowerLeg/.test(own)]);
+    }
+    assert.ok(pairs.length > 50, `${id}: 다리 장비 정점 ${pairs.length}`);
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (const [mode, mz, crouch, lim] of [['걷기', -2.4, 0, 0.035], ['뛰기', -5.2, 0, 0.035], ['앉아 걷기', -2.6, 1, 0.07]]) {
+      body.revive(); body.root.position.set(0, 0, 0);
+      let worst = 0, knee = 0;
+      for (let f = 0; f < 150; f++) {
+        body.root.position.z += mz / 60;
+        body.update(1 / 60, { moveX: 0, moveZ: mz, crouch, pitch: 0, emote: 0 });
+        scene.updateMatrixWorld(true);
+        if (f < 90 || f % 6) continue;
+        for (const [i, j, d0, low] of pairs) {
+          const d = mesh.getVertexPosition(i, a).distanceTo(mesh.getVertexPosition(j, b)) - d0;
+          if (low) knee = Math.max(knee, d); else worst = Math.max(worst, d);
+        }
+      }
+      assert.ok(knee < 0.015, `${id} ${mode}: 정강이 장비(무릎 보호대 등)가 살에서 ${(knee * 100).toFixed(1)} cm 떠났다`);
+      assert.ok(worst < lim, `${id} ${mode}: 허벅지·허리 장비가 살에서 ${(worst * 100).toFixed(1)} cm 떠났다`);
+    }
   }
 });
