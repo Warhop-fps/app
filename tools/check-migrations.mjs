@@ -22,9 +22,7 @@ const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
  * 다른 브랜치가 이미 쓰고 있어 비워 둔 번호 → 그 번호를 쓰는 곳. 이 번호는 없어도 '빈 번호'로 보지 않는다(있으면 그대로 검사한다).
  * 그 브랜치가 합쳐져 파일이 들어오면 여기서 지운다.
  */
-export const RESERVED = Object.freeze({
-  9: 'feature/friends (0009, 친구)'
-});
+export const RESERVED = Object.freeze({});
 
 export const FILE_RE = /^(\d{4})_([a-z0-9]+(?:_[a-z0-9]+)*)\.sql$/;
 /** 번호를 적는 문장. 파일의 맨 끝 문장이 정확히 이 모양이어야 한다 */

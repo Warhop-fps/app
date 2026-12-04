@@ -130,6 +130,6 @@
 ## 9. 머지 순서
 
 1. PR #89(`feature/profile-mypage`)는 main에 머지됐다. 이 PR은 main을 합쳐 main 위에 있다.
-2. 칭호와 훈장(0008, PR #97)은 main에 들어와 `RESERVED`에서 8을 지웠다. 친구(0009) PR은 이 PR과 기대는 것이 없고 번호만 비워 두었다(`tools/check-migrations.mjs`의 `RESERVED`). 실서버 실행 순서는 0008 → 0009 → 0010이 기본이고, 0010을 먼저 실행해도 된다(`docs/RANKING_SOP.md` 3절).
+2. 칭호와 훈장(0008, PR #97)은 main에 들어와 `RESERVED`에서 8을 지웠다. 친구(0009, PR #93)는 이 PR과 기대는 것이 없고, 이 PR이 먼저 머지되는 동안 번호만 비워 두었다(`tools/check-migrations.mjs`의 `RESERVED`). 실서버 실행 순서는 0008 → 0009 → 0010이 기본이고, 0010을 먼저 실행해도 된다(`docs/RANKING_SOP.md` 3절).
 3. **이 PR을 머지하기 전에** 실서버 SQL Editor에서 0010을 실행한다(`docs/RANKING_SOP.md`). 먼저 머지해도 게임은 되지만 랭킹 창이 "준비 중"으로 보인다.
-4. 0009가 main에 들어오면 `RESERVED`에서 9를 지우고 `node tools/check-migrations.mjs --write`로 `schema.sql`을 다시 만든다(시험이 알려 준다). 0008은 이미 지웠다.
+4. 0009가 main에 들어오면 `RESERVED`에서 9를 지우고 `node tools/check-migrations.mjs --write`로 `schema.sql`을 다시 만든다(시험이 알려 준다). 0008은 이미 지웠고, 9는 친구 PR(#93)이 main을 합치며 지웠다.

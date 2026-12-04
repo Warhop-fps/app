@@ -43,11 +43,12 @@ import weapons from './lang/weapons.js';
 import maps from './lang/maps.js';
 import codex from './lang/codex.js';
 import ranking from './lang/ranking.js';
+import friends from './lang/friends.js';
 
 export const LANGS = Object.freeze(['ko', 'en']);
 
 /** 영역별 표. 같은 키가 두 영역에 있으면 뒤의 것이 이긴다(시험이 중복을 막는다) */
-export const TABLES = Object.freeze({ common, menu, room, results, shop, account, settings, hud, game, horde, net, engine, portal, weapons, maps, codex, ranking });
+export const TABLES = Object.freeze({ common, menu, room, results, shop, account, settings, hud, game, horde, net, engine, portal, weapons, maps, codex, ranking, friends });
 
 const STRINGS = Object.assign({}, ...Object.values(TABLES));
 
