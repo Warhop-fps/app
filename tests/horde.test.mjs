@@ -19,6 +19,7 @@ import {
 } from '../js/game/horde/rules.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf, zombieHitDamage, nadeDamage } from '../js/game/horde/director.js';
 import { createHordeClient, modsFromPerks } from '../js/game/horde/client.js';
+import { randomHordeLoadout } from '../js/game/horde/random-loadout.js';
 import { hordeSpawnPrimary } from '../js/game/horde/solo.js';
 import { zombieReward } from '../js/account/economy.js';
 import { WEAPONS } from '../js/weapons/defs.js';
@@ -313,7 +314,7 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
   const OLD_SPECIALS = ('second glass wall chain luck wide medkit syringe drop hunter thrift perfect giant thirst runngun drum samurai iron ' +
     'tactical react dread coin adrenaline bunker fireNade iceNade decoyNade multiNade rearm sideGl sideRl').split(' ');
   const OLD = [...OLD_FAMILIES.flatMap((f) => [1, 2, 3, 4].map((n) => `${f}${n}`)), ...OLD_SPECIALS];
-  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash', 'hazBoots', 'antiAir'];
+  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash', 'hazBoots', 'antiAir', 'allRandom'];
 
   test('기존 카드 번호는 유지하고 신규 전설 증강은 맨 뒤에 붙는다', () => {
     assert.equal(OLD.length, 187);
@@ -323,6 +324,48 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
     assert.equal(encodeCards(['hp1', 'sideRl']), '00' + (186).toString(36), '예전 카드의 짧은 글자도 그대로');
     assert.deepEqual(decodeCards(encodeCards([...ADDED, 'mag1'])), [...ADDED, 'mag1']);
     assert.ok(CARD_COUNT <= 36 * 36, '36진수 두 자리 안');
+  });
+
+  test('올랜덤: 네 슬롯을 매 스테이지 바꾸고, 특수 무기는 가끔만 얻는다', () => {
+    const c = cardById('allRandom');
+    assert.deepEqual([c.tier, c.max, c.minStage], ['legend', 1, 4]);
+    for (let i = 1; i <= 4; i++) assert.ok(cardById(`swap${i}`).retired);
+    const rolls = Array.from({ length: 500 }, (_, i) => randomHordeLoadout(81, 'p1', i + 1));
+    assert.deepEqual(randomHordeLoadout(81, 'p1', 50), rolls[49]);
+    assert.deepEqual(rolls[1].map((id, i) => id !== rolls[0][i]), [true, true, true, true]);
+    for (const ids of rolls) assert.deepEqual(ids.map((id) => WEAPONS[id].slot), [1, 2, 3, 4]);
+    for (const [slot, id] of [[0, 'sg_random'], [3, 'gr_bowling']]) {
+      const hits = rolls.filter((r) => r[slot] === id).length;
+      assert.ok(hits > 0 && hits < 25, `${id}: ${hits}/500`);
+    }
+    const thrown = new Set(rolls.map((r) => r[3]));
+    for (const id of ['gr_flash', 'gr_smoke', 'gr_molotov']) assert.ok(thrown.has(id), id);
+    assert.deepEqual([WEAPONS.sg_random.fire, WEAPONS.sg_random.mag], ['auto', 30]);
+  });
+
+  test('좀비 투척: 섬광과 연막은 피해 없이, 화염병은 불길로, 볼링공은 100 피해와 넉백', () => {
+    const { d, P } = makeFlat({ startStage: 12 });
+    const { S, spawn, fields } = d.internals;
+    const z = spawn({ type: 'walker' }, [0, 0, 3]);
+    z.state = 'wind';
+    const hp = z.hp, at = [0, 0.25, 2.8];
+    const impact = (kind) => d.claimExplosion({ attackerId: 'p1', center: at, kind, victims: [{ id: 'z' + z.id, dmg: 100 }] });
+    impact('smoke');
+    assert.equal(z.hp, hp);
+    assert.equal(z.state, 'wind');
+    impact('flash');
+    assert.equal(z.hp, hp);
+    assert.equal(z.state, 'move');
+    assert.ok(near(z.stunUntil - S.clock, 2000, 1e-6));
+    impact('molotov');
+    assert.equal(z.hp, hp);
+    assert.ok(fields.some((f) => f.dps > 0 && f.owner === 'p1'));
+    impact('bowling');
+    assert.equal(z.hp, hp, '올랜덤을 얻기 전에는 볼링공 판정을 받지 않는다');
+    P('p1').cards.push('allRandom');
+    impact('bowling');
+    assert.equal(z.hp, hp - 100);
+    assert.ok(z.body.vel[2] > 15 && z.body.vel[1] > 5, String(z.body.vel));
   });
 
   test('방호 장화: 하드에서만 제안에 나오고(영웅, 한 장), 장판 피해를 절반으로 줄인다(하드 장판 디버프도)', () => {

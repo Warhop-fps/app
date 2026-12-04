@@ -122,7 +122,7 @@ const FAMILIES = [
   },
   { key: 'steady', name: t('horde.card.steady'), icon: '🧘', stat: 'spread', vals: [0.08, 0.14, 0.22, 0.32], text: (v) => t('horde.cardDesc.steady', { pct: pc(v) }) },
   { key: 'grip', name: t('horde.card.grip'), icon: '✊', stat: 'recoil', vals: [0.1, 0.16, 0.25, 0.36], text: (v) => t('horde.cardDesc.grip', { pct: pc(v) }) },
-  { key: 'swap', name: t('horde.card.swap'), icon: '🔀', stat: 'draw', vals: [0.15, 0.25, 0.4, 0.6], text: (v) => t('horde.cardDesc.swap', { pct: pc(v) }) },
+  { key: 'swap', name: t('horde.card.swap'), icon: '🔀', stat: 'draw', vals: [0.15, 0.25, 0.4, 0.6], retire: [0, 1, 2, 3], text: (v) => t('horde.cardDesc.swap', { pct: pc(v) }) },
   { key: 'sprint', name: t('horde.card.sprint'), icon: '👟', stat: 'move', vals: [0.05, 0.08, 0.12, 0.18], text: (v) => t('horde.cardDesc.sprint', { pct: pc(v) }) },
   // 걷는 속도(move)와 버니합 상한(maxSpeed)이 같은 비율로 함께 오른다
   { key: 'limit', name: t('horde.card.limit'), icon: '🚀', stat: 'maxSpeed', also: 'move', vals: [0.08, 0.14, 0.22, 0.35], text: (v) => t('horde.cardDesc.limit', { pct: pc(v) }) },
@@ -232,7 +232,8 @@ const ADDED = [
   // 방호 장화(요청 2026-12-04): 하드에서만 제안에 나온다(difficulty). 장판 피해 −50%(하드 장판 디버프가 남은 동안의 피해도)
   { key: 'hazBoots', name: t('horde.card.hazBoots'), icon: '🥾', tier: 'epic', max: 1, difficulty: 'hard', fx: { fieldGuard: 0.5 }, desc: t('horde.cardDesc.hazBoots') },
   // 대공 사격: 하드에서만 제안에 나온다. 하늘을 나는 적에게 주는 피해 +100%(총·칼·수류탄·불길·연쇄 폭발 모두)
-  { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, difficulty: 'hard', fx: { antiAir: 1 }, desc: t('horde.cardDesc.antiAir') }
+  { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, difficulty: 'hard', fx: { antiAir: 1 }, desc: t('horde.cardDesc.antiAir') },
+  { key: 'allRandom', name: t('horde.card.allRandom'), icon: '🎲', tier: 'legend', max: 1, minStage: 4, desc: t('horde.cardDesc.allRandom') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */

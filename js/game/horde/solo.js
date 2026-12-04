@@ -136,7 +136,7 @@ export function startHordeSolo(o) {
   }));
   offs.push(world.on('explosion', (x) => {
     if (!x) return;
-    queue(director.claimExplosion({ attackerId: x.ownerId, center: x.center, kind: x.kind || undefined, victims: (x.victims || []).map((v) => ({ id: v.id, dmg: v.dmg })) }));
+    queue(director.claimExplosion({ attackerId: x.ownerId, center: x.center || x.pos, kind: x.kind || undefined, victims: (x.victims || []).map((v) => ({ id: v.id, dmg: v.dmg })) }));
   }));
   offs.push(world.on('pause', (p) => { paused = !!(p && p.paused); world.setPaused(paused); }));
   offs.push(world.on('loadoutPick', (e) => { const def = e && getDef(e.id); if (def && def.slot === 1) lastPick = e.id; }));

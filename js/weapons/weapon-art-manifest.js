@@ -69,6 +69,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     "bytes": 478396,
     "tris": 5868
   },
+  "gr_bowling": {
+    "file": "gr_bowling-459ac466.glb",
+    "thumb": "gr_bowling-30a78324.webp",
+    "parts": [
+      "nade"
+    ],
+    "bytes": 44052,
+    "tris": 924
+  },
   "gr_flash": {
     "file": "gr_flash-8c00bd08.glb",
     "thumb": "gr_flash-294f9dad.webp",
@@ -88,6 +97,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 122148,
     "tris": 1388
+  },
+  "gr_molotov": {
+    "file": "gr_molotov-82c24ae9.glb",
+    "thumb": "gr_molotov-37140f7e.webp",
+    "parts": [
+      "nade"
+    ],
+    "bytes": 38360,
+    "tris": 384
   },
   "gr_smoke": {
     "file": "gr_smoke-00b672b5.glb",
@@ -278,6 +296,15 @@ export const WEAPON_ART = Object.freeze(JSON.parse(JSON.stringify(/* DATA */{
     ],
     "bytes": 395312,
     "tris": 5976
+  },
+  "sg_random": {
+    "file": "sg_random-222a15da.glb",
+    "thumb": "sg_random-d047036d.webp",
+    "parts": [
+      "mag"
+    ],
+    "bytes": 546840,
+    "tris": 7088
   },
   "sg_shorty": {
     "file": "sg_shorty-d6f74319.glb",

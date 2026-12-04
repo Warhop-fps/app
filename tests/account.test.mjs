@@ -1026,7 +1026,7 @@ describe('createAccount 상점과 장비', () => {
     assert.equal(account.isOwned('no_such'), false);
     // 좀비 전용 무기는 사려 해도 가지게 되지 않고(포인트도 그대로) 계정 장비에 넣을 수 없다
     for (const id of ZOMBIE_ONLY) {
-      const key = ['', 'primary', 'secondary', 'melee'][getDef(id).slot];
+      const key = ['', 'primary', 'secondary', 'melee', 'grenade'][getDef(id).slot];
       account.buy(id);
       assert.equal(account.isOwned(id), false, id);
       assert.ok(!account.profile.owned.includes(id), id);
