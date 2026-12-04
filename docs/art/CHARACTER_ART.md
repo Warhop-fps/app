@@ -256,7 +256,7 @@ QA 시나리오의 다른 거르개: `--filter lineup`(줄 세운 사진과 초�
 | 그 가운데 머리카락·수염 | — | 804(돌풍)~2,423(타이탄, 상투와 덥수룩한 수염) |
 | 파일 | 대원 GLB 1 MB(시험) | 406,568바이트(2026-12-04 남녀 몸) |
 | 텍스처 | 0장(시험: GLB에 그림 없음) | 0장 |
-| 덧칠 무늬(11절) | 대원마다 한 장, 2048×2048 webp, 900 KB 이하(`npm run check:paint`) | 2026-12-04부터 0장을 쓴다(옛 모양으로 구운 17장은 `PAINT_STALE`로 꺼 둠). 쓰게 되면 처음 보일 때 받고, GPU에는 밉맵까지 한 장에 약 22 MB |
+| 덧칠 무늬(11절) | 대원마다 한 장, 2048×2048 webp, 900 KB 이하(`npm run check:paint`) | 2026-12-04 현재 새 몸으로 다시 구운 6장(보병·정찰병·통신병·공병·레인저·야간)을 쓴다. 나머지 11장은 옛 모양 무늬라 `PAINT_STALE`로 꺼 둠. 쓰게 되면 처음 보일 때 받고, GPU에는 밉맵까지 한 장에 약 22 MB |
 | 재질 | 대원 재질 하나 | 모든 대원·두 팀·든 무기·소품이 같이 쓴다 |
 | 그리기 호출(대원 1명) | 6회(`docs/PRODUCT_PLAN.md` 4.5절) | 몸 1(장비·머리카락까지 한 덩어리) + 든 무기 1 + 이름표 1(+ AI 안경 1). 새 대원을 더해도 늘지 않는다 |
 | 이모트 소품 | — | 이모트를 하는 대원마다 +1(하는 동안만) |
@@ -281,13 +281,15 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 - **보이는 키는 판정과 조금 어긋난다.** 히트박스가 모두 같으므로 타이탄의 상투 끝(약 1.89 m)은 맞지 않고, 돌풍은 머리 위 빈 곳에 맞아도 머리 판정이 난다. 어긋남은 머리 구 반지름 안이다(5.1절).
 - 실서버 상점에서는 소유자가 `supabase/migrations/0004_characters.sql`을 실행한 뒤에 새 대원 7명과 새 이모트 4종이, `0006_height_characters.sql`을 실행한 뒤에 키가 다른 3명이 열린다(`docs/CHARACTER_SOP.md`).
 
-다음 단계로 볼 것: 벡터·백호·타이탄을 시안에 맞추기(백호는 팀 색 면적도 10%로 올린다), 시안의 사진 결을 덧칠 무늬로 입히기(11절), 머리카락·망토의 흔들림, 이모트 전송 칸 넓히기.
+다음 단계로 볼 것: 벡터·백호·타이탄을 시안에 맞추기(백호는 팀 색 면적도 10%로 올린다), 남은 11명을 새 몸으로 덧칠하기(11절), 머리카락·망토의 흔들림, 이모트 전송 칸 넓히기.
 
 ## 11. 덧칠 무늬(실사 투영)
 
 정점색 대원 위에 실사에 가까운 천·가죽·금속 무늬를 입힌다. 모델에 UV를 새로 펴지 않는다. 대원을 T자(바인드) 자세로 네 방향에서 찍은 사진을 덧칠한 뒤, 셰이더가 바인드 자세 위치를 같은 카메라 범위로 그 사진에 다시 투영한다. 약속(칸·범위·셰이더)은 `js/engine/operator-paint.js` 하나에 있고 찍는 페이지, 굽는 도구, 게임이 모두 그것을 읽는다.
 
-**2026-12-04 현재 모든 대원의 덧칠을 꺼 두었다.** 있던 무늬 17장은 헬멧·후드·가면이 있던 옛 모양으로 찍고 구운 것이라, 맨얼굴로 바뀐 새 실루엣에 투영하면 머리카락 자리에 헬멧 무늬가 찍히고 조끼·배낭 자리도 어긋난다. 그래서 `PAINTED`와 블록 대원의 `VOXEL_PAINTED`를 비우고, 옛 무늬 파일의 id는 `PAINT_STALE`에 적었다. 코드와 파일은 그대로 두었으므로 새 모양으로 다시 찍고 구운 대원부터 `PAINT_STALE`에서 빼고 `PAINTED`에 넣으면 된다(아래 흐름 1~5). 그 전까지는 모든 대원이 정점색과 셰이더 표면(4절)으로 그려진다.
+**2026-12-04 현재 덧칠 상태.** 옛 무늬 17장은 헬멧·후드·가면이 있던 옛 모양으로 찍고 구운 것이라, 맨얼굴의 새 실사 몸(5절)에 투영하면 머리카락 자리에 헬멧 무늬가 찍히고 조끼·배낭 자리도 어긋난다. 그래서 새 몸으로 기준 사진을 다시 찍고 Gemini로 다시 덧칠했다. 다시 구운 대원은 `av_trooper`, `av_scout`, `av_signal`, `av_sapper`, `av_ranger`, `av_night`이고 `PAINTED`에 있다. 나머지(`av_medic`, `av_heavy`, `av_marksman`, `av_pilot`, `av_specter`, `av_nova`, `av_baekho`, `av_gust`, `av_vector`, `av_titan`, `av_mech`)는 옛 무늬 파일의 id를 `PAINT_STALE`에 적어 꺼 두었고, 정점색과 셰이더 표면(4절)으로 그려진다. 같은 흐름(아래 1~5)으로 구운 대원부터 `PAINT_STALE`에서 빼고 `PAINTED`에 넣는다. 블록 대원의 `VOXEL_PAINTED`는 아직 비어 있다.
+
+새 몸 덧칠 부탁 문장(한 채팅에 한 장, 기준 사진 한 장만 올린다): "Edit this image only by repainting surfaces, like a texture artist painting over a 3D model render. It is a T-pose reference sheet of my own original game character on a magenta background (front, back, left side, right side). Do NOT change the pose: arms stay stretched straight out horizontally in a T-pose, the figures stay the same size and at exactly the same positions, side views keep no arms. Repaint photorealistically: <생김새와 장비>; shirt and trousers are neutral grey fabric with realistic folds. Keep the flat magenta background, same image size, no text." 셔츠·바지를 중립 회색으로 받는 것은 팀 색 칸(`tm == 1`)이 무늬의 밝기만 쓰기 때문이다. Gemini 앱은 가끔 "something went wrong"으로 실패하거나 10분 넘게 멈추므로, 실패하면 새 채팅에서 문장을 조금 바꿔 다시 부탁한다.
 
 ### 흐름
 
@@ -296,7 +298,7 @@ GLB 몸 부품 수는 `tests/operators.test.mjs`와 같은 방법(대원이 쓰�
 3. **굽기**: `python tools/paint/bake.py <덧칠 결과.png> <id>.ref.png layout.json assets/models/operators/paint/<id>.webp [--preview 미리보기.png]`. 칸마다 기준 사진과 결과의 윤곽 상자를 맞춰 무늬 칸에 옮기고, 바탕 자리는 가장 가까운 몸 색으로 채운다. 블록 대원은 같은 파일에 `--voxel`로 한 번 더 굽는다(실사 칸은 그대로 둔다). 필요: Pillow, numpy, scipy.
    - **그림 도구 표시(오른쪽 아래 반짝이)**: 덧칠 결과마다 오른쪽 아래 구석에 표시가 찍힌다. 기준 사진은 오른쪽 180px 띠(`PAINT_SHEET.reserveRightPx`)를 비워 두고, `bake.py`와 `clean.py`는 굽기 전에 그 띠를 바탕 자홍으로 덮는다(`strip_mark`). 표시가 몸 윤곽에 닿지 않았는지는 `python tools/paint/check_mark.py <덧칠 결과.png ...>`로 확인한다. 2026-12-03 실제로 쓴 결과는 모두 통과했고, 다시 구운 무늬와 올린 무늬의 차이는 webp 압축 잡음(평균 1/255) 정도였다. 덧칠 결과에 들어 있을 수 있는 보이지 않는 출처 표시는 지우지 않는다. 출처는 docs/ASSETS.md에 적는다.
    - **다듬기(선택)**: 그림 도구가 칸 줄 밖이나 인물 위아래에 유령 인물, 떠 있는 머리, 소품을 덧그렸으면 굽기 전에 `python tools/paint/clean.py <덧칠 결과.png> layout.json`으로 지운다(원본은 `<결과>.raw.png`로 남는다).
-   - **옆 칸 배율이 틀어질 때**: 옆모습에 주머니, 챙, 포니테일이 넓게 그려져 옆 칸 가로가 눌려 보이면 `bake.py` 대신 `python tools/paint/bake_fit.py <같은 인자> [--thin K] [--side-body|--side-head|--side-legs]`로 굽는다. `--thin`은 K픽셀보다 가는 줄(안테나)을 윤곽 상자에서 빼고, `--side-*`는 옆 칸 가로 폭을 몸통, 머리띠, 정강이 높이에서만 잰다. 2026-12-02 대원 16명은 대부분 `--side-body`, 블록 칸은 `--side-legs`로 구웠다.
+   - **옆 칸 배율이 틀어질 때**: 옆모습에 주머니, 챙, 포니테일이 넓게 그려져 옆 칸 가로가 눌려 보이면 `bake.py` 대신 `python tools/paint/bake_fit.py <같은 인자> [--thin K] [--side-body|--side-head|--side-legs]`로 굽는다. `--thin`은 K픽셀보다 가는 줄(안테나)을 윤곽 상자에서 빼고, `--side-*`는 옆 칸 가로 폭을 몸통, 머리띠, 정강이 높이에서만 잰다. 2026-12-02 대원 16명은 대부분 `--side-body`, 블록 칸은 `--side-legs`로 구웠다. 2026-12-04 새 몸 덧칠은 `--side-legs --erode 7`로 구웠다. `--erode N`은 결과 윤곽을 N픽셀 깎아 바탕 자홍이 번진 테두리를 버린다(Gemini 결과가 절반 크기라 7, 12는 팔이 사라짐). Gemini가 자세를 A자로 바꾸거나 인물을 키웠으면 `--uniform`(앞·뒤 칸을 가로세로 같은 배율로, 다리 중심에 맞춤)과 `--straighten`(늘어진 팔을 어깨 중심으로 돌려 수평으로)을 더한다. 돌린 각도는 출력에 찍힌다.
 4. **목록**: `js/engine/operator-paint.js`의 `PAINTED`에 id를 넣는다. 목록에 없는 대원은 파일이 있어도 정점색으로 그린다.
 5. **검사와 사진**: `npm run check:paint`, `npm run qa:hidden -- --only character-art --filter <id>`(대원 사진), `--filter lineup`(초상). 사진에서 칸 경계의 이음매, 팔 아래·옆구리의 번짐, 팀 표식이 보이는지 본다.
 
