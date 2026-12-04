@@ -296,7 +296,7 @@ export default {
   'horde.cardDesc.strongArm': ['투척무기(수류탄, 투척 도끼)를 던진 뒤 딜레이 −45% (두 장까지, 두 장이면 −90%)', 'Throw delay for throwables (grenades, throwing axes) −45% (up to 2 cards, −90% with two)'],
   'horde.cardDesc.shieldBash': ['근접 무기로 맞히면 보호막을 모두 써서, 보호막의 10배를 그 공격의 기본 피해에 더한다 (피해 증강은 그 위에 곱해진다)', 'Melee hits spend all your shield to add 10x the shield to that hit\'s base damage (damage augments multiply on top)'],
   'horde.cardDesc.hazBoots': ['하드 전용. 장판 피해 −50% (장판을 벗어난 뒤 남은 장판 디버프의 피해도)', 'Hard only. Hazard pool damage −50% (including lingering pool debuffs)'],
-  'horde.cardDesc.antiAir': ['하늘을 나는 적(비행 좀비, 자폭 새, 나는 보스, 날아오른 화룡)에게 주는 피해 +50% (총, 칼, 수류탄, 불길 모두)', 'Damage to flying enemies (flying zombies, kamikaze birds, flying bosses, an airborne dragon) +50% (guns, blades, grenades and fire)'],
+  'horde.cardDesc.antiAir': ['하늘을 나는 적(비행 좀비, 자폭 새, 나는 보스, 날아오른 화룡)에게 주는 피해 +100%. 총, 칼, 수류탄, 불길 모두 적용 (하드 전용)', 'Damage to flying enemies (flying zombies, kamikaze birds, flying bosses, an airborne dragon) +100%. Applies to guns, blades, grenades and fire (Hard only)'],
   'horde.cardDesc.ammo1': ['최대 재장전 탄창을 기본 재장전 탄창만큼 늘리고, 지금 탄창과 재장전 탄창을 가득 채움', 'Raise reserve ammo by one base reserve, then refill your mag and reserve'],
   'horde.cardDesc.ammo': ['최대 재장전 탄창을 기본의 {v}배만큼 늘리고, 지금 탄창과 재장전 탄창을 가득 채움', 'Raise reserve ammo by {v}x base reserve, then refill your mag and reserve'],
   'horde.field.acid': ['산성 장판', 'Acid pool'],

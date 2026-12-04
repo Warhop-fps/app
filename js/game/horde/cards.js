@@ -231,8 +231,8 @@ const ADDED = [
   { key: 'shieldBash', name: t('horde.card.shieldBash'), icon: '💥', tier: 'epic', max: 1, fx: { shieldBash: 10 }, desc: t('horde.cardDesc.shieldBash') },
   // 방호 장화(요청 2026-12-04): 하드에서만 제안에 나온다(difficulty). 장판 피해 −50%(하드 장판 디버프가 남은 동안의 피해도)
   { key: 'hazBoots', name: t('horde.card.hazBoots'), icon: '🥾', tier: 'epic', max: 1, difficulty: 'hard', fx: { fieldGuard: 0.5 }, desc: t('horde.cardDesc.hazBoots') },
-  // 대공 사격(요청 2026-12-04): 모든 난이도. 하늘을 나는 적에게 주는 피해 +50%(총·칼·수류탄·불길·연쇄 폭발 모두)
-  { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, fx: { antiAir: 0.5 }, desc: t('horde.cardDesc.antiAir') }
+  // 대공 사격: 하드에서만 제안에 나온다. 하늘을 나는 적에게 주는 피해 +100%(총·칼·수류탄·불길·연쇄 폭발 모두)
+  { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, difficulty: 'hard', fx: { antiAir: 1 }, desc: t('horde.cardDesc.antiAir') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */
