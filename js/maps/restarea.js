@@ -71,7 +71,7 @@ const store = [
   rect(STORE.x1 - 0.2, STORE.z0 + 0.2, STORE.x1, -14.4, ROOF, ROOF + PARAPET, 'concrete'),
   rect(STORE.x1 - 0.2, -13.4, STORE.x1, STORE.z1 - 0.2, ROOF, ROOF + PARAPET, 'concrete'),
   rect(STORE.x0, -13, STORE.x0 + 0.2, STORE.z1 - 0.2, ROOF, ROOF + PARAPET, 'concrete'),
-  // 옥상 냉방 설비(실외기 둘, 앉으면 가려진다)와 환기통·점검구·난간 덮개
+  // 옥상 냉방 설비(실외기 둘, 앉으면 가려진다)와 난간 덮개. 옥상에는 실외기만 둔다
   ...rooftop(),
   // 앞 차양(출입문 위). 사람 스폰이 이 아래다
   rect(-10, STORE.z1, 10, -3.4, 3.2, 3.4, 'metal_dark'),
@@ -158,8 +158,8 @@ function storeDetail() {
 
 /**
  * 편의점 옥상 설비. 큰 실외기(3 × 2 m, 높이 1.2 m)와 작은 실외기(2 × 1.5 m, 1 m): 받침 레일, 철판 몸통, 흰 덮개, 위로 향한 송풍기 날개 통과 가운데 축,
- * 점검 문·전기함·지붕으로 들어가는 덕트(옆면 통풍 격자와 전선관은 decor). 몸통 크기는 예전 냉방기와 같아 앉으면 가려진다.
- * 그 밖에 환기통 둘, 점검구, 난간 위 철 덮개
+ * 점검 문·전기함·지붕으로 들어가는 덕트(옆면 통풍 격자는 decor). 몸통 크기는 예전 냉방기와 같아 앉으면 가려진다.
+ * 그 밖에는 난간 위 철 덮개뿐이다(요청 2026-12-04: 옥상은 실외기만 남기고 환기통·점검구·냉매관·전선관을 치웠다)
  */
 function rooftop() {
   const y = ROOF;
@@ -181,11 +181,6 @@ function rooftop() {
     ...fan(-4, -8.25, 0.55, y + 0.97)
   ];
   const extras = [
-    // 환기통 둘(갓이 씌워진 관)
-    cyl(-7, y, -13.6, 0.12, 0.9, 'steel'), cyl(-7, y + 0.9, -13.6, 0.22, 0.06, 'metal_dark'),
-    cyl(-6.2, y, -13.6, 0.1, 0.7, 'steel'), cyl(-6.2, y + 0.7, -13.6, 0.19, 0.06, 'metal_dark'),
-    // 점검구(낮은 상자와 뚜껑)
-    rect(-1, -13, 0.2, -12, y, y + 0.45, 'metal_dark'), rect(-1.05, -13.05, 0.25, -11.95, y + 0.45, y + 0.5, 'steel'),
     // 난간 위 철 덮개(계단·판자 다리 자리는 끊긴다)
     rect(STORE.x0 - 0.02, STORE.z0 - 0.02, STORE.x1 + 0.02, STORE.z0 + 0.22, y + PARAPET, y + PARAPET + 0.04, 'metal_dark'),
     rect(STORE.x0 - 0.02, STORE.z1 - 0.22, STORE.x1 + 0.02, STORE.z1 + 0.02, y + PARAPET, y + PARAPET + 0.04, 'metal_dark'),
@@ -591,17 +586,12 @@ const decor = [
   { type: 'pipe', from: [26.85, 2.85, -14.05], to: [26.6, 3.05, -14.05], r: 0.025, mat: 'yellow' },
   { type: 'pipe', from: [28.62, 1.35, -15.33], to: [28.62, 2.6, -15.33], r: 0.025, mat: 'steel' },
   { type: 'pipe', from: [28.62, 1.35, -13.07], to: [28.62, 2.6, -13.07], r: 0.025, mat: 'steel' },
-  // 편의점 옥상 실외기: 옆면 통풍 격자, 전기함 전선관, 두 실외기를 잇는 냉매관(옥상 바닥을 따라)
+  // 편의점 옥상 실외기: 옆면 통풍 격자(옥상은 실외기만 둔다. 전선관·냉매관은 요청 2026-12-04에 치웠다)
   { type: 'vent', x: 5.2, y: ROOF + 0.62, z: -10.5, rotY: 0, w: 1.2, h: 0.7, d: 0.06 },
   { type: 'vent', x: 4.5, y: ROOF + 0.62, z: -12.5, rotY: Math.PI, w: 1.0, h: 0.7, d: 0.06 },
   { type: 'vent', x: 3, y: ROOF + 0.62, z: -11.5, rotY: -Math.PI / 2, w: 1.4, h: 0.7, d: 0.06 },
   { type: 'vent', x: -4, y: ROOF + 0.5, z: -7.5, rotY: 0, w: 1.4, h: 0.55, d: 0.06 },
   { type: 'vent', x: -4, y: ROOF + 0.5, z: -9, rotY: Math.PI, w: 1.4, h: 0.55, d: 0.06 },
-  { type: 'pipe', from: [6.13, ROOF + 0.42, -11.7], to: [6.13, ROOF + 0.06, -11.7], r: 0.03, mat: 'metal_dark' },
-  { type: 'pipe', from: [6.13, ROOF + 0.06, -11.7], to: [6.13, ROOF + 0.06, -14.6], r: 0.03, mat: 'metal_dark' },
-  { type: 'pipe', from: [-2.96, ROOF + 0.08, -8.6], to: [2.6, ROOF + 0.08, -8.6], r: 0.045, mat: 'pipe' },
-  { type: 'pipe', from: [2.6, ROOF + 0.08, -8.6], to: [2.6, ROOF + 0.08, -10.9], r: 0.045, mat: 'pipe' },
-  { type: 'pipe', from: [2.6, ROOF + 0.08, -10.9], to: [3, ROOF + 0.3, -10.9], r: 0.045, mat: 'pipe' },
   // 편의점 뒤 모서리 빗물 홈통
   { type: 'pipe', from: [STORE.x0 + 0.15, ROOF + 0.6, STORE.z0 - 0.08], to: [STORE.x0 + 0.15, 0.05, STORE.z0 - 0.08], r: 0.06, mat: 'metal_dark' },
   { type: 'pipe', from: [STORE.x1 - 0.15, ROOF + 0.6, STORE.z0 - 0.08], to: [STORE.x1 - 0.15, 0.05, STORE.z0 - 0.08], r: 0.06, mat: 'metal_dark' },
