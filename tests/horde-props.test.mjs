@@ -1,8 +1,9 @@
 /**
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 모드의 부술 수 있는 물건 시험. 자판기는 총·칼로만 부서지고(폭발·검기는 닿지 않는다), 부서지면 충돌체가 꺼지고
- *          스냅샷에 실리며, 그 자리에 떨어진 무적의 방패를 주우면 10초 동안 무적인지 본다. 지하철 유리는 금이 세 단계로 번지다 깨지는지 본다.
+ * Purpose: 좀비 모드의 부술 수 있는 물건 시험. 자판기는 총·칼·폭발로 부서지고(검기·어느 검사의 검은 닿지 않는다), 부서지면 충돌체가 꺼지고
+ *          스냅샷에 실리며, 그 자리에 떨어진 무적의 방패를 주우면 10초 동안 무적인지 본다. 폭발은 승용차도 깎고 유리는 깨지 않는다.
+ *          지하철 유리는 금이 세 단계로 번지다 깨지는지 본다.
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,12 +38,12 @@ function shootDown(d, i, o) {
 }
 
 describe('부술 수 있는 자판기', () => {
-  test('휴게소 자판기 셋, 지하철 자판기 하나와 스크린 도어(고정 유리·문짝)·승강로 유리가 부술 수 있는 물건이다', () => {
+  test('휴게소 자판기 셋, 지하철 자판기 셋과 스크린 도어(고정 유리·문짝)·승강로 유리가 부술 수 있는 물건이다', () => {
     assert.deepEqual(REST_IDS, ['car1', 'car2', 'car3', 'car4', 'car5', 'car6', 'car7', 'car8', 'car9', 'bus1', 'vendW1', 'vendW2', 'vendE']);
     // 한 줄: 고정 유리 1, 문짝 1, 고정 유리 2, … 문짝 7, 고정 유리 8
     const sd = (s) => Array.from({ length: 8 }, (_, i) => (i < 7 ? [`sd${s}${i + 1}`, `sdd${s}${i + 1}`] : [`sd${s}${i + 1}`])).flat();
     assert.deepEqual(breakableList(buildCollision(SUBWAY).world.colliders).map((b) => b.id),
-      [...sd('s'), ...sd('n'), 'vend', 'elevW1', 'elevW2', 'elevE1', 'elevE2', 'elevS1', 'elevS2', 'elevN1', 'elevN2']);
+      [...sd('s'), ...sd('n'), 'vend1', 'vend2', 'vend3', 'elevW1', 'elevW2', 'elevE1', 'elevE2', 'elevS1', 'elevS2', 'elevN1', 'elevN2']);
   });
 
   test('총으로 체력만큼 쏘면 부서지고, 충돌체가 꺼지고, 스냅샷에 실리고, 무적의 방패가 떨어진다', () => {
@@ -65,15 +66,13 @@ describe('부술 수 있는 자판기', () => {
     assert.deepEqual(shoot(d, VEND_E), [{ type: 'reject', reason: 'unknown_prop' }], '부서진 자판기는 더 맞지 않는다');
   });
 
-  test('칼은 닿는 거리에서만, 폭발·검기·어느 검사의 검은 자판기를 깎지 않는다', () => {
+  test('칼은 닿는 거리에서만, 검기·어느 검사의 검은 자판기를 깎지 않는다', () => {
     const { d, pos } = makeRest();
-    // 폭발: 피해 목록에 자판기를 넣어도 무시된다
-    d.claimExplosion({ attackerId: 'p1', center: [12.95, 1, -4], kind: 'gl', victims: [{ id: 'b' + VEND_E, dmg: 100000 }] });
     assert.equal(shoot(d, VEND_E, { kind: 'waveStab', weaponId: 'ml_knife' })[0].reason, 'bad_kind');
     assert.equal(shoot(d, VEND_E, { kind: 'wave', weaponId: 'ml_knife' })[0].reason, 'bad_kind');
     assert.equal(shoot(d, VEND_E, { kind: 'slash', weaponId: 'ml_yasuo' })[0].reason, 'bad_weapon');
     const [n] = shootDown(d, VEND_E);
-    assert.equal(n, Math.ceil(HORDE.propHp / 24), '폭발·검기는 체력을 깎지 않았다');
+    assert.equal(n, Math.ceil(HORDE.propHp / 24), '검기는 체력을 깎지 않았다');
     // 칼: 멀면 거절, 가까우면 찌르기 100씩
     pos.p1 = [-13.95, 0, 2];
     assert.equal(shoot(d, VEND_W1, { kind: 'stab', weaponId: 'ml_knife' })[0].reason, 'out_of_range');
@@ -105,6 +104,41 @@ describe('부술 수 있는 자판기', () => {
     const d3 = makeRest(world).d;
     assert.equal(d3.snapshot().bk, undefined);
     assert.equal(raycastWorld(world, [-12.95, 1, -1.9], [0, 0, -1], 3).collider.breakable, 'vendW2', '새 판은 충돌체를 다시 켠다');
+  });
+});
+
+describe('폭발(수류탄·발사체)이 깎는 물건', () => {
+  const boom = (d, center, id, dmg, kind) => d.claimExplosion({ attackerId: 'p1', center, kind, victims: [{ id: 'b' + id, dmg }] });
+
+  test('수류탄 한가운데에 맞은 자판기는 부서지고 무적의 방패가 떨어진다. 스테이지 사이에도 깎인다', () => {
+    const { d } = makeRest();
+    const ev = boom(d, [12.95, 0.2, -3], VEND_E, 100);
+    const br = ev.find((e) => e.type === 'propBreak');
+    assert.equal(br && br.i, VEND_E, '수류탄 1000(100 × 10) > 자판기 300');
+    assert.ok([...d.internals.loot.values()].some((L) => L.kind === 'shield'));
+    // 스테이지 사이(prep): 유탄 120씩이면 세 발째에 부서진다
+    d.internals.S.phase = 'prep';
+    const hits = [0, 1, 2].map(() => boom(d, [-13.95, 0.5, -3], VEND_W1, 100, 'gl'));
+    assert.deepEqual(hits.map((e) => e.some((x) => x.type === 'propBreak')), [false, false, true]);
+  });
+
+  test('승용차는 폭발에 체력이 깎여 절반 밑이면 불이 붙는다. 멀리서 터진 것·특이점포·유리는 깎지 않는다', () => {
+    const { d } = makeRest();
+    const CAR1 = REST_IDS.indexOf('car1');
+    const car = breakableList(buildCollision(RESTAREA).world.colliders)[CAR1];
+    const mid = [(car.minX + car.maxX) / 2, 0.3, (car.minZ + car.maxZ) / 2];
+    assert.deepEqual(boom(d, [mid[0] + 40, 0.3, mid[2]], CAR1, 100), [], '폭발 반경 3배보다 먼 폭심');
+    assert.deepEqual(boom(d, mid, CAR1, 100, 'gravity'), [], '특이점포는 피해가 없다');
+    const ev = boom(d, mid, CAR1, 100);
+    assert.equal(ev.find((e) => e.type === 'carFire').i, CAR1, '1500 − 1000 = 500 < 750: 불이 붙는다');
+    // 지하철 유리는 폭발에 금이 가지 않는다
+    const world = buildCollision(SUBWAY).world;
+    const pos = { p1: [-25, 0, 4.5] };
+    const s = createHorde({ players: [{ id: 'p1', name: 'P1' }], world, spawns: SPAWNS, seed: 11, getPositions: () => pos, rules: { prepMs: 100, stageMs: 600000, cardMs: 600000 } });
+    s.start();
+    for (let t = 0; t < 3000 && s.phase !== 'wave'; t += 100) s.tick(100);
+    assert.deepEqual(boom(s, [-25, 0.5, 5], 0, 100), []);
+    assert.equal(s.snapshot().bc, undefined, '금이 가지 않았다');
   });
 });
 

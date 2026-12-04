@@ -151,7 +151,7 @@ director가 기대는 것(모두 순수): `engine/physics.js`(충돌·이동·�
 | 손님 → | `zs` | `{ x, y, z, yaw, slot, air, alive }` 10~30 Hz | `room.input` (위치 속도 검사 뒤) |
 | 손님 → | `zhit` | `{ victimId:'z12', weaponId, part, dist, kind, count, shotId }` | `send('hit')` → `claimHit` |
 | 손님 → | `zswing` | `{ weaponId, kind, shotId }` | `send('swing')` → `claimSwordSwing` |
-| 손님 → | `zboom` | `{ c:[x,y,z], v:[[좀비 번호, 피해], …최대 40], k }` (512바이트 안) | `send('explode')` → `claimExplosion` |
+| 손님 → | `zboom` | `{ c:[x,y,z], v:[[좀비 번호, 피해], …], b?:[[자판기·탈것 번호, 피해], …], k }` (v와 b 합쳐 최대 40, 512바이트 안) | `send('explode')` → `claimExplosion` |
 | 손님 → | `zcard` | `{ act:'pick', card }` · `{ act:'reroll' }` | `cardAction` |
 | 손님 → | `zloot` · `zrev` | `{ id }` · `{ id, on }` | `claimLoot` · `reviveAction` |
 | 서버 → | `welcome` | 공통 + `mode:'zombie'`, `zombie:{ snapHz, maxPlayers, ttlMs, phase }` | |

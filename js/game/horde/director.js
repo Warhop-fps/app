@@ -1517,7 +1517,7 @@ export function createHorde(o = {}) {
   const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword'));
   /**
    * 자판기·유리·탈것 같은 부술 수 있는 물건을 맞혔다(victimId 'b번호'). 사람이 총(kind 'shot')이나 칼(베기 'slash'·찌르기 'stab')로 맞힌 것만 센다.
-   * 폭발·검기·어느 검사의 검은 물건에 닿지 않는다. 피해는 좀비와 같은 공식(치명타 없음)이고, 체력(자판기 R.propHp · 유리 R.glassHp · 탈것 R.vehicles)이 다하면 부서진다.
+   * 검기·어느 검사의 검은 물건에 닿지 않는다(폭발은 blastProps). 피해는 좀비와 같은 공식(치명타 없음)이고, 체력(자판기 R.propHp · 유리 R.glassHp · 탈것 R.vehicles)이 다하면 부서진다.
    * 유리는 금 단계(crackOf)가 오를 때마다 'propCrack' 이벤트를 낸다(금 모양은 스냅샷 bc로 화면이 그린다). 탈것은 hurtVehicle(불붙음·폭발)
    */
   function claimPropHit(c, i) {
@@ -1818,16 +1818,49 @@ export function createHorde(o = {}) {
     return true;
   }
 
+  /** 폭발 종류 → 폭발 값을 가진 무기(없으면 손 수류탄). 물건 피해의 거리·세기 상한을 잰다 */
+  const BLAST_WEAPON = Object.freeze({ gl: 'gl_m32', rocket: 'rl_b9' });
   /**
-   * 수류탄·발사체 폭발. victims = 폭발 반경 안의 좀비와 피해(던진 사람의 폭발 반경 증강을 반영해 화면이 잰다).
+   * 폭발이 자판기·탈것(승용차·버스)을 깎는다. 화면이 반경 안·가리지 않은 물건을 'b번호'와 피해(거리로 줄인 폭발 값)로 싣는다.
+   * 피해는 좀비와 같은 수류탄 공식(nadeDamage, 보스 아님)이고 사람이 던진 폭발만 센다. 유리(스크린 도어 등)와 특이점포·번개·도끼·말뚝은 닿지 않는다.
+   * 방장은 폭심이 물건 상자에서 그 종류 폭발 반경의 3배(폭발 반경 증강 최대) 안인지, 던진 사람 120 m 안인지 본다
+   */
+  function blastProps(c, P) {
+    const ev = [];
+    if (!props.length || c.kind === 'gravity' || c.kind === 'bolt' || c.kind === 'axe' || c.kind === 'stake') return ev;
+    const at = pos3(c.center);
+    if (!at || (P.pos && hyp2(at[0] - P.pos[0], at[2] - P.pos[2]) > 120)) return ev;
+    const ex = (getDef(BLAST_WEAPON[c.kind] || 'gr_frag') || getDef('gr_frag')).explosion;
+    const reach = ex.radius * 3 + 0.5;
+    const done = new Set();
+    for (const v of Array.isArray(c.victims) ? c.victims : []) {
+      const i = propIdOf(v && v.id);
+      const pr = i >= 0 ? props[i] : null;
+      if (!pr || done.has(i) || pr.broken || (!pr.vehicle && pr.b.mat === 'glass')) continue;
+      done.add(i);
+      const b = pr.b;
+      const d = Math.hypot(Math.max(b.minX - at[0], 0, at[0] - b.maxX), Math.max(b.minY - at[1], 0, at[1] - b.maxY), Math.max(b.minZ - at[2], 0, at[2] - b.maxZ));
+      if (d > reach) continue;
+      const dmg = nadeDamage(Math.min(ex.max, Math.max(0, num(v.dmg))), P.perks, false, c.kind);
+      if (!(dmg > 0)) continue;
+      if (pr.vehicle) { ev.push(...hurtVehicle(pr, dmg, P.id)); continue; }
+      pr.hp -= dmg;
+      if (pr.hp <= 0) ev.push(...breakProp(pr, P));
+    }
+    return ev;
+  }
+
+  /**
+   * 수류탄·발사체 폭발. victims = 폭발 반경 안의 좀비('z번호')·자판기·탈것('b번호')과 피해(던진 사람의 폭발 반경 증강을 반영해 화면이 잰다).
    * kind = 'gl'(유탄 발사기) | 'rocket'(바주카포) | 'c4'(C4 증강으로 붙는 손 수류탄) | 없음(손으로 던진 수류탄).
    * 손으로 던진 수류탄(C4 포함)에만 수류탄 증강이 붙는다: 화염(터진 자리에 불길) · 빙결(맞은 좀비가 얼어붙음) · 어그로(분신). center가 있어야 한다
    */
   function claimExplosion(c = {}) {
-    if (S.phase !== 'wave') return [];
+    if (S.phase === 'over' || S.phase === 'warmup') return [];
     const P = players.get(String(c.attackerId));
     if (!P) return [];
-    const ev = [];
+    const ev = blastProps(c, P);   // 자판기·탈것은 스테이지 사이에도 폭발에 깎인다
+    if (S.phase !== 'wave') return ev;
     const k = P.perks;
     const hit = [];
     // 특이점포: 피해 없이 반경 안의 좀비를 폭심 한 점으로 끌어당긴다(무기가 특이점포일 때만, 사수 근처 90 m 안에서 터진 것만)

@@ -83,6 +83,7 @@ export default {
 | `mirrorX(list)` | 배열 | x → -x 복사본 |
 | `mirrorZ(list)` | 배열 | z → -z 복사본 |
 | `rotate180(list)` | 배열 | x, z 모두 뒤집은 복사본 |
+| `vendingMachine(x0, x1, zBack, zFront, { body, sign, accent, id })` | 배열 | 음료 자판기(높이 1.9). 앞면은 `zBack` → `zFront` 쪽을 본다. `id`를 주면 모든 조각이 `breakable = id`(좀비 모드에서 부술 수 있고 무적의 방패가 떨어진다) |
 
 - 뒤집기 함수는 복사본만 돌려준다. 원본까지 쓰려면 `[...list, ...rotate180(list)]`로 적는다.
 - solids, decor, pads, portals, secrets, props, movers, 스폰을 모두 받는다. 경사로 `dir`, `rotY`, 발판 `target`·`vel`, 포털 `to`, 파이프 `from`·`to`, 움직이는 지형이 가는 방향(`dist`)을 함께 뒤집는다.
