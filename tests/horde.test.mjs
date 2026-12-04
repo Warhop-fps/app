@@ -1489,11 +1489,12 @@ describe('방장 시뮬레이션', () => {
     assert.equal(far[0].reason, 'out_of_range');
   });
 
-  test('혼자 하기의 스폰 주무기: 고른 좀비 전용 기관총은 그대로 쓰고(쓰러졌다 일어날 때도), 없는 값은 기본 주무기다', () => {
-    assert.equal(hordeSpawnPrimary('mg_m249'), 'mg_m249', '좀비 전용 기관총을 이 모드에서는 쓴다');
-    assert.equal(hordeSpawnPrimary('sr_heavy'), 'sr_heavy');
-    assert.equal(hordeSpawnPrimary('ar_line'), 'ar_line', '계정이 안 가진 총도 이 모드에서는 고른다');
-    for (const bad of [null, undefined, '', 'nope', 42, {}]) assert.equal(hordeSpawnPrimary(bad), 'ar_std', String(bad));
+  test('혼자 하기의 스폰 주무기: 고른 좀비 전용 기관총은 그대로 쓰고(쓰러졌다 일어날 때도), 사지 않은 총과 없는 값은 기본 주무기다', () => {
+    const owned = ['ar_std', 'sr_bolt', 'sr_heavy'];
+    assert.equal(hordeSpawnPrimary('mg_m249', owned), 'mg_m249', '상점에서 팔지 않는 좀비 전용 기관총은 누구나 쓴다');
+    assert.equal(hordeSpawnPrimary('sr_heavy', owned), 'sr_heavy');
+    assert.equal(hordeSpawnPrimary('ar_line', owned), 'ar_std', '계정이 안 가진 총은 기본 주무기로 바꾼다');
+    for (const bad of [null, undefined, '', 'nope', 42, {}]) assert.equal(hordeSpawnPrimary(bad, owned), 'ar_std', String(bad));
   });
 
   test('스냅샷 → 뷰 왕복, 방장 이전으로 같은 스테이지를 잇는다', () => {

@@ -4,7 +4,7 @@
  * Purpose: 로드아웃. 무기 고르기(작은 카드 격자, 숫자키 1~9, 카운트다운)와 부활 대기 중의 compact 패널, 보조·근접·투척 빠른 교체 줄을 보여 준다.
  *          카드와 교체 줄의 아이콘 칸에는 상점과 같은 무기 그림을 넣고, 그림이 없는 무기는 선 아이콘으로 그린다(parts.js weaponArt).
  *          swap이면 라운드 시작 전 대기 시간에 N으로 여닫는 무기 교체 창이다: 무기를 누르면 바로 바뀌고 닫히며, 시간이 끝나면 고르지 않고 닫힌다.
- *          free면(좀비 물량 막기) 가진 것과 상관없이 모든 무기를 보여 주고, 다른 장비 줄은 지금 든 장비(props.current)를 고른 칸으로 그린다.
+ *          free면(좀비 물량 막기) 상점에서 산 무기만 보여 주고(좀비 전용 무기는 이 창에만), 다른 장비 줄은 지금 든 장비(props.current)를 고른 칸으로 그린다.
  *          그 줄에서 고르면 'loadout:equip'에 free: true를 붙인다(계정 장비는 바꾸지 않는다).
  *          무기 이름·수치는 무기 정의(defs)에서 읽고 여기서는 표시만 한다. 칼전이면 칼 목록이 그대로 들어온다.
  */
@@ -14,8 +14,6 @@ import { weaponGlyph } from './icons.js';
 import { pickableWeapons, rulesetOf } from '../game/modes.js';
 import { t, loc } from '../core/i18n.js';
 import { actionOf } from '../core/keybinds.js';
-import { platform } from '../platform/index.js';
-import { shownInShop } from '../account/economy.js';
 
 const EXTRA_SLOTS = [['secondary', 2, t('weapons.lo.slotSecondary')], ['melee', 3, t('weapons.lo.slotMelee')], ['grenade', 4, t('weapons.lo.slotGrenade')]];
 const NUMBER_KEYS = 9;
@@ -167,13 +165,12 @@ export function createLoadout(ctx) {
     const a = ctx.account;
     let shown = false;
     for (const r of extraRows) {
-      const on = (!!a || !!p.free) && !compact && extraSlotAllowed(r.slot);
+      const on = !!a && !compact && extraSlotAllowed(r.slot);
       r.el.hidden = !on;
       if (!on) continue;
       shown = true;
-      // 좀비 전용 무기(유탄 발사기·바주카포)는 증강으로만 얻으므로 빠른 교체 줄에 넣지 않는다. 상점에서 파는 좀비 전용 무기(shop)는 좀비 모드 창(free)에만 넣는다
-      const list = [...ctx.weapons.values()].filter((w) => w.slot === r.slot && (!w.zombieOnly || (w.shop && p.free)) && (p.free || a.isOwned(w.id))
-        && shownInShop(w, { noPay: platform.noPay, owned: a.isOwned(w.id) }));   // 포털 제출본: 코인 전용 무기는 가진 것만
+      // 가진 무기만. 좀비 전용 무기(유탄 발사기·바주카포)는 증강으로만 얻으므로 빠른 교체 줄에 넣지 않는다. 상점에서 파는 좀비 전용 무기(shop)는 좀비 모드 창(free)에만 넣는다
+      const list = [...ctx.weapons.values()].filter((w) => w.slot === r.slot && (!w.zombieOnly || (w.shop && p.free)) && a.isOwned(w.id));
       const sel = p.free ? (p.current && p.current[r.key]) || null : a.loadout[r.key];
       r.row.set(list.map((w) => ({ id: w.id, label: w.short || loc(w, 'name'), glyph: weaponGlyph(w.id, w.slot), art: w.id, title: loc(w, 'name') })), sel);
     }
