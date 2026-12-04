@@ -27,7 +27,7 @@
  * 좀비 전용 맵(o.gates)이면 좀비는 그 좀비 문에서만 나온다.
  */
 import { moveCharacter, lineOfSight, getGroundY, raycastWorld, disableCollider, enableCollider } from '../../engine/physics.js';
-import { breakableList, vehicleKind, normalizeTrain, trainSolids, setTrainSolids, trainShift, trainRideM, inTrainCar, trainDropAt } from '../../maps/collision.js';
+import { breakableList, vehicleKind, normalizeTrain, trainSolids, setTrainSolids, trainShift, trainRideM, inTrainCar, trainOut, trainReturnAt } from '../../maps/collision.js';
 import { PLAYER } from '../../core/consts.js';
 import { getDef, explosionFalloff } from '../../weapons/defs.js';
 import {
@@ -41,6 +41,8 @@ import { BLAST_MUL, targetDamageMul, nadeDamage, zombieHitDamage } from './damag
 import {
   HORDE_SNAPSHOT_VERSION, HORDE_PHASES, PHASE_CODE, ZF, FIELD_KINDS, BOSS_CODE_BASE, CHEST_GRADE_CODE, zombieIdOf, isZombieId, propIdOf, applyHordeSnapshot, hordeSummary, YASUO_ULT_STRIKES, TRAIN_STATES
 } from './wire.js';
+
+const BOWLING_KNOCK = Object.freeze({ speed: 22, up: 25 });
 
 const DECOY_PREFIX = '#d';        // 분신 표적 번호(사람 id와 겹치지 않게)
 const DEAD_KEEP_MS = 1400;        // 쓰러진 좀비를 화면이 쓰러지는 모습을 그리도록 남겨 두는 시간
@@ -681,18 +683,18 @@ export function createHorde(o = {}) {
       summoned: !!extra.summoned, deadAt: 0, killer: null, exploded: false, airFrom: null,
       plate: 0, plateMax: 0                                      // 갑옷(하드): 체력보다 먼저 깎이는 보호막과 그 최대
     };
-    // 하드: 일반 좀비가 일정 확률로 갑옷을 입고 나온다(새·해골·소환·보스 제외). 노말·이지는 난수를 쓰지 않는다
-    if (DIF.armorChance > 0 && !boss && !t.scheduled && !extra.summoned && !extra.noArmor && rng() < DIF.armorChance) {
+    // 하드: 보스 외에는 소환된 적도 스테이지에 비례해 갑옷을 입는다. 방장 이전 때는 새로 뽑지 않는다.
+    if (DIF.armorChancePerStage > 0 && !boss && !extra.noArmor && rng() < Math.min(1, stage * DIF.armorChancePerStage)) {
       Z.plate = Z.plateMax = Math.round(maxHp * DIF.armorFrac);
     }
     zombies.set(id, Z);
     return Z;
   }
 
-  /** 열차 단계 바꾸기. again = 떠난 뒤 곧바로 다시 들어온다(떠나는 중에 다음 스테이지가 시작됨). 객실·스크린 도어 문간 충돌체도 맞춘다.
-   *  ride = 사람을 태운 채 떠난다(탄 좀비도 함께 실려 간다), offs = 떠나는 열차의 선로마다 옮겨 간 거리, swept = 들어오는 열차가 굴 속을 쓸었다 */
+  /** 열차 단계 바꾸기. again = 떠난 뒤 곧바로 다시 들어온다(떠나는 중에 다음 스테이지가 시작됨). 객실·스크린 도어 문간·굴 입구 장막 충돌체도 맞춘다.
+   *  ride = 사람을 태운 채 떠난다(탄 좀비도 함께 실려 가고, 다 떠나면 역으로 다시 들어온다), offs = 떠나는 열차의 선로마다 옮겨 간 거리 */
   function setTrain(state, again = false) {
-    S.train = { state, at: S.clock, emptyAt: null, again, ride: false, offs: null, swept: false };
+    S.train = { state, at: S.clock, emptyAt: null, again, ride: false, offs: null };
     setTrainSolids(trainParts, state, train, 0);
   }
   /**
@@ -709,8 +711,9 @@ export function createHorde(o = {}) {
   /**
    * 열차 한 간격: 들어와 서면 문을 열고, 그 스테이지의 좀비가 다 나온 뒤 waitMs가 지나면 문을 닫는다.
    * 문이 다 닫혔을 때 칸 안에 사람이 타고 있으면 AMBUSH.holdMs 동안 서서 칸 양 끝에서 습격 좀비를 쏟아 낸 뒤 사람을 태운 채 떠난다(요청 2026-12-03).
-   * 떠나는 열차는 탄 사람·좀비를 싣고 가다 맨 앞이 굴 끝에 닿으면 굴 속(맵 밖)에 내려놓는다(rideTrain, 사람은 각자 화면이 같은 규칙으로 옮긴다).
-   * 아무도 안 탔으면 곧바로 떠나고, 그때 열차 안·선로에 남은 좀비는 실려 간다. 들어오는 열차의 몸에 닿는 사람은 치이고, 굴 속에 남은 사람도 치인다(sweepTunnels)
+   * 떠나는 열차는 꼬리가 굴 입구를 지날 때까지 탄 사람·좀비를 싣고 가고(rideTrain, 사람은 각자 화면이 같은 규칙으로 옮긴다), 굴 입구 장막 너머로 간 사람은 쓰러져
+   * 승강장으로 돌아오고 좀비는 실려 간다(intoTunnel). 사람을 태우고 떠난 열차는 다 떠나면 곧바로 역으로 다시 들어온다(요청 2026-12-04).
+   * 아무도 안 탔으면 곧바로 떠나고, 그때 열차 안·선로에 남은 좀비는 실려 간다. 들어오는 열차의 몸에 닿는 사람은 치이고 좀비는 죽는다(trainHits)
    */
   function stepTrain(ev) {
     const tr = S.train, since = S.clock - tr.at;
@@ -724,15 +727,13 @@ export function createHorde(o = {}) {
       if (ride) ambushTick();
       if (!ride || since >= train.closeMs + AMBUSH.holdMs) { setTrain('depart', tr.again); S.train.ride = ride; carryOff(ride); }
     } else if (tr.state === 'depart') {
-      if (since >= train.departMs) { setTrain(tr.again ? 'arrive' : 'gone'); clearTunnels(); }
+      if (since >= train.departMs) setTrain(tr.again || tr.ride ? 'arrive' : 'gone');
       else rideTrain(since);
     }
-    if (S.train.state === 'arrive') {
-      if (!S.train.swept) { S.train.swept = true; sweepTunnels(ev); }
-      trainHits(ev);
-    }
+    if (S.train.state === 'arrive') trainHits(ev);
+    if (train.mouth) intoTunnel(ev);
   }
-  /** 떠나는 열차: 객실 충돌체를 옮기고, 사람을 태우고 떠났으면 객실 안 좀비를 같이 옮기다 싣고 가는 거리(trainRideM)가 끝나면 굴 속에 내려놓는다. 탄 사람이 있는 동안 습격은 이어진다 */
+  /** 떠나는 열차: 객실 충돌체를 옮기고, 사람을 태우고 떠났으면 객실 안 좀비를 꼬리가 굴 입구를 지날 때까지(trainRideM) 같이 옮긴다. 탄 사람이 있는 동안 습격은 이어진다 */
   function rideTrain(since) {
     setTrainSolids(trainParts, 'depart', train, since);
     const prev = S.train.offs || train.tracks.map(() => 0);
@@ -744,27 +745,21 @@ export function createHorde(o = {}) {
       const p = Z.body.pos;
       train.tracks.forEach((tk, i) => {
         const ride = trainRideM(train, tk);
-        if (Math.abs(prev[i]) >= ride || !inTrainCar(train, tk, prev[i], p)) return;
-        if (Math.abs(offs[i]) < ride) { p[0] += offs[i] - prev[i]; return; }
-        const at = trainDropAt(train, tk, p, prev[i]);
-        p[0] = at[0]; p[1] = at[1]; p[2] = at[2];
-        Z.body.vel[0] = Z.body.vel[1] = Z.body.vel[2] = 0;
-        Z.node = -1;
+        if (Math.abs(prev[i]) < ride && Math.abs(offs[i]) < ride && inTrainCar(train, tk, prev[i], p)) p[0] += offs[i] - prev[i];
       });
     }
     if (aliveList().some((P) => carOf(P.pos))) ambushTick();
   }
-  /** 굴 속(역사 벽 바깥, train.pocket)의 선로에 있는가 */
-  const inTunnel = (p) => !!(train && train.pocket && p && trackOf(p) && Math.abs(p[0]) > train.pocket[0] - 0.5);
-  /** 열차가 다 떠났을 때 굴 속에 아무도 살아 있지 않으면 거기 내려진 좀비를 거둔다(습격 좀비는 사라지고 나머지는 줄 끝으로) */
-  function clearTunnels() {
-    if (aliveList().some((P) => inTunnel(P.pos))) return;
-    for (const Z of [...zombies.values()]) if (Z.state !== 'dead' && inTunnel(Z.body.pos)) requeue(Z);
-  }
-  /** 다음 열차가 들어올 때: 굴 속에 남은 사람은 치이고(TRAIN_HIT_DMG), 좀비는 거둔다 */
-  function sweepTunnels(ev) {
-    for (const Z of [...zombies.values()]) if (Z.state !== 'dead' && inTunnel(Z.body.pos)) requeue(Z);
-    for (const P of aliveList()) if (inTunnel(P.pos)) { applyHpLoss(P, TRAIN_HIT_DMG, ev); P.hurtAt = S.clock; }
+  /**
+   * 굴 입구 장막 너머(굴 속, collision.js trainOut)에 들어선 사람은 쓰러져(두 번째 기회·무적과 관계없음) 그 선로의 승강장 끝 문 앞으로 돌아오고(요청 2026-12-04),
+   * 좀비는 실려 간다(습격 좀비·소환수는 사라지고 나머지는 줄 끝으로). 굴에는 떠나는 열차에 실려서만 들어간다
+   */
+  function intoTunnel(ev) {
+    for (const P of aliveList()) {
+      const tk = trainOut(train, P.pos);
+      if (tk) { P.hurtAt = S.clock; downPlayer(P, ev, trainReturnAt(train, tk)); }
+    }
+    for (const Z of [...zombies.values()]) if (Z.state !== 'dead' && !Z.fly && !isBird(Z) && trainOut(train, Z.body.pos)) requeue(Z);
   }
   /** 선로 쪽(스크린 도어 너머, 서 있는 열차 안 포함)에 있는가 → 그 선로 또는 null */
   function trackOf(p) {
@@ -791,26 +786,41 @@ export function createHorde(o = {}) {
     return Math.abs(o) < trainRideM(train, train.tracks[ti]) ? o : NaN;
   }
   /**
-   * 들어오는 열차에 치임(요청 2026-12-03): 몸(발 둘레 PLAYER_R)이 열차 차체(선로 가운데 ± hw, 객실 바닥 위 3.2 m까지)와 겹치고
-   * 열차가 이미 그 x까지 들어왔으면 TRAIN_HIT_DMG(방어·보호막·무적과 관계없음)를 받고 열차가 가는 쪽으로 튕긴다. 차체에 닿지 않으면(선로 바깥쪽 끝 등) 다치지 않는다.
-   * 한 번 들어오는 동안 한 번만 맞는다
+   * 들어오는 열차에 치임(요청 2026-12-03·04): 몸(발 둘레 반지름 r)이 열차 차체(선로 가운데 ± hw, 객실 바닥 위 3.2 m까지)와 겹치고 열차가 이미 그 x까지 들어왔는가 → 그 선로 또는 null.
+   * u = 들어온 정도(0~1)
+   */
+  function trainReach(p, r, u) {
+    if (!p || p[1] > train.floor + 3.2) return null;
+    const tk = train.tracks.find((k) => Math.abs(p[2] - k.z) < train.hw + r);
+    if (!tk) return null;
+    const off = -tk.dir * train.travel * (1 - u) * (1 - u);
+    return p[0] < train.x0 + off - r || p[0] > train.x1 + off + r ? null : tk;
+  }
+  /**
+   * 들어오는 열차에 닿은 사람은 TRAIN_HIT_DMG(방어·보호막·무적과 관계없음)를 받고 열차가 가는 쪽으로 튕긴다(한 번 들어오는 동안 한 번만).
+   * 닿은 좀비(보스·나는 적 빼고)는 죽는다(trainKill). 차체에 닿지 않으면(선로 바깥쪽 끝 등) 다치지 않는다
    */
   function trainHits(ev) {
     const u = clamp((S.clock - S.train.at) / train.arriveMs, 0, 1);
     for (const P of aliveList()) {
-      const p = P.pos;
-      if (!p || P.trainHitAt === S.train.at || p[1] > train.floor + 3.2) continue;
-      const tk = train.tracks.find((k) => Math.abs(p[2] - k.z) < train.hw + PLAYER_R);
+      if (P.trainHitAt === S.train.at) continue;
+      const tk = trainReach(P.pos, PLAYER_R, u);
       if (!tk) continue;
-      const off = -tk.dir * train.travel * (1 - u) * (1 - u);
-      const x = p[0];
-      if (x < train.x0 + off - PLAYER_R || x > train.x1 + off + PLAYER_R) continue;
       P.trainHitAt = S.train.at;
       applyHpLoss(P, TRAIN_HIT_DMG, ev);
       P.hurtAt = S.clock;
-      P.hurtFrom = [x - tk.dir, P.pos[1] + 1.2, tk.z];
+      P.hurtFrom = [P.pos[0] - tk.dir, P.pos[1] + 1.2, tk.z];
       if (P.alive) setKnock(P, [tk.dir * 14, 5, 0]);
     }
+    for (const Z of zombies.values()) {
+      if (Z.state === 'dead' || Z.boss || Z.fly || isBird(Z)) continue;
+      if (trainReach(Z.body.pos, Z.radius, u)) trainKill(Z);
+    }
+  }
+  /** 열차에 치여 죽은 좀비(요청 2026-12-04): 스테이지 처치 수에는 들지만 처치한 사람·경험치·보급품이 없고, 폭발 좀비도 터지지 않는다 */
+  function trainKill(Z) {
+    Z.hp = 0; Z.state = 'dead'; Z.deadAt = S.clock; Z.killer = null; Z.skill = null; Z.exploded = true;
+    if (!Z.summoned) S.killedStage++;
   }
   /** 열차가 떠날 때 열차 안·선로에 남은 좀비는 실려 간다: 습격 좀비·소환수는 사라지고, 나머지는 줄 끝으로 돌아가 열차가 다시 들어와 내보낸다.
    *  ride(사람을 태우고 떠난다)면 객실 안 좀비는 남아 함께 실려 간다(rideTrain) */
@@ -1122,7 +1132,8 @@ export function createHorde(o = {}) {
     return dmg;
   }
 
-  function downPlayer(P, ev) {
+  /** 쓰러진다. at = 쓰러진 몸이 놓일 자리(없으면 지금 발 위치. 굴 속에 들어가 쓰러진 사람은 승강장 자리, intoTunnel) */
+  function downPlayer(P, ev, at = null) {
     if (!P.alive) return;
     P.alive = false;
     P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null;
@@ -1130,7 +1141,7 @@ export function createHorde(o = {}) {
     P.downs++;
     // 쓰러진 자리(멀티에서 동료가 여기서 살린다). 이 사람이 하던 살리기는 끊긴다.
     // 뛰다가·떨어지다가 쓰러졌으면 발 위치가 공중이라, 보급품·분신처럼 바로 아래 바닥으로 내린다(표시가 뜨지 않고 바닥에서 살릴 수 있게)
-    P.downPos = P.pos ? P.pos.slice() : null;
+    P.downPos = at ? at.slice() : P.pos ? P.pos.slice() : null;
     if (world && P.downPos) {
       const g = getGroundY(world, P.downPos[0], P.downPos[2], P.downPos[1] + 0.2);
       if (Number.isFinite(g) && g <= P.downPos[1] + 0.05 && g > P.downPos[1] - 3) P.downPos[1] = g;
@@ -1380,11 +1391,11 @@ export function createHorde(o = {}) {
   }
 
   /* ------------------------------------------------------------------ 수류탄 증강: 불길 · 빙결 · 분신 */
-  /** 화염 수류탄 불길: fireMs 동안 안의 좀비에게 0.5초마다 피해 */
-  function addField(P, c) {
+  /** 화염 수류탄·화염병 불길: 반경 안에 0.5초마다 피해 */
+  function addField(P, c, molotov = false) {
     const k = P.perks;
     const r = R.fireR * (1 + (k.nadeRadius || 0));
-    const dps = R.fireDps * (0.6 + 0.4 * k.nadeFire) * (1 + k.dmg) * (1 + k.nade) * Math.sqrt(hpMul(Math.max(1, S.stage)));
+    const dps = R.fireDps * (molotov ? 1 : 0.6 + 0.4 * k.nadeFire) * (1 + k.dmg) * (1 + k.nade) * Math.sqrt(hpMul(Math.max(1, S.stage)));
     let y = c[1];
     if (world) { const g = getGroundY(world, c[0], c[2], c[1] + 1); if (Number.isFinite(g) && g > c[1] - 3) y = g; }
     while (fields.length >= R.maxFields) fields.shift();
@@ -1458,8 +1469,11 @@ export function createHorde(o = {}) {
   function freezeZombie(Z, P) {
     if (!Z || Z.state === 'dead') return;
     const ms = R.freezeMs * (1 + 0.35 * (P.perks.nadeFreeze - 1)) * (Z.boss ? 0.5 : 1);
-    Z.frozenUntil = Math.max(Z.frozenUntil || 0, S.clock + ms);
-    if (Z.state === 'wind') Z.state = 'move';
+    holdZombie(Z, ms, 'frozenUntil');
+  }
+  function holdZombie(Z, ms, until) {
+    Z[until] = Math.max(Z[until] || 0, S.clock + ms);
+    if (Z.state === 'wind') { Z.state = 'move'; Z.windRanged = Z.windGrab = false; }
     if (Z.skill && Z.skill.phase === 'wind') Z.skill = null;
   }
   /** 어그로 수류탄 분신: 내 최대 체력만큼 버티며 decoyPullM 안의 좀비를 끌어모은다. 한 사람 2개, 전체 maxDecoys개까지 */
@@ -1519,8 +1533,9 @@ export function createHorde(o = {}) {
   }
 
   /** 카드 전용 무기는 그 증강을 가진 사람만 쓴다 */
-  const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) || (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword'))
-    || (def.id === 'pt_inf' && P.cards.includes('infMagnum'));
+  const cardWeaponOk = (P, def) => !def.cardOnly || (def.id === 'fl_horde' && P.cards.includes('flameGun')) ||
+    (def.id === 'rg_horde' && P.cards.includes('railGun')) || (def.id === 'ml_yasuo' && P.cards.includes('yasuoSword')) ||
+    (def.id === 'pt_inf' && P.cards.includes('infMagnum')) || (def.id === 'sg_random' && P.cards.includes('allRandom'));
   /**
    * 자판기·유리·탈것 같은 부술 수 있는 물건을 맞혔다(victimId 'b번호'). 사람이 총(kind 'shot')이나 칼(베기 'slash'·찌르기 'stab')로 맞힌 것만 센다.
    * 검기·어느 검사의 검은 물건에 닿지 않는다(폭발은 blastProps). 피해는 좀비와 같은 공식(치명타 없음)이고, 체력(자판기 R.propHp · 유리 R.glassHp · 탈것 R.vehicles)이 다하면 부서진다.
@@ -1865,6 +1880,31 @@ export function createHorde(o = {}) {
     if (S.phase === 'over' || S.phase === 'warmup') return [];
     const P = players.get(String(c.attackerId));
     if (!P) return [];
+    if (c.kind === 'smoke') return [];
+    if (c.kind === 'flash' || c.kind === 'molotov' || c.kind === 'bowling') {
+      const at = pos3(c.center);
+      if (S.phase !== 'wave' || !at || (P.pos && hyp2(at[0] - P.pos[0], at[2] - P.pos[2]) > 80)) return [];
+      if (c.kind === 'molotov') addField(P, at, true);
+      else if (c.kind === 'flash') {
+        for (const Z of zombies.values()) {
+          if (Z.state === 'dead') continue;
+          const p = Z.body.pos, chest = [p[0], p[1] + Z.scale, p[2]];
+          if (Math.hypot(chest[0] - at[0], chest[1] - at[1], chest[2] - at[2]) <= 6 &&
+              (!world || lineOfSight(world, at, chest))) holdZombie(Z, Z.boss ? 1000 : 2000, 'stunUntil');
+        }
+      } else {
+        const v = c.victims?.[0];
+        const Z = P.cards.includes('allRandom') && v && isZombieId(v.id) ? zombies.get(zombieIdOf(v.id)) : null;
+        if (!Z || Z.state === 'dead' || hyp2(Z.body.pos[0] - at[0], Z.body.pos[2] - at[2]) > 2 ||
+            Math.abs(Z.body.pos[1] - at[1]) > 1.3) return [];
+        const ev = [];
+        hurtZombie(Z, nadeDamage(100, P.perks, !!Z.boss, 'bowling', !!Z.fly), P, { kind: 'nade' }, ev);
+        knockZombie(Z, at, BOWLING_KNOCK);
+        maybeCards(ev);
+        return ev;
+      }
+      return [];
+    }
     const ev = blastProps(c, P);   // 자판기·탈것은 스테이지 사이에도 폭발에 깎인다
     if (S.phase !== 'wave') return ev;
     const k = P.perks;
@@ -2123,11 +2163,11 @@ export function createHorde(o = {}) {
     if (Z.boss && Z.boss.bats) batTick(Z);
     if (Z.boss && Z.boss.meteor && Z.hp < Z.maxHp * Z.boss.meteor.at) meteorTick(Z);
     // 뛰어오르던 러너가 밀리거나 얼거나 끌려가면 뜀은 끊긴다(그 자리에서 떨어진다)
-    if (Z.hop && (Z.knockUntil > now || Z.frozenUntil > now || Z.pullUntil > now)) Z.hop = null;
+    if (Z.hop && (Z.knockUntil > now || Z.frozenUntil > now || Z.stunUntil > now || Z.pullUntil > now)) Z.hop = null;
     // 밀려 날아가는 중(공기총·BC-7 서류 가방): 날아가다 땅에 닿을 때까지 아무것도 못 한다(얼어 있어도 날아간다)
     if (Z.knockUntil > now) { stepKnock(Z, dt); return; }
     // 얼어붙음: 제자리에 서서 아무것도 못 한다
-    if (Z.frozenUntil > now) { Z.body.vel[0] = Z.body.vel[2] = 0; if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius }); return; }
+    if (Z.frozenUntil > now || Z.stunUntil > now) { Z.body.vel[0] = Z.body.vel[2] = 0; if (world && !Z.fly) moveCharacter(world, Z.body, { x: 0, z: 0 }, dt, { radius: Z.radius }); return; }
     // 특이점포에 끌려가는 중: 폭심으로 빨려 들어가고, 닿으면 그 자리에서 멈춘다(보스는 느리게). 그동안 때리지 못한다
     if (Z.pullUntil > now && Z.pullTo) {
       const p0 = Z.body.pos;

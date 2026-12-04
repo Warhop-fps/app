@@ -329,8 +329,8 @@ export default {
       title: __qa.text('.sk-lo-title'), count: !document.querySelector('.sk-lo-count').hidden })`);
     const primaries = Object.values(WEAPONS).filter((w) => w.slot === 1 && !w.cardOnly).length;
     t.check(list.cards.length === primaries && list.cards[primaries - 1] === WEAPONS.mg_m249.name, `준비 시간에 고를 수 있는 주무기 ${primaries}자루(카드 전용 무기 제외, 좀비 전용 기관총이 맨 끝)`, list.cards);
-    // 빠른 교체 줄(보조·근접·투척): 좀비 전용 무기는 상점 물건만 나오고 발사기(gl·rl·gv)는 증강으로만 얻는다(ui/loadout.js)
-    const extraWant = [2, 3, 4].map((s) => Object.values(WEAPONS).filter((w) => w.slot === s && (!w.zombieOnly || w.shop)).length);
+    // 빠른 교체 줄(보조·근접·투척): 좀비 전용 무기는 상점 물건과 팔지 않는 좀비 장비(hordeGear, 화염병)만 나오고 발사기(gl·rl·gv)는 증강으로만 얻는다(ui/loadout.js)
+    const extraWant = [2, 3, 4].map((s) => Object.values(WEAPONS).filter((w) => w.slot === s && (!w.zombieOnly || w.shop || w.hordeGear)).length);
     t.check(JSON.stringify(list.extras) === JSON.stringify(extraWant), `보조 ${extraWant[0]}·근접 ${extraWant[1]}·투척 ${extraWant[2]} 빠른 교체 줄도 모두(좀비 전용 발사기는 증강으로만)`, { got: list.extras, want: extraWant });
     t.check(/좀비 물량 막기/.test(list.title) && !list.count, '좀비 모드 교체 창은 시간 막대 없이 준비 시간 동안 열린다', list);
     await t.shot('swap-list');
@@ -502,6 +502,14 @@ export default {
     await page.waitFor(`!document.querySelector('.sk-cards').classList.contains('is-arming')`, 5000, { label: '카드 잠금 풀림' });
     const offer = await page.eval(`({ ...${CARD_STATE}, locked: __qa.ctx.input.locked, phase: __qa.run.director.phase, level: __qa.run.director.internals.S.level })`);
     t.check(offer.cards.length === 3, '카드 3장이 뜬다', offer);
+    const turns = await page.eval(`Array.from(document.querySelectorAll('.sk-cd-card'), (card) => {
+      const rotor = card.querySelector('.rotor');
+      const flip = rotor?.getAnimations().find((animation) => animation.animationName === 'aug-turn');
+      const box = rotor?.getBoundingClientRect();
+      return flip ? { delay: flip.effect.getTiming().delay, duration: flip.effect.getTiming().duration, visible: box.width > 0 && box.height > 0 } : null;
+    })`);
+    t.check(turns.length === 3 && turns.every((turn, i) => turn?.visible && (i === 0 || turns[i - 1].delay + turns[i - 1].duration < turn.delay)),
+      '카드 3장이 앞 카드가 뒤집힌 뒤 차례로 공개된다', turns);
     t.check(offer.phase === 'cards' && offer.level === 2 && /레벨 업! Lv 2/.test(offer.title), '내 처치로 팀 경험치가 차서 레벨 2 증강 제안(스테이지를 깰 때가 아니다)', offer);
     t.check(/다시 뽑기 \(1\)/.test(offer.reroll) && /R 길게/.test(offer.wait), '다시 뽑기 1번 · R 길게 누르기 안내', offer);
     t.check(/\[확인\]/.test(offer.sub) && /고르는 동안 게임이 멈춰 있어요/.test(offer.sub) && !offer.timer && !offer.locked, '안내(누르고 확인 · 게임 멈춤) · 시간 제한 없음 · 커서', offer);

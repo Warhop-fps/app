@@ -122,7 +122,7 @@ const FAMILIES = [
   },
   { key: 'steady', name: t('horde.card.steady'), icon: '🧘', stat: 'spread', vals: [0.08, 0.14, 0.22, 0.32], text: (v) => t('horde.cardDesc.steady', { pct: pc(v) }) },
   { key: 'grip', name: t('horde.card.grip'), icon: '✊', stat: 'recoil', vals: [0.1, 0.16, 0.25, 0.36], text: (v) => t('horde.cardDesc.grip', { pct: pc(v) }) },
-  { key: 'swap', name: t('horde.card.swap'), icon: '🔀', stat: 'draw', vals: [0.15, 0.25, 0.4, 0.6], text: (v) => t('horde.cardDesc.swap', { pct: pc(v) }) },
+  { key: 'swap', name: t('horde.card.swap'), icon: '🔀', stat: 'draw', vals: [0.15, 0.25, 0.4, 0.6], retire: [0, 1, 2, 3], text: (v) => t('horde.cardDesc.swap', { pct: pc(v) }) },
   { key: 'sprint', name: t('horde.card.sprint'), icon: '👟', stat: 'move', vals: [0.05, 0.08, 0.12, 0.18], text: (v) => t('horde.cardDesc.sprint', { pct: pc(v) }) },
   // 걷는 속도(move)와 버니합 상한(maxSpeed)이 같은 비율로 함께 오른다
   { key: 'limit', name: t('horde.card.limit'), icon: '🚀', stat: 'maxSpeed', also: 'move', vals: [0.08, 0.14, 0.22, 0.35], text: (v) => t('horde.cardDesc.limit', { pct: pc(v) }) },
@@ -234,7 +234,9 @@ const ADDED = [
   // 대공 사격(요청 2026-12-04): 모든 난이도. 하늘을 나는 적에게 주는 피해 +50%(총·칼·수류탄·불길·연쇄 폭발 모두)
   { key: 'antiAir', name: t('horde.card.antiAir'), icon: '🏹', tier: 'rare', max: 1, fx: { antiAir: 0.5 }, desc: t('horde.cardDesc.antiAir') },
   // 무한의 매그넘(요청 2026-12-04): 보조무기가 재장전 없는 매그넘(pt_inf)으로 바뀐다. 쏠 때마다 예비 탄에서 탄창을 채워 탄창이 비지 않고, 탄은 유한하다
-  { key: 'infMagnum', name: t('horde.card.infMagnum'), icon: '♾️', tier: 'legend', max: 1, minStage: 3, instant: { side: 'pt_inf' }, desc: t('horde.cardDesc.infMagnum') }
+  { key: 'infMagnum', name: t('horde.card.infMagnum'), icon: '♾️', tier: 'legend', max: 1, minStage: 3, instant: { side: 'pt_inf' }, desc: t('horde.cardDesc.infMagnum') },
+  // 올랜덤: 고른 즉시와 매 스테이지 시작에 네 슬롯을 무작위로 바꾸고 탄약을 채운다(빠른 교체 자리를 대신한다)
+  { key: 'allRandom', name: t('horde.card.allRandom'), icon: '🎲', tier: 'legend', max: 1, minStage: 4, desc: t('horde.cardDesc.allRandom') }
 ];
 
 /** 묶음 하나 → 카드 네 장(I 일반 · II 희귀 · III 영웅 · IV 전설, minTier가 있으면 그 등급부터) */

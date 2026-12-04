@@ -550,6 +550,7 @@ async function boot() {
     session,
     ui: { root: uiRoot, app },
     plugins, provided: new Set(),
+    get localTestOpen() { return FLAGS.local && !!plugins.find((p) => p.name === 'devtools')?.api.isOpen; },
     get map() { return mapHost.map; },
     get world() { return mapHost.map ? mapHost.map.world : null; },
     get screen() { return machine.current; },

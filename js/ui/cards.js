@@ -5,10 +5,11 @@
  *          카드를 누르거나 숫자 키로 '선택'한 뒤 [확인](또는 Enter)을 눌러야 정해진다(잘못 누름 방지). 제안마다 다시 뽑기 1번(행운 카드로 더).
  *          'cards:pick' { id } · 'cards:reroll' {} 이벤트를 낸다.
  *          카드는 싸우던 중에 뜬다(포인터 잠금이 풀리면 커서가 가운데 카드 위에 온다). 그래서 쏘던 클릭·무기 교체 숫자 키·
- *          점프(Space)·재장전(R)으로 잘못 고르지 않게, 처음 1초는 잠그고 잠금이 풀린 뒤 새로 누른 것만 받는다. 다시 뽑기는 R을 길게 누른다.
+ *          점프(Space)·재장전(R)으로 잘못 고르지 않게, 공개가 끝날 때까지 잠그고 잠금이 풀린 뒤 새로 누른 것만 받는다. 다시 뽑기는 R을 길게 누른다.
  */
 import { h, btn, setText, num } from './dom.js';
 import { makeScreen } from './parts.js';
+import { decorateAugmentCard } from './augment-card.js';
 import { t } from '../core/i18n.js';
 import { actionOf } from '../core/keybinds.js';
 
@@ -50,7 +51,7 @@ export function createCardPicker(ctx) {
   const title = h('h2', { class: 'sk-cd-title sk-stencil' });
   const sub = h('p', { class: 'sk-cd-sub' });
   const timer = h('span', { class: 'sk-cd-timer' });
-  const grid = h('div', { class: 'sk-cd-grid', role: 'list' });
+  const grid = h('div', { class: 'sk-cd-grid aug-deal', role: 'list' });
   const armBar = h('div', { class: 'sk-cd-arm', 'aria-hidden': 'true' }, h('i'));
   const noFocus = (e) => e.preventDefault();
   const rerollBtn = btn('', (e) => {
@@ -71,28 +72,19 @@ export function createCardPicker(ctx) {
     h('footer', { class: 'sk-cd-foot' }, rerollBtn, wait, confirmBtn),
     perks);
   const el = h('section', { class: 'sk-screen sk-overlay sk-cards', hidden: true, role: 'dialog', 'aria-modal': 'true', 'aria-label': t('horde.pick.aria') }, panel);
-  const state = { picked: false, ids: [], sig: '', mine: null, sel: null, p: {} };
+  const state = { picked: false, ids: [], buttons: [], sig: '', mine: null, sel: null, p: {} };
   let armTimer = 0, holdTimer = 0;
   rerollBtn.style.setProperty('--cd-hold-ms', `${REROLL_HOLD_MS}ms`);
 
   function cardEl(c, i) {
-    const owned = num(c.owned, 0) | 0;
-    const kids = [
-      h('span', { class: 'sk-cd-key', text: String(i + 1), 'aria-hidden': 'true' }),
-      h('span', { class: 'sk-cd-icon', text: c.icon || '🃏', 'aria-hidden': 'true' }),
-      h('b', { class: 'sk-cd-name', text: c.name }),
-      h('span', { class: 'sk-cd-tier', text: c.tierName || '' }),
-      h('span', { class: 'sk-cd-desc', text: c.desc || '' }),
-      owned ? h('span', { class: 'sk-cd-owned', text: t('horde.pick.owned', { n: owned }) }) : null
-    ];
     return h('button', {
-      type: 'button', class: `sk-cd-card sk-cd--${c.tier || 'common'}` + (state.mine === c.id ? ' is-picked' : ''), role: 'listitem',
-      style: { '--cd-color': c.color || '#c9d4e0' }, disabled: state.picked, 'aria-label': t('horde.pick.cardAria', { n: i + 1, name: c.name, tier: c.tierName || '', desc: c.desc || '' }),
+      type: 'button', class: `sk-cd-card sk-cd--${c.tier || 'common'}` + (state.mine === c.id ? ' is-picked' : ''),
+      disabled: state.picked, 'aria-label': t('horde.pick.cardAria', { n: i + 1, name: c.name, tier: c.tierName || '', desc: c.desc || '' }),
       // 잠금이 풀린 뒤 새로 누른 클릭만 '선택'한다(쏘던 클릭을 떼며 고르지 않게). 정하는 것은 [확인]
       onclick: (e) => { if (gate.clickOk(e ? e.detail : 0)) select(c.id); else if (e) e.stopPropagation(); },   // 막힌 클릭은 단추 소리도 내지 않는다
       // 마우스·손가락으로 눌러도 포커스를 가져가지 않는다. 쏘던 클릭이 카드에 포커스를 주면 뒤이은 점프(Space)가 그 카드를 누른다
       onmousedown: noFocus
-    }, kids);
+    });
   }
 
   /** 카드 하나를 선택해 둔다(확인을 눌러야 정해진다) */
@@ -100,9 +92,9 @@ export function createCardPicker(ctx) {
     if (state.picked || !state.ids.includes(id)) return;
     state.sel = id;
     const i = state.ids.indexOf(id);
-    for (let k = 0; k < grid.children.length; k++) {
-      grid.children[k].classList.toggle('is-selected', k === i);
-      grid.children[k].setAttribute('aria-pressed', k === i ? 'true' : 'false');
+    for (let k = 0; k < state.buttons.length; k++) {
+      state.buttons[k].classList.toggle('is-selected', k === i);
+      state.buttons[k].setAttribute('aria-pressed', k === i ? 'true' : 'false');
     }
     renderConfirm();
   }
@@ -118,16 +110,15 @@ export function createCardPicker(ctx) {
     holdStop();
     state.picked = true;
     state.mine = id;
-    for (const b of grid.children) b.disabled = true;
-    const i = state.ids.indexOf(id);
-    if (grid.children[i]) grid.children[i].classList.add('is-picked');
+    for (const b of state.buttons) b.disabled = true;
+    state.buttons[state.ids.indexOf(id)]?.classList.add('is-picked');
     renderSub();
     renderConfirm();
     // 알림은 마지막에: 혼자 하기는 이 안에서 바로 다음 제안이 그려진다(먼저 알리면 위 줄들이 새 카드를 잠가 고를 수 없었다)
     ctx.emit('cards:pick', { id });
   }
 
-  /** ms 동안 잠근다: 카드를 흐리게 하고 위에 채워지는 막대를 띄운다. 풀리면 안내 글을 바꾼다 */
+  /** 잠금 막대를 표시한다. 마지막 카드가 착지할 때까지 입력을 받지 않는다. */
   function arm(ms) {
     gate.arm(ms);
     holdStop();
@@ -168,19 +159,30 @@ export function createCardPicker(ctx) {
     const sig = JSON.stringify([ids, p.picked, p.mine]);
     // 내가 고른 뒤 화면을 닫지 않고 기다리다(고를 몫이 더 남음) 새로 받은 제안은 카드가 같아 보여도 새 제안이다
     if (sig !== state.sig || (info.fresh && state.picked && !p.picked)) {
-      const before = state.ids.join(), wasPicked = state.picked;
+      const first = info.first || !state.ids.length;
+      const changed = state.picked || ids.length !== state.ids.length || ids.some((id, i) => id !== state.ids[i]);
       state.sig = sig;
       state.ids = ids;
       state.picked = !!p.picked;
       state.mine = p.mine || (p.picked ? state.mine : null);
       state.sel = null;
-      grid.replaceChildren(...cards.map(cardEl));
+      const lock = p.picked || !ids.length ? 0 : first ? CARD_ARM_MS : changed ? CARD_REARM_MS : 0;
+      const animate = lock > 0 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      grid.classList.toggle('is-instant', !animate);
       grid.classList.toggle('is-four', cards.length >= 4);
-      // 처음 뜬 카드는 1초, 다시 뽑아 바뀐 카드와 고른 뒤 이어 받은 제안은 0.4초 잠근다(확인을 누르던 클릭으로 다음 카드를 고르지 않게)
-      if (!p.picked && ids.length) {
-        if (info.first || !before) arm(CARD_ARM_MS);
-        else if (wasPicked || before !== ids.join()) arm(CARD_REARM_MS);
-      }
+      let revealEnd = 0;
+      state.buttons = cards.map(cardEl);
+      const nodes = state.buttons.map((button, i) => {
+        const { slot, end } = decorateAugmentCard(button, cards[i], i, {
+          start: animate ? revealEnd + (i ? 35 : 85) : null,
+          pace: p.seconds > 0 ? (first ? 0.56 : 0.48) : (first ? 0.72 : 0.58)
+        });
+        slot.setAttribute('role', 'listitem');
+        revealEnd = end;
+        return slot;
+      });
+      grid.replaceChildren(...nodes);
+      if (lock) arm(Math.max(lock, revealEnd));
     }
     setText(title, p.title || t('horde.pick.title'));
     renderSub();
@@ -238,7 +240,7 @@ export function createCardPicker(ctx) {
       holdStop();
       if (armTimer) { ctx.cancel(armTimer); armTimer = 0; }
       el.classList.remove('is-arming');
-      state.sig = ''; state.ids = []; state.picked = false; state.mine = null; state.sel = null;
+      state.sig = ''; state.ids = []; state.buttons = []; state.picked = false; state.mine = null; state.sel = null;
     }
   });
   return api;

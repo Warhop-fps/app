@@ -52,7 +52,9 @@ export const PROJECTILES = Object.freeze({
   axe: Object.freeze({ code: 6, gravity: -12, impact: true, pierce: true }),   // 투척 도끼: 좀비는 뚫고 지나가며(닿을 때마다 피해, World가 잰다) 벽·바닥에 박히면 멈춘다
   bolt: Object.freeze({ code: 7, gravity: -4, impact: true }),    // 제우스의 번개(증강 주무기): 조금 휘어 날아가 닿는 곳에서 좀비 사이로 다섯 번 튄다(World zeusChain)
   smoke: Object.freeze({ code: 8, impact: false, tactical: true }), // 연막탄(gr_smoke, 모든 모드): 수류탄처럼 날고 튀며 신관이 다 되면 연기 구름(weapons/tactical.js)
-  flash: Object.freeze({ code: 9, impact: false, tactical: true })  // 섬광탄(gr_flash, 모든 모드): 수류탄처럼 날고 튀며 신관이 다 되면 섬광(피해 없음)
+  flash: Object.freeze({ code: 9, impact: false, tactical: true }),
+  molotov: Object.freeze({ code: 10, impact: true }),
+  bowling: Object.freeze({ code: 11, pierce: true, physics: Object.freeze({ radius: 0.21, restitution: 0, friction: 0, rollDamp: 0.38 }) })
 });
 const PROJ_BY_CODE = new Map(Object.entries(PROJECTILES).map(([k, v]) => [v.code, k]));
 /** 발사체 종류 번호 ↔ 이름(네트워크) */
@@ -255,7 +257,7 @@ function integrateCore(g, h, coreSweep, P, out) {
   const expectedZ = axe ? g.pos.z + g.vel.z * h : 0;
   let res = null;
   try {
-    res = coreSweep(body, h, { radius: P.radius, gravity: P.gravity, restitution: P.restitution, friction: 1 - P.friction });
+    res = coreSweep(body, h, { radius: P.radius, gravity: P.gravity, restitution: P.restitution, friction: 1 - P.friction, floorDrag: g.kind === 'bowling' ? P.rollDamp : undefined });
   } catch (e) { res = null; }
   const pos = readV(body.pos), vel = readV(body.vel);
   if (!pos || !vel) { g.vel = vec3(NaN, NaN, NaN); return; }   // stepGrenade가 처리
@@ -323,6 +325,7 @@ export function stepGrenade(g, dt, sphereSweep, opts = {}) {
   if (!g || g.exploded) return out;
   let P = opts.physics ? { ...GRENADE_PHYSICS, ...opts.physics } : GRENADE_PHYSICS;
   const proj = g.kind ? PROJECTILES[g.kind] : null;
+  if (proj?.physics) P = { ...P, ...proj.physics };
   // 중력을 따로 정한 발사체만 덮어쓴다(C4는 손으로 던진 수류탄 중력의 2배)
   if (proj && Number.isFinite(proj.gravity)) P = { ...P, gravity: proj.gravity };
   const floorY = opts.floorY === undefined ? 0 : opts.floorY;
@@ -361,6 +364,7 @@ export function stepGrenade(g, dt, sphereSweep, opts = {}) {
       if (g.exploded) out.push({ type: 'expire', id: g.id, owner: g.owner, pos: out3(g.pos), kind: 'axe' });
       continue;
     }
+    if (g.kind === 'bowling' && g.bounces > b0 && g.lastNormal.y < 0.6) g.age = g.fuse;
     // 발사체(유탄·로켓)는 처음 부딪히는 곳에서 터진다
     if (proj && proj.impact && (g.bounces > b0 || g.onGround || g.sleeping)) g.age = Math.max(g.age, g.fuse);
     if (!finiteV(g.pos) || !finiteV(g.vel)) {   // 잘못된 충돌 결과로 NaN이 생기면 직전 위치에서 터뜨린다
