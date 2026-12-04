@@ -954,7 +954,7 @@ function buildWorld(ctx, opts) {
   const avatarBadge = (a) => [a.protectUntil > performance.now() ? '🛡' : '', mode === 'bomb' && bombView.carrier === a.id ? '💣' : '',
     a.blindUntil > performance.now() ? '💫' : ''].filter(Boolean).join(' ');
   function refreshAvatar(a) {
-    const av = avatars.add(a.id, { name: a.name, badge: avatarBadge(a), team: avatarTeam(a), avatar: a.avatar, title: a.title || '' });
+    const av = avatars.add(a.id, { name: a.name, badge: avatarBadge(a), team: avatarTeam(a), avatar: a.avatar, title: a.title || '', party: !!a.party });
     av.setAiGlasses(mode === 'zombie' && hordeGlasses.has(a.id));
   }
 
@@ -2098,6 +2098,7 @@ function buildWorld(ctx, opts) {
     if (!a) return;
     if (s.avatar !== undefined && avatarIdOf(s.avatar) !== a.avatar) { a.avatar = avatarIdOf(s.avatar); refreshAvatar(a); }   // 캐릭터(모르는 id는 기본)
     if (typeof s.title === 'string' && s.title !== (a.title || '')) { a.title = s.title; refreshAvatar(a); }   // 칭호 id
+    if (s.party !== undefined && !!s.party !== !!a.party) { a.party = !!s.party; refreshAvatar(a); }   // 파티원 이름표 색(세션이 정한다)
     noteActorWeapon(a, s.weaponId, s.slot);
     // 남은 체력·최대 체력(경기 규칙의 hp): 전투 분석 장비의 조준 표시가 읽는다. 숫자가 아니면 앞의 값을 둔다
     if (s.hp != null && Number.isFinite(+s.hp)) a.hp = Math.max(0, +s.hp);

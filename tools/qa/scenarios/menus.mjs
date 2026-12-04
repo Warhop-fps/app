@@ -145,8 +145,11 @@ export default {
     t.check((await page.eval('__qa.ctx.session.name')) === '바꾼이름', '플레이어 이름도 따라 바뀐다');
 
     t.setSection('마이페이지: 전적·장비');
-    const stats = await page.eval(`[...document.querySelectorAll('.sk-my-stats .sk-my-stat')].map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent])`);
+    // 전적 칸만 센다. 같은 칸 모양을 빌려 쓰는 '파티 기록' 칸(.sk-my-party, ui/party-stats.js)은 따로 본다
+    const stats = await page.eval(`[...document.querySelectorAll('.sk-my-stats .sk-my-stat')].filter((c) => !c.closest('.sk-my-party')).map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent])`);
     t.check(stats.length === 9, '전적 칸 9개', stats);
+    const partyCells = await page.eval(`[...document.querySelectorAll('.sk-my-party .sk-my-stat')].map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent])`);
+    t.check(partyCells.length === 2 && partyCells.every(([, v]) => v === '0'), '파티 기록 칸 2개(새 프로필은 0)', partyCells);
     t.check(stats.filter(([k]) => k !== 'K/D' && k !== '플레이 시간').every(([, v]) => v === '0'), '새 프로필 전적은 0', stats);
     const choiceTitles = () => page.eval(`[...document.querySelectorAll('.sk-my-equiprow')].map((r) => [...r.querySelectorAll('.sk-choice')].map((b) => b.title))`);
     const rows = await choiceTitles();
@@ -226,7 +229,7 @@ export default {
     await page.click('.sk-menu-btn--record');
     await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '마이페이지' });
     await page.click('#sk-my-tab-record');   // 마이페이지는 열 때마다 도감 탭부터 보인다(기록 탭에 이름, 전적, 장비, 캐릭터)
-    const grid = await page.eval(`Object.fromEntries([...document.querySelectorAll('.sk-my-stats .sk-my-stat')].map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent]))`);
+    const grid = await page.eval(`Object.fromEntries([...document.querySelectorAll('.sk-my-stats .sk-my-stat')].filter((c) => !c.closest('.sk-my-party')).map((c) => [c.querySelector('dt').textContent, c.querySelector('dd').textContent]))`);
     t.check(grid['킬'] === '10' && grid['데스'] === '4' && grid['K/D'] === '2.50' && grid['헤드샷'] === '3' && grid['반샷'] === '2' && grid['칼 킬'] === '1' && grid['경기'] === '5' && grid['승'] === '2', '전적 값', grid);
     t.check(/12분 30초/.test(grid['플레이 시간']), '플레이 시간', grid['플레이 시간']);
     t.check((await textOf(page, '.sk-mypage .sk-points-val')) === '1,234 P', '천 단위 포인트', await textOf(page, '.sk-mypage .sk-points-val'));

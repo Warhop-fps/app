@@ -146,10 +146,12 @@ export function createRoom(ctx) {
   }
 
   function playerRow(x) {
-    return h('li', { class: 'sk-pl' + (x.me ? ' is-me' : '') + (x.ready || x.host ? ' is-ready' : '') },
+    const party = !x.bot && !!ctx.hooks && typeof ctx.hooks.partyHas === 'function' && !!ctx.hooks.partyHas(x.id);   // 파티원(js/ui/party.js)
+    return h('li', { class: 'sk-pl' + (x.me ? ' is-me' : '') + (x.ready || x.host ? ' is-ready' : '') + (party ? ' is-party' : '') },
       h('span', { class: 'sk-pl-crown', title: x.host ? t('room.host') : null }, x.host ? uiIcon('crown') : null),
       h('span', { class: 'sk-pl-name' }, x.bot ? uiIcon('bot', 'sk-uico--inline sk-pl-bot') : null, x.bot ? h('span', { class: 'sk-vh', text: t('room.bot') }) : null, titleTag(x.ttl), x.name),
       x.me ? h('span', { class: 'sk-tag', text: t('room.me') }) : null,
+      party ? h('span', { class: 'sk-tag sk-tag--party', text: t('room.party.tag') }) : null,
       h('span', { class: 'sk-ping ' + pingClass(x.ping), text: pingText(x.ping), title: t('room.ping') }),
       h('span', { class: 'sk-pl-ready' }, x.ready && !x.host ? uiIcon('check', 'sk-uico--inline') : null, x.host ? t('room.host') : x.ready ? t('room.ready') : t('room.waiting')));
   }

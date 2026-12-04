@@ -562,6 +562,8 @@ export function createSession(options = {}) {
   const ctx = o.ctx || null;
   if (!world || typeof world !== 'object') throw new TypeError('createSession: world가 필요합니다');   // i18n-ok: 개발자용 오류
   if (!ui || typeof ui.show !== 'function' || typeof ui.on !== 'function') throw new TypeError('createSession: ui가 필요합니다');   // i18n-ok: 개발자용 오류
+  // 파티(S1.5, js/game/party.js, docs/PARTY_PLAN.md): 방 붙기와 떼기, 팀 자동 배정, 이름표 색, 함께한 판. 없으면 아무 일도 하지 않는다
+  const party = o.party || ui.party || null;
   const now = typeof o.now === 'function' ? o.now : defaultNow;
   const maxPlayers = clampInt(o.maxPlayers, 2, 16, 6);
   const relayMaxPlayers = clampInt(o.relayMaxPlayers, 2, 16, 16);
@@ -1049,6 +1051,7 @@ export function createSession(options = {}) {
       r.on('connection', onRoomConnection),
       r.handle(CONTROL_EVENT, onControl)
     ];
+    if (!spectating) call(party, 'attach', r, { me });   // 팀을 고르기 전에: 파티원이 있는 팀을 알 수 있게
     phase = 'room';
     lastMode = roomMode();
     lastRuleset = roomRuleset();
@@ -1092,6 +1095,7 @@ export function createSession(options = {}) {
   }
 
   function detachRoom() {
+    call(party, 'detach');
     roomEngine = null;
     for (const f of roomOffs.splice(0)) safeOff(f);
     if (sync) { try { sync.dispose(); } catch (e) { report(e, 'sync.dispose'); } sync = null; }
@@ -1170,6 +1174,8 @@ export function createSession(options = {}) {
 
   function teamCap() { return Math.max(1, Math.ceil(((room && room.meta.max) || maxPlayers) / 2)); }
   function pickTeam(list) {
+    const pt = call(party, 'teamFor', list, me, teamCap());   // 파티원이 있는 팀에 자리가 있으면 그 팀
+    if (pt) return pt;
     const n = { owner: 0, charterer: 0 };
     for (const x of list) if (x.id !== me && TEAM_IDS.includes(x.team)) n[x.team]++;
     const order = n.charterer < n.owner ? ['charterer', 'owner'] : ['owner', 'charterer'];
@@ -2241,6 +2247,7 @@ export function createSession(options = {}) {
       out.alive = alive;
       out.name = a.name;
       out.team = null;
+      out.party = !!call(party, 'has', a.id);
       out.avatar = avatarOf(link.relayOf(a.id) || a.id);
       out.title = titleOf(a.id);
       if (vp) out.hp = vp.hp;
@@ -2530,6 +2537,7 @@ export function createSession(options = {}) {
     let reward = null;
     if (c.playing && !recordedMids.has(c.mid)) {
       recordedMids.add(c.mid);
+      call(party, 'noteMatch', { mode: 'zombie', win: !!sum.cleared, me, players: hv.players });   // 함께한 판(이 기기)
       const a = account();
       if (a && typeof a.recordZombie === 'function') {
         try {
@@ -3186,6 +3194,7 @@ export function createSession(options = {}) {
     });
     if (!summary) return null;
     recordedMids.add(c.mid);
+    call(party, 'noteMatch', { mode: summary.mode, win: summary.win, team: c.team, me, players: Array.isArray(v.players) ? v.players : [] });   // 함께한 판(이 기기)
     // 서버가 포인트를 넣는 경기(welcome.paid)면 브라우저는 전적만 쌓고 포인트는 더하지 않는다(두 번 받기 막기, MATCH_RESULT_CONTRACT 8절)
     const paid = !!(c.server && c.server.link.paid);
     const sr = paid && c.server.link.reward ? c.server.link.reward.reward : null;
@@ -3508,6 +3517,7 @@ export function createSession(options = {}) {
       if (!alive && c.hview) { const hp = c.hview.players.find((p) => p.id === a.id); st.crawl = !!(hp && hp.connected && !hp.alive && hp.down); }
       st.name = a.name;
       st.team = a.team;
+      st.party = !!call(party, 'has', a.id);   // 파티원 아군의 이름표 색
       st.avatar = avatarOf(a.id);
       st.title = titleOf(a.id);
       if (vp) { st.hp = vp.hp; st.maxHp = (c.view && c.view.rules && c.view.rules.hp) || DEFAULT_RULES.hp; }

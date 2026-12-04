@@ -26,6 +26,7 @@ import { createNoticeBanner } from './notice.js';
 import { createHordeHud } from './horde.js';
 import { createCardPicker } from './cards.js';
 import { createInvite } from './invite.js';
+import { createPartyUI } from './party.js';
 import { NICKNAME_MAX, cleanNickname } from '../account/nickname.js';
 
 export { relativeAngle, DEFAULT_SETTINGS, emoteIndexAt, EMOTE_WHEEL };
@@ -156,6 +157,8 @@ export function createUI(rootEl, options = {}) {
   const notice = createNoticeBanner(ctx);
   root.append(notice.el);
   cleanups.push(createInvite(ctx, screens));   // 초대 링크(?join=, 포털 초대): 닉네임 → 로비 → 확인 창 → 참가(./invite.js)
+  const party = createPartyUI(ctx, screens);   // 파티(S1.5, ./party.js): 따라가기 확인 창, 파티 띠, 명단 표시. 세션은 api.party를 쓴다
+  cleanups.push(party.dispose);
 
   // 개인전: hud.respawn이 null로 돌아오면(부활) 하단 compact 로드아웃도 닫는다.
   ctx.hooks.respawnEnd = () => {
@@ -283,6 +286,7 @@ export function createUI(rootEl, options = {}) {
     show,
     hide,
     update,
+    party: party.api,
     isVisible: (name) => !!(screens[name] && screens[name].visible),
     /** 메뉴(작전 지휘소) 배경 무대 요소(.sk-operator-stage). game/lobby-battle.js가 전투 장면 캔버스를 이 안에 붙인다 */
     operatorStage: () => screens.menu.operatorStage,

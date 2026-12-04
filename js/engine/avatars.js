@@ -38,7 +38,7 @@ import * as THREE from 'three';
 import { TEAMS, TEAM_IDS, NET, HITBOX, PLAYER, emoteById } from '../core/consts.js';
 import { avatarIdOf } from '../core/avatar-defs.js';
 import { SnapshotBuffer, lerpAngle } from './interp.js';
-import { tagParts, tagShown } from './nametag.js';
+import { tagParts, tagShown, tagBarColor } from './nametag.js';
 import { isEnglish } from '../core/i18n.js';
 import { medalById, normalizeTitleId, titleText } from '../account/titles.js';
 import { OPERATOR_IDS, heightOf } from './operator-look.js';
@@ -75,8 +75,11 @@ function titleLabelOf(id) {
   return s ? `[${s}]` : '';
 }
 
-/** parts = nametag.tagParts 결과 { badge, title, name }. 칭호는 금빛 조금 작은 글씨로 이름 앞에 그린다 */
-function makeNameTexture(parts, team, special = false) {
+/**
+ * parts = nametag.tagParts 결과 { badge, title, name }. 칭호는 금빛 조금 작은 글씨로 이름 앞에 그린다.
+ * party = 파티원 아군(buildTag가 정한다): 밑줄만 파티 색으로 조금 굵게 그린다(칭호 글씨와 따로 보인다, docs/PARTY_PLAN.md)
+ */
+function makeNameTexture(parts, team, special = false, party = false) {
   const T = TEAMS[team] || TEAMS.owner;
   const c = document.createElement('canvas');
   // 칭호가 붙으면 글자가 길어지므로 캔버스(와 스프라이트)를 1.5배 넓혀 이름 글씨 크기를 그대로 둔다
@@ -103,8 +106,8 @@ function makeNameTexture(parts, team, special = false) {
   g.beginPath();
   if (g.roundRect) g.roundRect(x0, 10, tw, 44, 12); else g.rect(x0, 10, tw, 44);
   g.fill();
-  g.fillStyle = T.light;
-  g.fillRect(x0 + 10, 47, tw - 20, 3);
+  g.fillStyle = tagBarColor(T.light, party, true);
+  g.fillRect(x0 + 10, 47, tw - 20, party ? 4 : 3);
   g.textBaseline = 'middle';
   if (!title) {
     g.font = `700 ${size}px ${FONT}`;
@@ -146,6 +149,7 @@ class Avatar {
     this.badge = opts.badge ? String(opts.badge) : '';
     this.titleId = normalizeTitleId(opts.title);   // 칭호 id(아군 이름표에서 이름 앞 [칭호])
     this.team = TEAMS[opts.team] ? opts.team : 'charterer';
+    this.party = !!opts.party;     // 파티원(이름표 밑줄 색, docs/PARTY_PLAN.md)
     this.avatarId = avatarIdOf(opts.avatar);
     this.buffer = new SnapshotBuffer({ maxExtrapolate: 150 });
     this.sample = { pos: [0, 0, 0], yaw: 0, pitch: 0, alive: true, moving: false };
@@ -199,7 +203,7 @@ class Avatar {
     const y = this.tag ? this.tag.position.y : 2.18;
     if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); this.root.remove(this.tag); }
     const m = parts.title ? medalById(this.titleId) : null;
-    const tex = makeNameTexture(parts, this.team, !!(m && m.special));
+    const tex = makeNameTexture(parts, this.team, !!(m && m.special), this.party && ally);
     const smat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: !ally, fog: false });
     this.tag = new THREE.Sprite(smat);
     this.tag.scale.set(1.1 * (tex.image.width / 256), 0.275, 1);   // 칭호가 붙은 넓은 이름표는 옆으로만 넓다
@@ -207,6 +211,7 @@ class Avatar {
     this.tag.renderOrder = 10;
     this.tag.userData.ally = ally;
     this.tag.userData.text = text;
+    this.tag.userData.party = this.party && ally;
     this.tag.visible = !!text && this.alive && !this.isLocal;
     this.root.add(this.tag);
   }
@@ -220,6 +225,7 @@ class Avatar {
   /** 칭호 바꾸기(id, 모르는 값이면 칭호 없음) */
   setTitle(id) { const v = normalizeTitleId(id); if (v !== this.titleId) { this.titleId = v; this.buildTag(); } }
   setBadge(badge) { const b = badge ? String(badge) : ''; if (b !== this.badge) { this.badge = b; this.buildTag(); } }
+  setParty(on) { const v = !!on; if (v !== this.party) { this.party = v; this.buildTag(); } }
   setTeam(team) {
     if (!TEAMS[team] || team === this.team) return;
     this.team = team;
@@ -432,6 +438,7 @@ export function createAvatars({ scene, camera, delay = NET.INTERP_DELAY_MS } = {
       if (opts.name) a.setName(opts.name);
       if (opts.badge !== undefined) a.setBadge(opts.badge);
       if (opts.title !== undefined) a.setTitle(opts.title);
+      if (opts.party !== undefined) a.setParty(opts.party);
       if (opts.team) a.setTeam(opts.team);
       if (opts.avatar !== undefined) a.setAvatar(opts.avatar);
       return a;

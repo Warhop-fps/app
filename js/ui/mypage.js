@@ -22,6 +22,7 @@ import { t, loc, fmtNum, getLang } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
 import { MEDALS, medalById, titleText, withTitle } from '../account/titles.js';
 import { MEDAL_TAB, earnedCount, medalThumb } from './medals.js';
+import { createPartyStatsPanel } from './party-stats.js';
 
 const STAT_CELLS = [
   ['kills', t('account.statKills')], ['deaths', t('account.statDeaths')], ['kd', 'K/D'],
@@ -78,6 +79,8 @@ export function createMyPage(ctx) {
   const statValues = new Map(STAT_CELLS.map(([key]) => [key, h('dd', { text: '0' })]));
   const statGrid = h('dl', { class: 'sk-my-stats' },
     STAT_CELLS.map(([key, label]) => h('div', { class: 'sk-my-stat' }, h('dt', { text: label }), statValues.get(key))));
+
+  const partyStats = createPartyStatsPanel();   // 파티 기록(함께한 판, 같이 이긴 판. 이 기기에만)
 
   function renderStats(stats) {
     const ratio = stats.kills / Math.max(1, stats.deaths);
@@ -354,6 +357,7 @@ export function createMyPage(ctx) {
           linkPanel,
           h('section', { class: 'sk-panel sk-steel' },
             h('h2', { class: 'sk-panel-title' }, uiIcon('target'), t('account.panelStats')), statGrid),
+          partyStats.el,
           h('section', { class: 'sk-panel sk-steel' }, secretsTitle, secretsBox),
           h('section', { class: 'sk-panel sk-steel' },
             h('h2', { class: 'sk-panel-title' }, uiIcon('alert'), t('account.panelData')), resetBtn, resetBox)));
@@ -384,6 +388,7 @@ export function createMyPage(ctx) {
     renderName();
     points.set(profile.points);
     renderStats(profile.stats);
+    partyStats.render(profile);
     renderEquip();
     renderAvatar();
     renderMedals();

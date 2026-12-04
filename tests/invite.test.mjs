@@ -17,6 +17,7 @@ import {
   findInvitedRoom, inviteVerdict, copyText, createInvite, OPEN_WAIT_MS, MISSING_GRACE_MS, FIND_LIMIT_MS, NOTICE_MS
 } from '../js/ui/invite.js';
 import { t } from '../js/core/i18n.js';
+import { VERSION } from '../js/core/consts.js';
 
 const ROOT = new URL('../', import.meta.url);
 const BAD_VALUES = ['../', '..%2F', '..\\', 'a'.repeat(41), '한글', '방123', '', ' ', 'a b', 'a/b', 'abc?x=1', '<script>', 'ab12#cd'];
@@ -293,7 +294,8 @@ describe('초대 흐름(js/ui/invite.js)', () => {
       later: (fn, ms) => { const id = ++seq; later.set(id, { fn, at: clock + ms }); return id; },
       cancel: (id) => { every.delete(id); later.delete(id); },
       account: { remoteEnabled: remote },
-      maps: new Map()
+      maps: new Map(),
+      hooks: {}
     };
     const impl = platformImpl || portalImpl({ param });
     const pf = createPlatform(impl, { blocker: noBlock });
@@ -572,5 +574,72 @@ describe('초대 흐름(js/ui/invite.js)', () => {
     assert.ok(!r2.ticking);
     assert.equal(r2.screens.lobby.el.find('sk-modal').hidden, true, '창을 닫는다');
     r2.dispose();
+  });
+
+  test('파티 따라가기(S1.5): 확인한 공개 방은 다시 묻지 않고 들어가고, 들어가기 직전에 inviteJoin으로 알린다', () => {
+    const r = rig({ param: null });
+    const calls = [];
+    r.ctx.hooks.inviteJoin = (id, src) => calls.push([id, src]);
+    assert.equal(typeof r.ctx.hooks.inviteOffer, 'function', '따라가기가 쓰는 창구');
+    r.ctx.hooks.inviteOffer('zz99yy88', 'party', { confirmed: true });
+    r.tick();
+    assert.equal(r.opens(), 1, '메뉴에서는 로비부터 연다');
+    r.showLobby({ loading: false, rooms: [{ ...ROOM, roomId: 'zz99yy88' }] });
+    r.tick();
+    assert.equal(r.sheet, null, '확인 창을 다시 띄우지 않는다');
+    assert.deepEqual(r.joins(), [{ roomId: 'zz99yy88' }]);
+    assert.deepEqual(calls, [['zz99yy88', 'party']]);
+    assert.ok(!r.ticking);
+    r.dispose();
+    assert.equal(r.ctx.hooks.inviteOffer, undefined, '정리하면 창구를 뗀다');
+  });
+
+  test('파티 따라가기: 비밀번호 방은 비밀번호 칸이 있는 확인 창, 꽉 찬 방은 알리기만, 틀린 방 번호는 버린다', () => {
+    const r = rig({ param: null });
+    r.showLobby({ loading: false, rooms: [{ ...ROOM, roomId: 'zz99yy88', locked: true }] });
+    r.ctx.hooks.inviteOffer('zz99yy88', 'party', { confirmed: true });
+    r.tick();
+    assert.ok(r.sheet && r.sheet.find('sk-invite-pw'), '비밀번호 칸');
+    assert.deepEqual(r.joins(), []);
+    r.dispose();
+
+    const full = rig({ param: null });
+    full.showLobby({ loading: false, rooms: [{ ...ROOM, roomId: 'zz99yy88', players: 8 }] });
+    full.ctx.hooks.inviteOffer('zz99yy88', 'party', { confirmed: true });
+    full.tick();
+    assert.deepEqual(full.joins(), []);
+    assert.equal(full.screens.lobby.props.notice, t('room.invite.full'));
+    assert.equal(full.ctx.hooks.inviteOffer('../x', 'party', { confirmed: true }), false, '방 번호 거르기');
+    full.dispose();
+  });
+
+  test('보통 초대도 [들어가기] 직전에 inviteJoin으로 어디서 온 초대인지 알린다', () => {
+    const r = rig();
+    const calls = [];
+    r.ctx.hooks.inviteJoin = (id, src) => calls.push([id, src]);
+    r.tick();
+    r.showLobby({ loading: false, rooms: [ROOM] });
+    r.tick();
+    submit(r);
+    assert.deepEqual(r.joins(), [{ roomId: 'ab12cd34' }]);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], 'ab12cd34');
+    assert.notEqual(calls[0][1], 'party', '따라가기가 아니다');
+    r.dispose();
+  });
+
+  test('방장과 게임 버전이 다르면 확인 창에 알린다(막지 않는다). 같거나 모르면 알리지 않는다', () => {
+    for (const [ver, shown] of [['0.0.1', true], [VERSION, false], [undefined, false]]) {
+      const r = rig();
+      r.tick();
+      r.showLobby({ loading: false, rooms: [{ ...ROOM, ...(ver ? { ver } : {}) }] });
+      r.tick();
+      assert.ok(r.sheet);
+      assert.equal(!!r.sheet.find('sk-invite-ver'), shown, String(ver));
+      if (shown) assert.ok(r.sheet.textContent.includes(t('room.invite.version', { mine: VERSION, theirs: ver })));
+      submit(r);
+      assert.deepEqual(r.joins(), [{ roomId: 'ab12cd34' }], '버전이 달라도 들어갈 수 있다');
+      r.dispose();
+    }
   });
 });
