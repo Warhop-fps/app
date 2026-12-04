@@ -101,7 +101,7 @@ export const HORDE = Object.freeze({
  * 좀비 물량 막기 난이도(요청 2026-12-03). normal이 예전 그대로다.
  * zombieHp·zombieSpeed = 일반 좀비(보스 제외) 체력·이동 속도 배율, bossHp = 보스 체력 배율, jump = 좀비 점프 높이 배율(러너 뛰어오르기 높이도),
  * birdDmg = 공중 자폭 새 피해 배율, birdEvery = 새가 이 간격의 배수 스테이지마다 나온다(수는 max(1, 스테이지/10)). 0이면 기본 규칙(HORDE.birdFrom·birdEvery),
- * armorChance = 일반 좀비가 갑옷(최대 체력 × armorFrac만큼의 보호막, 체력보다 먼저 깎이고 깨지는 한 방의 넘친 피해는 버린다)을 입고 나올 확률.
+ * armorChancePerStage = 스테이지마다 늘어나는 일반 좀비의 갑옷 등장 확률(최대 100%). armorFrac = 갑옷 체력 / 최대 체력.
  * noAir = 공중 적이 나오지 않는다(자폭 새·비행 좀비·하늘을 나는 보스), noFinal = 최종 보스 사신이 나오지 않는다(그 스테이지는 보통 스테이지가 된다).
  * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
  * autoRevive = 스테이지가 넘어갈 때 쓰러진 사람의 자동 부활(요청 2026-12-03): 'always' 늘(이지), 'stage' HORDE.noAutoReviveStage 전까지(노말), 'never' 늘 안 함(하드)
@@ -110,10 +110,10 @@ export const HORDE = Object.freeze({
  * 장판을 벗어난 뒤에도 이어지는 시간(0이면 장판 안에서만, 요청 2026-12-04 하드 2배·10초)
  */
 export const HORDE_DIFFICULTY = Object.freeze({
-  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1, autoRevive: 'always', fieldDmg: 1, fieldLingerMs: 0 }),
-  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1, autoRevive: 'stage', fieldDmg: 1, fieldLingerMs: 0 }),
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChancePerStage: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1, autoRevive: 'always', fieldDmg: 1, fieldLingerMs: 0 }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChancePerStage: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1, autoRevive: 'stage', fieldDmg: 1, fieldLingerMs: 0 }),
   // 하드 자폭 새: 5스테이지마다(요청 2026-12-03, 예전에는 모든 스테이지)
-  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5, autoRevive: 'never', fieldDmg: 2, fieldLingerMs: 10000 })
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChancePerStage: 0.005, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5, autoRevive: 'never', fieldDmg: 2, fieldLingerMs: 10000 })
 });
 export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
 /** 모르는 값은 normal */

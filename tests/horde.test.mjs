@@ -3124,11 +3124,36 @@ describe('난이도(이지·노말·하드)', () => {
     const s = Z.boss.skills.find((x) => x.kind === 'charge');
     assert.ok(cd !== null && cd >= (s.cd * 0.9) / 1.5 - 40 && cd <= (s.cd * 1.15) / 1.5, `쿨타임 ${cd} (기본 ${s.cd})`);
   });
+  test('하드 갑옷 등장률은 현재 스테이지의 절반%로 늘어난다', () => {
+    const { d } = makeFlat({ rules: { difficulty: 'hard' } });
+    const { S, spawn, zombies } = d.internals;
+    const samples = 2048;
+    const rate = (stage) => {
+      S.stage = stage;
+      let armored = 0;
+      for (let i = 0; i < samples; i++) {
+        const z = spawn({ type: 'walker' }, [400, 0, 0]);
+        if (z.plate > 0) armored++;
+        zombies.delete(z.id);
+      }
+      return armored / samples;
+    };
+    const early = rate(1), mid = rate(50), late = rate(100);
+    assert.ok(early > 0 && early < 0.015, `1스테이지(0.5%): ${early}`);
+    assert.ok(near(mid, 0.25, 0.03), `50스테이지(25%): ${mid}`);
+    assert.ok(near(late, 0.5, 0.04), `100스테이지(50%): ${late}`);
+    assert.equal(rate(200), 1, '200스테이지부터 일반 좀비는 모두 갑옷을 입는다');
+  });
   test('하드 갑옷: 체력보다 먼저 깎이고(깨지는 한 방의 넘친 피해는 버린다), 스냅샷에 실려 화면과 방장 이전에 이어진다', () => {
-    const { d, pos } = makeFlat({ startStage: 4, rules: { difficulty: 'hard' } });
+    const { d, pos } = makeFlat({ startStage: 50, rules: { difficulty: 'hard' } });
     let Z = null;
-    for (let i = 0; i < 80 && !Z; i++) { const z = spawnOne(d, { type: 'walker' }); if (z.plate > 0) Z = z; }
-    assert.ok(Z, '15% 확률이라 80마리 안에 갑옷 좀비가 나온다');
+    const { spawn, zombies } = d.internals;
+    for (let i = 0; i < 80 && !Z; i++) {
+      const z = spawn({ type: 'walker' }, [400, 0, 0]);
+      if (z.plate > 0) Z = z;
+      else zombies.delete(z.id);
+    }
+    assert.ok(Z, '50스테이지에서 갑옷 좀비가 나온다');
     assert.equal(Z.plateMax, Math.round(Z.maxHp * 0.5));
     Z.state = 'move';
     d.claimHit({ attackerId: 'p1', victimId: 'z' + Z.id, weaponId: 'ar_std', part: 'body', dist: 5, kind: 'shot', count: 1, shotId: 7001 });
