@@ -31,7 +31,7 @@ export default {
   'menu.record': ['도감', 'Codex'],
   'menu.recordSub': ['좀비 도감과 전적', 'Zombie codex, service record'],
   'menu.commandAria': ['작전 지휘소', 'Command'],
-  'menu.operatorAria': ['대원', 'Operator'],
+  'menu.profileAria': ['내 정보 열기', 'Open my profile'],
   'menu.navAria': ['메뉴', 'Menu'],
   'menu.player': ['플레이어', 'Player'],
   'menu.modeSubTeam': ['블루 vs 레드 | 5판 3선승', 'Blue vs Red | best of 5'],

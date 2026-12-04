@@ -10,6 +10,7 @@ import { mapInfo, uiIcon } from './icons.js';
 import { normStatPlayers, byPerformance, rankPlayers } from './scoreboard.js';
 import { t, fmtNum } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
+import { titleTag } from './title-tag.js';
 
 /**
  * 결과 화면 단추 중 중간 광고를 붙이는 것: 'results:back'(다시 하기 · 방으로 돌아가기 = 계속 플레이)만.
@@ -86,7 +87,7 @@ export function bombRoundInfo(r) {
 
 /** 이름 칸: 봇이면 앞에 봇 선 아이콘(읽기 프로그램에는 '봇') */
 function botName(x) {
-  return h('span', {}, x.bot ? uiIcon('bot', 'sk-uico--inline sk-pl-bot') : null, x.bot ? h('span', { class: 'sk-vh', text: t('results.botPrefix') }) : null, x.name);
+  return h('span', {}, x.bot ? uiIcon('bot', 'sk-uico--inline sk-pl-bot') : null, x.bot ? h('span', { class: 'sk-vh', text: t('results.botPrefix') }) : null, titleTag(x.ttl), x.name);
 }
 
 export function createResults(ctx) {
@@ -317,7 +318,7 @@ export function createResults(ctx) {
     table.replaceChildren(h('table', { class: 'sk-sb-table' },
       h('thead', {}, h('tr', {}, [t('results.colName'), t('results.kills'), t('results.colHead'), t('results.bosses'), t('results.damage'), t('results.downs'), t('results.cards')].map((c, i) => h('th', { scope: 'col', class: i ? 'num' : '', text: c })))),
       h('tbody', {}, players.length ? players.map((x) => h('tr', { class: x.me ? 'is-me' : '' },
-        h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', { text: x.name || t('common.playerPrefix') }), x.me ? h('span', { class: 'sk-tag', text: t('results.me') }) : null),
+        h('th', { scope: 'row', class: 'sk-sb-name' }, h('span', {}, titleTag(x.ttl), x.name || t('common.playerPrefix')), x.me ? h('span', { class: 'sk-tag', text: t('results.me') }) : null),
         h('td', { class: 'num', text: num(x.kills) | 0 }),
         h('td', { class: 'num', text: num(x.head) | 0 }),
         h('td', { class: 'num', text: num(x.boss) | 0 }),
@@ -335,7 +336,7 @@ export function createResults(ctx) {
   function renderRoyale(p) {
     const total = Math.max(1, Math.floor(num(p.total, Array.isArray(p.ranking) ? p.ranking.length : 1)));
     const rows = (Array.isArray(p.ranking) ? p.ranking : []).map((x) => ({
-      id: x.id, name: x.name || t('game.playerFallback'), bot: !!x.bot, me: x.id != null && x.id === p.meId,
+      id: x.id, name: x.name || t('game.playerFallback'), ttl: typeof x.ttl === 'string' ? x.ttl : '', bot: !!x.bot, me: x.id != null && x.id === p.meId,
       place: Math.max(1, Math.floor(num(x.place, total))), kills: Math.max(0, Math.floor(num(x.kills, 0))), head: Math.max(0, Math.floor(num(x.head, 0))),
       survivedMs: Math.max(0, num(x.survivedMs, 0)), alive: !!x.alive
     })).sort((a, b) => a.place - b.place || b.kills - a.kills);
@@ -448,7 +449,7 @@ export function createResults(ctx) {
     mvpBox.replaceChildren(
       h('h2', { class: 'sk-panel-title', text: 'MVP' }),
       mvp ? h('div', { class: 'sk-mvp' },
-        h('p', { class: `sk-mvp-name t-${mvp.team || 'none'}`, text: mvp.name }),
+        h('p', { class: `sk-mvp-name t-${mvp.team || 'none'}` }, titleTag(mvp.ttl), mvp.name),
         mvp.team ? h('p', { class: `sk-mvp-team t-${mvp.team}`, text: t('results.teamName', { team: TEAMS[mvp.team].name }) }) : null,
         h('dl', { class: 'sk-mvp-stats' },
           h('div', {}, h('dt', { text: t('results.colKills') }), h('dd', { text: mvp.kills })),

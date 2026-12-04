@@ -91,6 +91,7 @@ export function createPlayerState(init = {}) {
     moving: false,
     walking: false,
     crouch: false,
+    crawl: false,       // 쓰러진 채 기어 다니는 중(alive는 false). setCrawl이 켜고 spawn·kill이 끈다
     emote: 0,
     emoteId: null,
     emoteEndedAt: 0,
@@ -172,6 +173,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     state.alive = true;
     state.moving = false;
     state.crouch = false;
+    state.crawl = false;
     crouchT = 0;
     crouchHold = false;
     endEmote('spawn');
@@ -306,7 +308,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     const world = getWorld && getWorld();
     if (!world) return;
     // 움직이는 지형 위에 서 있으면 같이 간다(prev를 잡은 뒤라 화면 보간에도 들어간다)
-    if (world.movers && !world.movers.empty && state.alive) carryBody(world, state);
+    if (world.movers && !world.movers.empty && (state.alive || state.crawl)) carryBody(world, state);
     const inp = (input && input.state) || {};
     // 이모트: 움직이면(이동키·공중) 취소, 한 번형은 길이가 끝나면 종료
     if (state.emote) {
@@ -316,7 +318,8 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
       else if (!state.onGround) endEmote('air');
       else if (emoteDef && !emoteDef.loop && emoteT >= emoteDef.duration) endEmote('done');
     }
-    const canMove = state.alive && !state.frozen && (!input || input.enabled !== false);
+    // 기어 다니기: 쓰러진 채로 천천히 움직이기만 한다(점프·턱 오르기·조준·앉기 없음)
+    const canMove = (state.alive || state.crawl) && !state.frozen && (!input || input.enabled !== false);
     let f = 0, s = 0;
     if (canMove) {
       f = (inp.forward ? 1 : 0) - (inp.back ? 1 : 0);
@@ -324,10 +327,10 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     }
     const len = Math.hypot(f, s);
     state.walking = !!inp.walk && canMove;
-    state.aiming = !!inp.aim && canMove;
+    state.aiming = !!inp.aim && canMove && !state.crawl;
 
     // 점프: Space를 누르고 있거나 방금 눌렀다(0.12초 버퍼). 앉아 있으면 일어설 수 있을 때만 일어서며 점프
-    const wantJump = canMove && (jumpBuffer > 0 || !!inp.jump);
+    const wantJump = canMove && !state.crawl && (jumpBuffer > 0 || !!inp.jump);
     let jump = wantJump && state.onGround;
     if (jump && state.crouch) {
       if (roomToStand(world)) { setCrouch(false); crouchHold = true; }
@@ -347,9 +350,10 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
       else if (!want && state.crouch && roomToStand(world)) setCrouch(false);
     }
 
-    const base = state.crouch
-      ? (state.walking ? Math.min(PLAYER.SLOW_WALK, PLAYER.CROUCH_SPEED) : PLAYER.CROUCH_SPEED)
-      : (state.walking ? PLAYER.SLOW_WALK : PLAYER.WALK);
+    const base = state.crawl ? PLAYER.CRAWL_SPEED
+      : state.crouch
+        ? (state.walking ? Math.min(PLAYER.SLOW_WALK, PLAYER.CROUCH_SPEED) : PLAYER.CROUCH_SPEED)
+        : (state.walking ? PLAYER.SLOW_WALK : PLAYER.WALK);
     wish.speed = base * (state.speedScale || 1);
     wish.strafeSign = Math.sign(s); // A = -1, D = +1, 둘 다 누르면 0
     if (len > 0) { f /= len; s /= len; }
@@ -362,7 +366,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
 
     const wasGround = state.onGround;
     const y0 = state.pos[1];
-    moveOpt.height = state.crouch ? PLAYER.CROUCH_HEIGHT : PLAYER.HEIGHT;
+    moveOpt.height = state.crouch || state.crawl ? PLAYER.CROUCH_HEIGHT : PLAYER.HEIGHT;
     // 턱 오르기: 앞으로 가며 뛰려는데(공중이면 Space를 누르고 있으면) 바로 앞에 0.5~2.0 m 턱이 있으면 점프 대신 오른다.
     // 달려오면 그만큼 더 멀리 본다(5.2 m/s → 약 1 m): 난간 바로 앞이 아니라 한 걸음 앞에서 눌러도 넘는다
     if (!mantle && f > 0 && (jump || (wantJump && !state.onGround))) {
@@ -394,7 +398,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     state.moving = hs > 0.3;
     if (state.onGround && hs > 0.5) {
       stepDist += hs * dt;
-      const quiet = state.walking || state.crouch;
+      const quiet = state.walking || state.crouch || state.crawl;
       const stride = quiet ? 1.5 : 1.95;
       if (stepDist >= stride) {
         stepDist -= stride;
@@ -432,6 +436,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     if (!state.alive) return;
     endEmote('death');
     state.alive = false;
+    state.crawl = false;
     state.hp = 0;
     state.deaths++;
     state.vel[0] = state.vel[2] = 0;
@@ -462,7 +467,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
   function noise(t, seed) { return Math.sin(t * 1.0 + seed) * 0.6 + Math.sin(t * 2.3 + seed * 1.7) * 0.3 + Math.sin(t * 5.1 + seed * 0.3) * 0.1; }
 
   function frame(dt, alpha = 1) {
-    if (input && state.alive) {
+    if (input && (state.alive || state.crawl)) {
       const look = input.consumeLook();
       if (state.emote) {
         // 이모트 중: 마우스는 3인칭 카메라 궤도(몸 방향은 그대로)
@@ -484,7 +489,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
 
     // 걷기 흔들림
     const hs = Math.hypot(state.vel[0], state.vel[2]);
-    const targetAmp = state.onGround && state.alive ? Math.min(1, hs / PLAYER.WALK) * (state.walking ? 0.45 : 1) * (state.crouch ? 0.6 : 1) * (state.aiming ? 0.35 : 1) : 0;
+    const targetAmp = state.onGround && (state.alive || state.crawl) ? Math.min(1, hs / PLAYER.WALK) * (state.walking ? 0.45 : 1) * (state.crouch ? 0.6 : 1) * (state.aiming ? 0.35 : 1) : 0;
     bobAmp += (targetAmp - bobAmp) * Math.min(1, dt * 8);
     bobPhase += dt * (4 + Math.min(hs, BOB_SPEED_LIMIT) * 1.25);
     const bobY = Math.sin(bobPhase * 2) * 0.03 * bobAmp;
@@ -516,10 +521,11 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     let eye = eyeBase + bobY + landDip + stepOffset;
     let roll = Math.cos(bobPhase) * 0.0035 * bobAmp + shR;
     if (!state.alive) {
+      // 쓰러짐: 눈이 바닥 가까이 내려간다. 기어 다니면 기울지 않고 걷기 흔들림을 그대로 받는다
       deathT = Math.min(1, deathT + dt / 0.7);
       const k = deathT * deathT * (3 - 2 * deathT);
-      eye = eyeBase + (0.35 - eyeBase) * k;
-      roll += 0.55 * k;
+      eye = eyeBase + ((state.crawl ? PLAYER.CRAWL_EYE : 0.35) - eyeBase) * k + (state.crawl ? bobY : 0);
+      if (!state.crawl) roll += 0.55 * k;
     }
     const sy = Math.sin(state.yaw), cy = Math.cos(state.yaw);
     const fx = x + cy * bobX, fy = y + eye, fz = z - sy * bobX;
@@ -582,6 +588,7 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
       moving: state.moving,
       walking: state.walking,
       crouch: state.crouch,
+      crawl: state.crawl,
       emote: state.emote,
       aiming: state.aiming,
       onGround: state.onGround,
@@ -612,6 +619,13 @@ export function createLocalPlayer({ bus, input, camera, getWorld, settings = nul
     /** 순간이동(속도 0, 보간 없이). to = { x, y, z, rotY? }. 좀비 모드 어느 검사의 검 공중 연타가 쓴다(world hordeSwordPosition) */
     teleport,
     setFrozen(v) { state.frozen = !!v; },
+    /** 기어 다니기(좀비 멀티에서 쓰러진 뒤). 쓰러져 있을 때만 켜지고, spawn·kill이 끈다. 바뀌면 bus 'player:crawl' { crawl } */
+    setCrawl(on) {
+      const v = !!on && !state.alive;
+      if (v === state.crawl) return;
+      state.crawl = v;
+      emit('player:crawl', { crawl: v });
+    },
     setSpeedScale(s) { state.speedScale = Number.isFinite(s) && s > 0 ? s : 1; },
     /** 낙하 피해(배틀로얄): 켜면 착지 때 'player:fall'을 낸다 */
     setFallDamage(on) { fallOn = !!on; fall.reset(state.pos[1]); },

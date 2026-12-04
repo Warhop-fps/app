@@ -9,6 +9,7 @@ import { normalizeEmoteWheel } from '../core/consts.js';
 import { DEFAULT_AVATAR, isAvatarId } from '../core/avatar-defs.js';
 import { ITEM_IDS, START_POINTS, clampPoints, defaultOwned } from './economy.js';
 import { validateNickname } from './nickname.js';
+import { normalizeHonors, normalizeTitleId, canEquipTitle, normalizeShowcase } from './titles.js';
 
 export const PROFILE_KEY = 'skalafps.profile.v1';
 export const TOKEN_KEY = 'skalafps.token';
@@ -47,7 +48,18 @@ function normalizeLoadout(raw, owned) {
   out.emotes = normalizeEmoteWheel(src.emotes, (id) => owned.includes(id));
   // 장착한 캐릭터. 모르거나 가지지 않은 캐릭터면 기본 캐릭터
   out.avatar = isAvatarId(src.avatar) && owned.includes(src.avatar) ? src.avatar : DEFAULT_AVATAR;
+  // 칭호(장착한 훈장 id, 없으면 '')와 대표 훈장. 열렸는지는 전적·honors를 아는 withTitles가 다시 거른다
+  out.title = normalizeTitleId(src.title);
+  out.medals = Array.isArray(src.medals) ? src.medals.filter((id) => normalizeTitleId(id) !== '') : [];
   return out;
+}
+
+/** 장착 칭호·대표 훈장을 열린 훈장으로만 거른다(titles.js). 프로필 정규화와 병합의 마지막 단계 */
+function withTitles(p) {
+  const title = canEquipTitle(p.loadout.title, p.stats, p.honors) ? p.loadout.title : '';
+  const medals = normalizeShowcase(p.loadout.medals, p.stats, p.honors);
+  p.loadout = { ...p.loadout, title, medals };
+  return p;
 }
 
 /** 모르는 항목은 버리고 음수·문자는 0으로 */
@@ -94,15 +106,17 @@ export function normalizeProfile(raw, now = Date.now()) {
   const src = isRecord(raw) ? raw : {};
   const nickname = validateNickname(src.nickname);
   const owned = normalizeOwned(src.owned);
-  return {
+  return withTitles({
     nickname: nickname.ok ? nickname.name : '',
     points: Number.isFinite(src.points) ? clampPoints(src.points) : START_POINTS,
     owned,
     loadout: normalizeLoadout(src.loadout, owned),
     stats: normalizeStats(src.stats),
     secrets: normalizeSecrets(src.secrets),
+    // 운영자가 준 특별 훈장(fps_players.honors). 서버만 바꾸고 저장(fps_save_profile)으로는 보내지 않는다
+    honors: normalizeHonors(src.honors),
     createdAt: Number.isFinite(src.createdAt) && src.createdAt > 0 ? src.createdAt : now
-  };
+  });
 }
 
 export function defaultProfile(now = Date.now()) {
@@ -134,22 +148,26 @@ function mergeSecrets(a, b) {
  *             서버가 늘 기준이다. 운영자가 DB에서 바꾼 포인트도 그대로 따르고 그 위에 이 기기의 변화만 더한다(2026-11-20).
  *             큰 값을 고르면 운영자가 줄인 포인트가 다시 켤 때 돌아오고, 무기를 다 산 뒤 초기화하고 다시 켜는 것만으로 포인트가 돌아온다.
  *             서버가 숫자가 아닌 포인트를 보냈으면(serverPoints:false) 로컬 값
- *  - 장비   : dirty면 로컬, 아니면 서버 값. 가지지 않은 무기·캐릭터는 기본 장비로
+ *  - 장비   : dirty면 로컬, 아니면 서버 값. 가지지 않은 무기·캐릭터는 기본 장비로. 열리지 않은 훈장의 칭호·대표 훈장은 뺀다
+ *  - 특별 훈장(honors): 서버 값(운영자만 바꾼다)
  *  - 생성일 : 더 이른 값
  */
-export function mergeProfiles(local, server, { dirty = false, keepNickname = false, serverPoints = true, pendingPoints = 0 } = {}) {
+export function mergeProfiles(local, server, { dirty = false, keepNickname = false, serverPoints = true, pendingPoints = 0, serverHonors = true, serverLoadout = null } = {}) {
   const owned = normalizeOwned([...local.owned, ...server.owned]);
   const stats = {};
   for (const key of STAT_KEYS) stats[key] = Math.max(local.stats[key], server.stats[key]);
-  return {
+  return withTitles({
     nickname: keepNickname ? local.nickname : server.nickname || local.nickname,
     points: serverPoints ? clampPoints(server.points + (Number(pendingPoints) || 0)) : local.points,
     owned,
-    loadout: normalizeLoadout(dirty ? local.loadout : server.loadout, owned),
+    // serverLoadout: 서버가 보낸 거르기 전 장비. 칭호·대표 훈장을 서버 전적만이 아니라 합친 전적·honors로 거르려고 받는다(withTitles)
+    loadout: normalizeLoadout(dirty ? local.loadout : (serverLoadout && typeof serverLoadout === 'object' ? serverLoadout : server.loadout), owned),
     stats,
     secrets: mergeSecrets(local.secrets, server.secrets),
+    // 특별 훈장은 서버 값이 기준이다(운영자가 주고 거둔다). 옛 서버처럼 honors를 모르면(serverHonors:false) 로컬 값
+    honors: normalizeHonors(serverHonors ? server.honors : local.honors),
     createdAt: Math.min(local.createdAt, server.createdAt)
-  };
+  });
 }
 
 function stableJson(v) {

@@ -9,6 +9,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { listenLocal } from './listen.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PREFIX = '/skala-fps/';
@@ -85,7 +86,7 @@ export async function startServer({ root = ROOT, config = OFFLINE_CONFIG, gzip =
   });
   const sockets = new Set();
   server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
-  await new Promise((res, rej) => { server.once('error', rej); server.listen(0, '127.0.0.1', res); });
+  await listenLocal(server);   // 일부 Windows의 listen EFAULT는 다시 연다(./listen.mjs)
   const { port } = server.address();
   const url = `http://127.0.0.1:${port}`;
   return {

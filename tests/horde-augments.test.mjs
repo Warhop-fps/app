@@ -737,3 +737,21 @@ describe('광란 · FL-12 연사', () => {
     assert.equal(shots('ar_std', ['frenzy4'], 100), 20);
   });
 });
+
+describe('산탄총 좀비 피해 배율(건의 2026-12-03)', () => {
+  test('상점 산탄총은 좀비 모드에서 펠릿 피해가 2배이고, 사람 피해·다른 총·좀비 전용 무기는 그대로다', async () => {
+    const { ZOMBIE_SHOTGUN_MUL, computeDamage } = await import('../js/weapons/defs.js');
+    assert.equal(ZOMBIE_SHOTGUN_MUL, 2);
+    for (const id of ['sg_bx12', 'sg_pump', 'sg_double', 'sg_auto', 'sg_shorty']) {
+      const w = WEAPONS[id];
+      assert.equal(w.zombieMul, 2, id);
+      const hit = zombieHitDamage({ weaponId: id, part: 'body', dist: 2, count: w.pellets }, {}, {});
+      assert.equal(hit.dmg, computeDamage(id, 'body', 2, undefined, w.pellets) * 2, id);
+      assert.ok(w.stats.some((r) => r.label === '좀비 피해' && /×2/.test(r.value)), `${id} 카드에 좀비 피해 줄`);
+    }
+    assert.equal(zombieHitDamage({ weaponId: 'sg_bx12', part: 'body', dist: 2, count: 8 }, {}, {}).dmg, 224);
+    assert.equal(zombieHitDamage({ weaponId: 'ar_std', part: 'body', dist: 2 }, {}, {}).dmg, 24, '소총은 그대로');
+    assert.equal(computeDamage('sg_bx12', 'body', 0, undefined, 8), 112, '사람 피해는 그대로');
+    for (const id of ['fl_horde', 'pn_air']) assert.ok(!(WEAPONS[id].zombieMul > 1), `${id}: 좀비 전용 무기는 배율 없음`);
+  });
+});

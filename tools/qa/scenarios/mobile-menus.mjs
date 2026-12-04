@@ -2,6 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 휴대폰 크기(가로 844x390, 667x375, 세로 390x540)와 터치 에뮬레이션으로 경기 밖 화면을 차례로 띄워 스크린샷을 남기고, 잘린 버튼, 손이 닿지 않는 곳, 작은 누름 대상을 찾는다.
+ *          메뉴 오른쪽 위 프로필 단추는 누르는 칸이 44px 이상인지, 손가락으로 눌러 기록 탭이 열리는지(도감 단추는 도감 탭) 본다.
  *          사진을 눈으로 함께 본다. 시험 전용 값은 화면에 ui.show로 직접 넣어 렌더링 부담 없이 돌리고, 부활 패널만 실제 경기에서 한 번 더 본다.
  */
 import { LOW_QUALITY, lockPointer, openGame, richProfile, sleep, waitLive, waitRun, waitTicks } from '../kit.mjs';
@@ -287,6 +288,16 @@ async function swipe(page, selector, dx, dy) {
 }
 
 const scrollOf = (page, sel) => page.fn((s) => { const el = document.querySelector(s); return el ? [el.scrollLeft, el.scrollTop] : [0, 0]; }, sel);
+/**
+ * 마이페이지에서 열린 탭 이름('codex' | 'record'). 고른 탭 단추(aria-selected)와 보이는 탭 칸이 다르면 '단추/칸'으로 둘 다 적는다.
+ * 도감 칸 안에도 작은 탭이 있으므로 마이페이지 탭은 id로 찾는다
+ */
+const myTab = (page) => page.fn(() => {
+  const ids = ['codex', 'record'];
+  const on = ids.filter((id) => document.getElementById(`sk-my-tab-${id}`).getAttribute('aria-selected') === 'true').join();
+  const open = ids.filter((id) => !document.getElementById(`sk-my-panel-${id}`).hidden).join();
+  return on === open ? on : `${on}/${open}`;
+});
 const rewind = (page, sel) => page.fn((s) => { const el = document.querySelector(s); if (el) { el.scrollLeft = 0; el.scrollTop = 0; } }, sel);
 
 export default {
@@ -383,8 +394,20 @@ export default {
       await page.waitFor(`document.querySelector('.sk-menu .sk-modal').hidden`, 3000, { label: '터치로 조작법 닫힘' });
 
       t.setSection(`${phone.id}: 마이페이지`);
+      // 오른쪽 위 프로필은 손가락으로 누르는 단추라 누르는 칸이 44px 이상이다. 누르면 기록 탭, 도감 단추는 도감 탭으로 연다
+      if (touch) {
+        const box = await page.fn(() => { const r = document.querySelector('.sk-player').getBoundingClientRect(); return { w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+        t.check(box.w >= 43.5 && box.h >= 43.5, `${phone.id}: 프로필 단추의 누르는 칸이 44px 이상이다`, box);
+      }
       await tap(page, '.sk-menu-btn--record');
-      await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '터치로 마이페이지' });
+      await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '터치로 마이페이지(도감)' });
+      t.check((await myTab(page)) === 'codex', `${phone.id}: 도감 단추는 도감 탭을 연다`, await myTab(page));
+      await see('mypage-codex', '.sk-mypage');
+      await tap(page, '.sk-mypage .sk-bar .sk-btn--ghost');
+      await page.waitFor('__qa.ui.isVisible("menu") && !__qa.ui.isVisible("mypage")', 3000, { label: '터치로 메뉴' });
+      await tap(page, '.sk-player');
+      await page.waitFor('__qa.ui.isVisible("mypage")', 3000, { label: '터치로 마이페이지(프로필)' });
+      t.check((await myTab(page)) === 'record', `${phone.id}: 프로필은 기록 탭을 연다`, await myTab(page));
       await see('mypage', '.sk-mypage');
       await swipe(page, '.sk-mypage', 0, 500);
       t.check((await scrollOf(page, '.sk-mypage'))[1] > 0, `${phone.id}: 마이페이지를 손으로 밀 수 있다`);
@@ -502,15 +525,22 @@ export default {
             t.check(d.lc.h <= d.vh * 0.45, `${phone.id} compact many: 패널이 화면을 덮지 않는다`, d);
             t.check(d.scrollable, `${phone.id} compact many: 무기가 많으면 줄이 옆으로 밀린다`, d);
             const stripX = () => page.fn(() => document.querySelector('.sk-lc-cards').scrollLeft);
+            // 손을 뗀 뒤 브라우저가 줄을 가까운 카드 앞머리로 맞추는(scroll-snap) 움직임이 끝날 때까지 기다린다(0.2초 동안 그대로면 멈춘 것).
+            // 그 움직임이 끝나기 전에 옮기고 누르면 남은 움직임이 '고른 뒤 튐'으로 잡힌다(12-03 n844: 밀기 직후 449 → 0.15초 뒤 429)
+            const stripStill = async () => {
+              let prev = await stripX();
+              for (let same = 0, i = 0; i < 40 && same < 2; i++) { await sleep(100); const x = await stripX(); same = x === prev ? same + 1 : 0; prev = x; }
+              return prev;
+            };
             await page.fn(() => { document.querySelector('.sk-lc-cards').scrollLeft = 0; });
             await swipe(page, '.sk-lc-cards', 500, 0);
-            t.check((await stripX()) > 0, `${phone.id} compact many: 무기 줄을 손으로 밀 수 있다`);
+            t.check((await stripStill()) > 0, `${phone.id} compact many: 무기 줄을 손으로 밀 수 있다`);
             await page.fn(centerOf, { selector: '.sk-lc-card', text: 'H-50' });
-            const before = await stripX();
+            const before = await stripStill();
             await tap(page, '.sk-lc-card', 'H-50');
             t.check(await page.eval(`(document.querySelector('.sk-lc-card.is-sel') || {}).title === 'H-50 타이탄'`), `${phone.id} compact many: 터치로 무기를 고른다`);
             t.check(/H-50/.test(await page.eval(`__qa.text('.sk-lc-note')`)), `${phone.id} compact many: 고른 무기를 알려 준다`, await page.eval(`__qa.text('.sk-lc-note')`));
-            const later = await stripX();
+            const later = await stripStill();   // 고른 뒤 다시 맞추는 움직임이 있으면 끝까지 보고 잰다
             t.check(Math.abs(later - before) < 2, `${phone.id} compact many: 고른 뒤에도 무기 줄 위치가 튀지 않는다`, { before, later });
             await see('compact-picked', '.sk-lc');
           }

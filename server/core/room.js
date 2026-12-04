@@ -6,7 +6,7 @@
  */
 /**
  *   const room = createRoom({ send: (playerId, text) => socketOf(playerId).send(text), id: 'abc', map: 'arena' });
- *   room.join(playerId, { name, team, tokenHash });   // 신원(playerId)은 어댑터가 정한다 → { ok, team } | { ok:false, code }. tokenHash는 방 밖으로 내보내지 않는다
+ *   room.join(playerId, { name, team, tokenHash, ttl });   // 신원(playerId)은 어댑터가 정한다 → { ok, team } | { ok:false, code }. tokenHash는 방 밖으로 내보내지 않는다
  *   room.input(playerId, msg);             // protocol.decodeClient로 검사한 input·pick·team·start·respawn. 쌓아 두었다가 다음 틱에 순서대로 처리한다
  *   room.tick();                           // 틱 하나(어댑터가 1/hz초마다 부른다). 틱 길이는 만들 때 hz로 정해진다
  *   room.leave(playerId);
@@ -32,6 +32,7 @@ import { PLAYER } from '../../js/core/consts.js';
 import { createMatch } from '../../js/game/match.js';
 import { normalizeKillTarget, normalizeRuleset, shotTargets } from '../../js/game/modes.js';
 import { getDef } from '../../js/weapons/defs.js';
+import { normalizeTitleId } from '../../js/account/titles.js';
 import { createGrenadeSystem } from '../../js/weapons/grenade.js';
 import { createActor } from './actor.js';
 import { meleeTrace, resolveShot } from './combat.js';
@@ -99,6 +100,7 @@ export function createRoom(o) {
   let liveAt = null;         // 경기가 live가 된 벽시계(ms, 결과의 startedAt)
   let matchSeq = 0;          // 이 방에서 끝난 경기 수(결과 번호)
   const hashes = new Map();  // 사람 → 기기 토큰 해시. 스냅샷·이벤트에 싣지 않는다
+  const titles = new Map();  // 사람 → 칭호 id(join ttl). 'match' 메시지의 ttl 칸으로 모두에게 간다
   let match = newMatch();
   let phase = 'warmup';
   let tickNo = 0;
@@ -160,7 +162,9 @@ export function createRoom(o) {
       const v = rttOf ? rttOf(pid) : null;
       ping[pid] = Number.isFinite(v) ? Math.round(v) : null;
     }
-    broadcast(JSON.stringify({ t: 'match', tick: tickNo, match: match.snapshot(), leader, ping }));
+    // 칭호(id)는 이름과 따로 보낸다. 단 사람이 없으면 칸을 빼서 옛 모양 그대로다
+    const ttl = titles.size ? Object.fromEntries(titles) : undefined;
+    broadcast(JSON.stringify({ t: 'match', tick: tickNo, match: match.snapshot(), leader, ping, ...(ttl ? { ttl } : {}) }));
   }
 
   // ── 경기 이벤트 적용 ──────────────────────────────────
@@ -347,7 +351,7 @@ export function createRoom(o) {
 
   // ── 공개 API ──────────────────────────────────────────
   /** 들어온다. playerId는 어댑터가 정한 신원이다(클라이언트가 고르지 않는다) */
-  function join(pid, { name, team = null, tokenHash = null } = {}) {
+  function join(pid, { name, team = null, tokenHash = null, ttl = '' } = {}) {
     if (disposed) return { ok: false, code: 'room_closed' };
     if (typeof pid !== 'string' || !pid) return { ok: false, code: 'bad_id' };
     if (actors.has(pid)) return { ok: false, code: 'duplicate_id' };
@@ -358,6 +362,8 @@ export function createRoom(o) {
     const actor = createActor({ id: pid, name: first.name, team: first.team, world: built.world, ruleset: rs, rng, substeps, tickDt, hp: match.rules.hp });
     actors.set(pid, actor);
     if (typeof tokenHash === 'string' && TOKEN_HASH_RE.test(tokenHash)) hashes.set(pid, tokenHash);
+    const title = normalizeTitleId(ttl);
+    if (title) titles.set(pid, title); else titles.delete(pid);
     if (!leader) leader = pid;
     send(pid, welcome(pid, first.team));
     absorb(evs);
@@ -371,6 +377,7 @@ export function createRoom(o) {
     actors.delete(pid);
     directOut.delete(pid);
     hashes.delete(pid);
+    titles.delete(pid);
     a.dispose();
     absorb(match.removePlayer(pid));
     if (leader === pid) {

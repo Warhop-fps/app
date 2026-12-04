@@ -27,6 +27,11 @@ export const WALK_SPEED = 5.2;
 export const BASE_FOV = 75;
 /** 상점 가격이 이 값 이상인 총은 프리미엄이다. 예비 탄약이 무제한이고, 탄창과 재장전은 그대로다. 나머지 총은 탄창 + 예비 2탄창이 전부다. */
 export const PREMIUM_PRICE = 1200;
+/**
+ * 산탄총의 좀비 모드 펠릿 피해 배율(사용자 건의 2026-12-03 '산탄총 공격력이 너무 약하다').
+ * 좀비는 몸집이 커 펠릿이 고르게 맞지만, 한 발 간격과 재장전이 길어 실제 초당 피해가 기본 소총(RX-4)의 절반쯤이었다. 2배면 재장전까지 넣어 소총과 비슷하다.
+ */
+export const ZOMBIE_SHOTGUN_MUL = 2;
 
 export const PARTS = Object.freeze(['head', 'body', 'legs', 'hand', 'foot']);
 
@@ -226,6 +231,11 @@ function knockRow(L, w) {
   return row(L, 'weapons.stat.knock', tl(L, 'weapons.val.knock', { parts: parts.join(' / ') }));
 }
 
+/** 좀비 피해 배율 행: 좀비 모드에서만 곱해진다(horde/damage.js zombieHitDamage) */
+function zombieMulRow(L, w) {
+  return row(L, 'weapons.stat.zombieMul', tl(L, 'weapons.val.zombieMul', { mul: w.zombieMul }));
+}
+
 /** 한국어 행과 영어 행을 짝 칸(label/labelEn, value/valueEn)으로 합친다 */
 function bothLangs(make) {
   const en = make(1);
@@ -236,7 +246,10 @@ function bothLangs(make) {
 function gun(o) {
   const premium = o.premium ?? o.price >= PREMIUM_PRICE;
   const w = { pellets: 1, headIgnoresFalloff: false, ...o, premium, reserve: premium ? Infinity : o.reserve };
-  return { ...w, stats: bothLangs((L) => (w.knock ? [...gunStats(L, w), knockRow(L, w)] : gunStats(L, w))) };
+  // 산탄총(상점·기본 지급 산탄총)은 좀비 모드에서 펠릿 피해가 ZOMBIE_SHOTGUN_MUL배다. 좀비 전용·카드 전용 무기는 이미 좀비에 맞춰 두었으니 빼고, 표에 적은 값이 있으면 그것을 쓴다
+  if (w.zombieMul == null && w.category === 'shotgun' && !w.zombieOnly && !w.cardOnly) w.zombieMul = ZOMBIE_SHOTGUN_MUL;
+  const extra = (L) => [...(w.zombieMul > 1 ? [zombieMulRow(L, w)] : []), ...(w.knock ? [knockRow(L, w)] : [])];
+  return { ...w, stats: bothLangs((L) => [...gunStats(L, w), ...extra(L)]) };
 }
 const blade = (o) => ({ ...o, stats: bothLangs((L) => (o.knock ? [...meleeStats(L, o), knockRow(L, o)] : meleeStats(L, o))) });
 
@@ -440,7 +453,7 @@ const WEAPON_TABLE = {
     mag: 6, reserve: 12, reload: 2.6, reloadEmpty: 3.0,
     drawTime: 0.7, moveMul: 0.98,
 
-    spread: { hip: 3.2, move: 0.8, air: 2.5, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, max: 7 },
+    spread: { hip: 2.7, move: 0.8, air: 2.5, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, max: 7 },
     recoil: { pattern: SG_BX12_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 9, maxYaw: 2.5,
       recoverDelay: 0.12, recoverRate: 6, patternRecover: 5 },
     zoom: null,
@@ -467,7 +480,7 @@ const WEAPON_TABLE = {
     mag: 7, reserve: 14, reload: 3.4, reloadEmpty: 3.8,
     drawTime: 0.7, moveMul: 0.97,
 
-    spread: { hip: 2.4, move: 0.8, air: 2.5, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, max: 6 },
+    spread: { hip: 2.0, move: 0.8, air: 2.5, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, max: 6 },
     recoil: { pattern: SG_PUMP_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 8, maxYaw: 2.2,
       recoverDelay: 0.12, recoverRate: 6, patternRecover: 5 },
     zoom: null,
@@ -494,7 +507,7 @@ const WEAPON_TABLE = {
     mag: 2, reserve: 4, reload: 2.4, reloadEmpty: 2.8,   // 예비는 탄창 2개(규칙). 좀비 모드는 3배라 12발
     drawTime: 0.6, moveMul: 1.0,
 
-    spread: { hip: 4.2, move: 1.2, air: 3, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, max: 8 },
+    spread: { hip: 3.6, move: 1.2, air: 3, bloomPerShot: 0, bloomMax: 0, bloomDecay: 0, max: 8 },
     recoil: { pattern: SG_DOUBLE_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 10, maxYaw: 3,
       recoverDelay: 0.12, recoverRate: 6, patternRecover: 6 },
     zoom: null,
@@ -521,7 +534,7 @@ const WEAPON_TABLE = {
     mag: 12, reserve: 60, reload: 3.2, reloadEmpty: 3.6,
     drawTime: 0.8, moveMul: 0.93,
 
-    spread: { hip: 3.6, move: 1.0, air: 3, bloomPerShot: 0.3, bloomMax: 1.5, bloomDecay: 5, max: 8 },
+    spread: { hip: 3.1, move: 1.0, air: 3, bloomPerShot: 0.3, bloomMax: 1.5, bloomDecay: 5, max: 8 },
     recoil: { pattern: SG_AUTO_PATTERN, loopFrom: 1, adsMul: 1, maxPitch: 9, maxYaw: 4,
       recoverDelay: 0.14, recoverRate: 6, patternRecover: 8 },
     zoom: null,

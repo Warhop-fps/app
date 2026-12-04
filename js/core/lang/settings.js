@@ -76,7 +76,7 @@ export default {
   'settings.pauseNoStatus': ['지금 걸린 버프나 디버프가 없어요.', 'No buffs or debuffs active.'],
   'settings.pauseStatusAria': ['버프와 디버프', 'Buffs and debuffs'],
   'settings.pauseStatus': ['버프와 디버프', 'Buffs & Debuffs'],
-  'settings.pauseStatusLegend': ['빨간 테두리 = 버프 | 초록 테두리 = 디버프 | 마우스를 올리면 설명', 'Red border = buff | green border = debuff | hover for details'],
+  'settings.pauseStatusLegend': ['초록 테두리 = 버프 | 빨간 테두리 = 디버프 | 마우스를 올리면 설명', 'Green border = buff | red border = debuff | hover for details'],
   'settings.pauseAugments': ['획득한 증강', 'Augments acquired'],
   'settings.pauseAugmentsCount': ['획득한 증강: {n}장', 'Augments: {n}'],
   'settings.pauseNoAugments': ['아직 획득한 증강이 없어요.', 'No augments yet.'],

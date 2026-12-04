@@ -2,7 +2,7 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 메인 메뉴. 무대(.sk-operator-stage, game/lobby-battle.js가 휴게소 전투 장면 캔버스를 붙인다)가 메뉴 뒤 전체 배경이고,
- *          왼쪽 위 게임 제목 로고, 오른쪽 위 대원 이름·포인트, 왼쪽 아래 출격 버튼(멀티플레이)과 레일(좀비 물량 막기·연습장·무기고·설정·조작법·기록·건의하기),
+ *          왼쪽 위 게임 제목 로고, 오른쪽 위 프로필(대원 이름·포인트, 누르면 마이페이지 기록 탭), 왼쪽 아래 출격 버튼(멀티플레이)과 레일(좀비 물량 막기·연습장·무기고·설정·조작법·도감·건의하기),
  *          크기는 화면 폭을 따라 1920×1080 기준에서 함께 줄고 는다(css/fps.css).
  *          닉네임 입력은 없다. 처음 정하는 곳은 닉네임 게이트, 바꾸는 곳은 요원 기록부(마이페이지)다.
  *          좀비 물량 막기는 작은 시트에서 '같이 하기'(공개 좀비 방을 바로 만든다)와 '혼자 하기'(좀비 모드를 고른 연습장 시트) 중 하나를 고르고 [확인]을 누른다.
@@ -165,9 +165,25 @@ export function createMenu(ctx) {
     paintZombiePick();
   }
 
-  // ---------- 오른쪽 위: 대원 이름 · 포인트 ----------
-  const nameText = h('strong', { class: 'sk-name-text' });
+  // ---------- 요원 기록부(마이페이지) 열기 ----------
+  /**
+   * 마이페이지를 열고 고른 탭('codex' | 'record')을 보인다. menu:mypage를 받은 쪽(game/index.js)이 바로 마이페이지를 열면
+   * 이어서 그 탭으로 바꾼다(ui/mypage.js의 ctx.hooks.myPageTab, 모르는 탭 이름은 도감). 마이페이지가 열리지 않았으면 아무 일도 없다
+   */
+  function openMyPage(tab) {
+    start('menu:mypage');
+    if (typeof ctx.hooks.myPageTab === 'function') ctx.hooks.myPageTab(tab);
+  }
+
+  // ---------- 오른쪽 위: 프로필(아이콘 · 대원 이름 · 포인트) = 마이페이지를 기록 탭으로 여는 단추 ----------
+  // 단추를 읽는 이름은 '내 정보 열기'이고, 이름과 포인트는 단추 설명으로 읽힌다(aria-describedby)
+  const nameText = h('strong', { class: 'sk-name-text', id: 'sk-player-name' });
   const points = pointsBadge('sk-points--strip');
+  points.el.id = 'sk-player-points';
+  const playerBtn = h('button', {
+    type: 'button', class: 'sk-player', 'aria-label': t('menu.profileAria'), 'aria-describedby': 'sk-player-name sk-player-points',
+    onclick: () => openMyPage('record'),
+  }, h('span', { class: 'sk-name-ico' }, uiIcon('user')), nameText, points.el);
 
   // ---------- 출격(멀티플레이)과 레일 버튼 ----------
   const multiBtn = menuBtn('globe', t('menu.multi'), MULTI_SUB, () => start('menu:multi'), 'sk-menu-btn--main sk-deploy', '',
@@ -191,8 +207,8 @@ export function createMenu(ctx) {
   controlsBtn.iconBox.append(svg('svg', { viewBox: '0 0 24 24', class: 'sk-keys-lit', 'aria-hidden': 'true', focusable: 'false' },
     ...KEYS_LIT.map(([x, y, width, height]) => svg('rect', { x, y, width, height, rx: 0.4,
       style: `--t:${(0.8 + Math.random() * 0.9).toFixed(2)}s;--d:${(-Math.random() * 1.5).toFixed(2)}s` }))));
-  // 기록: 요원 기록부(마이페이지, 전적·닉네임·장비)를 연다
-  const recordBtn = menuBtn('file', t('menu.record'), t('menu.recordSub'), () => start('menu:mypage'), 'sk-menu-btn--sub sk-menu-btn--record');
+  // 도감: 요원 기록부(마이페이지)를 도감 탭으로 연다. 전적·닉네임·장비가 있는 기록 탭은 오른쪽 위 프로필이 연다
+  const recordBtn = menuBtn('file', t('menu.record'), t('menu.recordSub'), () => openMyPage('codex'), 'sk-menu-btn--sub sk-menu-btn--record');
   recordBtn.iconBox.replaceChildren(folderIcon());
   const feedbackBtn = menuBtn('mail', t('menu.feedback'), FEEDBACK_SUB, () => {
     feedbackPanel.refresh();
@@ -225,10 +241,7 @@ export function createMenu(ctx) {
       h('header', { class: 'sk-cmd-strip' },
         h('div', { class: 'sk-brand' },
           brandTitle(loc(BRAND, 'name'))),
-        h('section', { class: 'sk-player', 'aria-label': t('menu.operatorAria') },
-          h('span', { class: 'sk-name-ico' }, uiIcon('user')),
-          nameText,
-          points.el)),
+        playerBtn),
       h('nav', { class: 'sk-menu-nav', 'aria-label': t('menu.navAria') },
         multiBtn.el,
         h('div', { class: 'sk-cmd-rail' },
@@ -255,6 +268,8 @@ export function createMenu(ctx) {
     if (profile) points.set(profile.points);
     const a = ctx.account;
     operatorStage.dataset.avatar = (avatarById(a && a.loadout && a.loadout.avatar) || avatarById(DEFAULT_AVATAR)).id;
+    // 계정이 없으면(마이페이지를 쓰지 않는 UI) 프로필은 누를 수 없고 이름만 보인다
+    playerBtn.disabled = !ctx.account;
     recordBtn.el.hidden = !ctx.account;
     shopBtn.el.hidden = !ctx.account;
     // 건의는 온라인 서버로만 간다
