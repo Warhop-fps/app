@@ -40,6 +40,10 @@ describe('좀비 방 메시지 검사', () => {
     assert.deepEqual(boom.msg, { t: 'zboom', center: { x: 1, y: 2, z: 3 }, victims: [{ id: 'z5', dmg: 80 }, { id: 'z6', dmg: 12.5 }], kind: 'gl' });
     assert.equal(dec({ t: 'zboom', c: [1, 2], v: [] }).ok, false);
     assert.equal(dec({ t: 'zboom', c: [1, 2, 3], v: new Array(41).fill([1, 1]) }).ok, false);
+    // 부술 수 있는 물건(b): 'b번호'로 풀고, 좀비 줄과 합쳐 상한을 넘으면 버린다
+    assert.deepEqual(dec({ t: 'zboom', c: [1, 2, 3], v: [[5, 80]], b: [[0, 100]] }).msg.victims, [{ id: 'z5', dmg: 80 }, { id: 'b0', dmg: 100 }]);
+    assert.equal(dec({ t: 'zboom', c: [1, 2, 3], v: new Array(40).fill([1, 1]), b: [[0, 1]] }).ok, false);
+    assert.equal(dec({ t: 'zboom', c: [1, 2, 3], v: [], b: [[-1, 1]] }).ok, false);
     assert.deepEqual(dec({ t: 'zcard', act: 'pick', card: 'hp' }).msg, { t: 'zcard', act: 'pick', card: 'hp' });
     assert.deepEqual(dec({ t: 'zcard', act: 'reroll', card: 'x' }).msg, { t: 'zcard', act: 'reroll' });
     assert.equal(dec({ t: 'zcard', act: 'steal' }).ok, false);
@@ -52,6 +56,8 @@ describe('좀비 방 메시지 검사', () => {
     const enc = encodeHordeAction({ t: 'explode', center: { x: 10.123, y: 1, z: -3 }, victims, kind: 'gl' });
     assert.ok(JSON.stringify(enc).length < 512, `폭발 ${JSON.stringify(enc).length} B`);
     assert.equal(dec(enc).msg.victims.length, 40);
+    const mixed = encodeHordeAction({ t: 'explode', center: { x: 0, y: 0, z: 0 }, victims: [{ id: 'z3', dmg: 50 }, { id: 'b0', dmg: 70 }] });
+    assert.deepEqual(dec(mixed).msg.victims, [{ id: 'z3', dmg: 50 }, { id: 'b0', dmg: 70 }], '자판기 번호가 좀비 번호로 바뀌지 않는다');
     for (const a of [{ t: 'hit', victimId: 'z1', weaponId: 'ar_std', part: 'body', dist: 3, kind: 'shot', count: 1, shotId: 1 }, { t: 'pick', cardId: 'hp' }, { t: 'reroll' }, { t: 'loot', lootId: 3 }, { t: 'revive', targetId: 'p2', on: true }]) {
       assert.equal(dec(encodeHordeAction(a)).ok, true, a.t);
     }

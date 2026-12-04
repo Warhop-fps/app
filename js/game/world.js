@@ -20,7 +20,7 @@ import { PLAYER, MOVE, DEFAULT_EMOTE_WHEEL } from '../core/consts.js';
 import { traceShot, raycastWorld, raycastPlayers, lineOfSight, findFloor, getGroundY } from '../engine/physics.js';
 import { lerpAngle } from '../engine/interp.js';
 import { createProps } from '../engine/props.js';
-import { WEAPONS, DEG, DEFAULT_LOADOUT, getDef } from '../weapons/defs.js';
+import { WEAPONS, DEG, DEFAULT_LOADOUT, getDef, explosionFalloff } from '../weapons/defs.js';
 import { createArsenal, shotDirection } from '../weapons/logic.js';
 import { createGrenadeSystem, stepGrenade, GRENADE_PHYSICS, PROJECTILES } from '../weapons/grenade.js';
 import { createViewmodel } from '../weapons/viewmodel.js';
@@ -1829,8 +1829,25 @@ function buildWorld(ctx, opts) {
     const res = nades ? nades.explosionDamage(c, targets, rk !== 1 || pdef ? { radius: ex.radius * rk, inner: ex.inner * rk, max: ex.max } : undefined) : [];
     const victims = [];
     for (const r of res) if (r.damage > 0) victims.push({ id: r.id, dmg: r.damage, dist: round2(r.dist) });
+    if (mode === 'zombie' && !pull && !stake) blastBreakables(c, { radius: ex.radius * rk, inner: ex.inner * rk, max: ex.max }, victims);
     if (e.owner === local.id) protectUntil = 0;   // 수류탄 피해 주장도 '먼저 공격' → 보호 끝(match 규칙과 같게)
     emit('explosion', { ownerId: e.owner, local: e.owner === local.id, grenadeId: e.id, center: { x: c[0], y: c[1], z: c[2] }, pos: r3(c), victims, kind: e.kind || null });
+  }
+
+  /**
+   * 좀비 모드: 폭발 반경 안의 자판기·탈것(부술 수 있는 물건)을 victims에 'b번호'로 더한다. 거리는 폭심에서 물건 상자의 가장 가까운 점까지,
+   * 세기는 사람과 같은 폭발 감쇠(explosionFalloff). 그 물건 말고 다른 것이 가리면 닿지 않는다. 유리(스크린 도어 등)는 폭발에 깨지지 않는다
+   */
+  function blastBreakables(c, ex, victims) {
+    for (const b of map.breakables) {
+      if (b.broken || (!b.vehicle && b.mat === 'glass')) continue;
+      const q = [clamp(c[0], b.minX, b.maxX), clamp(c[1], b.minY, b.maxY), clamp(c[2], b.minZ, b.maxZ)];
+      const d = Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]);
+      if (d >= ex.radius) continue;
+      if (d > 0.05 && !lineOfSight(map.world, c, q, { filter: (col) => col.breakable !== b.id })) continue;
+      const dmg = explosionFalloff(d, ex);
+      if (dmg > 0) victims.push({ id: 'b' + b.index, dmg, dist: round2(d) });
+    }
   }
 
   /* ---------- 연막탄 · 섬광탄 (모든 모드, weapons/tactical.js) ---------- */

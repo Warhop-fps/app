@@ -49,10 +49,17 @@ export const HORDE_DECODERS = Object.freeze({
   zboom(v) {
     if (!Array.isArray(v.c) || v.c.length !== 3 || !v.c.every(okPos)) return null;
     if (!Array.isArray(v.v) || v.v.length > HORDE_BOOM_MAX) return null;
+    // b(선택): 부술 수 있는 물건(자판기·탈것) [번호(0부터), 피해]. 좀비 줄과 합쳐 HORDE_BOOM_MAX를 넘지 않는다
+    if (v.b !== undefined && (!Array.isArray(v.b) || v.v.length + v.b.length > HORDE_BOOM_MAX)) return null;
     const victims = [];
+    const okDmg = (d) => isNum(d) && d >= 0 && d <= 100000;
     for (const r of v.v) {
-      if (!Array.isArray(r) || r.length !== 2 || !Number.isInteger(r[0]) || r[0] <= 0 || !isNum(r[1]) || r[1] < 0 || r[1] > 100000) return null;
+      if (!Array.isArray(r) || r.length !== 2 || !Number.isInteger(r[0]) || r[0] <= 0 || !okDmg(r[1])) return null;
       victims.push({ id: 'z' + r[0], dmg: r[1] });
+    }
+    for (const r of v.b || []) {
+      if (!Array.isArray(r) || r.length !== 2 || !Number.isInteger(r[0]) || r[0] < 0 || r[0] > 999 || !okDmg(r[1])) return null;
+      victims.push({ id: 'b' + r[0], dmg: r[1] });
     }
     const kind = optStr(v.k, 16);
     if (kind === null) return null;

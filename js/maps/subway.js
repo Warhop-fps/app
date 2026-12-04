@@ -15,7 +15,7 @@
  *          2층(역사·역무실) 천장은 대부분 무너져 하늘이 뚫렸다(요청 2026-12-03, 1층 승강장 천장 = 2층 바닥판은 그대로): 가장자리 턱과 철골 보 셋만 남고,
  *          무너진 콘크리트가 대합실 바닥에 낮게 쌓였다. 사람이 2층에 있으면 하늘을 나는 적(비행 좀비·자폭 새·나는 보스)은 뚫린 구멍 위 하늘에서 내려온다(horde.sky).
  */
-import { box, wall, doorwayWall, stairs, clipAbove, trainCars } from './kit.js';
+import { box, wall, doorwayWall, stairs, clipAbove, trainCars, vendingMachine } from './kit.js';
 
 // 방위: 북 = -z, 남 = +z. y 0 = 1층 승강장 바닥, y 5.9 = 2층 역사 바닥.
 //
@@ -309,7 +309,10 @@ const platform = [
     rect(x - 1.1, z - 0.05, x + 1.1, z + 0.05, 0.45, 0.95, 'wood_dark')
   ])),
   ...[[-10.2, 3.1], [10.2, -3.1], [2.4, 3.1], [-2.4, -3.1]].map(([x, z]) => rect(x - 0.25, z - 0.25, x + 0.25, z + 0.25, 0, 0.8, 'metal_dark')),
-  { ...rect(-14.4, 2.2, -13.4, 3.2, 0, 1.9, 'container_red'), breakable: 'vend' },   // 자판기: 좀비 모드에서 부술 수 있다(무적의 방패)
+  // 자판기 셋(서쪽 기둥 옆에 나란히, 앞면은 승강장 가운데 쪽 z 2.2). 좀비 모드에서 부술 수 있다(무적의 방패)
+  ...vendingMachine(-15.9, -15.0, 3.4, 2.2, { body: 'paint_red', sign: 'neon_pink', accent: 'white', id: 'vend1' }),
+  ...vendingMachine(-14.95, -14.05, 3.4, 2.2, { body: 'paint_white', sign: 'neon_cyan', accent: 'container_red', id: 'vend2' }),
+  ...vendingMachine(-14.0, -13.1, 3.4, 2.2, { body: 'paint_red', sign: 'neon_pink', accent: 'white', id: 'vend3' }),
   ...PILLAR_X.map((x) => rect(x - 0.3, -2.7, x + 0.3, -2.62, 0.6, 1.5, 'container_red'))
 ];
 

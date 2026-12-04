@@ -7,7 +7,7 @@
  * Warhop — 맵 제작 도우미. 사용법은 docs/MAP_GUIDE.md.
  *
  * 하나를 돌려주는 함수: box, ramp, cyl, wall, pillar
- * 배열을 돌려주는 함수: stairs, platform, doorwayWall, clipAbove, mirrorX, mirrorZ, rotate180, trainCars
+ * 배열을 돌려주는 함수: stairs, platform, doorwayWall, clipAbove, mirrorX, mirrorZ, rotate180, trainCars, vendingMachine
  * solids에는 평평한 배열을 넣어야 한다: solids: [box(...), stairs(...), ...].flat()
  * 잘못된 도형(대각선 벽, 문이 벽 밖으로 나감 등)은 바로 오류를 던져 맵을 쓰는 중에 알아차리게 한다.
  */
@@ -42,6 +42,55 @@ const CAR_GAP = 0.2;
 export function trainCars(x0, x1, n = 3) {
   const L = (x1 - x0) / n;
   return Array.from({ length: n }, (_, k) => ({ a: x0 + k * L + (k ? CAR_GAP : 0), b: x0 + (k + 1) * L - (k < n - 1 ? CAR_GAP : 0) }));
+}
+
+/**
+ * 음료 자판기 한 대(폭 x0~x1, 뒤 zBack · 앞면 zFront, 높이 1.9). 앞면은 zBack → zFront 쪽을 보고, 결제 판은 앞에서 봐서 오른쪽에 온다.
+ * 일본식 음료 자판기를 본떴다(https://www.dydo.co.jp/vendingmachine-guide/en 의 앞모습): 위 절반은 유리 진열창(병 네 개씩 세 줄,
+ * 줄마다 아래 파란 버튼 띠), 진열창 오른쪽 둥근 색 띠, 오른쪽 세로 판에 열쇠 구멍·가격 표시창·지폐 투입구·동전 판(노란 반환 레버),
+ * 아래 넓은 꺼내는 칸(검은 칸에 연기 빛 덮개)과 오른쪽 아래 거스름돈 컵, 위 빛나는 이름판, 밑받침.
+ * 앞면 decor(상표 판·통풍 격자)는 두지 않는다(부서진 뒤 허공에 남지 않게).
+ * o = { body, sign, accent, id }: 몸통·이름판·진열창 띠 재질. id를 주면 모든 조각에 breakable = id(좀비 모드에서 부술 수 있고, 부서지면 무적의 방패가 떨어진다)
+ */
+export function vendingMachine(x0, x1, zBack, zFront, o = {}) {
+  const { body = 'paint_red', sign = 'neon_pink', accent = 'white', id = null } = o;
+  const s = zFront > zBack ? 1 : -1;
+  const W = x1 - x0, P = W - 0.22;                                       // P = 오른쪽 결제 판의 왼쪽 끝(앞에서 봐서 왼쪽 끝부터 잰 거리)
+  const xr = (a, b) => (s > 0 ? [x0 + a, x0 + b] : [x1 - b, x1 - a]);    // 앞에서 봐서 왼쪽 끝부터 a~b
+  const zr = (a, b) => (s > 0 ? [zFront + a, zFront + b] : [zFront - b, zFront - a]);   // 앞면에서 바깥으로 a~b
+  const zAll = (e) => [Math.min(zBack, zFront) - e, Math.max(zBack, zFront) + e];
+  const r = ([xa, xb], [za, zb], ya, yb, mat) => box((xa + xb) / 2, ya, (za + zb) / 2, xb - xa, yb - ya, zb - za, mat);
+  const out = [
+    r(xr(-0.03, W + 0.03), zAll(0.03), 0, 0.08, 'metal_dark'),          // 밑받침
+    r(xr(0, W), zAll(0), 0.08, 1.9, body),                                // 몸통
+    r(xr(0.03, W - 0.03), zr(0, 0.03), 1.76, 1.88, sign),                 // 이름판(빛남)
+    // 진열창: 짙은 바탕, 유리, 오른쪽 둥근 색 띠
+    r(xr(0.05, P - 0.04), zr(0, 0.02), 0.9, 1.72, 'metal_dark'),
+    r(xr(0.05, P - 0.04), zr(0.06, 0.08), 0.9, 1.72, 'glass'),
+    r(xr(P - 0.04, P - 0.01), zr(0, 0.05), 0.9, 1.72, accent),
+    // 결제 판: 열쇠 구멍, 가격 표시창, 지폐 투입구, 동전 판과 반환 레버
+    r(xr(P + 0.06, P + 0.11), zr(0, 0.03), 1.5, 1.62, 'steel'),
+    r(xr(P + 0.02, P + 0.17), zr(0, 0.02), 1.28, 1.36, 'neon_pink'),
+    r(xr(P + 0.03, P + 0.16), zr(0, 0.04), 1.08, 1.2, 'metal_dark'),
+    r(xr(P + 0.01, P + 0.18), zr(0, 0.03), 0.9, 1.02, 'metal_dark'),
+    r(xr(P + 0.04, P + 0.12), zr(0.03, 0.05), 0.93, 0.97, 'yellow'),
+    // 꺼내는 칸(검은 칸 위에 연기 빛 덮개)과 거스름돈 컵
+    r(xr(0.08, P - 0.02), zr(0, 0.03), 0.22, 0.48, 'metal_dark'),
+    r(xr(0.1, P - 0.04), zr(0.03, 0.05), 0.3, 0.46, 'glass'),
+    r(xr(P + 0.04, P + 0.15), zr(0, 0.06), 0.22, 0.34, 'yellow')
+  ];
+  // 진열창 안 음료 세 줄(병 네 개씩, 색이 제각각인 몸통과 흰 병목·뚜껑)과 줄마다 아래 파란 버튼 띠
+  const drinks = ['container_red', 'yellow', 'neon_cyan', 'white', 'neon_pink', 'paint_silver', 'yellow', 'container_red', 'white', 'neon_cyan', 'paint_silver', 'neon_pink'];
+  const bw = (P - 0.04 - 0.08) / 4;
+  [1.5, 1.24, 0.98].forEach((y, row) => {
+    for (let k = 0; k < 4; k++) {
+      const a = 0.08 + k * bw;
+      out.push(r(xr(a + 0.015, a + bw - 0.015), zr(0.02, 0.05), y, y + 0.15, drinks[row * 4 + k]));
+      out.push(r(xr(a + bw * 0.36, a + bw * 0.64), zr(0.025, 0.045), y + 0.15, y + 0.2, 'paper'));
+    }
+    out.push(r(xr(0.07, P - 0.05), zr(0.02, 0.06), y - 0.06, y - 0.025, 'neon_cyan'));
+  });
+  return id ? out.map((b) => ({ ...b, breakable: id })) : out;
 }
 
 function wallAxis(x0, z0, x1, z1, fn) {

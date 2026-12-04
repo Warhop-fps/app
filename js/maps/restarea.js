@@ -4,7 +4,7 @@
  * Purpose: 좀비 물량 막기 전용 맵 '고속도로 휴게소'(Highway Rest Stop). 문 닫은 밤 휴게소의 편의점 앞에서 시작해,
  *          고속도로 갓길·화장실·정비 마당·숲길 여섯 곳에서 몰려오는 좀비를 막는다. 편의점 옥상은 바깥 계단 하나로, 화장실 옥상은 동쪽 벽 사다리로 오른다.
  */
-import { box, ramp, cyl, wall, stairs, doorwayWall } from './kit.js';
+import { box, ramp, cyl, wall, stairs, doorwayWall, vendingMachine } from './kit.js';
 
 /** 승용차 번호(부술 수 있는 물건 이름 'car' + 번호). 맵 파일 위에서 아래 차례로 매긴다(sedan보다 먼저 선언해야 위쪽 갓길 차가 쓸 수 있다) */
 let carSeq = 0;
@@ -546,57 +546,14 @@ function picnic(cx, cz, canopy) {
   return out;
 }
 
-/**
- * 자판기(폭 x0~x1, 앞면은 남쪽 z −3.4). 일본식 음료 자판기를 본떴다(https://www.dydo.co.jp/vendingmachine-guide/en 의 앞모습):
- * 위 절반은 유리 진열창(병 네 개씩 세 줄, 줄마다 아래 파란 버튼 띠), 진열창 오른쪽 둥근 색 띠, 오른쪽 세로 판에 열쇠 구멍·가격 표시창·
- * 지폐 투입구·동전 판(노란 반환 레버), 아래 넓은 꺼내는 칸(검은 칸에 연기 빛 덮개)과 오른쪽 아래 거스름돈 컵, 위 빛나는 이름판, 밑받침.
- * 몸통 크기(폭 0.9 · 깊이 1.2 · 높이 1.9)는 예전과 같다. 앞면 decor(상표 판·통풍 격자)는 두지 않는다(부서진 뒤 허공에 남지 않게)
- * 좀비 모드에서는 총·칼로 부술 수 있다(breakable = id, 부서지면 무적의 방패가 떨어진다)
- */
-function vending(x0, x1, body, sign, accent, id) {
-  const zb = -4.6, zf = -3.4;
-  const px = x1 - 0.22;                                                         // 오른쪽 결제 판의 왼쪽 끝
-  const out = [
-    rect(x0 - 0.03, zb - 0.03, x1 + 0.03, zf + 0.03, 0, 0.08, 'metal_dark'),   // 밑받침
-    rect(x0, zb, x1, zf, 0.08, 1.9, body),                                      // 몸통
-    rect(x0 + 0.03, zf, x1 - 0.03, zf + 0.03, 1.76, 1.88, sign),                // 이름판(빛남)
-    // 진열창: 짙은 바탕, 유리, 오른쪽 둥근 색 띠
-    rect(x0 + 0.05, zf, px - 0.04, zf + 0.02, 0.9, 1.72, 'metal_dark'),
-    rect(x0 + 0.05, zf + 0.06, px - 0.04, zf + 0.08, 0.9, 1.72, 'glass'),
-    rect(px - 0.04, zf, px - 0.01, zf + 0.05, 0.9, 1.72, accent),
-    // 결제 판: 열쇠 구멍, 가격 표시창, 지폐 투입구, 동전 판과 반환 레버
-    rect(px + 0.06, zf, px + 0.11, zf + 0.03, 1.5, 1.62, 'steel'),
-    rect(px + 0.02, zf, px + 0.17, zf + 0.02, 1.28, 1.36, 'neon_pink'),
-    rect(px + 0.03, zf, px + 0.16, zf + 0.04, 1.08, 1.2, 'metal_dark'),
-    rect(px + 0.01, zf, px + 0.18, zf + 0.03, 0.9, 1.02, 'metal_dark'),
-    rect(px + 0.04, zf + 0.03, px + 0.12, zf + 0.05, 0.93, 0.97, 'yellow'),
-    // 꺼내는 칸(검은 칸 위에 연기 빛 덮개)과 거스름돈 컵
-    rect(x0 + 0.08, zf, px - 0.02, zf + 0.03, 0.22, 0.48, 'metal_dark'),
-    rect(x0 + 0.1, zf + 0.03, px - 0.04, zf + 0.05, 0.3, 0.46, 'glass'),
-    rect(px + 0.04, zf, px + 0.15, zf + 0.06, 0.22, 0.34, 'yellow')
-  ];
-  // 진열창 안 음료 세 줄(병 네 개씩, 색이 제각각인 몸통과 흰 병목·뚜껑)과 줄마다 아래 파란 버튼 띠
-  const drinks = ['container_red', 'yellow', 'neon_cyan', 'white', 'neon_pink', 'paint_silver', 'yellow', 'container_red', 'white', 'neon_cyan', 'paint_silver', 'neon_pink'];
-  const bw = (px - 0.04 - (x0 + 0.08)) / 4;
-  [1.5, 1.24, 0.98].forEach((y, r) => {
-    for (let k = 0; k < 4; k++) {
-      const a = x0 + 0.08 + k * bw;
-      out.push(rect(a + 0.015, zf + 0.02, a + bw - 0.015, zf + 0.05, y, y + 0.15, drinks[r * 4 + k]));
-      out.push(rect(a + bw * 0.36, zf + 0.025, a + bw * 0.64, zf + 0.045, y + 0.15, y + 0.2, 'paper'));
-    }
-    out.push(rect(x0 + 0.07, zf + 0.02, px - 0.05, zf + 0.06, y - 0.06, y - 0.025, 'neon_cyan'));
-  });
-  return out.map((s) => ({ ...s, breakable: id }));
-}
-
 const front = [
   // 피크닉 탁자 둘(차양 앞)
   ...picnic(-6.9, 1.6, 'container_red'),
   ...picnic(6.9, 1.6, 'yellow'),
-  // 자판기 셋(차양 기둥 옆)
-  ...vending(-14.5, -13.6, 'paint_red', 'neon_pink', 'white', 'vendW1'),
-  ...vending(-13.4, -12.5, 'paint_white', 'neon_cyan', 'container_red', 'vendW2'),
-  ...vending(12.5, 13.4, 'paint_red', 'neon_pink', 'white', 'vendE')
+  // 자판기 셋(차양 기둥 옆, 앞면은 남쪽 z −3.4). 좀비 모드에서 부술 수 있다(무적의 방패)
+  ...vendingMachine(-14.5, -13.6, -4.6, -3.4, { body: 'paint_red', sign: 'neon_pink', accent: 'white', id: 'vendW1' }),
+  ...vendingMachine(-13.4, -12.5, -4.6, -3.4, { body: 'paint_white', sign: 'neon_cyan', accent: 'container_red', id: 'vendW2' }),
+  ...vendingMachine(12.5, 13.4, -4.6, -3.4, { body: 'paint_red', sign: 'neon_pink', accent: 'white', id: 'vendE' })
 ];
 // 생울타리: 폭 0.7 m의 곧은 직사각형 세 토막(틈 x −22.5~−19.5 · 19.5~22.5). 러너가 뛰어오르는 높이(1.3 m 위부터)와
 // 좀비 길찾기의 뛰어오르기(1.2 m까지)보다 높아 좀비는 위로 올라오지 않는다. 사람은 턱 오르기로 오른다

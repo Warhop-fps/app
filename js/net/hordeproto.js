@@ -17,7 +17,7 @@
  *   zs     { t:'zs', x, y, z, yaw, slot, air, alive }          내 발 위치·바라보는 방향·든 슬롯·점프 중(10~30 Hz)
  *   zhit   { t:'zhit', victimId:'z12', weaponId, part, dist, kind, count, shotId }   총·칼 맞힘 주장(director.claimHit)
  *   zswing { t:'zswing', weaponId, kind, shotId, aim? }         검 휘두르기와 순간 조준 방향(director.claimSwordSwing)
- *   zboom  { t:'zboom', c:[x,y,z], v:[[좀비 번호, 피해], ...], k? }   폭발 피해(director.claimExplosion). 512바이트 안에 들게 줄여 싣는다
+ *   zboom  { t:'zboom', c:[x,y,z], v:[[좀비 번호, 피해], ...], b?:[[물건 번호, 피해], ...], k? }   폭발 피해(director.claimExplosion, b = 자판기·탈것). 512바이트 안에 들게 줄여 싣는다
  *   zcard  { t:'zcard', act:'pick'|'reroll', card? }            증강 고르기·다시 뽑기
  *   zloot  { t:'zloot', id }                                    바닥 보급품 줍기
  *   zrev   { t:'zrev', id, on }                                 쓰러진 동료 살리기(누르는 동안 on 1을 0.3초마다, 떼면 0)
@@ -78,12 +78,15 @@ export function encodeHordeAction(a) {
     case 'explode': {
       const c = a.center || {};
       const at = Array.isArray(c) ? c : [c.x, c.y, c.z];
-      const v = [];
+      // 좀비('z번호')는 v, 부술 수 있는 물건('b번호', 자판기·탈것)은 b에 싣는다
+      const v = [], b = [];
       for (const x of Array.isArray(a.victims) ? a.victims : []) {
-        const n = Number(String(x && x.id).slice(1));
-        if (Number.isInteger(n) && n > 0 && v.length < HORDE_BOOM_MAX) v.push([n, Math.round(Number(x.dmg) || 0)]);
+        const id = String(x && x.id), n = Number(id.slice(1)), dmg = Math.round(Number(x.dmg) || 0);
+        if (v.length + b.length >= HORDE_BOOM_MAX || !Number.isInteger(n)) continue;
+        if (id[0] === 'z' && n > 0) v.push([n, dmg]);
+        else if (id[0] === 'b' && n >= 0) b.push([n, dmg]);
       }
-      return { t: 'zboom', c: at.map((q) => r2(Number(q) || 0)), v, ...(a.kind ? { k: a.kind } : {}) };
+      return { t: 'zboom', c: at.map((q) => r2(Number(q) || 0)), v, ...(b.length ? { b } : {}), ...(a.kind ? { k: a.kind } : {}) };
     }
     case 'pick': return { t: 'zcard', act: 'pick', card: a.cardId };
     case 'reroll': return { t: 'zcard', act: 'reroll' };
