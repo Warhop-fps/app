@@ -479,7 +479,7 @@ export default {
   'horde.st.fx.slow': ['이동 속도 −{pct}%', 'Move speed −{pct}%'],
   'horde.st.fx.heal': ['받는 회복 절반', 'Healing halved'],
   'horde.swap.title': ['무기 고르기 | 좀비 물량 막기', 'Choose Weapon | Zombie Horde'],
-  'horde.swap.foot': ['1스테이지가 시작되면 더는 바꿀 수 없어요. 이번 판 내내 쓸 무기를 고르세요.', 'You can\'t change once stage 1 starts. Pick the weapon you\'ll use all game.'],
+  'horde.swap.foot': ['상점에서 산 무기만 고를 수 있어요. 1스테이지가 시작되면 더는 바꿀 수 없으니 이번 판 내내 쓸 무기를 고르세요.', 'Only weapons you bought in the shop. You can\'t change once stage 1 starts, so pick the weapon you\'ll use all game.'],
   'horde.swap.note': ['시작 전에만', 'Before start only'],
   'horde.swap.ticketTitle': ['무기 교체권 | 한 번', 'Weapon Swap Ticket | One Use'],
   'horde.swap.ticketFoot': ['고른 무기로 바로 바뀌어요. 새로 든 총은 탄을 가득 받아요.', 'Switches instantly. New guns come fully loaded.'],

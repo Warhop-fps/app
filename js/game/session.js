@@ -2454,7 +2454,7 @@ export function createSession(options = {}) {
   function startHordeClient(c) {
     if (c.horde) return;
     c.horde = createHordeClient({
-      world, ui, meId: me, myName: () => myName(), loadout: () => c.pick, input: ctx && ctx.input,
+      world, ui, meId: me, myName: () => myName(), loadout: () => c.pick, owned: ownedIds, input: ctx && ctx.input,
       actions: { pick: (card) => sendCard(c, 'pick', card), reroll: () => sendCard(c, 'reroll'), loot: (id) => sendLoot(c, id), revive: (id, on) => sendRevive(c, id, on) },
       onOver: () => { if (current === c) showResults(null); },
       onActorSpawn: (id, sp) => {

@@ -9,7 +9,7 @@ import { createHordeClient, hordeScoreboard } from './client.js';
 import { cardById, TIERS } from './cards.js';
 import { hordeDifficulty } from './rules.js';
 import { getDef, DEFAULT_LOADOUT } from '../../weapons/defs.js';
-import { isWeaponAllowed } from '../modes.js';
+import { isWeaponAllowed, ownsWeapon } from '../modes.js';
 import { hordeWire, hordeTrain, hordeSky } from '../../maps/collision.js';
 import { zombieGates } from './sim/room.js';
 import { t } from '../../core/i18n.js';
@@ -20,11 +20,13 @@ const PUSH_MS = 50;                       // 혼자일 때 화면에 스냅샷�
 const SOLO_RULES = Object.freeze({ cardMs: 10 * 60 * 1000, pauseOnCards: true, pickInvulnMs: 3000 });
 
 /**
- * 좀비 물량 막기에서 스폰할 주무기: 쓸 수 있는 무기 id면 그대로, 아니면 기본 주무기.
- * 이 모드에서는 좀비 전용 기관총(zombieOnly)도 쓸 수 있다(isWeaponAllowed의 zombie 인자). 다른 모드의 규칙과 달리 계정 보유와 상관없이 고른다
+ * 좀비 물량 막기에서 스폰할 주무기: 쓸 수 있고 가진 무기 id면 그대로, 아니면 기본 주무기.
+ * 이 모드에서는 좀비 전용 기관총(zombieOnly)도 쓸 수 있다(isWeaponAllowed의 zombie 인자, 상점에서 팔지 않아 누구나 가진 것으로 본다).
+ * owned(계정이 가진 무기 id)를 주면 상점에서 사지 않은 무기는 기본 주무기로 바꾼다
  */
-export function hordeSpawnPrimary(id) {
-  return id && getDef(id) && isWeaponAllowed('classic', id, true) ? id : DEFAULT_LOADOUT.primary;
+export function hordeSpawnPrimary(id, owned = null) {
+  const ok = id && getDef(id) && isWeaponAllowed('classic', id, true) && (!owned || ownsWeapon(owned, id));
+  return ok ? id : DEFAULT_LOADOUT.primary;
 }
 
 /** 고른 카드 목록 → 결과 화면 칸 [{ id, name, icon, color, n, desc }] (같은 카드는 묶는다) */
@@ -52,11 +54,12 @@ export function startHordeSolo(o) {
   const offs = [];
   let disposed = false, paused = false, pushAt = 0, pending = [], over = null, recorded = null;
   const timeScale = Math.max(1, opts.timeScale | 0 || 1);
-  // 스폰 주무기: 이번 판에 교체 창에서 고른 것(쓰러졌다 일어날 때도 그대로) → 계정 장비 → 기본
+  // 스폰 주무기: 이번 판에 교체 창에서 고른 것(쓰러졌다 일어날 때도 그대로) → 계정 장비 → 기본. 상점에서 산 무기만(ownsWeapon)
   let lastPick = null;
+  const ownedIds = () => { const owned = ctx.account && ctx.account.profile && ctx.account.profile.owned; return Array.isArray(owned) ? owned : null; };
   const pick = () => {
     const lo = ctx.account && ctx.account.loadout;
-    return hordeSpawnPrimary(lastPick || (lo && lo.primary));
+    return hordeSpawnPrimary(lastPick || (lo && lo.primary), ownedIds());
   };
   /** 고른 난이도. 하드는 이 기기에서 열렸을 때만(노말 이상에서 사신 처치), 아니면 노말 */
   const soloDifficulty = (v) => { const d = hordeDifficulty(v); return d === 'hard' && !(ctx.account && ctx.account.hordeHard) ? 'normal' : d; };
@@ -74,7 +77,7 @@ export function startHordeSolo(o) {
     }
   });
   const client = createHordeClient({
-    world, ui, meId: me.id, myName: () => me.name, loadout: pick, solo: true, input: ctx.input,
+    world, ui, meId: me.id, myName: () => me.name, loadout: pick, owned: ownedIds, solo: true, input: ctx.input,
     actions: {
       pick: (id) => queue(director.cardAction(me.id, 'pick', id), true),
       reroll: () => queue(director.cardAction(me.id, 'reroll'), true),

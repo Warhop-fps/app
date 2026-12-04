@@ -16,6 +16,7 @@ import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
 import { ZF } from './wire.js';
 import { t, loc } from '../../core/i18n.js';
 import { pickableWeapons } from '../modes.js';
+import { defaultOwned } from '../../account/economy.js';
 
 const FRENZY_MAX = 300;          // 광란 최대 겹 수
 const FRENZY_IDLE_MS = 5000;     // 광란: 총으로 좀비를 이만큼 못 맞히면 그때부터 겹이 줄어든다(맞히면 다시 이만큼 기다린다)
@@ -166,6 +167,7 @@ export function hordeStatusList(o) {
  * @param {string} o.meId
  * @param {() => string} [o.myName]
  * @param {() => string} [o.loadout]    내 주무기(스폰할 때)
+ * @param {() => string[] | null} [o.owned]   계정이 가진 무기 id(상점에서 산 것과 기본 지급). 무기 고르기 창은 이것만 보인다. 없으면 기본 지급 무기만
  * @param {{ pick(id), reroll(), loot?(id), revive?(id, on) }} o.actions   카드 고르기·보급품 줍기·동료 살리기(멀티만)를 방장에게(혼자면 시뮬레이션에) 보낸다
  * @param {object} [o.input]           engine/input.js(살리기: state.interact·state.use, touchMode)
  * @param {(view) => void} [o.onOver]     전멸 뒤 결과 화면을 띄울 때
@@ -222,10 +224,13 @@ export function createHordeClient(o) {
   // 무적 알림: 알린(또는 다른 알림이 대신 알린) 무적이 끝나는 시각(performance.now). 이보다 0.5초 넘게 늘어날 때만 'n초간 무적입니다'
   let invulnEnd = -Infinity;
 
-  /** 좀비 물량 막기의 무기 고르기 창(World openSwap free): 모든 무기. 1스테이지가 시작되기 전 준비 시간에만 연다 */
+  /**
+   * 좀비 물량 막기의 무기 고르기 창(World openSwap free): 상점에서 산(가진) 무기만. 상점에서 팔지 않는 좀비 전용 기관총은 누구나(modes.js ownsWeapon).
+   * 1스테이지가 시작되기 전 준비 시간에만 연다
+   */
   function swapProps() {
     // 좀비 전용 주무기(기관총)도 이 목록에만 든다(다른 모드의 pickableWeapons에는 나오지 않는다)
-    const weapons = pickableWeapons('classic', null, true);
+    const weapons = pickableWeapons('classic', (o.owned && o.owned()) || defaultOwned(), true);
     // 카드의 '탄' 칸은 이 모드의 탄(예비 3배, 프리미엄 총도 탄창 2개 × 3)으로 보여 준다
     const ammo = Object.fromEntries(weapons.map((id) => { const a = hordeAmmo(WEAPONS[id]); return [id, a ? `${a.mag}/${a.reserve}` : '']; }));
     return {

@@ -99,7 +99,7 @@ function fakeUi() {
 }
 
 /** 화면 쪽 진행 하나: 멀티(살리기 있음)가 기본. sent = 방장에게 보낸 살리기 [id, on] */
-function rig(t, { solo = false, revive = true, touchMode = false } = {}) {
+function rig(t, { solo = false, revive = true, touchMode = false, owned } = {}) {
   const clock = mockNow(t);
   const world = fakeWorld();
   const ui = fakeUi();
@@ -109,7 +109,7 @@ function rig(t, { solo = false, revive = true, touchMode = false } = {}) {
   const picked = [];
   const actions = { pick(id) { picked.push(id); }, reroll() {}, loot() {} };
   if (revive) actions.revive = (id, on) => sent.push([id, on]);
-  const client = createHordeClient({ world, ui, meId: 'me', myName: () => NAMES.me, input, solo, actions, onFeed: (line) => feed.push(line) });
+  const client = createHordeClient({ world, ui, meId: 'me', myName: () => NAMES.me, input, solo, actions, onFeed: (line) => feed.push(line), ...(owned ? { owned: () => owned } : {}) });
   const env = {
     clock, world, ui, input, sent, feed, client, picked,
     apply(players, events = [], over = {}) { client.apply(view(players, over), events, clock.t); },
@@ -119,19 +119,25 @@ function rig(t, { solo = false, revive = true, touchMode = false } = {}) {
 }
 
 describe('무기 고르기 창(준비 시간)', () => {
-  test('모든 주무기와 함께 좀비 전용 기관총이 목록 끝에 들고, 카드의 탄은 이 모드의 양(예비 3배)이다', (t) => {
-    const env = rig(t, { solo: true });
+  test('상점에서 산 주무기와 좀비 전용 기관총(팔지 않아 누구나)만 목록에 들고, 카드의 탄은 이 모드의 양(예비 3배)이다', (t) => {
+    const env = rig(t, { solo: true, owned: ['ar_std', 'sr_bolt', 'ar_line', 'pt_std', 'ml_knife', 'gr_frag'] });
     env.apply([player('me')], [{ type: 'spawn', id: 'me', spawn: { x: 1, y: 0, z: 2 } }], { phase: 'prep', stage: 0 });
     const swap = env.world.last('openSwap');
     assert.ok(swap, '처음 나올 때 무기 고르기 창을 연다');
     assert.equal(swap.free, true);
     assert.equal(swap.ruleset, 'classic');
     // 카드는 무기 id로 그린다(UI 무기 표에 좀비 전용 무기도 들어 있다: game/index.js ui.setWeapons)
-    assert.deepEqual(swap.weapons, PRIMARY_IDS.filter((id) => !WEAPONS[id].cardOnly), '카드 전용 주무기는 준비 목록에서 제외');
+    assert.deepEqual(swap.weapons, PRIMARY_IDS.filter((id) => ['ar_std', 'sr_bolt', 'ar_line', 'mg_m249'].includes(id)), '사지 않은 총과 카드 전용 주무기는 빠진다');
     assert.equal(swap.weapons.at(-1), 'mg_m249');
     assert.ok(WEAPONS.mg_m249.stats.some((s) => s.label === '이동' && s.value === '70%'), '카드 자료에 이동 70%가 있다');
     assert.equal(swap.ammo.mg_m249, '100/600');
     assert.equal(swap.ammo.ar_std, '30/180');
+  });
+
+  test('계정이 가진 무기를 모르면 기본 지급 주무기와 기관총만 보인다', (t) => {
+    const env = rig(t, { solo: true });
+    env.apply([player('me')], [{ type: 'spawn', id: 'me', spawn: { x: 1, y: 0, z: 2 } }], { phase: 'prep', stage: 0 });
+    assert.deepEqual(env.world.last('openSwap').weapons, PRIMARY_IDS.filter((id) => ['ar_std', 'sr_bolt', 'mg_m249'].includes(id)));
   });
 
   test('기관총을 든 채 쓰러졌다 일어나도 고른 무기를 그대로 쓰도록 loadout 값을 넘긴다', (t) => {
