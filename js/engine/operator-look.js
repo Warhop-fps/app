@@ -153,6 +153,16 @@ export const OPERATOR_LOOK = Object.freeze({
 
 export const OPERATOR_IDS = Object.freeze(Object.keys(OPERATOR_LOOK));
 
+/**
+ * 통째 몸 모형을 쓰는 대원: 대원 id → assets/models/operators/ 아래 GLB 경로(같은 62관절 뼈대에 붙인 실사 몸 한 벌,
+ * tools/models/operators/meshy_to_operator.py가 만든다). 이 대원은 MakeHuman 몸·덧칠·직접 만든 장비 대신 그 모형을 그린다.
+ * 모형을 받는 동안이나 받지 못하면 예전 몸(부품 + 덧칠)으로 그린다(engine/operator-model.js)
+ */
+export const WHOLE_BODY = Object.freeze(Object.fromEntries(OPERATOR_IDS.map((id) => [id, `meshy/${id}.glb`])));
+
+/** 대원 id → 통째 몸 모형 경로(없으면 null) */
+export function wholeBodyOf(id) { return WHOLE_BODY[lookKeyOf(id)] || null; }
+
 /** 대원 id → 모양(모르는 id는 기본 대원) */
 export function lookOf(id) { return OPERATOR_LOOK[id] || OPERATOR_LOOK[avatarIdOf(id)] || OPERATOR_LOOK[DEFAULT_AVATAR]; }
 

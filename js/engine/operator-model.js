@@ -27,7 +27,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { EMOTE_BLEND } from '../core/consts.js';
-import { lookOf, lookKeyOf, partsOf, bodyOf, meshBuildOf, colorOf, teamLookOf, heightOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
+import { lookOf, lookKeyOf, partsOf, bodyOf, meshBuildOf, colorOf, teamLookOf, heightOf, wholeBodyOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
 import { gearOf, heldGeometry, glassesGeometry, propGeometry, HEAD_CENTER, merge } from './operator-gear.js';
 import { FX } from './operator-prims.js';
 import { morphPositions } from './operator-build.js';
@@ -690,6 +690,102 @@ function paintMaterialOf(tpl, id) {
   return m;
 }
 
+/* ---------------- 통째 몸 모형(operator-look.js WHOLE_BODY) ----------------
+ * 같은 62관절 뼈대에 붙인 실사 몸 GLB 한 벌. 정점은 operators.glb와 같은 월드 좌표라 같은 M으로 아바타 공간에 옮기고,
+ * 뼈 번호는 이름으로 템플릿 뼈대 번호에 다시 맞춘다. 그래서 같은 SkinnedMesh에 지오메트리·재질만 바꿔 끼우면 걸음·조준·이모트가 그대로 움직인다.
+ * 무늬는 모형에 든 색·법선 그림(MeshStandardMaterial)이다. 모형마다 파란 완장(팀 표식)이 그려져 있어 블루 팀은 그대로 쓰고,
+ * 레드 팀은 셰이더에서 파란 기가 센 곳(완장·파란 천)만 빨강으로 바꾼다(무늬를 따로 만들지 않는다). 뼈 쉬는 자리가 operators.glb와 1 cm 넘게 다르면 쓰지 않는다.
+ * 모형은 그 대원이 처음 보일 때(setLook) 받는다. 대원 전체를 한 번에 받지 않는다.
+ */
+const WHOLE_URL = (path) => new URL('../../assets/models/operators/' + path, import.meta.url).href;
+/** 경로 → { state: 'loading' | 'ready' | 'failed', geometry, material, red, waiting: Set<OperatorBody> } */
+const wholeBodies = new Map();
+
+function wholeBodyGeometry(tpl, gltf) {
+  gltf.scene.updateMatrixWorld(true);
+  let sk = null;
+  gltf.scene.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o; });
+  if (!sk) throw new Error('뼈대가 있는 메시가 없어요'); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
+  const remap = sk.skeleton.bones.map((b) => {
+    const i = tpl.boneIndex.get(b.name);
+    if (i === undefined) throw new Error('모르는 뼈: ' + b.name); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
+    const r = tpl.rest.get(b.name);
+    tmpV.setFromMatrixPosition(b.matrixWorld).applyMatrix4(tpl.M);
+    if (tmpV.distanceTo(r.pos) > 0.01) throw new Error('뼈 쉬는 자리가 달라요: ' + b.name); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
+    return i;
+  });
+  const g = sk.geometry, n = g.attributes.position.count;
+  // glTF 스키닝 메시의 노드 변환은 쓰이지 않는다: 쉬는 자세의 정점 월드 = 뼈 월드 × 역바인드 × 정점(쉬는 자세에서는 뼈마다 같다)
+  const bind = new THREE.Matrix4().multiplyMatrices(sk.skeleton.bones[0].matrixWorld, sk.skeleton.boneInverses[0]);
+  const toAv = new THREE.Matrix4().multiplyMatrices(tpl.M, bind);
+  const nmat = new THREE.Matrix3().getNormalMatrix(toAv);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    tmpV.fromBufferAttribute(g.attributes.position, i).applyMatrix4(toAv).toArray(pos, i * 3);
+    tmpV.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nmat).normalize().toArray(nor, i * 3);
+    let sum = 0;
+    for (let k = 0; k < 4; k++) { si[i * 4 + k] = remap[g.attributes.skinIndex.getComponent(i, k)]; sw[i * 4 + k] = g.attributes.skinWeight.getComponent(i, k); sum += sw[i * 4 + k]; }
+    if (sum > 0) for (let k = 0; k < 4; k++) sw[i * 4 + k] /= sum;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', g.attributes.uv);
+  out.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+  out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  out.setIndex(g.index);
+  out.boundingSphere = tpl.cullSphere.clone();
+  out.userData.triangles = g.index.count / 3;
+  out.userData.gearFrom = n;
+  const material = sk.material;
+  material.side = THREE.FrontSide;
+  return { geometry: out, material, red: redTeamMaterial(material) };
+}
+
+/**
+ * 레드 팀 재질: 같은 무늬를 쓰고, 무늬 색에서 파랑이 빨강·초록보다 뚜렷이 센 곳만 빨강 쪽으로 바꾼다(밝기는 비슷하게).
+ * 회색·검정·흰색·살색은 파랑이 앞서지 않아 그대로다
+ */
+function redTeamMaterial(base) {
+  const m = base.clone();
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', [
+      '#include <map_fragment>',
+      '{',
+      '  vec3 c = diffuseColor.rgb;',
+      '  float blue = smoothstep(0.04, 0.14, c.b - max(c.r, c.g));',
+      '  float lo = min(c.r, c.g);',
+      '  diffuseColor.rgb = mix(c, vec3(c.b * 1.1 + lo * 0.2, lo * 0.35, lo * 0.4), blue);',
+      '}'
+    ].join('\n'));
+  };
+  m.customProgramCacheKey = () => 'whole-body-red';
+  return m;
+}
+
+/** 대원의 통째 몸 { geometry, material }. 아직 받는 중이거나 실패했거나 없는 대원이면 null(받기를 시작하고, 받으면 body.setLook을 다시 부른다) */
+function wholeBodyFor(tpl, id, body) {
+  const path = wholeBodyOf(id);
+  if (!path) return null;
+  let e = wholeBodies.get(path);
+  if (!e) {
+    e = { state: 'loading', geometry: null, material: null, waiting: new Set() };
+    wholeBodies.set(path, e);
+    const url = WHOLE_URL(path);
+    new GLTFLoader().loadAsync(url)
+      .then((gltf) => { Object.assign(e, wholeBodyGeometry(tpl, gltf)); e.state = 'ready'; })
+      .catch((err) => { e.state = 'failed'; console.warn('[operators] 통째 몸 모형을 쓰지 못해 예전 몸으로 그려요', url, (err && err.message) || err); }) // i18n-ok: 개발자용 로그
+      .then(() => {
+        const list = [...e.waiting];
+        e.waiting.clear();
+        for (const b of list) b.setLook(b.avatarId, b.team);
+      });
+  }
+  if (e.state === 'ready') return e;   // { geometry, material(블루), red(레드) }
+  if (e.state === 'loading' && body) e.waiting.add(body);
+  return null;
+}
+
 /* ---------------- 회전 도우미 ---------------- */
 
 const EUL = new THREE.Euler();
@@ -823,9 +919,11 @@ export class OperatorBody {
    */
   setLook(avatarId, team) {
     const v = this.voxel;
-    const geo = v ? v.geometry(this.tpl, avatarId, team) : this.tpl.geometry(avatarId, team);
+    // 통째 몸 모형이 있는 대원(operator-look.js WHOLE_BODY): 받았으면 그 모형, 받는 중·실패면 예전 몸. 블록 대원(좀비 모드)은 늘 블록이다
+    const whole = v ? null : wholeBodyFor(this.tpl, avatarId, this);
+    const geo = whole ? whole.geometry : v ? v.geometry(this.tpl, avatarId, team) : this.tpl.geometry(avatarId, team);
     if (this.mesh.geometry !== geo) this.mesh.geometry = geo;
-    const mat = v ? v.material(this.tpl, avatarId) : paintMaterialOf(this.tpl, avatarId);
+    const mat = whole ? (team === 'charterer' ? whole.red : whole.material) : v ? v.material(this.tpl, avatarId) : paintMaterialOf(this.tpl, avatarId);
     if (this.mesh.material !== mat) this.mesh.material = mat;
     const h = heightOf(avatarId);
     if (this.space.scale.x !== h) this.space.scale.setScalar(h);
