@@ -137,25 +137,30 @@ export function paintFragDecl() {
  * 색 단계에 넣을 조각. diffuseColor를 무늬 색으로 바꾼다(sRGB 무늬 → 선형).
  * 표시등(tm 3)과 발광(fx 3)은 정점색 그대로 둔다. 팀 표식(tm 1)은 팀 색에 무늬의 밝기만 얹고(천 주름이 보이게),
  * 전투복(tm 2)은 무늬에 팀 색을 조금 섞어 팀이 읽히게 한다.
+ * 몸 무늬가 그리는 살·머리카락·눈(정점 속성 tx 1·3·4, operator-tex.js)은 덧칠하지 않는다: 덧칠은 옷과 장비만 맡는다.
  */
 export const PAINT_FRAG_COLOR = [
   'float opTm = floor(vTm + 0.5);',
   'vec3 opP = vec3(0.5);',
   'if (opPaintOn > 0.5) opP = opPaintColor(vBind, vBindN);',   // 재질 단위(유니폼) 분기라 무늬 읽기가 안전하다
-  'bool opPainted = opPaintOn > 0.5 && opTm != 3.0 && floor(vFx + 0.5) != 3.0;',
+  'float opPTx = floor(vTx + 0.5);',
+  'bool opPainted = opPaintOn > 0.5 && opTm != 3.0 && floor(vFx + 0.5) != 3.0 && (opPTx == 0.0 || opPTx == 2.0);',
   'if (opPainted) {',
   '  opP = pow(opP, vec3(2.2));',
   '  float opL = dot(opP, vec3(0.299, 0.587, 0.114));',
   '  if (opTm == 1.0) opP = diffuseColor.rgb * clamp(0.45 + 2.6 * opL, 0.45, 1.25);',
-  '  else if (opTm == 2.0) opP = mix(opP, diffuseColor.rgb * (0.35 + 2.2 * opL), 0.42);',
+  '  else if (opTm == 2.0) opP = mix(opP, diffuseColor.rgb * (0.35 + 2.2 * opL), 0.16);',
   '  diffuseColor.rgb = opP;',
   '}'
 ].join('\n');
 
 /* ---------------- 무늬 불러오기 ---------------- */
 
-/** 덧칠 무늬가 있는 대원 id(tools/paint/bake.py가 굽고 이 목록에 넣는다). 없는 대원은 정점색 그대로 그린다 */
-export const PAINTED = new Set(['av_trooper', 'av_scout', 'av_signal', 'av_sapper', 'av_ranger', 'av_night']);
+/**
+ * 덧칠 무늬가 있는 대원 id. 2026-12-05부터 대원 설정화(앞·뒤 한 장)를 tools/paint/bake_concept.py로 굽는다.
+ * 없는 대원은 정점색과 몸 무늬(옷 결)로 그린다
+ */
+export const PAINTED = new Set(['av_trooper', 'av_scout', 'av_sapper', 'av_signal', 'av_ranger', 'av_night', 'av_heavy', 'av_medic', 'av_marksman', 'av_pilot', 'av_specter', 'av_mech', 'av_nova', 'av_gust', 'av_idol_f']);
 
 /**
  * 옛 모양으로 구운 무늬. 파일은 무늬 폴더에 남아 있지만 게임은 쓰지 않는다(정점색으로 그린다).
@@ -163,13 +168,13 @@ export const PAINTED = new Set(['av_trooper', 'av_scout', 'av_signal', 'av_sappe
  * 새 모양으로 다시 찍고 구우면(같은 이름으로 덮고 PAINT_REV를 올린다) 그 id를 여기서 빼고 PAINTED에 넣는다.
  * 검사기(tools/check-operator-paint.mjs)는 이 목록의 파일을 '목록에 없는 파일'로 보지 않고, 두 목록에 함께 든 id는 실패로 본다.
  */
-export const PAINT_STALE = new Set(['av_medic', 'av_heavy', 'av_marksman', 'av_pilot', 'av_specter', 'av_nova', 'av_baekho', 'av_gust', 'av_vector', 'av_titan', 'av_mech']);
+export const PAINT_STALE = new Set(['av_baekho', 'av_vector', 'av_titan']);
 
 /**
  * 무늬 판(版). 이미 배포한 대원의 무늬를 다시 구워 같은 이름으로 덮을 때 1 올린다.
  * 모델 자산은 1년 immutable 캐시(_headers /assets/models/*)라 주소가 같으면 옛 그림이 남는다. 주소 끝 ?r=가 바뀌면 새로 받는다
  */
-export const PAINT_REV = 2;
+export const PAINT_REV = 3;
 
 /** 무늬 파일 주소 */
 export function paintUrl(id) {
