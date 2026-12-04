@@ -32,6 +32,9 @@
  *   운영자 몰래 관전  spectate({ hub, ticket }): 운영 콘솔이 연 탭. 방 허브에 숨은 관전자로 붙어(net.spectateRoom, Room.spectate) 듣기만 한다.
  *          방 사람들에게 보이지 않고 아무것도 보내지 않는다(Room과 중계 서버가 둘 다 막는다). 경기에 늦게 들어온 사람처럼 방장 스냅샷으로 합류하고
  *          출격하지 않으며 world.setObserver로 살아 있는 모두를 따라가며 본다. 채팅·기록·포인트·게임 서버 경기는 하지 않는다. 나가면 메뉴로
+ *   운영자 모드  spectate({ ..., op: true }): 숨은 관전 + ` 키 명령 콘솔(js/ui/op-console.js, js/game/op-commands.js). 강퇴·채팅 금지·안내·방 닫기는
+ *          콘솔 탭 기록(js/game/op-bridge.js) 뒤 room.opCommand로 중계 서버에 보낸다. 모든 사람: 'opnote' → [운영자] 줄, 'opmute' → 채팅 막기,
+ *          closed 'kicked:op'·'closed:op' → 로비에 사유(docs/ADMIN_INGAME_PLAN.md 7절)
  *
  * 계약서: js/game/SESSION_API.md
  */
@@ -45,7 +48,7 @@ import {
   RULESETS, DEFAULT_RULESET, normalizeRuleset, rulesetOf, isWeaponAllowed, pickableWeapons, defaultPick, FFA_KILLS, normalizeKillTarget, parseKillTarget
 } from './modes.js';
 import { avatarIdOf } from '../core/avatar-defs.js';
-import { normalizeTitleId, equippedTitle } from '../account/titles.js';
+import { normalizeTitleId, equippedTitle, titleText } from '../account/titles.js';
 import { BOMB_REASON_LABELS } from './mission.js';
 import { quickRespawnCost, withQuickRespawns } from '../account/economy.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf } from './horde/director.js';
@@ -55,7 +58,7 @@ import { cardRows } from './horde/solo.js';
 import { HORDE, hordeDifficulty } from './horde/rules.js';
 import { buildNavGrid } from './navgrid.js';
 import { isZombieMap, hordeWire, hordeTrain, hordeSky } from '../maps/collision.js';
-import { t, loc } from '../core/i18n.js';
+import { t, loc, isEnglish } from '../core/i18n.js';
 import { maskProfanity } from '../core/profanity.js';
 import { platform } from '../platform/index.js';
 import { matchSummary, ffaTarget } from './rules/summary.js';
@@ -129,6 +132,8 @@ const QUICK_WAIT_MS = 5000;
 const CLOSE_TEXT = Object.freeze({
   'kicked:full': t('room.closeFull'),
   'kicked:cheat': t('room.closeCheat'),
+  'kicked:op': t('room.closeOpKick'),     // 운영자 강퇴(중계 서버 '_opkick', net/room.js)
+  'closed:op': t('room.closeOpClose'),    // 운영자가 방을 닫음('_opclose')
   'net-closed': t('room.closeNet')
 });
 /** 자리 비움 시간 글자: 60000 → '1분', 90000 → '1분 30초', 5000 → '5초' */
@@ -639,6 +644,10 @@ export function createSession(options = {}) {
   let serverOpening = null;       // 게임 서버 방에 붙는 중인 경기 id
   let spectating = false;         // 운영자 몰래 관전 중(spectate)
   let watchLostTimer = null;      // 관전 연결이 다시 붙지 못하면 관전을 마친다(watchLostCheck)
+  // 게임 속 운영자 모드(#spectate=…&op=1, docs/ADMIN_INGAME_PLAN.md 7절): 숨은 관전 + 명령 콘솔(js/ui/op-console.js)
+  let opReq = null;               // { ticket } 운영자 탭이면 채운다
+  let opConsole = null, opBridge = null, opMounting = null;
+  let chatMuted = false;          // 운영자가 내 채팅을 막았다('opmute'). 방에 새로 들어가면 푼다
   const serverFailed = new Set(); // 붙지 못한 경기 id(같은 prep 알림이 다시 와도 다시 붙지 않는다)
   const gsConfig = () => o.config || globalThis.SKALA_CONFIG || {};
 
@@ -827,6 +836,7 @@ export function createSession(options = {}) {
     const hub = String((req && req.hub) || '');
     const ticket = String((req && req.ticket) || '');
     spectating = true;
+    opReq = req && req.op ? { ticket } : null;
     phase = 'connecting';
     lobbyError = null; lobbyNotice = t('room.watch.connecting');
     U('show', 'lobby', { rooms: [], loading: true, error: null, notice: lobbyNotice, joining: null, name: playerName });
@@ -838,9 +848,11 @@ export function createSession(options = {}) {
       const r = await net.spectateRoom(hub, ticket);
       if (disposed) { try { await r.leave(); } catch (_) { /* noop */ } return api; }
       await attachRoom(r);
+      if (opReq && room === r) mountOpConsole();
     } catch (e) {
       if (disposed) return api;
       spectating = false;
+      opReq = null;
       phase = 'lobby';
       lobbyNotice = null;
       // 표가 거절되면 중계 서버가 연결을 받지 않아 참가가 시간 초과로 끝난다(브라우저는 403을 따로 알려 주지 않는다)
@@ -883,6 +895,7 @@ export function createSession(options = {}) {
     if (r) { try { await r.leave(); } catch (e) { report(e, 'room.leave'); } }
     leaving = false;
     spectating = false;
+    unmountOpConsole();
     if (disposed) return;
     phase = 'idle';
     const heard = emit('exit', {});
@@ -1049,8 +1062,11 @@ export function createSession(options = {}) {
       r.on('meta', onMeta),
       r.on('closed', onClosed),
       r.on('connection', onRoomConnection),
+      r.on('opnote', onOpNote),
+      r.on('opmute', onOpMute),
       r.handle(CONTROL_EVENT, onControl)
     ];
+    chatMuted = false;
     if (!spectating) call(party, 'attach', r, { me });   // 팀을 고르기 전에: 파티원이 있는 팀을 알 수 있게
     phase = 'room';
     lastMode = roomMode();
@@ -1304,6 +1320,86 @@ export function createSession(options = {}) {
     enterLobby(CLOSE_TEXT[reason] || (reason.startsWith('kicked') ? t('room.closeKicked') : t('room.closeLost')));
   }
 
+  /* ---------------------------------------------------------------- 운영자 (docs/ADMIN_INGAME_PLAN.md 7절) */
+  /** 운영자 안내 한 줄('_opsay'): 방 사람 모두(관전 운영자 포함)에게 시스템 줄로. 경기 중이면 HUD 채팅에도 뜬다(pushChat) */
+  function onOpNote(e) {
+    const text = cleanText(e && e.text, 120);
+    if (!text || !room) return;
+    pushChat({ system: true, text: t('room.op.note', { text }) });
+  }
+  /** 운영자가 내 채팅을 막거나 풀었다('_opmute'). 막힌 동안 sendChat이 보내지 않는다 */
+  function onOpMute(e) {
+    if (!room) return;
+    const on = !!(e && e.on);
+    if (on === chatMuted) return;
+    chatMuted = on;
+    pushChat({ system: true, text: t(on ? 'room.op.mutedOn' : 'room.op.mutedOff') });
+  }
+  /** 콘솔 명령이 보는 방 정보·명단·중계 서버 명령(js/game/op-commands.js env) */
+  function opEnv() {
+    return {
+      roomInfo() {
+        if (!room) return null;
+        const m = room.meta;
+        const st = m.status === 'playing' ? t('room.op.stPlaying') : t('room.op.stWaiting');
+        return {
+          name: m.name || t('room.roomFallback'), mode: MODE_LABEL[roomMode()] || roomMode(), map: (current && current.mapName) || m.mapId || '',
+          status: st, count: room.players().length, max: m.max, host: room.hostId() ? nameOf(room.hostId()) : '',
+          transport: (net && net.transport) || '', hub: String(room.topic).replace(/:[0-9a-f]{24}$/, ':***')   // 비밀번호 방의 비밀 값은 화면에 내지 않는다
+        };
+      },
+      players() {
+        if (!room) return [];
+        return room.players().map((p) => {
+          const vp = viewPlayer(p.id);
+          const team = matchTeamOf(p.id);
+          return {
+            key: String(p.id), name: p.name || t('room.playerFallback'), title: titleText(titlesById.get(p.id), isEnglish()),
+            team: team ? TEAM_NAME[team] : '', kills: vp ? vp.kills : null, deaths: vp ? vp.deaths : null
+          };
+        });
+      },
+      opCommand(cmd, args) {
+        if (!room || typeof room.opCommand !== 'function') return Promise.resolve({ ok: false, reason: 'no_room' });
+        return room.opCommand(cmd, args);
+      },
+      bridge: opBridge,
+      status() {
+        const st = net && net.socket && net.socket.state;
+        return { conn: !room ? 'closed' : st === 'reconnecting' ? 'reconnecting' : 'connected', ticketExp: opTicketExp };
+      }
+    };
+  }
+  let opTicketExp = 0;
+  /** 운영자 콘솔 붙이기(운영자 탭만). 모듈은 이때만 받는다(일반 플레이어 묶음에 싣지 않는다) */
+  function mountOpConsole() {
+    if (opConsole || opMounting || !opReq || disposed) return;
+    const doc = globalThis.document;
+    if (!doc || !doc.body) return;
+    opMounting = Promise.all([import('../ui/op-console.js'), import('./op-commands.js'), import('./op-bridge.js')]).then(([ui2, cmds, br]) => {
+      opMounting = null;
+      if (disposed || !opReq || !spectating || opConsole) return;
+      opTicketExp = cmds.ticketExpMs(opReq.ticket);
+      opBridge = br.createOpBridge();
+      const run = cmds.createOpRunner(opEnv());
+      opConsole = ui2.createOpConsole({
+        run,
+        complete: (p) => cmds.completeCommand(p),
+        onExit: () => { if (room) endSpectate(room); },
+        onToggle: (open) => { if (open) onChatOpen(); }   // 눌려 있던 이동 키를 푼다(채팅을 열 때와 같다)
+      });
+      opConsole.print(t('room.op.welcome'), 'head');
+      if (!opBridge.available()) opConsole.print(t('room.op.noConsoleWarn'), 'err');
+      if (cmds.ticketScope(opReq.ticket) !== 'op') opConsole.print(t('room.op.notOpTicket'), 'err');
+      opConsole.open();
+    }, (err) => { opMounting = null; report(err, 'op console'); });
+  }
+  function unmountOpConsole() {
+    opReq = null;
+    if (opConsole) { try { opConsole.dispose(); } catch (e) { report(e, 'op console dispose'); } opConsole = null; }
+    if (opBridge) { try { opBridge.dispose(); } catch (_) { /* noop */ } opBridge = null; }
+  }
+
   function onRoomConnection(e) {
     if (!e) return;
     if (spectating) watchLostCheck(e.state);
@@ -1465,6 +1561,7 @@ export function createSession(options = {}) {
   function sendChat(text, scope) {
     if (!room || !sync || !platform.chatAllowed) return;   // 포털이 채팅을 끄면 보내지 않는다
     if (spectating) { pushChat({ system: true, text: t('room.watch.readOnly') }); return; }   // 관전자는 읽기만
+    if (chatMuted) { pushChat({ system: true, text: t('room.op.mutedSend') }); return; }      // 운영자가 막았다(중계 서버도 채팅만 지운다)
     const msg = maskProfanity(cleanText(text, 120));
     if (!msg) return;
     const teamOnly = scope === 'team' && teamChatOk();
@@ -3607,6 +3704,7 @@ export function createSession(options = {}) {
     }
     disposed = true;
     clearTimeout(watchLostTimer);
+    unmountOpConsole();
     teardownMatch();
     unsubscribeLobby();
     for (const f of uiOffs.splice(0)) safeOff(f);
@@ -3630,7 +3728,7 @@ export function createSession(options = {}) {
 
   const api = {
     open,
-    /** 운영자 몰래 관전: { hub, ticket }(운영 콘솔이 연 탭) */
+    /** 운영자 몰래 관전: { hub, ticket, op? }(운영 콘솔이 연 탭. op면 명령 콘솔도 켠다) */
     spectate,
     dispose,
     /** 방에서 나가 로비로 */

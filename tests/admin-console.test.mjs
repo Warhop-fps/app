@@ -360,6 +360,8 @@ describe('빌드(tools/build-admin.mjs)', () => {
     assert.match(headers, /X-Frame-Options: DENY/);
     assert.match(headers, /X-Robots-Tag: noindex, nofollow/);
     assert.match(headers, /Referrer-Policy: no-referrer/);
+    // 콘솔이 연 운영자 게임 탭과의 연결(opener, postMessage)을 남긴다(콘솔 탭 다리, docs/ADMIN_INGAME_PLAN.md 7.4)
+    assert.match(headers, /Cross-Origin-Opener-Policy: same-origin-allow-popups\r?\n/);
     assert.match(headers, /\n\/index\.html\r?\n\s+Cache-Control: no-store/);
     assert.match(headers, /\n\/\r?\n\s+Cache-Control: no-store/);
     assert.match(headers, /\n\/config\.js\r?\n\s+Cache-Control: no-store/);

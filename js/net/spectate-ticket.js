@@ -8,9 +8,10 @@
  */
 /*
  * 표 = '<내용 base64url>.<서명 base64url>'
- *   내용 = JSON { v:1, s:'rooms'|'watch', h?:허브 이름(watch일 때), iat, exp(초), n:무작위, a:관리자 id 앞 8자 }
+ *   내용 = JSON { v:1, s:'rooms'|'watch'|'op', h?:허브 이름(watch·op일 때), iat, exp(초), n:무작위, a:관리자 id 앞 8자 }
  *   서명 대상 = UTF-8('warhop-spectate-v1:' + 내용 base64url), ECDSA P-256 + SHA-256, 서명 64바이트
  *   rooms = 중계 서버의 방 목록(GET /admin/rooms)만 볼 수 있다. watch = 그 허브 하나에 숨은 관전자로 붙을 수 있다
+ *   op = watch처럼 숨은 관전자로 붙고, 그 방에 운영자 명령(강퇴·채팅 금지·안내·방 닫기)도 보낼 수 있다(docs/ADMIN_INGAME_PLAN.md 7절)
  * 브라우저는 표를 WebSocket 하위 프로토콜로 보낸다: new WebSocket(주소, ['warhop.spectate.v1', 표]). 주소(로그에 남는다)에는 넣지 않는다.
  * 비밀번호는 여기 어디에도 없다. 운영자는 중계 서버가 이미 아는 방 허브 이름(비밀 값 포함)으로 붙는다.
  */
@@ -29,7 +30,14 @@ export const SPECTATE = Object.freeze({
 export const SPECTATE_HUB_RE = /^skalafps:room:[A-Za-z0-9_-]{1,40}(?::[0-9a-f]{24})?$/;
 const TICKET_RE = /^[A-Za-z0-9_-]{20,500}\.[A-Za-z0-9_-]{86}$/;
 const SIGN = Object.freeze({ name: 'ECDSA', hash: 'SHA-256' });
-const SCOPES = new Set(['rooms', 'watch']);
+const SCOPES = new Set(['rooms', 'watch', 'op']);
+/** 허브 하나에 묶이는 범위(h가 반드시 있다) */
+const HUB_SCOPES = new Set(['watch', 'op']);
+
+/** 허브 하나에 묶이는 범위인가(watch·op) */
+export function isHubScope(scope) {
+  return HUB_SCOPES.has(scope);
+}
 
 const subtle = () => (globalThis.crypto && globalThis.crypto.subtle) || null;
 
@@ -52,19 +60,19 @@ function nonce() {
 /**
  * 표를 만든다.
  * @param {CryptoKey} privateKey importNoticePrivateKey로 읽은 비밀 열쇠
- * @param {{ scope:'rooms'|'watch', hub?:string, sub?:string, now?:number, ttlSec?:number }} o
+ * @param {{ scope:'rooms'|'watch'|'op', hub?:string, sub?:string, now?:number, ttlSec?:number }} o
  * @returns {Promise<{ ticket:string, exp:number }>} exp = 끝나는 시각(ms)
  */
 export async function signSpectateTicket(privateKey, o = {}) {
   const s = subtle();
   if (!s) throw new Error('WebCrypto 없음'); // i18n-ok: 서버 쪽 오류(화면에 나오지 않음)
   if (!SCOPES.has(o.scope)) throw new Error('관전 표 범위가 틀립니다'); // i18n-ok: 서버 쪽 오류
-  if (o.scope === 'watch' && !SPECTATE_HUB_RE.test(String(o.hub || ''))) throw new Error('관전할 허브 이름이 틀립니다'); // i18n-ok: 서버 쪽 오류
+  if (HUB_SCOPES.has(o.scope) && !SPECTATE_HUB_RE.test(String(o.hub || ''))) throw new Error('관전할 허브 이름이 틀립니다'); // i18n-ok: 서버 쪽 오류
   const now = Number.isFinite(o.now) ? o.now : Date.now();
   const iat = Math.floor(now / 1000);
   const ttl = Math.max(30, Math.min(SPECTATE.TTL_SEC, Math.round(Number(o.ttlSec) || SPECTATE.TTL_SEC)));
   const claims = { v: SPECTATE.VERSION, s: o.scope, iat, exp: iat + ttl, n: nonce(), a: String(o.sub || '').slice(0, 8) };
-  if (o.scope === 'watch') claims.h = String(o.hub);
+  if (HUB_SCOPES.has(o.scope)) claims.h = String(o.hub);
   const body = toBase64Url(new TextEncoder().encode(JSON.stringify(claims)));
   const sig = toBase64Url(await s.sign(SIGN, privateKey, spectateBytes(body)));
   return { ticket: body + '.' + sig, exp: claims.exp * 1000 };
@@ -84,7 +92,7 @@ export function readSpectateTicket(ticket) {
   if (claims.v !== SPECTATE.VERSION || !SCOPES.has(claims.s)) return null;
   if (!Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp) || claims.exp <= claims.iat) return null;
   if (claims.exp - claims.iat > SPECTATE.TTL_SEC) return null;
-  if (claims.s === 'watch' ? !SPECTATE_HUB_RE.test(String(claims.h || '')) : claims.h !== undefined) return null;
+  if (HUB_SCOPES.has(claims.s) ? !SPECTATE_HUB_RE.test(String(claims.h || '')) : claims.h !== undefined) return null;
   return { body, sig: sigBytes, claims };
 }
 
@@ -92,15 +100,17 @@ export function readSpectateTicket(ticket) {
  * 표를 확인한다: 모양, 범위, 허브, 시간, 서명.
  * @param {CryptoKey} publicKey importNoticePublicKey로 읽은 공개 열쇠
  * @param {string} ticket
- * @param {{ scope:'rooms'|'watch', hub?:string, now?:number }} want
+ * @param {{ scope:'rooms'|'watch'|'op'|Array<'rooms'|'watch'|'op'>, hub?:string, now?:number }} want
+ *   scope가 배열이면 그 안의 범위 아무것이나 받는다(중계 서버는 ['watch','op']). 글자 하나면 그 범위만 받는다
  * @returns {Promise<{ ok:true, claims:object } | { ok:false, reason:'format'|'scope'|'hub'|'future'|'expired'|'signature' }>}
  */
 export async function verifySpectateTicket(publicKey, ticket, want = {}) {
   const t = readSpectateTicket(ticket);
   if (!t) return { ok: false, reason: 'format' };
   const c = t.claims;
-  if (c.s !== want.scope) return { ok: false, reason: 'scope' };
-  if (c.s === 'watch' && c.h !== want.hub) return { ok: false, reason: 'hub' };
+  const okScope = Array.isArray(want.scope) ? want.scope.includes(c.s) : c.s === want.scope;
+  if (!okScope) return { ok: false, reason: 'scope' };
+  if (HUB_SCOPES.has(c.s) && c.h !== want.hub) return { ok: false, reason: 'hub' };
   const nowSec = (Number.isFinite(want.now) ? want.now : Date.now()) / 1000;
   if (c.iat > nowSec + SPECTATE.SKEW_SEC) return { ok: false, reason: 'future' };
   if (nowSec >= c.exp + SPECTATE.SKEW_SEC) return { ok: false, reason: 'expired' };

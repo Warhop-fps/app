@@ -674,6 +674,16 @@ export class Channel extends Emitter {
     return this.sendJson(event, JSON.stringify(payload === undefined ? null : payload));
   }
 
+  /**
+   * 이 채널에 이름 붙인 이벤트 하나를 보내고 서버의 답(phx_reply)을 기다린다(참가와 같은 ref·pending 길, socket.request).
+   * 운영자 명령('op', 중계 서버만 받는다)에 쓴다. → Promise<{ status: 'ok'|'error'|'timeout'|'disconnected', response }>. 거절하지 않는다
+   */
+  push(event, payload, timeoutMs) {
+    if (this.state !== 'joined' || !this.socket.isOpen()) return Promise.resolve({ status: 'disconnected', response: {} });
+    const msg = { topic: this.fullTopic, event: String(event), payload: payload === undefined ? {} : payload, join_ref: this.joinRef };
+    return this.socket.request(msg, timeoutMs > 0 ? timeoutMs : this.socket.timeoutMs);
+  }
+
   /** 이미 직렬화한 payload JSON으로 broadcast (재직렬화 없이 크기 검사용) */
   sendJson(event, payloadJson) {
     if (this.state !== 'joined' || !this.socket.isOpen()) return false;

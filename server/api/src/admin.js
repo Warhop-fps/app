@@ -21,8 +21,9 @@
  *   kind 'n' 새 공지(text 필요, ttl 5~3600초), kind 'x' 내리기(id 필요)
  * 응답 { ok:true, line } | { ok:false, error }
  *   error: ORIGIN(403) NOT_CONFIGURED(503) NO_TOKEN(401) EXPIRED(401) AAL2_REQUIRED(403) FORBIDDEN(403) BAD_REQUEST(400) DB_UNAVAILABLE(502)
- * POST /admin/spectate 요청 { accessToken, hub? }
+ * POST /admin/spectate 요청 { accessToken, hub?, op? }
  *   hub 없음 = 방 목록 표(scope 'rooms', 기록 'spectate.rooms'), hub = 그 방 관전 표(scope 'watch', 기록 'spectate.watch', 대상은 비밀 값을 지운 허브 이름)
+ *   hub와 op: true = 그 방 운영자 표(scope 'op', 기록 'op.enter', 대상은 같다. docs/ADMIN_INGAME_PLAN.md 7.1). op: true인데 hub가 없으면 400
  * 응답 { ok:true, ticket, scope, exp(ms) } | { ok:false, error } (오류는 공지와 같다)
  */
 import { NOTICE, NOTICE_ID_RE, cleanNoticeText, clampNoticeTtl, importNoticePrivateKey, noticeId, signNotice } from '../../../js/net/notice-sign.js';
@@ -173,16 +174,21 @@ export async function notice(body, ctx, origin) {
   return json({ ok: true, line });
 }
 
-/** 관전 요청 본문 → { scope, hub } | null. hub가 있으면 방 허브 이름이어야 한다 */
+/** 관전 요청 본문 → { scope, hub } | null. hub가 있으면 방 허브 이름이어야 한다. op: true면 운영자 표(hub 필수) */
 export function spectateRequest(body) {
   if (!body || typeof body !== 'object') return null;
+  const op = body.op === true;
+  if (op) {
+    if (typeof body.hub !== 'string' || !SPECTATE_HUB_RE.test(body.hub)) return null;
+    return { scope: 'op', hub: body.hub };
+  }
   if (body.hub === undefined || body.hub === null || body.hub === '') return { scope: 'rooms', hub: null };
   if (typeof body.hub !== 'string' || !SPECTATE_HUB_RE.test(body.hub)) return null;
   return { scope: 'watch', hub: body.hub };
 }
 
 /**
- * POST /admin/spectate. 방 목록 표 또는 방 하나의 관전 표를 돌려준다. 비밀번호는 다루지 않는다:
+ * POST /admin/spectate. 방 목록 표, 방 하나의 관전 표 또는 운영자 표를 돌려준다. 비밀번호는 다루지 않는다:
  * 관전 표는 중계 서버가 이미 아는 방 허브 이름(목록에서 받은 값)에 묶인다
  */
 export async function spectate(body, ctx, origin) {
@@ -192,6 +198,7 @@ export async function spectate(body, ctx, origin) {
     if (!req) return null;
     if (req.scope === 'rooms') return { action: 'spectate.rooms', target: 'rooms', detail: {} };
     const masked = maskSpectateHub(req.hub);
+    if (req.scope === 'op') return { action: 'op.enter', target: masked.slice(0, 120), detail: { locked: masked !== req.hub } };
     return { action: 'spectate.watch', target: masked.slice(0, 120), detail: { locked: masked !== req.hub } };
   }, 'admin_spectate');
   if (gate.res) return gate.res;

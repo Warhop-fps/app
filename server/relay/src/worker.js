@@ -9,6 +9,7 @@
  *   GET /health                         { ok: true }
  *   GET /ws?hub=<허브 이름> (WebSocket)  로비 'skalafps:lobby', 방 'skalafps:room:<id>[:<비밀 값>]'
  *       하위 프로토콜 ['warhop.spectate.v1', <관전 표>]를 주면 숨은 관전자로 붙는다(admin.js가 표를 확인, hub.js 숨은 관전자)
+ *       표 범위가 'op'면 운영자로 붙는다(hub.js 운영자 명령)
  *   GET /admin/rooms (Authorization: Bearer <방 목록 표>)  운영자 방 목록 { ok, rooms:[…], now }. 표가 없거나 틀리면 403
  * 허브 이름이 곧 Durable Object 이름이다(idFromName). 비밀번호 방은 비밀 값까지 이름에 들어가므로 비밀번호를 모르면 같은 객체를 찾지 못한다.
  * 방 허브는 자기 정보를 방 목록 객체(RelayRegistry, 이름 'rooms' 하나)에 알린다: 인원·방 메타가 바뀔 때와 알람(1분)마다, 비면 지운다.
@@ -16,7 +17,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Hub } from './hub.js';
 import { RoomRegistry } from './registry.js';
-import { SPECTATE, SPECTATOR_HEADER, adminCors, checkRoomsAuth, checkWatch } from './admin.js';
+import { OPERATOR_HEADER, SPECTATE, SPECTATOR_HEADER, adminCors, checkRoomsAuth, checkWatch } from './admin.js';
 import { HEARTBEAT_REQUEST, HEARTBEAT_RESPONSE, originAllowed, parseHub } from './rules.js';
 
 const REGISTRY_NAME = 'rooms';
@@ -59,7 +60,9 @@ export default {
     if (watch.asked && !watch.ok) return json({ ok: false, error: 'spectate_denied' }, 403);
     const headers = new Headers(request.headers);
     headers.delete(SPECTATOR_HEADER);
+    headers.delete(OPERATOR_HEADER);
     if (watch.asked) headers.set(SPECTATOR_HEADER, '1');
+    if (watch.asked && watch.op) headers.set(OPERATOR_HEADER, '1');
     return env.HUB.get(env.HUB.idFromName(hub.name)).fetch(new Request(request, { headers }));
   }
 };
@@ -115,10 +118,11 @@ export class RelayHub extends DurableObject {
     if (!hub) return json({ ok: false, error: 'bad_hub' }, 400);
     // 이 표시는 Worker(위 fetch)만 붙인다: 관전 표를 확인했다
     const hidden = request.headers.get(SPECTATOR_HEADER) === '1';
-    if (!hub.canAccept({ hidden })) return json({ ok: false, error: 'hub_full' }, 503);
+    const op = hidden && request.headers.get(OPERATOR_HEADER) === '1';   // 운영자 표(범위 'op')
+    if (!hub.canAccept({ hidden })) return json({ ok: false, error: hub.isClosed() && !hidden ? 'room_closed' : 'hub_full' }, 503);
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    hub.attach(this._wrap(server), null, { hidden });
+    hub.attach(this._wrap(server), null, { hidden, op });
     await this._arm();
     return new Response(null, { status: 101, webSocket: client, headers: hidden ? { 'Sec-WebSocket-Protocol': SPECTATE.PROTOCOL } : {} });
   }

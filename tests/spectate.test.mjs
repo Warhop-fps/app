@@ -105,7 +105,7 @@ describe('관전 표', () => {
     const r = await signSpectateTicket(PRIV, { scope: 'rooms', now: NOW });
     const hdr = (t) => `${SPECTATE.PROTOCOL}, ${t}`;
     assert.deepEqual(await checkWatch(null, LOCKED, keys.publicKey, NOW), { asked: false });
-    assert.deepEqual(await checkWatch(hdr(w.ticket), LOCKED, keys.publicKey, NOW), { asked: true, ok: true });
+    assert.deepEqual(await checkWatch(hdr(w.ticket), LOCKED, keys.publicKey, NOW), { asked: true, ok: true, op: false });
     assert.equal((await checkWatch(hdr(w.ticket), ROOM, keys.publicKey, NOW)).reason, 'hub');
     assert.equal((await checkWatch(hdr(r.ticket), LOCKED, keys.publicKey, NOW)).reason, 'scope');
     assert.equal((await checkWatch(SPECTATE.PROTOCOL, LOCKED, keys.publicKey, NOW)).reason, 'format');
@@ -495,5 +495,65 @@ describe('HubSocket.watch·unwatch', () => {
     s.channel(ROOM, { presence: true, presenceKey: 'admin' });
     assert.deepEqual(opened.at(-1).protocols, [SPECTATE.PROTOCOL, ticket]);
     s.close();
+  });
+});
+
+/* ---------------- Node 어댑터 + 실제 클라이언트: 운영자 명령(docs/ADMIN_INGAME_PLAN.md 7.2) ---------------- */
+
+describe('Node 어댑터에서 실제 클라이언트로 운영자 명령', () => {
+  test('운영자 표로 붙어 안내·채팅 금지·강퇴·방 닫기를 하고, 관전 표로는 못 한다', { timeout: 60000 }, async () => {
+    const relay = await startRelay({ port: 0, spectateKey: keys.publicKey });
+    const nets = [];
+    const open = async (id, name) => { const n = await connect({ transport: 'relay', relayUrl: relay.url, playerId: id, name, socket: { backoff: { base: 100, max: 200 } } }); nets.push(n); return n; };
+    const waitFor = async (fn, ms = 5000) => { const end = Date.now() + ms; while (!fn() && Date.now() < end) await sleep(30); return fn(); };
+    try {
+      const hostNet = await open('host2', '방장');
+      const guestNet = await open('guest2', '손님');
+      const room = await hostNet.createRoom({ name: '운영 방', mapId: 'alley', max: 4 });
+      const guestRoom = await guestNet.joinRoom(room.id);
+      const hub = room.topic;
+
+      // 관전 표(watch)로 붙은 연결은 명령을 보내도 아무 일이 없다(답도 없다)
+      const watchNet = await open('watch2', '관전');
+      const wt = await signSpectateTicket(PRIV, { scope: 'watch', hub, now: Date.now() });
+      const watch = await watchNet.spectateRoom(hub, wt.ticket);
+      const denied = await watch.opCommand('say', { text: '안 돼야 함' }, 800);
+      assert.equal(denied.ok, false);
+
+      const opNet = await open('op2', '운영자');
+      const ot = await signSpectateTicket(PRIV, { scope: 'op', hub, now: Date.now() });
+      const op = await opNet.spectateRoom(hub, ot.ticket);
+      assert.deepEqual(op.players().map((p) => p.id).sort(), ['guest2', 'host2'], '운영자는 숨어 있다');
+
+      const notes = [], mutes = [], closed = { host: null, guest: null };
+      guestRoom.on('opnote', (x) => notes.push(x.text));
+      guestRoom.on('opmute', (x) => mutes.push(x.on));
+      guestRoom.on('closed', (x) => { closed.guest = x.reason; });
+      room.on('closed', (x) => { closed.host = x.reason; });
+
+      const say = await op.opCommand('say', { text: '운영자 안내입니다' });
+      assert.equal(say.ok, true);
+      assert.ok(await waitFor(() => notes.length === 1));
+      assert.equal(notes[0], '운영자 안내입니다');
+
+      assert.equal((await op.opCommand('mute', { key: 'guest2' })).ok, true);
+      assert.ok(await waitFor(() => mutes.length === 1));
+      assert.deepEqual(mutes, [true]);
+      assert.equal((await op.opCommand('kick', { key: 'nobody' })).reason, 'no_target');
+
+      const kick = await op.opCommand('kick', { key: 'guest2', reason: '시험' });
+      assert.deepEqual(kick, { ok: true, n: 1 });
+      assert.ok(await waitFor(() => closed.guest === 'kicked:op'), '강퇴된 손님은 운영자 강퇴로 방을 나간다');
+      assert.ok(await waitFor(() => room.players().length === 1), '방장 명단에서 손님이 빠진다');
+
+      const close = await op.opCommand('close', { reason: '점검' });
+      assert.equal(close.ok, true);
+      assert.ok(await waitFor(() => closed.host === 'closed:op'), '방장도 방 닫힘으로 나간다');
+      await op.leave();
+      await watch.leave();
+    } finally {
+      for (const n of nets) { try { await n.close(); } catch (_) { /* noop */ } }
+      await relay.close();
+    }
   });
 });

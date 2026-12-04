@@ -414,6 +414,26 @@ export function createConsoleApi({ fetch: fetchImpl, config, storage, now = Date
       return { ok: true, ticket: j.ticket, exp: Number(j.exp) || now() + 5 * 60 * 1000 };
     },
 
+    /**
+     * API Worker에 운영자 표(범위 op, 방 하나, 10분)를 받는다(관리 기록 op.enter). 오류 문구는 관전 표와 같고,
+     * 기록을 못 남긴 경우(DB_UNAVAILABLE)만 마이그레이션 0012 안내로 바꾼다. → { ok:true, ticket, exp } | 실패
+     */
+    async opTicket(hub) {
+      if (!cfg.apiUrl || !cfg.relayUrl) return fail('spectateOff');
+      if (typeof hub !== 'string' || !hub) return fail('invalid');
+      if (!canUse()) return fail('denied');
+      const f = await fresh();
+      if (!f.ok) return f;
+      const res = await raw('POST', `${cfg.apiUrl}/admin/spectate`, {}, { accessToken: session.accessToken, hub, op: true });
+      if (res.network) return fail('network');
+      const j = res.json || {};
+      if (!res.ok || j.ok !== true || typeof j.ticket !== 'string') {
+        const reason = spectateFailure(res.status, j.error);
+        return fail(reason === 'spectateDb' ? 'opDb' : reason);
+      }
+      return { ok: true, ticket: j.ticket, exp: Number(j.exp) || now() + 5 * 60 * 1000 };
+    },
+
     /** 중계 서버의 지금 열린 방. 방 목록 표는 끝나기 1분 전까지 다시 쓴다(새로고침마다 기록이 쌓이지 않게). → { ok:true, rooms, now } | 실패 */
     async listRooms() {
       if (!cfg.relayUrl) return fail('spectateOff');

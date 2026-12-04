@@ -3313,3 +3313,30 @@ html:not(.pc-touch) .sk-slot:not(.is-active) .sk-slot-ico.has-art { opacity: .75
   .sk-medal-slot { width: 76px; min-height: 76px; }
   .sk-medal-thumb--sm { width: 36px; height: 36px; }
 }
+
+/* ===================== 20. 게임 속 운영자 콘솔 (js/ui/op-console.js, docs/ADMIN_INGAME_PLAN.md 7.3) =====================
+   운영자 탭에서만 생긴다. 왼쪽 아래 터미널 모양 창(흘러가는 기록 + 입력 한 줄). 화면 위 모든 것보다 위에 둔다 */
+.sk-opc {
+  position: fixed; left: 12px; bottom: 12px; z-index: 9000; width: min(560px, calc(100vw - 24px)); height: min(320px, calc(100vh - 24px));
+  display: flex; flex-direction: column; border: 1px solid var(--sk-line-hi); border-radius: var(--sk-radius);
+  background: rgba(6, 9, 12, .94); box-shadow: 0 8px 28px rgba(0, 0, 0, .55); color: var(--sk-text);
+  font-family: var(--sk-mono), ui-monospace, Consolas, 'D2Coding', monospace; font-size: 12.5px; line-height: 1.45; pointer-events: auto;
+}
+.sk-opc[hidden] { display: none; }
+.sk-opc-head { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 10px; border-bottom: 1px solid var(--sk-line); }
+.sk-opc-title { font-weight: 800; color: var(--sk-accent-hi); letter-spacing: .04em; }
+.sk-opc-keys { font-size: 11px; color: var(--sk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-opc-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 10px; user-select: text; }
+.sk-opc-line { white-space: pre; overflow-wrap: normal; }
+.sk-opc-line.is-cmd { color: var(--sk-accent-hi); margin-top: 4px; }
+.sk-opc-line.is-ok { color: var(--sk-ok); }
+.sk-opc-line.is-err { color: #ff8a8d; white-space: pre-wrap; }
+.sk-opc-line.is-dim { color: var(--sk-dim); white-space: pre-wrap; }
+.sk-opc-line.is-head { color: var(--sk-accent); font-weight: 700; }
+.sk-opc-form { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-top: 1px solid var(--sk-line); }
+.sk-opc-prompt { color: var(--sk-accent); font-weight: 800; }
+.sk-opc-input {
+  flex: 1 1 auto; min-width: 0; border: 0; outline: 0; padding: 2px 0; background: transparent; color: var(--sk-text);
+  font: inherit; caret-color: var(--sk-accent-hi);
+}
+.sk-opc.is-busy .sk-opc-prompt { color: var(--sk-dim); }

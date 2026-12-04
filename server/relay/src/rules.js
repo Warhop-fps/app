@@ -23,6 +23,26 @@ const KEY_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
+ * 운영자 몫 이름의 앞말. 운영자 프레임은 f:'_op'이고 그 안의 메시지 이름도 '_op'로 시작한다(_opkick·_opmute·_opsay·_opclose).
+ * 일반 클라이언트는 이 앞말로 시작하는 presence 키도, 메시지 이름도 쓸 수 없다(위조 막기, docs/ADMIN_INGAME_PLAN.md 7.2)
+ */
+export const OP_PREFIX = '_op';
+
+/**
+ * 경기 채팅 메시지 이름인가(채팅 금지 때 지우는 것). 게임은 js/game/protocol.js EV.chat('g' + 프로토콜 버전 + 'c', 지금 'g2c')을 쓴다.
+ * 프로토콜 버전이 올라가도 맞게 숫자는 가리지 않는다. tests/relay-op.test.mjs가 EV.chat과 대조한다
+ */
+export function isChatEvent(name) {
+  return name === 'chat' || (typeof name === 'string' && /^g\d{1,3}c$/.test(name));
+}
+
+/** 운영자 글(안내·사유)을 정리한다: 글자만, 제어 문자·방향 바꾸는 문자 지우고, 앞뒤 공백 지우고, max자까지 */
+export function cleanOpText(v, max) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, max);
+}
+
+/**
  * 하트비트는 정해진 글자 하나만 쓴다. Durable Object가 잠든 채로 런타임이 바로 답하게(setWebSocketAutoResponse)
  * 하려면 요청과 응답이 글자 그대로 같아야 하기 때문이다. 클라이언트(js/net/hubsocket.js)가 보내는 글자와 같은지 시험이 확인한다.
  */
@@ -125,6 +145,8 @@ export function joinConfig(payload) {
   const pres = isPlainObject(cfg.presence) ? cfg.presence : {};
   const bc = isPlainObject(cfg.broadcast) ? cfg.broadcast : {};
   if (!isKey(pres.key)) return { error: 'bad_key' };
+  // '_op'로 시작하는 키는 서버(운영자 프레임 f:'_op') 몫이다
+  if (pres.key.startsWith(OP_PREFIX)) return { error: 'reserved_key' };
   return { key: pres.key, presence: pres.enabled === true, self: bc.self === true };
 }
 
@@ -156,6 +178,7 @@ export function cleanMeta(raw, { key, kind }, limits = LIMITS) {
  *  - f는 보낸 연결의 presence 키여야 한다. 남의 이름으로 보낸 프레임은 버린다.
  *  - r(방장이 모아 다시 보내는 relay 묶음)은 받지 않는다. 서버가 직접 나눠 주므로 relay가 필요 없고, r의 보낸이는 확인할 수 없다.
  *  - 대상이 있는 메시지(to)는 대상 키 목록 targets로 따로 모은다.
+ *  - 이름이 '_op'로 시작하는 메시지는 서버(운영자 명령, hub.js)만 만든다. 클라이언트가 보내면 거절한다(reserved_event).
  * → { frame: { f, t, m }, targets: Set|null } 또는 { error }
  */
 export function checkFrame(p, senderKey, limits = LIMITS) {
@@ -168,6 +191,7 @@ export function checkFrame(p, senderKey, limits = LIMITS) {
   for (const x of p.m) {
     if (!Array.isArray(x) || x.length < 2 || x.length > 3) return { error: 'bad_message' };
     if (typeof x[0] !== 'string' || !x[0] || x[0].length > limits.maxEventChars) return { error: 'bad_message' };
+    if (x[0].startsWith(OP_PREFIX)) return { error: 'reserved_event' };
     if (x.length === 3) {
       if (!isKey(x[2])) return { error: 'bad_target' };
       (targets || (targets = new Set())).add(x[2]);
