@@ -4,6 +4,7 @@
 #          앞·뒤·양옆을 무늬 칸(js/engine/operator-paint.js ATLAS)에 옮기고, 바탕 자리는 가장 가까운 몸 색으로 채워 가장자리에 자홍이 묻지 않게 한다.
 #
 #   python tools/paint/bake.py <덧칠 결과.png> <기준 사진.ref.png> <layout.json> <출력.webp> [--voxel] [--preview 미리보기.png]
+#   --erode N: 윤곽 가장자리를 N픽셀 깎는다(기본 4). 그림 도구가 반 크기로 내주면 키울 때 번짐이 넓어 10 정도로 올린다.
 #   --voxel이면 블록 대원 칸(아래 오른쪽, 반 크기)에 굽고, 출력 파일이 이미 있으면 그 위에 덧쓴다(실사 칸은 그대로).
 #   필요: Pillow, numpy, scipy
 import json
@@ -73,7 +74,10 @@ def main(argv):
     preview = None
     if '--preview' in argv:
         preview = argv[argv.index('--preview') + 1]
-    args = [a for i, a in enumerate(argv) if not a.startswith('--') and (i == 0 or argv[i - 1] != '--preview')]
+    erode = 4
+    if '--erode' in argv:
+        erode = int(argv[argv.index('--erode') + 1])
+    args = [a for i, a in enumerate(argv) if not a.startswith('--') and (i == 0 or argv[i - 1] not in ('--preview', '--erode'))]
     gen_path, ref_path, layout_path, out_path = args[:4]
     layout = json.load(open(layout_path, encoding='utf-8'))
     W, H = layout['width'], layout['height']
@@ -85,7 +89,7 @@ def main(argv):
     ref_mask = key_mask(ref, key=(255, 0, 255))
     gen_mask = largest_blob(key_mask(gen))
     # 윤곽 가장자리 몇 픽셀은 바탕 자홍이 섞인 색이라 깎아 내고 안쪽 색으로 채운다
-    core = ndimage.binary_erosion(gen_mask, iterations=4)
+    core = ndimage.binary_erosion(gen_mask, iterations=erode)
     gen_filled = Image.fromarray(fill_background(gen, core).astype(np.uint8))
 
     atlas_cfg = layout['atlas']
