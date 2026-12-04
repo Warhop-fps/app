@@ -26,6 +26,9 @@ export const PHASE_CODE = Object.freeze({ warmup: 0, prep: 1, wave: 2, cards: 3,
 export const ZF = Object.freeze({ dead: 1, wind: 2, rise: 4, slow: 8, haste: 16, armor: 32, rage: 64, air: 128, frozen: 256, hook: 512, plate: 1024 });
 /** 사람이 만든 장판 종류(스냅샷 af) */
 export const FIELD_KINDS = Object.freeze({ fire: 1 });
+/** 보물 상자 제안의 등급(사람 행 r[19]). 1은 예전 보물 상자(영웅 이상) 자리라 옛 화면도 '보물 상자'로 읽는다 */
+export const CHEST_GRADE_CODE = Object.freeze({ epic: 1, rare: 2, legend: 3 });
+const CHEST_GRADE_OF = Object.freeze({ 1: 'epic', 2: 'rare', 3: 'legend' });
 /** 좀비 행의 종류 번호가 이 값 이상이면 보스(100 + 보스 번호) */
 export const BOSS_CODE_BASE = 100;
 /** 'z12' → 12, 그 밖은 0 */
@@ -69,7 +72,8 @@ export function applyHordeSnapshot(s) {
       id: String(r[0]), name: String(r[1] || ''), hp: num(r[2]), maxHp: Math.max(1, num(r[3], 100)), alive: !!r[4], kills: num(r[5]) | 0,
       connected: !!r[6], cards: decodeCards(r[7]), offer: decodeCards(r[8]), rerolls: num(r[9]) | 0, picked: !!r[10], downs: num(r[11]) | 0,
       damage: num(r[12]) | 0, shield: num(r[13]) | 0, heads: num(r[14]) | 0, bossKills: num(r[15]) | 0, hurt, spawned: r[17] === undefined ? true : !!r[17],
-      picks: num(r[18]) | 0, chest: !!r[19], offerLeftMs: num(r[20]) | 0, invuln: num(r[21]) > 0, invulnMs: num(r[21]) | 0,
+      // chest = 보물 상자 제안의 등급('rare'·'epic'·'legend', 레벨업 제안이면 null)
+      picks: num(r[18]) | 0, chest: CHEST_GRADE_OF[num(r[19]) | 0] || null, offerLeftMs: num(r[20]) | 0, invuln: num(r[21]) > 0, invulnMs: num(r[21]) | 0,
       knock: kn ? { seq: num(kn[0]) | 0, v: [fromCm(kn[1]), fromCm(kn[2]), fromCm(kn[3])], ago: num(kn[4]) } : null,
       down: dn ? { pos: [fromCm(dn[0]), fromCm(dn[1]), fromCm(dn[2])], progress: clamp(num(dn[3]) / 1000, 0, 1), by: by >= 0 && rowIds[by] ? rowIds[by] : null } : null,
       burnMs: Math.max(0, num(r[24]) | 0), burnNextMs: Math.max(0, num(r[25]) | 0), noHealMs: Math.max(0, num(r[26]) | 0),

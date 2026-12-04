@@ -14,7 +14,7 @@ import { getGroundY, createWorld, makeBox, moveCharacter } from '../js/engine/ph
 import { CARDS, CARD_COUNT, TIERS, computePerks, perkMaxHp, perkSummary, makeOffer, encodeCards, decodeCards, cardById, cardAvailable } from '../js/game/horde/cards.js';
 import { BOSSES, pickBosses, SKILL_KINDS, PROJECTILE_KINDS, HAZARD_KINDS } from '../js/game/horde/bosses.js';
 import {
-  HORDE, bossCount, zombieCount, hpMul, dmgMul, hordeAmmo, makeRng, zombieMix, LOOT_TYPES, rollDrop, lootByCode, xpNeed, timeBonusXp, zombieXp, ZOMBIE_IDS, ZOMBIE_TYPES,
+  HORDE, bossCount, zombieCount, hpMul, dmgMul, hordeAmmo, makeRng, zombieMix, LOOT_TYPES, rollDrop, rollChest, CHEST_ODDS, isChest, lootByCode, xpNeed, timeBonusXp, zombieXp, ZOMBIE_IDS, ZOMBIE_TYPES,
   birdsPerStage, birdTimes
 } from '../js/game/horde/rules.js';
 import { createHorde, applyHordeSnapshot, restoreHorde, hordeSummary, zombieIdOf, zombieHitDamage, nadeDamage } from '../js/game/horde/director.js';
@@ -198,27 +198,43 @@ describe('카드', () => {
     assert.ok(re.every((id) => !a.includes(id)), '다시 뽑으면 앞 제안의 카드는 빠진다');
   });
 
-  test('보물 상자 제안(high)은 모든 장이 영웅 이상, 전설은 4스테이지부터', () => {
+  test('보물 상자 제안(minTier)은 모든 장이 그 등급 이상: 파랑 희귀 이상 · 보라 영웅 이상(4스테이지 전에는 영웅만) · 황금 전설', () => {
     for (let s = 0; s < 40; s++) {
-      const o = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 0, taken: [], count: 4, high: true });
+      const o = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 0, taken: [], count: 4, minTier: 'epic' });
       assert.equal(o.length, 4);
       assert.ok(o.every((id) => ['epic', 'legend'].includes(cardById(id).tier)), o.join());
-      const early = makeOffer({ seed: s, playerId: 'x', stage: 2, roll: 0, taken: [], high: true });
+      const early = makeOffer({ seed: s, playerId: 'x', stage: 2, roll: 0, taken: [], minTier: 'epic' });
       assert.ok(early.every((id) => cardById(id).tier === 'epic'), `4스테이지 전 보물 상자 ${early.join()}`);
       const plain = makeOffer({ seed: s, playerId: 'x', stage: 2, roll: 0, taken: [] });
       assert.ok(plain.every((id) => cardById(id).tier !== 'legend'));
+      const blue = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 0, taken: [], count: 4, minTier: 'rare' });
+      assert.ok(blue.length === 4 && blue.every((id) => cardById(id).tier !== 'common'), `파란 상자 ${blue.join()}`);
+      const gold = makeOffer({ seed: s, playerId: 'x', stage: 10, roll: 0, taken: [], minTier: 'legend' });
+      assert.ok(gold.length === 3 && gold.every((id) => cardById(id).tier === 'legend'), `황금 상자 ${gold.join()}`);
     }
   });
 
-  test('보물 상자 제안(처음·다시 뽑기)은 영웅·전설이 모자라면 희귀로 채우고 일반은 절대 내지 않는다', () => {
+  test('보물 상자 제안(처음·다시 뽑기)은 그 등급 이상이 모자라면 한 등급씩 낮춰 채우고 일반은 절대 내지 않는다', () => {
     const ids = (tiers) => CARDS.filter((c) => tiers.includes(c.tier)).map((c) => c.id);
     for (let s = 0; s < 20; s++) {
-      const rare = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 1, taken: [], exclude: ids(['epic', 'legend']), high: true });
+      const rare = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 1, taken: [], exclude: ids(['epic', 'legend']), minTier: 'epic' });
       assert.equal(rare.length, 3);
       assert.ok(rare.every((id) => cardById(id).tier === 'rare'), rare.join());
-      const none = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 2, taken: [], exclude: ids(['rare', 'epic', 'legend']), high: true });
+      const none = makeOffer({ seed: s, playerId: 'x', stage: 5, roll: 2, taken: [], exclude: ids(['rare', 'epic', 'legend']), minTier: 'epic' });
       assert.deepEqual(none, [], '일반만 남으면 내지 않는다');
+      const goldShort = makeOffer({ seed: s, playerId: 'x', stage: 10, roll: 1, taken: [], exclude: ids(['legend']), minTier: 'legend' });
+      assert.ok(goldShort.length === 3 && goldShort.every((id) => cardById(id).tier === 'epic'), `전설이 없으면 영웅 ${goldShort.join()}`);
     }
+  });
+
+  test('보스의 보물 상자 확률: 파랑 70% · 보라 27% · 황금 3%', () => {
+    assert.deepEqual(CHEST_ODDS.map(([k, p]) => [k, LOOT_TYPES[k].grade, p]), [['chestRare', 'rare', 70], ['chest', 'epic', 27], ['chestLegend', 'legend', 3]]);
+    assert.equal(rollChest(() => 0), 'chestRare');
+    assert.equal(rollChest(() => 0.699), 'chestRare');
+    assert.equal(rollChest(() => 0.7), 'chest');
+    assert.equal(rollChest(() => 0.969), 'chest');
+    assert.equal(rollChest(() => 0.97), 'chestLegend');
+    assert.equal(rollChest(() => 0.9999), 'chestLegend');
   });
 
   test('응급 처치: 고르면 체력을 가득 채우고 보호막 200을 더하며, 다음 스테이지 시작에도 남는다', () => {
@@ -644,11 +660,11 @@ describe('보스 · 스테이지 규칙', () => {
     const world = createWorld([makeBox(-40, -1, -40, 40, 0, 40), makeBox(5, 0, -3, 8, 2, 3)]);
     const { d } = makeFlat({ startStage: 20, world, rules: { magChance: 1 } });
     const S = d.internals.S;
-    const fallOf = (Z, kind) => {
+    const fallOf = (Z, isKind) => {
       Z.body.pos[0] = 6.5; Z.body.pos[1] = 7; Z.body.pos[2] = 0;
       const before = new Set(d.internals.loot.keys());
       killAll(d);
-      const L = [...d.internals.loot.values()].find((x) => !before.has(x.id) && x.kind === kind && x.x === 6.5);
+      const L = [...d.internals.loot.values()].find((x) => !before.has(x.id) && isKind(x.kind) && x.x === 6.5);
       assert.ok(L, '보급품이 나왔다');
       assert.ok(L.y > 6, `쓰러진 높이에서 시작한다 (y ${L.y})`);
       const ys = [];
@@ -663,8 +679,8 @@ describe('보스 · 스테이지 규칙', () => {
     S.queue.length = 0; S.queue.push({ type: 'flyer' }); S.spawnAt = 0;
     step(d);
     S.queue.length = 0; S.spawnAt = Infinity;
-    fallOf(alive(d).find((z) => z.t?.id === 'flyer'), 'mag');
-    fallOf(bossAt(d, 'butcher', [6.5, 7, 0], 'slam'), 'chest');
+    fallOf(alive(d).find((z) => z.t?.id === 'flyer'), (k) => k === 'mag');
+    fallOf(bossAt(d, 'butcher', [6.5, 7, 0], 'slam'), isChest);
   });
 
   test('30스테이지 사슬꾼: 적중한 갈고리는 플레이어와 함께 직선으로 돌아오고 평타는 띄우지 않는다', () => {
@@ -1553,14 +1569,14 @@ describe('좀비 문 · 바닥 보급품', () => {
     assert.equal(rollDrop(() => 0.99), null, '굴림이 크면 아무것도 없다');
     assert.equal(rollDrop(() => 0.3, 0.1, 0.25), 'mag', '증강으로 오른 확률');
     assert.equal(rollDrop(() => 0.08, 0.1, 0.25), 'med');
-    assert.deepEqual(Object.keys(LOOT_TYPES).sort(), ['chest', 'mag', 'med', 'shield']);
+    assert.deepEqual(Object.keys(LOOT_TYPES).sort(), ['chest', 'chestLegend', 'chestRare', 'mag', 'med', 'shield']);
     for (const L of Object.values(LOOT_TYPES)) assert.equal(lootByCode(L.code), L);
     assert.equal(lootByCode(2), null, '예전 탄약 상자 자리는 비어 있다');
     assert.equal(lootByCode(3), null, '예전 수류탄 자리는 비어 있다');
     assert.equal(lootByCode(99), null);
   });
 
-  test('보스를 쓰러뜨리면 보물 상자 하나가 떨어지고, 스냅샷에 실리고, 가까이 간 사람만 줍는다(그 증강은 모든 장이 영웅 이상)', () => {
+  test('보스를 쓰러뜨리면 보물 상자 하나가 떨어지고, 스냅샷에 실리고, 가까이 간 사람만 줍는다(그 증강은 모든 장이 상자 등급 이상)', () => {
     const { d, me } = makeDirector({ startStage: 3, rules: { cardMs: 600000 } });
     d.start();
     runUntil(d, () => [...d.internals.zombies.values()].some((Z) => Z.boss && Z.state !== 'rise'), 30000);
@@ -1568,12 +1584,13 @@ describe('좀비 문 · 바닥 보급품', () => {
     let shot = 500;
     while (boss.state !== 'dead') d.claimHit({ attackerId: 'p1', victimId: 'z' + boss.id, weaponId: 'sr_heavy', part: 'head', dist: 10, kind: 'shot', count: 1, shotId: ++shot });
     const drops = [...d.internals.loot.values()].filter((L) => Math.hypot(L.x - boss.body.pos[0], L.z - boss.body.pos[2]) < 2);
-    assert.deepEqual(drops.map((L) => L.kind), ['chest']);
+    assert.equal(drops.length, 1);
+    assert.ok(isChest(drops[0].kind), drops[0].kind);
     const chest = drops[0];
     // 스냅샷 왕복: 보물 상자는 chestMs 동안 남는다(일반 보급품은 lootMs)
     const v = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot())));
     const vc = v.loot.find((x) => x.id === chest.id);
-    assert.ok(vc && vc.kind === 'chest' && Math.abs(vc.pos[0] - chest.x) < 0.02);
+    assert.ok(vc && vc.kind === chest.kind && Math.abs(vc.pos[0] - chest.x) < 0.02);
     assert.ok(vc.leftMs > HORDE.chestMs - 1000 && vc.leftMs <= HORDE.chestMs, `${vc.leftMs}`);
     // 멀리서는 못 줍는다
     me.pos = [chest.x + 8, chest.y, chest.z];
@@ -1583,17 +1600,20 @@ describe('좀비 문 · 바닥 보급품', () => {
     const picks = P.picks;
     me.pos = [chest.x + 1, chest.y, chest.z];
     const ev = d.claimLoot('p1', chest.id);
-    assert.deepEqual([ev[0].type, ev[0].kind, ev[0].by], ['loot', 'chest', 'p1']);
+    assert.deepEqual([ev[0].type, ev[0].kind, ev[0].by], ['loot', chest.kind, 'p1']);
     assert.equal(P.picks, picks + 1);
-    assert.equal(P.chestPicks, 1);
+    const grade = LOOT_TYPES[chest.kind].grade;
+    assert.deepEqual(P.chestQueue, [grade]);
     assert.equal(d.claimLoot('p1', chest.id)[0].reason, 'gone', '두 번 주울 수 없다');
-    // 보스 경험치로 받은 레벨업 증강을 먼저 고르면 다음 제안이 보물 상자 몫(모든 장이 영웅 이상)
+    // 보스 경험치로 받은 레벨업 증강을 먼저 고르면 다음 제안이 보물 상자 몫(모든 장이 그 상자 등급 이상)
     let guard = 0;
     while (P.offer && !P.offer.chest && guard++ < 5) d.cardAction('p1', 'pick', P.offer.cards[0]);
-    assert.ok(P.offer && P.offer.chest, '보물 상자 제안');
-    assert.ok(P.offer.cards.every((id) => ['epic', 'legend'].includes(cardById(id).tier)), P.offer.cards.join());
+    assert.ok(P.offer && P.offer.chest === grade, '보물 상자 제안');
+    const rank = { common: 0, rare: 1, epic: 2, legend: 3 };
+    assert.ok(P.offer.cards.every((id) => rank[cardById(id).tier] >= rank[grade]), `${grade}: ${P.offer.cards.join()}`);
+    assert.equal(applyHordeSnapshot(d.snapshot()).players.find((x) => x.id === 'p1').chest, grade, '스냅샷에 상자 등급');
     d.cardAction('p1', 'pick', P.offer.cards[0]);
-    assert.equal(P.chestPicks, 0);
+    assert.equal(P.chestQueue.length, 0);
   });
 
   test('구급 상자: 가까이 가면 체력을 채우고, 멀면 거절, 두 번 줍지 못하고, 없는 사람은 못 줍는다', () => {

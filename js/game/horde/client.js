@@ -9,7 +9,7 @@
  *          방장이 잰 밀려남(좀비에게 맞음)을 내 몸에 한 번 걸고, 멀티에서는 쓰러진 동료 옆에서 F(E·휴대폰 살리기 버튼)를 누르는 동안 방장에게 살리기를 청한다.
  */
 import { computePerks, playerPerks, perkSummary, cardById, TIERS } from './cards.js';
-import { HORDE, HORDE_DIFFICULTY, fmtClock, hordeAmmo, autoRevives } from './rules.js';
+import { HORDE, HORDE_DIFFICULTY, LOOT_TYPES, isChest, fmtClock, hordeAmmo, autoRevives } from './rules.js';
 import { zombieHitDamage, nadeDamage } from './damage.js';
 import { WEAPONS } from '../../weapons/defs.js';
 import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
@@ -474,8 +474,8 @@ export function createHordeClient(o) {
         text = text ? `${text}, ${shield}` : t('horde.c.lootMedShieldOnly', { shield });
       }
       if (!text) text = t('horde.c.lootMedNoHeal');
-    } else if (ev.kind === 'chest') {
-      text = t('horde.c.lootChest');
+    } else if (isChest(ev.kind)) {
+      text = t('horde.c.lootChest', { grade: t('horde.c.chestGrade.' + LOOT_TYPES[ev.kind].grade) });
     } else if (ev.kind === 'shield') {
       // 무적의 방패: 남은 무적 시간을 알린다(HUD의 무적 표시는 다음 스냅샷이 맞춘다)
       text = t('horde.c.lootShield', { s: Math.ceil((ev.invulnMs || HORDE.shieldInvulnMs) / 1000) });
@@ -635,7 +635,7 @@ export function createHordeClient(o) {
     const lv = last && last.xp ? last.xp.level : 1;
     return {
       stage, picked: false, rerolls: me.rerolls,
-      title: me.chest ? t('horde.c.chestTitle') : `⭐ ${t('horde.c.levelUp', { lv })}`,
+      title: me.chest ? t('horde.c.chestTitle', { grade: t('horde.c.chestGrade.' + me.chest) }) : `⭐ ${t('horde.c.levelUp', { lv })}`,
       // 멀티는 고르는 동안 무적이고 20초 뒤 무작위로 정해진다. 혼자는 게임이 멈춰 있어 시간을 보여 주지 않는다
       sub: o.solo ? t('horde.c.pickPaused') : t('horde.c.pickInvuln'),
       seconds: !o.solo ? (me.offerLeftMs || 0) / 1000 : 0,
