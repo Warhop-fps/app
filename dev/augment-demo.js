@@ -41,16 +41,24 @@ function emblem(sigil) {
 function makeCard(card, index, start) {
   const [rank, label] = TIER[card.tier];
   const legendary = card.tier === 'legend';
-  const charge = legendary ? 610 : 0;
-  const flip = legendary ? 790 : 540;
+  const epic = card.tier === 'epic';
+  const charge = legendary ? 520 : 0;
+  const flip = legendary ? 780 : epic ? 550 : 440;
+  const turnAt = start + charge;
   const slot = document.createElement('div');
   slot.className = `slot ${card.tier}`;
   slot.style.setProperty('--start', `${start}ms`);
   slot.style.setProperty('--charge', `${charge}ms`);
   slot.style.setProperty('--flip', `${flip}ms`);
-  slot.style.setProperty('--burst', `${start + charge + Math.round(flip * 0.48)}ms`);
+  // Match the front-facing snap (46%) and floor contact (72%) in the keyframes.
+  slot.style.setProperty('--burst', `${turnAt + Math.round(flip * 0.46)}ms`);
+  slot.style.setProperty('--impact', `${turnAt + Math.round(flip * 0.72)}ms`);
+  slot.style.setProperty('--duration', `${charge + flip}ms`);
   slot.innerHTML = `
-    <span class="effects" aria-hidden="true"><i class="beam"></i><i class="halo"></i><i class="ring"></i><i class="ring echo"></i></span>
+    <span class="effects" aria-hidden="true">
+      <i class="beam"></i><i class="halo"></i><i class="ring"></i><i class="ring echo"></i><i class="slash"></i>
+    </span>
+    <span class="floor" aria-hidden="true"><i class="shadow"></i><i class="shock"></i><i class="dust"></i></span>
     <button class="card" type="button" disabled aria-pressed="false">
       <span class="lift"><span class="rotor">
         <span class="face back" aria-hidden="true">
@@ -73,12 +81,12 @@ function makeCard(card, index, start) {
   slot.querySelector('.name').textContent = card.name;
   slot.querySelector('.description').textContent = card.desc;
   const effects = slot.querySelector('.effects');
-  const count = legendary ? 30 : 8;
+  const count = legendary ? 30 : epic ? 16 : 8;
   for (let i = 0; i < count; i++) {
     const spark = document.createElement('i');
     spark.className = 'spark';
     const angle = (i * 360 / count) - 90;
-    const distance = (legendary ? 104 : 55) + (i * 23) % (legendary ? 100 : 50);
+    const distance = (legendary ? 104 : epic ? 78 : 55) + (i * 23) % (legendary ? 100 : 50);
     spark.style.setProperty('--angle', `${angle}deg`);
     spark.style.setProperty('--distance', `${distance}px`);
     spark.style.setProperty('--lag', `${(i * 17) % 110}ms`);
