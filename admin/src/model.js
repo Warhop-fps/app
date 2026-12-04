@@ -3,6 +3,7 @@
  * Author: Minkyu Jung
  * Purpose: 운영 콘솔의 순수 함수 모음(DOM에 닿지 않는다). 숫자·시각 표시, 서버 응답 정리, KPI 카드·가입 막대그래프·활동 목록·관리 기록의 보여 줄 모양,
  *          건의 상태·종류 이름, 공지 미리 보기, 자리 비움 자동 로그아웃 판단, 오류 → 화면 문구를 만든다. tests/admin-console.test.mjs가 시험한다.
+ *          순위(랭킹, 0010) 줄의 상태 표시와 빠른 킬 글자도 여기 있다(docs/RANKING_PLAN.md).
  */
 import { NOTICE, cleanNoticeText } from '../../js/net/notice-sign.js';
 
@@ -13,6 +14,7 @@ export const NAV = Object.freeze([
   Object.freeze({ id: 'inbox', label: '건의함', icon: 'inbox' }),
   Object.freeze({ id: 'notices', label: '공지', icon: 'megaphone' }),
   Object.freeze({ id: 'players', label: '회원', icon: 'users' }),
+  Object.freeze({ id: 'ranking', label: '순위', icon: 'trophy' }),
   Object.freeze({ id: 'rooms', label: '방', icon: 'eye' }),
   Object.freeze({ id: 'audit', label: '관리 기록', icon: 'shield' })
 ]);
@@ -63,6 +65,41 @@ export const MESSAGES = Object.freeze({
 });
 
 export const messageOf = (reason) => MESSAGES[reason] || MESSAGES.unknown;
+
+/* ───────────── 순위(랭킹, 마이그레이션 0010) ───────────── */
+export const RANK_BOARDS = Object.freeze(['ffa', 'team', 'zombie']);
+export const RANK_BOARD_LABEL = Object.freeze({ ffa: '개인전 킬', team: '팀전 승리', zombie: '좀비 최고 스테이지' });
+export const RANK_UNIT = Object.freeze({ ffa: '킬', team: '승', zombie: '스테이지' });
+export const RANK_PERIODS = Object.freeze(['week', 'season']);
+export const RANK_PERIOD_LABEL = Object.freeze({ week: '이번 주', season: '이번 시즌' });
+export const RANK_MARK_LABEL = Object.freeze({ excluded: '순위에서 뺌', trusted: '확인함' });
+export const RANK_REASON_MAX = 200;
+export const RANK_MISSING = '서버에 순위 기능이 아직 없어요. 마이그레이션 0010을 실행했는지 확인해 주세요(docs/RANKING_SOP.md).';
+
+/**
+ * fps_admin_rank_list의 한 줄 → 상태 표시 [글자, 색] 목록. 보이는 줄은 '순위표에 보임' 하나와 운영자 표시,
+ * 안 보이는 줄은 까닭(뺌, 보류, 로그인 안 함, 판 수 부족, 점수 0)을 모두 단다.
+ */
+export function rankRowTags(row, minMatches = 0) {
+  if (!row || typeof row !== 'object') return [];
+  const tags = [];
+  if (row.mark === 'excluded') tags.push(['순위에서 뺌', 'danger']);
+  if (row.held) tags.push(['빠른 킬 보류', 'warn']);
+  if (!row.linked) tags.push(['로그인 안 함', 'neutral']);
+  if (int(row.matches) < int(minMatches)) tags.push([`판 수 부족 ${int(row.matches)}/${int(minMatches)}`, 'neutral']);
+  if (int(row.score) <= 0) tags.push(['점수 0', 'neutral']);
+  if (row.shown) tags.unshift(['순위표에 보임', 'ok']);
+  if (row.mark === 'trusted') tags.push(['확인함', 'accent']);
+  return tags;
+}
+
+/** 가장 최근 보류 판 { resultId, kills, seconds, at } → '20킬 / 100초'. 없으면 '' */
+export function rankFlagText(flag) {
+  if (!flag || typeof flag !== 'object') return '';
+  const kills = int(flag.kills);
+  const secs = int(flag.seconds);
+  return `${formatNumber(kills)}킬 / ${secs >= 60 ? `${Math.floor(secs / 60)}분 ${secs % 60}초` : `${secs}초`}`;
+}
 
 /* ------------------------------------------------------------------ 숫자 · 시각 */
 
