@@ -106,12 +106,14 @@ export const HORDE = Object.freeze({
  * bossSkillRate = 보스가 스킬·원거리 공격을 쓰는 빈도 배율(쿨타임과 처음 쓰기까지의 시간을 이 값으로 나눈다)
  * autoRevive = 스테이지가 넘어갈 때 쓰러진 사람의 자동 부활(요청 2026-12-03): 'always' 늘(이지), 'stage' HORDE.noAutoReviveStage 전까지(노말), 'never' 늘 안 함(하드)
  * 하드는 노말 이상에서 최종 보스 사신을 잡아야 열린다(이 기기의 도감 기록 u.hard, account.hordeHard)
+ * fieldDmg = 장판 피해 배율(고정 피해 장판 fixed는 빼고), fieldLingerMs = 장판을 밟으면 그 종류의 디버프(0.5초마다 장판 피해·받는 회복 절반·거미줄과 빙결은 느려짐)가
+ * 장판을 벗어난 뒤에도 이어지는 시간(0이면 장판 안에서만, 요청 2026-12-04 하드 2배·10초)
  */
 export const HORDE_DIFFICULTY = Object.freeze({
-  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1, autoRevive: 'always' }),
-  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1, autoRevive: 'stage' }),
+  easy: Object.freeze({ zombieHp: 0.7, zombieSpeed: 0.7, bossHp: 0.5, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: true, noFinal: true, bossSkillRate: 1, autoRevive: 'always', fieldDmg: 1, fieldLingerMs: 0 }),
+  normal: Object.freeze({ zombieHp: 1, zombieSpeed: 1, bossHp: 1, jump: 1, birdDmg: 1, birdEvery: 0, armorChance: 0, armorFrac: 0, noAir: false, noFinal: false, bossSkillRate: 1, autoRevive: 'stage', fieldDmg: 1, fieldLingerMs: 0 }),
   // 하드 자폭 새: 5스테이지마다(요청 2026-12-03, 예전에는 모든 스테이지)
-  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5, autoRevive: 'never' })
+  hard: Object.freeze({ zombieHp: 1, zombieSpeed: 1.2, bossHp: 1.5, jump: 1.5, birdDmg: 2, birdEvery: 5, armorChance: 0.15, armorFrac: 0.5, noAir: false, noFinal: false, bossSkillRate: 1.5, autoRevive: 'never', fieldDmg: 2, fieldLingerMs: 10000 })
 });
 export const HORDE_DIFFICULTY_IDS = Object.freeze(Object.keys(HORDE_DIFFICULTY));
 /** 모르는 값은 normal */

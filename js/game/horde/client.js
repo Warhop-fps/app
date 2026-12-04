@@ -9,7 +9,7 @@
  *          방장이 잰 밀려남(좀비에게 맞음)을 내 몸에 한 번 걸고, 멀티에서는 쓰러진 동료 옆에서 F(E·휴대폰 살리기 버튼)를 누르는 동안 방장에게 살리기를 청한다.
  */
 import { computePerks, playerPerks, perkSummary, cardById, TIERS } from './cards.js';
-import { HORDE, fmtClock, hordeAmmo, autoRevives } from './rules.js';
+import { HORDE, HORDE_DIFFICULTY, fmtClock, hordeAmmo, autoRevives } from './rules.js';
 import { zombieHitDamage, nadeDamage } from './damage.js';
 import { WEAPONS } from '../../weapons/defs.js';
 import { SKILL_NAMES, skillKindOf, HAZARD_KINDS, bossById } from './bosses.js';
@@ -139,7 +139,17 @@ export function hordeStatusList(o) {
   }
   if (L && L.slowMs > 0) out.push({ id: 'slow', kind: 'debuff', icon: '❄️', name: t('horde.st.slow'), desc: t('horde.st.slowDesc', { pct: Math.round((1 - (Number(L.slowMul) || 1)) * 100) }), leftMs: L.slowMs });
   if (L && L.grabbed) out.push({ id: 'grab', kind: 'debuff', icon: '✋', name: t('horde.st.grab'), desc: t('horde.st.grabDesc', { pct: Math.round((1 - HORDE.grabSlow) * 100) }) });
-  const f = o.field && FIELD_STATUS[o.field.kind];
+  // 하드 장판 디버프: 장판을 벗어나도 남은 시간 동안 이어진다(종류마다 하나). 같은 종류를 밟고 있으면 '발밑 장판' 줄은 이것으로 갈음한다
+  const lingering = new Set();
+  for (const fd of Array.isArray(me.fields) ? me.fields : []) {
+    const name = HAZARD_LABEL[fd.kind], s = name && FIELD_STATUS[name];
+    const ms = left(fd.leftMs);
+    if (!s || ms <= 0) continue;
+    lingering.add(name);
+    const effects = [fd.dps > 0 ? t('horde.st.fx.dmg', { n: +(fd.dps * 0.5).toFixed(1) }) : '', fd.slow > 0 ? t('horde.st.fx.slow', { pct: Math.round(fd.slow * 100) }) : '', t('horde.st.fx.heal')].filter(Boolean).join(', ');
+    out.push({ id: 'linger:' + name, kind: 'debuff', icon: s[0], name: s[1], desc: t('horde.st.fieldLingerDesc', { name: s[1], effects }), leftMs: ms, totalMs: HORDE_DIFFICULTY.hard.fieldLingerMs });
+  }
+  const f = o.field && !lingering.has(o.field.kind) && FIELD_STATUS[o.field.kind];
   if (f) {
     const ms = Math.max(0, Number(o.field.leftMs) || 0);
     out.push({ id: 'field', kind: 'debuff', icon: f[0], name: f[1], desc: t(f[2] ? 'horde.st.fieldDmgDesc' : 'horde.st.fieldDesc', { name: f[1] }), ...(ms > 0 ? { leftMs: ms } : {}) });
@@ -335,7 +345,8 @@ export function createHordeClient(o) {
         break;
       }
       case 'knock': if (String(ev.id) === meId) W('pushLocal', ev.v); break;
-      case 'slow': if (String(ev.id) === meId) { W('slowLocal', 1 - (Number(ev.mul) || 0), ev.ms); if (H) H.callout(t('horde.c.slowed')); } break;
+      // 느려짐: 하드 장판 디버프는 밟고 있는 동안 1초마다 다시 건다(refresh). 알림은 처음 걸릴 때만
+      case 'slow': if (String(ev.id) === meId) { W('slowLocal', 1 - (Number(ev.mul) || 0), ev.ms); if (H && !ev.refresh) H.callout(t('horde.c.slowed')); } break;
       case 'shielded': if (String(ev.id) === meId) W('hurtLocal', ev.amount); break;
       case 'stun': if (String(ev.id) === meId) { stunAt = performance.now(); W('stunLocal', ev.ms); if (H) H.callout(t('horde.c.stunned')); } break;
       case 'grabbed': if (String(ev.id) === meId) { grabbedAt = performance.now(); if (H) H.callout(t('horde.c.grabbed')); } break;

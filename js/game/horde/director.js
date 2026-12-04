@@ -214,6 +214,7 @@ export function createHorde(o = {}) {
       offerUntil: 0, invulnUntil: 0,  // 이 제안의 마감 시각(멀티), 증강을 고른 뒤 무적이 끝나는 시각
       hitUntil: 0,                    // 맞은 뒤 무적이 끝나는 시각(HORDE.hitInvulnMs + 증강 '반사 신경')
       burnUntil: 0, burnNext: 0, noHealUntil: 0, // 보스 화상·마녀 저주 회복 금지(방장 이전에도 남긴다)
+      fields: new Map(),              // 하드 장판 디버프: 장판 종류 번호 → { until, dps, slow, tick, slowAt }(벗어난 뒤에도 DIF.fieldLingerMs 동안, lingerField)
       vel: [0, 0, 0], movedAt: 0,     // 위치가 바뀐 간격으로 잰 수평 속도(m/s)와 마지막으로 움직인 시각. 보스 도약·침이 앞질러 노린다
       knockSeq: 0, knockAt: -Infinity, knockV: null,   // 좀비에게 맞아 밀려남: 번호, 시각, 속도 [x, y, z](m/s). 스냅샷에 knockKeepMs 동안 싣는다
       grabUntil: 0,
@@ -246,8 +247,9 @@ export function createHorde(o = {}) {
   function healPlayer(P, amount, medLoot) {
     if (!P.alive || !(amount > 0)) return 0;
     if (P.noHealUntil > S.clock) return 0;   // 마녀 저주: 어떤 회복도 받지 않는다
-    // 산성·화염·거미줄·냉각 등 장판 안에 서 있으면 회복량은 절반. 겹쳐도 한 번만 줄인다
-    if (P.pos) for (const h of hazards) {
+    // 산성·화염·거미줄·냉각 등 장판 안에 서 있거나(하드는 장판 디버프가 남은 동안도) 회복량은 절반. 겹쳐도 한 번만 줄인다
+    if (hasFieldDebuff(P)) amount *= 0.5;
+    else if (P.pos) for (const h of hazards) {
       if (S.clock < h.until && hyp2(P.pos[0] - h.x, P.pos[2] - h.z) <= h.r && Math.abs(P.pos[1] - h.y) < 1.2) { amount *= 0.5; break; }
     }
     const before = P.hp;
@@ -314,6 +316,7 @@ export function createHorde(o = {}) {
     P.hurtFrom = null;
     P.hitUntil = 0;
     P.burnUntil = P.burnNext = P.noHealUntil = 0;
+    P.fields.clear();
     P.downPos = null;
     P.grabUntil = 0;
     P.yasuoHits = 0; P.yasuoExpires = 0; P.yasuoSwing = null; P.yasuoUlt = null;
@@ -1198,6 +1201,7 @@ export function createHorde(o = {}) {
     P.hitUntil = 0;
     P.invulnUntil = Math.max(P.invulnUntil, S.clock + R.reviveInvulnMs);
     P.burnUntil = P.burnNext = P.noHealUntil = 0;
+    P.fields.clear();
     for (const h of hazards) if (h.afflicted) h.afflicted.delete(P.id); // 다시 장판을 밟으면 첫 타격으로 취급
     P.hurtFrom = null;
     P.pos = at.slice();
@@ -2366,8 +2370,43 @@ export function createHorde(o = {}) {
   }
   function addHazard(kind, x, y, z, h, boss = false) {
     if (hazards.length >= R.maxHazards) hazards.shift();
-    // fixed: 피해에 스테이지 배율을 곱하지 않는다(전설의 용의 불길처럼 정해진 피해)
-    hazards.push({ id: S.nextHaz++, kind: HAZARD_KINDS[kind] || 1, kindName: kind, x, y, z, r: h.r, until: S.clock + h.ms, ms: h.ms, dps: (h.dps || 0) * (h.fixed ? 1 : dmgMul(S.stage)), slow: h.slow || 0, boss, afflicted: boss ? new Set() : null, tick: 0 });
+    // fixed: 피해에 스테이지·난이도 배율을 곱하지 않는다(전설의 용의 불길처럼 정해진 피해). 그 밖은 하드에서 DIF.fieldDmg배(2배)
+    const dps = (h.dps || 0) * (h.fixed ? 1 : dmgMul(S.stage) * (DIF.fieldDmg || 1));
+    hazards.push({ id: S.nextHaz++, kind: HAZARD_KINDS[kind] || 1, kindName: kind, x, y, z, r: h.r, until: S.clock + h.ms, ms: h.ms, dps, slow: h.slow || 0, boss, afflicted: boss ? new Set() : null, tick: 0 });
+  }
+  /** 하드 장판 디버프가 하나라도 남았는가(받는 회복 절반) */
+  const hasFieldDebuff = (P) => { for (const f of P.fields.values()) if (S.clock < f.until) return true; return false; };
+  /**
+   * 하드: 장판을 밟으면 그 종류의 디버프를 DIF.fieldLingerMs(10초) 동안 건다(밟고 있는 동안은 계속 새로 건다). 디버프가 남은 동안
+   * 0.5초마다 그 장판의 피해(stepFieldDebuffs, 같은 종류는 몇 겹을 밟아도 한 번), 받는 회복 절반, 거미줄·빙결은 느려짐(slow, 1초마다 다시 알린다)
+   */
+  function lingerField(P, h, ev) {
+    const until = S.clock + DIF.fieldLingerMs;
+    const f = P.fields.get(h.kind);
+    if (f && S.clock < f.until) { f.until = until; f.dps = Math.max(f.dps, h.dps); f.slow = Math.max(f.slow, h.slow); }
+    else P.fields.set(h.kind, { until, dps: h.dps, slow: h.slow, tick: 0, slowAt: -Infinity });
+    const g = P.fields.get(h.kind);
+    if (g.slow > 0 && S.clock - g.slowAt >= 1000) {
+      ev.push({ type: 'slow', id: P.id, mul: g.slow, ms: DIF.fieldLingerMs, ...(g.slowAt > -Infinity ? { refresh: true } : {}) });
+      g.slowAt = S.clock;
+    }
+  }
+  /** 하드 장판 디버프: 남은 동안 0.5초마다 그 장판의 피해(장판과 같이 방어·방패·회피와 관계없는 고정 피해, 무적이면 건너뛴다). 끝나면 지운다 */
+  function stepFieldDebuffs(dt, ev) {
+    for (const P of aliveList()) {
+      for (const [kind, f] of P.fields) {
+        if (S.phase === 'over') return;
+        if (S.clock >= f.until) { P.fields.delete(kind); continue; }
+        if (!(f.dps > 0)) continue;
+        f.tick += dt;
+        if (f.tick < 0.5) continue;
+        const k = f.tick;
+        f.tick = 0;
+        if (invulnerable(P)) continue;
+        applyHpLoss(P, f.dps * k, ev);
+        P.hurtAt = S.clock; P.hurtFrom = null;
+      }
+    }
   }
   /**
    * 독가스 좀비(하드): 일어난 뒤 움직이는 동안 every ms마다, 지난 가스에서 step m 넘게 옮겨 왔으면 발밑에 독가스 장판을 남긴다.
@@ -2484,7 +2523,8 @@ export function createHorde(o = {}) {
       if (S.phase === 'over') return;
       const h = hazards[i];
       if (S.clock >= h.until) { hazards.splice(i, 1); continue; }
-      if (!(h.dps > 0)) continue;
+      const linger = DIF.fieldLingerMs > 0;
+      if (!(h.dps > 0) && !(linger && h.slow > 0)) continue;
       h.tick += dt;
       if (h.tick < 0.5) continue;
       const k = h.tick;
@@ -2493,11 +2533,15 @@ export function createHorde(o = {}) {
         if (!P.pos) continue;
         const inside = hyp2(P.pos[0] - h.x, P.pos[2] - h.z) <= h.r && Math.abs(P.pos[1] - h.y) < 1.2;
         if (!inside) { if (h.afflicted) h.afflicted.delete(P.id); continue; }
-        // 독가스는 여러 겹 겹쳐 서 있어도 0.5초에 한 번만 닳는다(좀비가 지나간 줄을 따라 가스가 촘촘히 남는다)
-        if (h.kind === HAZARD_KINDS.gas) { if (S.clock - (P.gasHitAt ?? -Infinity) < 400) continue; P.gasHitAt = S.clock; }
+        // 독가스는 여러 겹 겹쳐 서 있어도 0.5초에 한 번만 닳는다(좀비가 지나간 줄을 따라 가스가 촘촘히 남는다). 하드는 디버프가 종류마다 한 번만 닳게 한다
+        if (!linger && h.kind === HAZARD_KINDS.gas) { if (S.clock - (P.gasHitAt ?? -Infinity) < 400) continue; P.gasHitAt = S.clock; }
         if (!invulnerable(P)) {
-          applyHpLoss(P, h.dps * k, ev); // 장판은 방어·방패·회피·피격 무적·회복과 관계없이 고정 피해
-          P.hurtAt = S.clock; P.hurtFrom = [h.x, h.y + 0.5, h.z];
+          // 하드: 장판은 디버프를 걸고(벗어난 뒤에도 10초), 피해는 디버프가 준다. 그 밖은 장판이 바로 닳게 한다
+          if (linger) lingerField(P, h, ev);
+          else {
+            applyHpLoss(P, h.dps * k, ev); // 장판은 방어·방패·회피·피격 무적·회복과 관계없이 고정 피해
+            P.hurtAt = S.clock; P.hurtFrom = [h.x, h.y + 0.5, h.z];
+          }
           if (P.alive && h.boss) {
             const seen = h.afflicted || (h.afflicted = new Set());
             if (!seen.has(P.id)) { seen.add(P.id); bossHitEffects(P, ev); }
@@ -3198,6 +3242,7 @@ export function createHorde(o = {}) {
     if (S.phase !== 'wave') return;
     stepProjectiles(dt, ev);
     stepHazards(dt, ev);
+    if (DIF.fieldLingerMs > 0) stepFieldDebuffs(dt, ev);
     stepAuras(dt, ev);
     if (wire.length) wireTick(dt, ev);
     stepFields(dt, ev);
@@ -3343,6 +3388,9 @@ export function createHorde(o = {}) {
     let alive = 0;
     for (const Z of zombies.values()) if (Z.state !== 'dead' && !isBird(Z)) alive++;
     const stageLeft = S.phase === 'wave' || S.phase === 'cards' ? Math.max(0, Math.round(S.stageEnd - now)) : null;
+    // 하드 장판 디버프: [p 줄 번호, 장판 종류 번호, 남은 ms, 초당 피해 ×10, 느려짐 %](없으면 싣지 않는다)
+    const fd = [];
+    pids.forEach((id, n) => { for (const [kind, f] of players.get(id).fields) if (f.until > now) fd.push([n, kind, Math.round(f.until - now), Math.round(f.dps * 10), Math.round(f.slow * 100)]); });
     return {
       v: HORDE_SNAPSHOT_VERSION,
       ph: S.phase === 'over' ? 'matchEnd' : S.phase === 'warmup' ? 'warmup' : 'live',
@@ -3355,7 +3403,8 @@ export function createHorde(o = {}) {
       ...(DIFF_ID !== 'normal' ? { df: DIFF_ID } : {}),   // 난이도(노말이면 싣지 않는다)
       ...(props.some((pr) => pr.broken) ? { bk: props.filter((pr) => pr.broken).map((pr) => pr.i) } : {}),   // 부서진 물건 번호(자동차는 잿더미. 없으면 싣지 않는다)
       ...(props.some((pr) => crackOf(pr)) ? { bc: props.filter((pr) => crackOf(pr)).map((pr) => [pr.i, crackOf(pr)]) } : {}),   // 금 간 물건 [번호, 단계 1~3](없으면 싣지 않는다)
-      ...(props.some((pr) => pr.boomAt && !pr.broken) ? { bf: props.filter((pr) => pr.boomAt && !pr.broken).map((pr) => [pr.i, Math.max(0, Math.round(pr.boomAt - now))]) } : {})   // 불붙은 자동차 [번호, 터지기까지 ms]
+      ...(props.some((pr) => pr.boomAt && !pr.broken) ? { bf: props.filter((pr) => pr.boomAt && !pr.broken).map((pr) => [pr.i, Math.max(0, Math.round(pr.boomAt - now))]) } : {}),   // 불붙은 자동차 [번호, 터지기까지 ms]
+      ...(fd.length ? { fd } : {})
     };
   }
 
@@ -3407,6 +3456,9 @@ export function createHorde(o = {}) {
       P.burnUntil = S.clock + (vp.burnMs || 0);
       P.burnNext = S.clock + (vp.burnNextMs || 0);
       P.noHealUntil = S.clock + (vp.noHealMs || 0);
+      // 하드 장판 디버프는 남은 시간·세기 그대로 잇는다(느려짐은 화면에 이미 걸려 있다)
+      P.fields.clear();
+      for (const f of vp.fields || []) if (f.leftMs > 0) P.fields.set(f.kind, { until: S.clock + f.leftMs, dps: f.dps, slow: f.slow, tick: 0, slowAt: S.clock });
     }
     // 부서진 물건은 부서진 채로(탈것은 충돌체를 둔 잿더미), 금 간 물건은 그 단계 가운데 체력으로, 불붙은 탈것은 남은 시간 뒤에 터지게 잇는다
     for (const i of view.broken || []) if (props[i] && !props[i].broken) { props[i].broken = true; props[i].hp = 0; if (!props[i].vehicle) for (const c of props[i].b.colliders) { c.broken = true; disableCollider(c); } }

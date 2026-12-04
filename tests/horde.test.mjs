@@ -923,6 +923,62 @@ describe('보스 · 스테이지 규칙', () => {
     assert.ok(step(d, 16).some((e) => e.type === 'stun'), '나갔다 다시 밟으면 다시 적용');
   });
 
+  test('하드: 장판 피해는 노말의 2배(전설의 용처럼 고정 피해 장판은 그대로)', () => {
+    const dpsOf = (difficulty) => {
+      const { d } = makeFlat({ rules: { difficulty } });
+      d.internals.S.queue.length = 0; d.internals.S.spawnAt = Infinity;
+      castSkill(d, 'frost', [0, 0, 12], 'pool');
+      for (let i = 0; i < 60 && !d.internals.hazards.length; i++) step(d);
+      return d.internals.hazards[0].dps;
+    };
+    assert.ok(near(dpsOf('hard'), dpsOf('normal') * 2, 1e-9));
+  });
+
+  test('하드: 장판을 밟으면 그 종류의 디버프가 벗어난 뒤에도 10초 동안 피해·회복 절반·느려짐으로 이어진다', () => {
+    const { d, pos, P } = makeFlat({ rules: { difficulty: 'hard' } });
+    const S = d.internals.S, p = P('p1');
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity;   // 남은 좀비 하나(스테이지가 끝나 장판이 치워지지 않게)
+    p.maxHp = p.hp = 1000;
+    d.internals.hazards.push({ kind: HAZARD_KINDS.acid, kindName: 'acid', x: 0, y: 0, z: 0, r: 2, until: S.clock + 60000, dps: 10, slow: 0, tick: 0 });
+    d.internals.hazards.push({ kind: HAZARD_KINDS.acid, kindName: 'acid', x: 0, y: 0, z: 0, r: 2, until: S.clock + 60000, dps: 10, slow: 0, tick: 0 });
+    d.internals.hazards.push({ kind: HAZARD_KINDS.web, kindName: 'web', x: 0, y: 0, z: 0, r: 2, until: S.clock + 60000, dps: 0, slow: 0.5, tick: 0 });
+    const inside = step(d, 2 * HORDE.simHz);   // 2초 서 있는다
+    const slows = inside.filter((e) => e.type === 'slow');
+    assert.ok(slows.length >= 2 && slows[0].ms === 10000 && slows[0].mul === 0.5 && !slows[0].refresh && slows[1].refresh, '거미줄: 10초 느려짐, 서 있는 동안 조용히 다시 건다');
+    assert.ok(p.hp >= 1000 - 16 && p.hp <= 1000 - 8, `산성은 두 겹이어도 종류마다 한 번만 닳는다(0.5초마다 5 × 두세 번): ${p.hp}`);
+    pos.p1 = [10, 0, 0];
+    step(d, HORDE.simHz);
+    const out = applyHordeSnapshot(JSON.parse(JSON.stringify(d.snapshot()))).players.find((x) => x.id === 'p1').fields;
+    assert.deepEqual(out.map((f) => [f.kind, f.dps, f.slow]).sort(), [[HAZARD_KINDS.acid, 10, 0], [HAZARD_KINDS.web, 0, 0.5]]);
+    assert.ok(out.every((f) => f.leftMs > 8000 && f.leftMs <= 9500), '벗어난 뒤 남은 시간');
+    // 벗어난 뒤에도 받는 회복은 절반(구급 상자 10 → 5)
+    d.internals.loot.set(9001, { id: 9001, kind: 'med', x: 10, y: 0, z: 0, until: S.clock + 60000 });
+    assert.equal(d.claimLoot('p1', 9001)[0].heal, HORDE.medHeal / 2);
+    const hp = p.hp;
+    step(d, 5 * HORDE.simHz);
+    assert.ok(near(p.hp, hp - 10 * 5, 6), `벗어난 뒤에도 0.5초마다 닳는다(초당 10, 틱 하나 여유): ${hp} → ${p.hp}`);
+    step(d, 5 * HORDE.simHz);
+    const end = p.hp;
+    step(d, 2 * HORDE.simHz);
+    assert.equal(p.hp, end, '10초가 지나면 멈춘다');
+    assert.equal(p.fields.size, 0);
+    assert.equal(d.snapshot().fd, undefined, '남은 디버프가 없으면 싣지 않는다');
+  });
+
+  test('노말: 장판은 서 있는 동안만 닳고 벗어나면 바로 멈춘다(디버프가 남지 않는다)', () => {
+    const { d, pos, P } = makeFlat();
+    const S = d.internals.S, p = P('p1');
+    S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity;
+    p.maxHp = p.hp = 1000;
+    d.internals.hazards.push({ kind: HAZARD_KINDS.acid, kindName: 'acid', x: 0, y: 0, z: 0, r: 2, until: S.clock + 60000, dps: 10, slow: 0, tick: 0 });
+    step(d, HORDE.simHz);
+    pos.p1 = [10, 0, 0];
+    const hp = p.hp;
+    step(d, 3 * HORDE.simHz);
+    assert.equal(p.hp, hp);
+    assert.equal(p.fields.size, 0);
+  });
+
   test('흡혈 IV는 피해의 2.1%를 회복하고, 광역 공격에는 그 회복량의 20%만 적용한다', () => {
     const { d, P } = makeFlat({ startStage: 1 });
     const p = P('p1'), Z = bossAt(d, 'butcher', [2, 0, 0], 'slam');
@@ -3055,7 +3111,7 @@ describe('난이도(이지·노말·하드)', () => {
     const gas = hz.filter((h) => h.kind === HAZARD_KINDS.gas);
     assert.ok(gas.length >= 4, `움직인 길을 따라 가스 ${gas.length}개`);
     assert.ok(Math.max(...gas.map((h) => h.x)) - Math.min(...gas.map((h) => h.x)) > 2, '한 자리에 쌓이지 않고 줄을 이룬다');
-    // 사람 발밑에 가스 세 겹(초당 10): 2초 동안 한 겹만큼(20)만 닳는다
+    // 사람 발밑에 가스 세 겹(초당 10): 하드는 밟으면 독가스 디버프 하나가 0.5초 뒤부터 닳게 하므로 2초 동안 한 겹만큼(10~20)만 닳는다
     zs.delete(Z.id); hz.length = 0;
     const p = P('p1');
     p.hp = p.maxHp = 10000; p.shield = 0; p.invulnUntil = 0;
@@ -3064,7 +3120,7 @@ describe('난이도(이지·노말·하드)', () => {
     }
     step(d, Math.ceil(2000 / STEP));
     const loss = 10000 - p.hp;
-    assert.ok(loss >= 15 && loss <= 25, `겹친 가스 피해 ${loss}`);
+    assert.ok(loss >= 8 && loss <= 25, `겹친 가스 피해 ${loss}`);
   });
 
   test('하드 회오리 군주: 하드에서만 무작위 보스로 뽑히고, 몸 둘레 회오리 반경 안은 0.5초마다 지속 피해, 날린 회오리는 바닥을 따라 가다 맞으면 띄워 날린다', () => {
