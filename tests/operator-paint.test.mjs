@@ -4,6 +4,7 @@
  * Purpose: 대원 덧칠 무늬를 시험한다. 검사기(tools/check-operator-paint.mjs)가 저장소에서 통과하고 잘못된 목록·파일·크기·약속을 잡는지,
  *          webp 머리 읽기, 무늬 받기 상태(낮은 품질이면 받지 않음, 주소의 판 번호), 초상 칸이 같은 캐릭터라도 새 그림을 받으면 바꾸는지,
  *          배포 묶음에 무늬 폴더가 들어가고 1년 캐시 규칙을 받는지, npm 스크립트가 연결됐는지 본다.
+ *          옛 모양으로 구워 끈 무늬(PAINT_STALE)는 폴더에 남아도 되고, 덧칠 목록과 겹치거나 파일이 없으면 잡는지도 본다.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_PAINT_BYTES, PAINT_DIR, checkOperatorPaint, checkPaintLayout, checkPaintShader, webpSize } from '../tools/check-operator-paint.mjs';
-import { ATLAS, PAINT_REV, PAINTED, PAINT_SHEET, paintEnabled, paintFragDecl, paintState, paintTexture, paintUrl, setPaintEnabled, sheetLayout, usePaintThree } from '../js/engine/operator-paint.js';
+import { ATLAS, PAINT_REV, PAINTED, PAINT_STALE, PAINT_SHEET, paintEnabled, paintFragDecl, paintState, paintTexture, paintUrl, setPaintEnabled, sheetLayout, usePaintThree } from '../js/engine/operator-paint.js';
 import { SHIPPED } from '../tools/build-site.mjs';
 import { avatarArtEl } from '../js/ui/parts.js';
 import { AVATARS } from '../js/core/avatar-defs.js';
@@ -49,6 +50,31 @@ test('검사기: 저장소의 덧칠 목록과 무늬 폴더가 맞는다(칠하
   assert.equal(checkOperatorPaint({ strict: true }).ok, r.unpainted.length === 0);
 });
 
+test('검사기: 옛 무늬(PAINT_STALE)는 폴더에 남아도 되고, 덧칠 목록과 겹치거나 파일이 없거나 없는 id면 잡는다', () => {
+  for (const id of PAINT_STALE) assert.ok(!PAINTED.has(id), `${id}: 두 목록에 함께 있다`);
+  const root = tempRoot();
+  const dir = join(root, ...PAINT_DIR.split('/'));
+  try {
+    copyFileSync(MEDIC, join(dir, 'av_medic.webp'));
+    copyFileSync(MEDIC, join(dir, 'av_scout.webp'));
+    // 옛 무늬 파일은 목록에 없는 파일로 보지 않는다
+    let r = checkOperatorPaint({ root, painted: ['av_medic'], stale: ['av_scout'] });
+    assert.ok(r.ok, JSON.stringify(r.problems));
+    assert.deepEqual(r.strays, []);
+    assert.deepEqual(r.stale, ['av_scout']);
+    // 덧칠 목록이 비어도(모두 옛 무늬) 통과한다
+    assert.ok(checkOperatorPaint({ root, painted: [], stale: ['av_medic', 'av_scout'] }).ok);
+    // 두 목록에 함께 있으면 실패
+    r = checkOperatorPaint({ root, painted: ['av_medic'], stale: ['av_medic', 'av_scout'] });
+    assert.ok(!r.ok && r.problems.some((p) => p.includes('함께')));
+    // 옛 무늬 목록인데 파일이 없거나 없는 id면 실패
+    assert.ok(!checkOperatorPaint({ root, painted: ['av_medic'], stale: ['av_scout', 'av_signal'] }).ok);
+    assert.ok(!checkOperatorPaint({ root, painted: ['av_medic'], stale: ['av_scout', 'av_ghost'] }).ok);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('webp 머리: 손실·무손실·확장 세 형식의 가로·세로를 읽고, webp가 아니면 null', () => {
   assert.deepEqual(webpSize(readFileSync(MEDIC)), { width: 2048, height: 2048, format: 'VP8' });
   assert.deepEqual(webpSize(fakeWebp('VP8 ', 640, 480)), { width: 640, height: 480, format: 'VP8' });
@@ -63,36 +89,36 @@ test('검사기: 빠진 파일, 목록에 없는 파일, 틀린 크기, 너무 �
   const dir = join(root, ...PAINT_DIR.split('/'));
   try {
     copyFileSync(MEDIC, join(dir, 'av_medic.webp'));
-    assert.ok(checkOperatorPaint({ root, painted: ['av_medic'] }).ok, '진짜 무늬 하나면 통과');
+    assert.ok(checkOperatorPaint({ root, stale: [], painted: ['av_medic'] }).ok, '진짜 무늬 하나면 통과');
     // 목록에는 있는데 파일이 없다
-    let r = checkOperatorPaint({ root, painted: ['av_medic', 'av_scout'] });
+    let r = checkOperatorPaint({ root, stale: [], painted: ['av_medic', 'av_scout'] });
     assert.ok(!r.ok && r.rows.find((x) => x.id === 'av_scout').problems.some((p) => p.includes('파일이 없다')));
     // 파일은 있는데 목록에 없다(원본 png도 두지 않는다)
     writeFileSync(join(dir, 'av_scout.webp'), fakeWebp('VP8 ', 2048, 2048));
     writeFileSync(join(dir, 'av_medic.raw.png'), 'x');
-    r = checkOperatorPaint({ root, painted: ['av_medic'] });
+    r = checkOperatorPaint({ root, stale: [], painted: ['av_medic'] });
     assert.ok(!r.ok);
     assert.deepEqual(r.strays.sort(), ['av_medic.raw.png', 'av_scout.webp']);
     rmSync(join(dir, 'av_medic.raw.png'));
     // 크기가 틀리다
     writeFileSync(join(dir, 'av_scout.webp'), fakeWebp('VP8L', 1024, 1024));
-    r = checkOperatorPaint({ root, painted: ['av_medic', 'av_scout'] });
+    r = checkOperatorPaint({ root, stale: [], painted: ['av_medic', 'av_scout'] });
     assert.ok(!r.ok && r.rows.find((x) => x.id === 'av_scout').problems.some((p) => p.includes('2048×2048')));
     // 너무 크다
     writeFileSync(join(dir, 'av_scout.webp'), fakeWebp('VP8X', 2048, 2048, MAX_PAINT_BYTES + 1));
-    r = checkOperatorPaint({ root, painted: ['av_medic', 'av_scout'] });
+    r = checkOperatorPaint({ root, stale: [], painted: ['av_medic', 'av_scout'] });
     assert.ok(!r.ok && r.rows.find((x) => x.id === 'av_scout').problems.some((p) => p.includes('900 KB')));
     rmSync(join(dir, 'av_scout.webp'));
     // 캐릭터 목록에 없는 id
     writeFileSync(join(dir, 'av_ghost.webp'), fakeWebp('VP8 ', 2048, 2048));
-    r = checkOperatorPaint({ root, painted: ['av_medic', 'av_ghost'] });
+    r = checkOperatorPaint({ root, stale: [], painted: ['av_medic', 'av_ghost'] });
     assert.ok(!r.ok && r.rows.find((x) => x.id === 'av_ghost').problems.some((p) => p.includes('캐릭터 목록')));
     rmSync(join(dir, 'av_ghost.webp'));
     // 칠하지 않은 대원: 보통은 알리기만, --strict면 실패
-    r = checkOperatorPaint({ root, painted: ['av_medic'] });
+    r = checkOperatorPaint({ root, stale: [], painted: ['av_medic'] });
     assert.ok(r.ok && r.unpainted.length === AVATARS.length - 1 && !r.unpainted.includes('av_medic'));
-    assert.ok(!checkOperatorPaint({ root, painted: ['av_medic'], strict: true }).ok);
-    assert.ok(checkOperatorPaint({ root, painted: ['av_medic'], ids: ['av_medic'], strict: true }).ok, '모두 칠하면 --strict도 통과');
+    assert.ok(!checkOperatorPaint({ root, stale: [], painted: ['av_medic'], strict: true }).ok);
+    assert.ok(checkOperatorPaint({ root, stale: [], painted: ['av_medic'], ids: ['av_medic'], strict: true }).ok, '모두 칠하면 --strict도 통과');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -127,24 +153,31 @@ test('무늬 받기: 목록에 없는 대원은 null, 낮은 품질이면 새로
   assert.equal(paintState('av_nobody'), 'none');
   assert.equal(paintTexture('av_nobody'), null);
   assert.ok(paintUrl('av_medic').endsWith(`/assets/models/operators/paint/av_medic.webp?r=${PAINT_REV}`));
-  const id = [...PAINTED][0];
-  assert.equal(paintState(id), 'idle');
-  setPaintEnabled(false);
+  // 덧칠 목록이 비어 있으면(2026-12-04 맨얼굴로 다시 만들어 옛 무늬를 모두 껐다) 받기 경로를 시험하려고 잠깐 하나 넣는다
+  const borrowed = PAINTED.size === 0;
+  const id = borrowed ? 'av_medic' : [...PAINTED][0];
+  if (borrowed) PAINTED.add(id);
   try {
-    assert.equal(paintEnabled(), false);
-    assert.equal(paintState(id), 'none');
-    assert.equal(paintTexture(id), null, '끄면 받지 않는다');
-  } finally { setPaintEnabled(true); }
-  // three는 operator-model.js가 넘긴다(이 모듈은 three 없이 읽힌다). 넘기기 전에는 만들지 않는다
-  assert.equal(paintTexture(id), null, 'three를 받기 전에는 null');
-  assert.equal(paintState(id), 'idle');
-  usePaintThree({ Texture: class { constructor() { this.isTexture = true; this.flipY = true; } }, NoColorSpace: '', LinearMipmapLinearFilter: 1008, LinearFilter: 1006 });
-  const tex = paintTexture(id, () => { throw new Error('node에는 그림이 없어 부르지 않는다'); });
-  assert.ok(tex && tex.isTexture && tex.flipY === false);
-  assert.equal(paintTexture(id), tex, '한 번만 만든다');
-  assert.equal(paintState(id), 'loading');
-  setPaintEnabled(false);
-  try { assert.equal(paintTexture(id), tex, '이미 받기 시작한 무늬는 꺼도 그대로 쓴다'); } finally { setPaintEnabled(true); }
+    assert.equal(paintState(id), 'idle');
+    setPaintEnabled(false);
+    try {
+      assert.equal(paintEnabled(), false);
+      assert.equal(paintState(id), 'none');
+      assert.equal(paintTexture(id), null, '끄면 받지 않는다');
+    } finally { setPaintEnabled(true); }
+    // three는 operator-model.js가 넘긴다(이 모듈은 three 없이 읽힌다). 넘기기 전에는 만들지 않는다
+    assert.equal(paintTexture(id), null, 'three를 받기 전에는 null');
+    assert.equal(paintState(id), 'idle');
+    usePaintThree({ Texture: class { constructor() { this.isTexture = true; this.flipY = true; } }, NoColorSpace: '', LinearMipmapLinearFilter: 1008, LinearFilter: 1006 });
+    const tex = paintTexture(id, () => { throw new Error('node에는 그림이 없어 부르지 않는다'); });
+    assert.ok(tex && tex.isTexture && tex.flipY === false);
+    assert.equal(paintTexture(id), tex, '한 번만 만든다');
+    assert.equal(paintState(id), 'loading');
+    setPaintEnabled(false);
+    try { assert.equal(paintTexture(id), tex, '이미 받기 시작한 무늬는 꺼도 그대로 쓴다'); } finally { setPaintEnabled(true); }
+  } finally {
+    if (borrowed) PAINTED.delete(id);
+  }
 });
 
 /** 초상 칸 시험용 아주 작은 DOM 대역 */

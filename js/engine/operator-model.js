@@ -388,7 +388,9 @@ function shapeOf(tpl, id) {
   // 직접 만든 장비·머리 모양: 팀 색 자리표시로 만들고 정점색으로 칸을 찾는다. 몸과 같은 체형 보정을 거쳐 몸에 붙는다
   const accentC = solid(ACCENT_KEY), uniformC = solid(UNIFORM_KEY), strobeC = solid(STROBE_KEY);
   const colors = { accent: ACCENT_KEY, uniform: UNIFORM_KEY, strobe: STROBE_KEY, gear: new THREE.Color(colorOf(look, 'owner', 'gear')).getHex() };
-  const gear = [...gearOf(look.kit, colors, look), ...hairOf(look, colors)];
+  // 맨머리 살 부품(머리카락·수염·헤드셋이 이 겉면을 재서 붙는다)
+  const head = partsOf(look).filter(([, , slot]) => slot === 'skin').map(([base, mat]) => tpl.parts.get(base + '/' + mat));
+  const gear = [...gearOf(look.kit, colors, look, head), ...hairOf(look, colors, head)];
   const gearC = solid(colors.gear), gearDarkC = solid(solid(colors.gear).lerp(solid(0x000000), 0.35).getHex());   // gearOf의 gearDark와 같은 값(8비트로 반올림)
   for (const [bone, geo] of gear) {
     const bi = tpl.boneIndex.get(bone);

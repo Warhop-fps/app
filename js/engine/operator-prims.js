@@ -184,14 +184,15 @@ export const mix = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k).g
 
 /**
  * 길(points)을 따라가는 관. radii = 점마다 반지름(숫자 하나면 모두 같다), flat = 단면의 위아래 눌림 비율(1 = 원).
+ * n0 = 첫 단면의 넓은 쪽 방향(기본 +X). flat으로 누른 납작한 띠(헤드셋 띠·끈)가 어느 쪽으로 넓을지 정한다.
  * 포니테일·땋은 머리·케이블·끈·망토 자락에 쓴다. 양 끝은 막는다.
  */
-export function tube(points, radii, seg, hex, flat = 1) {
+export function tube(points, radii, seg, hex, flat = 1, n0 = null) {
   const n = points.length;
   const R = (i) => (Array.isArray(radii) ? radii[Math.min(i, radii.length - 1)] : radii);
   const P = points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
   const pos = [], idx = [];
-  const T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), prevN = new THREE.Vector3(1, 0, 0);
+  const T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), prevN = n0 ? new THREE.Vector3(n0[0], n0[1], n0[2]) : new THREE.Vector3(1, 0, 0);
   for (let i = 0; i < n; i++) {
     T.subVectors(P[Math.min(n - 1, i + 1)], P[Math.max(0, i - 1)]).normalize();
     // 앞 단면의 법선을 접선에 수직이 되게 눕혀 이어 간다(꼬이지 않게)

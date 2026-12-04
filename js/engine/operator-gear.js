@@ -1,24 +1,26 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 대원 몸에 붙는 직접 만든 장비(머리 장비·완장·무전기·어깨 장갑 등)와 손에 드는 무기·떨어진 총 모형의 지오메트리를 만든다.
+ * Purpose: 대원 몸에 붙는 직접 만든 장비(판 조끼·주머니·헤드셋·무전기·어깨 장갑 등)와 손에 드는 무기·떨어진 총 모형의 지오메트리를 만든다.
  *          모든 좌표는 아바타 공간(발바닥 원점, 정면 -Z, 오른쪽 +X, 미터)의 바인드 자세(T자)다. 장비는 뼈 하나에 통째로 붙는다.
  */
 /*
- *   gearOf(kit, colors) → [[뼈 이름, BufferGeometry(position·normal·color, 색 = 정점색)], ...]
+ *   gearOf(kit, colors, look, head) → [[뼈 이름, BufferGeometry(position·normal·color, 색 = 정점색)], ...]
  *   heldGeometry(key) → 손 소켓 기준 무기 지오메트리(소켓 원점 = 오른손 손바닥 쥐는 점, -Z = 총구, +Y = 위)
  *   propGeometry(id, team) → 이모트 소품('flag' 깃발 · 'binoculars' 쌍안경) 지오메트리. 놓는 법은 engine/operator-model.js poseProp
  *   glassesGeometry() → 좀비 증강 AI 안경(Head 뼈 기준이 아니라 아바타 공간. 붙이는 쪽이 뼈 공간으로 옮긴다)
- *   HEAD_CENTER, HEAD_ORIGIN: 머리 장비 기준점(아바타 공간)
+ *   HEAD_CENTER, HEAD_ORIGIN: 머리 기준점(아바타 공간). BODY: 몸 기준 치수(장비 자리)
  *
- * 머리 장비 좌표는 예전 상자 머리의 '목 피벗' 기준(머리 중심 = +0.12) 그대로 쓰고 HEAD_ORIGIN으로 옮긴다.
- * 새 머리(맨머리 0.205×0.30×0.228 m)는 예전 상자 머리(0.22×0.25×0.24)와 크기·높이가 거의 같아서 모자·헬멧 치수를 그대로 쓸 수 있다.
+ * 모든 대원은 맨머리다(헬멧·후드·복면·모자 없음). 머리 장비(헤드셋·귀마개·귓속 무전기)는 머리 도우미(engine/operator-hair.js headOf)가
+ * 맨머리 살 메시를 재서 귀 자리와 머리카락 위에 앉힌다. 그래서 머리 메시나 머리 모양을 바꿔도 따라 맞는다.
+ * 몸 장비는 BODY 표(가슴 앞면·등 뒷면·어깨 위·목 단면)와 뼈 자리에서 자리를 잡는다.
  * 팔 장비는 바인드 자세(T자, 팔이 ±X로 뻗음)에서 만든다. 오른팔 위팔 중심선: y 1.388, z -0.05, x 0.147~0.321.
  */
 import * as THREE from 'three';
 import { TAU, FX, paint, glow, gloss, metal, weave, colored, box, merge, place, rbox, group, cyl, cylX, cylZ, shell, ball, flipped, aimGeo, rod, mix, tube, lathe, sheet, wrapX, wrapY } from './operator-prims.js';
 import { makeEliteKits } from './operator-kits.js';
 import { teamLookOf } from './operator-look.js';
+import { headOf } from './operator-hair.js';
 
 export { merge };
 
@@ -26,8 +28,15 @@ export { merge };
 export const HEAD_CENTER = Object.freeze([0, 1.632, -0.058]);
 export const HEAD_ORIGIN = Object.freeze([0, 1.512, -0.058]);
 
-/** 예전 목 피벗 좌표로 만든 머리 장비를 새 머리 자리로 옮긴다 */
+/** 예전 목 피벗 좌표(머리 중심 = +0.12)로 만든 머리 소품(좀비 증강 안경)을 머리 자리로 옮긴다 */
 const atHead = (geos) => geos.map((g) => g.translate(HEAD_ORIGIN[0], HEAD_ORIGIN[1], HEAD_ORIGIN[2]));
+
+/* ---------------- 몸 기준 치수 ----------------
+ * 원본 몸(바인드 자세, T자)에서 잰 값이다. 장비는 이 표와 뼈 자리에서 자리를 잡는다. 같은 뼈대의 새 몸으로 바꾸면 이 표를 다시 잰다.
+ *   가슴 앞면 z -0.178(가운데, y 1.3) · 등 뒷면 z 0.05 · 몸통 옆면 x 0.12~0.135(y 1.0~1.25) · 어깨 위 y 1.48(x 0.1)
+ *   목 단면(y 1.49): 가운데 z -0.025, 반지름 좌우 0.056 · 앞뒤 0.057 / 허리(y 0.96): 좌우 0.14, 앞뒤 z -0.163~0.058
+ */
+export const BODY = Object.freeze({ front: -0.178, back: 0.05, side: 0.13, plateY: 1.235, shoulderY: 1.48, strapX: 0.09, neckY: 1.49, neckZ: -0.025 });
 
 /* ---------------- 모든 대원 공통: 팀 강조(완장·어깨 패치·소매 끝·허벅지·허리띠·가슴·등 표식·무릎 줄) ----------------
  * 팀은 어두운 팀 색 전투복(GLB 'Swat' 재질 = uniform)과 밝은 표식으로 읽힌다(보이는 면적 10~18%, PRODUCT_PLAN.md 4.3. 잰 값 10.2~11.5%).
@@ -37,7 +46,7 @@ const atHead = (geos) => geos.map((g) => g.translate(HEAD_ORIGIN[0], HEAD_ORIGIN
  *                       허벅지(y 0.86) x ±0.105·z -0.048, 좌우 0.053·앞뒤 0.092 / 허리(y 0.96) z -0.0525, 좌우 0.14·앞뒤 0.11.
  */
 const ARM_Y = 1.387, ARM_Z = -0.05, ARM_RY = 0.058, ARM_RZ = 0.055, PROUD = 0.012;
-function teamMarks(c, { chest = true, back = true, chestZ = -0.19, backZ = 0.06 } = {}) {
+function teamMarks(c, { chest = true, back = true, chestZ = -0.19, backZ = 0.06, chestY = 1.28 } = {}) {
   const out = [];
   const ry = ARM_RY + PROUD, rz = ARM_RZ + PROUD;
   for (const s of [1, -1]) {
@@ -53,205 +62,267 @@ function teamMarks(c, { chest = true, back = true, chestZ = -0.19, backZ = 0.06 
     out.push([s > 0 ? 'LowerLegR' : 'LowerLegL', merge([box(0.08, 0.02, 0.006, s * 0.11, 0.515, -0.165, c.accent)])]);
   }
   const torso = [];
-  if (chest) torso.push(box(0.18, 0.07, 0.008, 0, 1.28, chestZ, c.accent));    // 가슴 표식(조끼판이 있으면 그 앞)
-  if (back) torso.push(box(0.2, 0.12, 0.008, 0, 1.27, backZ, c.accent));        // 등 표식(등판이 있으면 그 뒤)
+  if (chest) torso.push(box(0.18, 0.07, 0.008, 0, chestY, chestZ, c.accent));    // 가슴 표식(조끼판이 있으면 그 앞)
+  if (back) torso.push(box(0.2, 0.12, 0.008, 0, 1.27, backZ, c.accent));         // 등 표식(등판이 있으면 그 뒤)
   // 허리띠(팀 색): 허리 단면(모델 y 0.96: 좌우 ±0.14, 앞뒤 z -0.163~0.058)을 1.2 cm 띄워 두른다
   out.push(['Hips', merge([wrapY(0, 0.96, -0.0525, 0.14 + PROUD, 0.11 + PROUD, 0.04, c.accent)])]);
   if (torso.length) out.push(['Chest', merge(torso)]);
   return out;
 }
 
-/* ---------------- 대원별 장비 ---------------- */
+/* ---------------- 장비 도우미(모든 묶음이 함께 쓴다) ---------------- */
 
-// 정찰병
-const HOOD_IN = 0x262b25, GOGGLE = 0x1e2124, AMBER = gloss(0xd9932e), BINO = 0x232628, LENS_DK = gloss(0x5d7a8c);
-// 공병
-const MUFF = 0x2b2e33, LAMP = 0x6f757c, LAMP_LENS = glow(0xfff1b8), WRENCH = metal(0x9aa3ad), REFLECT = metal(0xc9cfd4);
-// 통신병
-const HEADSET = 0x1f2226, MIC = 0x2b2f33, ANTENNA = 0x161819, KNOB = metal(0x8c9196), LED = glow(0x6ef08a);
-// 사막 레인저
-const SHADES = gloss(0x14171a), SCARF = weave(0xcdb68b), SCARF_DK = weave(0x8e714a), CANTEEN = 0x5c6650, CANTEEN_DK = 0x2e332a;
-// 야간 작전병
-const BUMP = 0x2b2e32, BUMP_DK = 0x1b1d20, NVG = 0x2c3035, NVG_LENS = glow(0x63ff8f);
-// 중장갑병
-const VISOR = gloss(0x1a2833), VISOR_HI = gloss(0x4f8fb8);
+/** 어깨 끈 둘: 앞(가슴판 위) → 어깨 위 → 등. 납작한 관이라 어깨 곡면을 따라 휜다 */
+function straps(hex, { x = BODY.strapX, front = -0.2, back = 0.074, w = 0.04, y0 = 1.37 } = {}) {
+  const top = BODY.shoulderY;
+  return [1, -1].map((s) => tube([
+    [s * x, y0, front], [s * x, top - 0.05, front + 0.032], [s * (x + 0.003), top + 0.013, -0.1],
+    [s * (x + 0.005), top + 0.016, -0.04], [s * (x + 0.003), top - 0.035, back - 0.032], [s * x, y0, back]
+  ], w / 2, 6, hex, 0.3));
+}
 
-/** 올려 둔 야간 투시경(앞 -Z = 대물렌즈) */
-function nvgParts() {
+/**
+ * 판 조끼(플레이트 캐리어): 앞판·뒤판, 어깨 끈, 옆구리 띠. Chest 뼈에 붙인다.
+ * o = { hex 겉감, dark 끈·띠, w 너비, h 높이, d 두께, y 가운데 높이, back(false면 뒤판 없이 끈만), lift 앞뒤로 더 띄우기 }
+ * → { parts, frontZ(앞판 겉면), backZ(뒤판 겉면) }
+ */
+function carrier({ hex, dark, w = 0.27, h = 0.3, d = 0.044, y = BODY.plateY, back = true, lift = 0 }) {
+  const fz = BODY.front - d / 2 - 0.003 - lift, bz = BODY.back + d / 2 + 0.003 + lift;
+  const parts = [
+    box(w, h, d, 0, y, fz, hex),
+    ...straps(dark, { front: fz, back: back ? bz : BODY.back + 0.012 }),
+    ...[1, -1].map((s) => box(0.026, 0.12, bz - fz - 0.02, s * (BODY.side + 0.017), y - 0.08, (fz + bz) / 2, dark))   // 옆구리 띠
+  ];
+  if (back) parts.push(box(w - 0.01, h - 0.02, d, 0, y - 0.01, bz, hex));
+  return { parts, frontZ: fz - d / 2, backZ: back ? bz + d / 2 : BODY.back };
+}
+
+/** 주머니 줄: xs 자리마다 주머니와 덮개. z = 붙는 면(주머니는 그 앞 -Z로 나온다) */
+function pouches(xs, y, z, hex, flap, { w = 0.062, h = 0.09, d = 0.034 } = {}) {
+  return xs.flatMap((x) => [box(w, h, d, x, y, z - d / 2, hex), box(w + 0.004, 0.014, d + 0.006, x, y + h / 2 - 0.004, z - d / 2 - 0.001, flap)]);
+}
+
+/**
+ * 머리에 쓰는 헤드셋·귀마개: 귀덮개 둘과 머리카락 위로 넘어가는 띠, mic 쪽(1 오른쪽, -1 왼쪽) 입꼬리 옆으로 오는 마이크.
+ * H = 머리 도우미(engine/operator-hair.js headOf). 마이크 끝은 얼굴을 가리지 않게 입꼬리 바깥(볼 옆)에 둔다.
+ * o = { cup 귀덮개 색, band 띠 색, r 반지름, d 두께, mic, mark 귀덮개 바깥 원판 색(팀 색) }
+ */
+function headset(H, { cup, band = cup, r = 0.04, d = 0.032, mic = 0, mark = null }) {
+  const out = [], top = {};
+  for (const s of [1, -1]) {
+    const e = H.ear(s), cx = e.p[0] + s * (d / 2 + 0.004), cy = e.p[1] + 0.006, cz = e.p[2] + 0.004;
+    out.push(cylX(r, d, 14, cx, cy, cz, cup));
+    if (mark) out.push(cylX(r * 0.62, 0.006, 12, cx + s * (d / 2 + 0.002), cy, cz, mark));
+    top[s] = [cx - s * 0.004, cy + r * 0.82, cz];
+    if (s === mic) {
+      const a = [cx - s * 0.004, cy - r * 0.45, cz - r * 0.7], tip = H.at(s * 40, -43, 0.026).p;
+      const mid = [(a[0] + tip[0]) / 2 + s * 0.012, (a[1] + tip[1]) / 2 - 0.006, (a[2] + tip[2]) / 2];
+      out.push(tube([a, mid, tip], 0.0042, 5, band), ball(0.009, 0.009, 0.012, tip[0], tip[1], tip[2], 0x1a1c1f, 6, 5));
+    }
+  }
+  // 띠는 앞뒤로 넓고(2.2 cm) 머리 쪽으로 얇다
+  const arc = (s) => [24, 44, 62, 77].map((p) => H.over(s * 90, p, 0.0035).p);
+  out.push(tube([top[1], ...arc(1), H.over(0, 90, 0.0035).p, ...arc(-1).reverse(), top[-1]], 0.011, 6, band, 0.3, [0, 0, 1]));
+  return out;
+}
+
+/** 귓속 무전기(s쪽 귀)와 옷깃으로 내려가는 투명한 줄 */
+function earpiece(H, s, hex = 0x23272b) {
+  const e = H.ear(s), p = [e.p[0] - s * 0.003, e.p[1] + 0.004, e.p[2] + 0.004];
   return [
-    cylZ(0.021, 0.085, 10, -0.032, 0, 0, NVG), cylZ(0.021, 0.085, 10, 0.032, 0, 0, NVG),
-    cylZ(0.017, 0.008, 10, -0.032, 0, -0.045, NVG_LENS), cylZ(0.017, 0.008, 10, 0.032, 0, -0.045, NVG_LENS),
-    box(0.05, 0.028, 0.05, 0, 0, 0.015, NVG)
+    ball(0.01, 0.013, 0.01, p[0], p[1], p[2], hex, 6, 5),
+    tube([[p[0], p[1] - 0.008, p[2] + 0.008], [p[0] + s * 0.004, p[1] - 0.05, p[2] + 0.03], [p[0] - s * 0.012, BODY.neckY + 0.012, p[2] + 0.05]], 0.0022, 4, gloss(0x8a9399))
   ];
 }
-/** 정강이 보호판(무릎 아래, 장비 색). 무릎 보호대는 팀 강조(teamMarks)가 맡는다 */
+
+/** 목 둘레 천(넥 게이터·스카프): 목 단면보다 조금 큰 고리 */
+function neckWrap(hex, { r = 0.074, y0 = 1.468, y1 = 1.52, lump = 0.006 } = {}) {
+  return lathe([[r - 0.004, y0], [r + lump, (y0 * 2 + y1) / 3], [r + lump * 0.6, (y0 + y1 * 2) / 3], [r - 0.006, y1]], 12, 0, 0, BODY.neckZ - 0.006, hex, 1, 0.98);
+}
+
+/** 정강이 보호판(무릎 아래, 장비 색). 무릎 보호대는 GLB 몸에 있다 */
 const shinGuards = (hex) => [1, -1].map((s) => [s > 0 ? 'LowerLegR' : 'LowerLegL', merge([box(0.11, 0.14, 0.035, s * 0.116, 0.36, -0.15, hex)])]);
 
-const KITS = Object.freeze({
-  // 보병: SWAT 헬멧(GLB) 둘레의 팀 색 띠(앞 바이저는 비움)와 뒤쪽 적외선 표시등, 허리 뒤 주머니
-  trooper: (c) => [
-    ['Head', merge([
-      wrapY(0, 1.695, -0.05, 0.112, 0.128, 0.02, c.accent, Math.PI + 0.85, TAU - 1.7),   // 헬멧 띠(헬멧 표면에서 약 1 cm)
-      box(0.026, 0.022, 0.026, 0, 1.762, 0.04, c.strobe),                                // 적외선 표시등(밝은 팀 색)
-      box(0.05, 0.04, 0.03, 0, 1.73, -0.165, c.gearDark)                        // 앞쪽 장착대
-    ])],
-    ['Hips', merge([box(0.15, 0.13, 0.06, 0.07, 0.98, 0.08, c.gearDark)])],
-    ...teamMarks(c)
-  ],
+/* ---------------- 대원별 장비 ----------------
+ * 머리에는 쓰개를 씌우지 않는다(헬멧·후드·복면·모자·가리개 없음). 머리 실루엣은 머리 모양(operator-hair.js)이 맡고,
+ * 머리 장비는 맨머리 위에 쓰는 헤드셋·귀마개·귓속 무전기뿐이다. 빛나는 부분은 작은 팀 색 표시등(strobe) 하나 정도로 줄인다.
+ */
+const ANTENNA = 0x161819, KNOB = metal(0x8c9196), LED = glow(0x6ef08a), BINO = 0x232628, LENS_DK = gloss(0x34505e);
+const TOOL = metal(0x9aa3ad), CUTTER = 0x8f2f28, DET = 0x5f6a4e, TAPE = 0x2b2c2e;
+const SHEMAGH = weave(0xc9b089), SHEMAGH_DK = weave(0x8a6d48), SHADES = gloss(0x14171a), CANTEEN = 0x5c6650, CANTEEN_DK = 0x2e332a, ROLL = weave(0x6b6a52);
+const NVG = 0x2c3035, NVG_LENS = gloss(0x2e5a46);
 
-  // 정찰병: 앞이 트인 후드 + 이마에 올린 고글, 등 물주머니
-  scout: (c) => {
-    const open = 0.78, t0 = Math.PI + open, tl = TAU - 2 * open;   // 얼굴 트임 반각
+/** 야간 투시경(쌍안, 앞 -Z = 대물렌즈). 헬멧이 없어 가슴 주머니 위에 걸어 둔다 */
+function nvgParts() {
+  return [
+    cylZ(0.019, 0.075, 10, -0.03, 0, 0, NVG), cylZ(0.019, 0.075, 10, 0.03, 0, 0, NVG),
+    cylZ(0.015, 0.006, 10, -0.03, 0, -0.04, NVG_LENS), cylZ(0.015, 0.006, 10, 0.03, 0, -0.04, NVG_LENS),
+    box(0.046, 0.026, 0.045, 0, 0.004, 0.012, NVG, 0)
+  ];
+}
+
+const KITS = Object.freeze({
+  /* 보병: 기본 판 조끼(앞 탄창 주머니 셋), 왼쪽 가슴 무전기와 짧은 안테나, 허리 뒤 덤프 주머니. 머리 장비 없이 하이 앤 타이트 */
+  trooper: (c, look, H) => {
+    const cloth = weave(c.gear), dark = weave(c.gearDark);
+    const pc = carrier({ hex: cloth, dark });
     return [
-      ['Head', merge(atHead([
-        cyl(0.166, 0.176, 0.24, 14, 0, 0.1, 0.012, c.gear, true, t0, tl),               // 후드 옆·뒤
-        flipped(cyl(0.159, 0.169, 0.24, 14, 0, 0.1, 0.012, HOOD_IN, true, t0, tl)),     // 안감
-        shell(0.169, 14, 5, 0, TAU, 0, Math.PI / 2, 1, 0.6, 1, 0, 0.22, 0.012, c.gear), // 후드 윗부분
-        cyl(0.167, 0.167, 0.022, 14, 0, 0.245, 0.012, GOGGLE, true),                    // 고글 끈
-        box(0.014, 0.03, 0.12, 0.168, 0.16, 0.03, c.accent),                            // 후드 옆 팀 색 띠
-        box(0.014, 0.03, 0.12, -0.168, 0.16, 0.03, c.accent),
-        group([
-          box(0.07, 0.048, 0.03, -0.04, 0, 0, GOGGLE), box(0.07, 0.048, 0.03, 0.04, 0, 0, GOGGLE),
-          box(0.056, 0.034, 0.012, -0.04, 0, -0.016, AMBER), box(0.056, 0.034, 0.012, 0.04, 0, -0.016, AMBER),
-          box(0.02, 0.016, 0.02, 0, 0, 0, GOGGLE)
-        ], 0, 0.25, -0.166, 0.35)                                                       // 이마에 올린 고글
-      ]))],
-      ['Neck', merge([cyl(0.105, 0.12, 0.07, 12, 0, 1.47, -0.05, c.gear)])],            // 목둘레(후드 아래)
       ['Chest', merge([
-        box(0.2, 0.26, 0.05, 0, 1.24, 0.085, c.gear),                                   // 등 물주머니
-        box(0.205, 0.07, 0.054, 0, 1.3, 0.085, c.accent),                               // 물주머니 팀 색 띠(등 표식 대신)
-        cylZ(0.026, 0.08, 10, -0.03, 1.12, -0.205, BINO), cylZ(0.026, 0.08, 10, 0.03, 1.12, -0.205, BINO),   // 쌍안경
-        cylZ(0.02, 0.01, 10, -0.03, 1.12, -0.25, LENS_DK), cylZ(0.02, 0.01, 10, 0.03, 1.12, -0.25, LENS_DK)
+        ...pc.parts,
+        ...pouches([-0.07, 0, 0.07], 1.14, pc.frontZ, dark, cloth),
+        box(0.05, 0.1, 0.03, -0.12, 1.33, pc.frontZ - 0.012, dark),                                  // 무전기(왼쪽 가슴)
+        rod([-0.128, 1.38, pc.frontZ - 0.014], [-0.15, 1.56, pc.frontZ - 0.03], 0.006, ANTENNA)      // 짧은 안테나
       ])],
-      ...teamMarks(c, { back: false })
+      ['Hips', merge([box(0.13, 0.12, 0.055, 0.07, 0.95, 0.098, dark), box(0.08, 0.09, 0.04, -0.08, 0.965, 0.092, cloth)])],   // 덤프·구급 주머니
+      ...teamMarks(c, { chestZ: pc.frontZ - 0.004, backZ: pc.backZ + 0.004 })
     ];
   },
 
-  // 공병: 안전모(GLB) 옆 팀 색 줄, 귀마개, 헤드램프, 공구 주머니·렌치, 무릎 보호대
-  sapper: (c) => [
-    ['Head', merge([
-      box(0.012, 0.028, 0.15, 0.118, 1.715, -0.06, c.accent),
-      box(0.012, 0.028, 0.15, -0.118, 1.715, -0.06, c.accent),
-      cylX(0.047, 0.045, 12, 0.118, 1.61, -0.05, MUFF), cylX(0.047, 0.045, 12, -0.118, 1.61, -0.05, MUFF),   // 귀마개
-      box(0.016, 0.08, 0.028, 0.132, 1.665, -0.05, MUFF), box(0.016, 0.08, 0.028, -0.132, 1.665, -0.05, MUFF),
-      box(0.055, 0.04, 0.032, 0, 1.712, -0.205, LAMP),                                  // 헤드램프
-      cylZ(0.015, 0.008, 10, 0, 1.712, -0.224, LAMP_LENS)
-    ])],
-    ['Hips', merge([
-      box(0.08, 0.12, 0.1, 0.17, 0.92, -0.06, c.gearDark), box(0.08, 0.12, 0.1, -0.17, 0.92, -0.06, c.gearDark),   // 공구 주머니
-      box(0.012, 0.16, 0.024, 0.215, 0.89, -0.06, WRENCH), box(0.016, 0.034, 0.06, 0.215, 0.98, -0.06, WRENCH)    // 렌치
-    ])],
-    ['Chest', merge([box(0.29, 0.025, 0.012, 0, 1.2, -0.19, REFLECT), box(0.29, 0.025, 0.012, 0, 1.2, 0.058, REFLECT)])],   // 반사띠
-    ...shinGuards(c.gearDark),
-    ...teamMarks(c)
-  ],
+  /* 정찰병: 판 없는 가벼운 가슴 장비(배 위 탄창 주머니 넷), 가슴에 건 쌍안경, 등 물주머니와 어깨로 넘어온 빨대, 목에 내린 넥 게이터 */
+  scout: (c, look, H) => {
+    const cloth = weave(c.gear), dark = weave(c.gearDark), rz = BODY.front - 0.018;
+    return [
+      ['Chest', merge([
+        box(0.27, 0.12, 0.026, 0, 1.13, rz, cloth),                                                  // 가슴 장비 판
+        box(0.272, 0.02, 0.028, 0, 1.2, rz, c.accent, 0),                                            // 판 윗단 팀 색 띠
+        ...pouches([-0.096, -0.032, 0.032, 0.096], 1.125, rz - 0.013, dark, cloth, { w: 0.058, h: 0.082, d: 0.03 }),
+        ...straps(dark, { front: rz, back: BODY.back + 0.03, y0: 1.19, w: 0.034 }),
+        cylZ(0.024, 0.07, 10, -0.03, 1.3, rz - 0.022, BINO), cylZ(0.024, 0.07, 10, 0.03, 1.3, rz - 0.022, BINO),   // 쌍안경
+        cylZ(0.019, 0.006, 10, -0.03, 1.3, rz - 0.058, LENS_DK), cylZ(0.019, 0.006, 10, 0.03, 1.3, rz - 0.058, LENS_DK),
+        box(0.18, 0.27, 0.045, 0, 1.24, BODY.back + 0.035, cloth),                                   // 물주머니
+        box(0.184, 0.05, 0.049, 0, 1.3, BODY.back + 0.035, c.accent),                                // 물주머니 팀 색 띠(등 표식 대신)
+        tube([[0.07, 1.36, BODY.back + 0.04], [0.1, 1.49, 0.0], [0.105, 1.507, -0.08], [0.1, 1.41, rz - 0.02], [0.085, 1.33, rz - 0.03]], 0.0055, 5, 0x2f3330)   // 빨대
+      ])],
+      ['Neck', merge([neckWrap(cloth)])],                                                            // 목에 내린 넥 게이터
+      ...teamMarks(c, { back: false, chest: false })
+    ];
+  },
 
-  // 통신병: 정찰모 + 헤드셋·마이크, 등에 멘 무전기와 긴 안테나
-  signal: (c) => [
-    ['Head', merge(atHead([
-      cyl(0.14, 0.157, 0.085, 14, 0, 0.215, 0.006, c.gear),                   // 정찰모(위가 조금 좁다)
-      rbox(0.2, 0.012, 0.085, 0, 0.18, -0.19, 0.16, 0, 0, c.gearDark),        // 챙
-      box(0.055, 0.03, 0.01, 0, 0.225, -0.152, c.accent),                     // 모자 팀 표식
-      cyl(0.159, 0.159, 0.018, 14, 0, 0.185, 0.006, c.accent, true),          // 모자 둘레 팀 색 띠
-      cylX(0.05, 0.045, 12, 0.125, 0.1, 0.012, HEADSET),                      // 헤드셋
-      cylX(0.05, 0.045, 12, -0.125, 0.1, 0.012, HEADSET),
-      box(0.014, 0.16, 0.022, 0.16, 0.18, 0.012, HEADSET),
-      box(0.014, 0.16, 0.022, -0.16, 0.18, 0.012, HEADSET),
-      box(0.33, 0.012, 0.022, 0, 0.264, 0.012, HEADSET),
-      rod([-0.12, 0.07, -0.025], [-0.05, 0.045, -0.16], 0.013, MIC),          // 마이크
-      box(0.03, 0.024, 0.028, -0.048, 0.044, -0.166, MIC)
-    ]))],
-    ['Chest', merge([
-      box(0.22, 0.3, 0.09, 0, 1.24, 0.11, c.gear),                            // 등에 멘 무전기
-      box(0.226, 0.07, 0.094, 0, 1.19, 0.11, c.accent),                       // 무전기 팀 색 띠(등 표식 대신)
-      box(0.225, 0.035, 0.095, 0, 1.1, 0.11, c.gearDark),
-      box(0.1, 0.07, 0.012, 0.04, 1.31, 0.16, c.gearDark),
-      cylZ(0.016, 0.02, 8, -0.06, 1.33, 0.162, KNOB), cylZ(0.016, 0.02, 8, -0.06, 1.27, 0.162, KNOB),
-      box(0.016, 0.016, 0.008, 0.08, 1.35, 0.161, LED),
-      box(0.03, 0.05, 0.03, -0.085, 1.415, 0.125, c.gearDark),                // 안테나 받침
-      rod([-0.085, 1.44, 0.125], [-0.085, 1.94, 0.19], 0.018, ANTENNA),
-      box(0.03, 0.03, 0.03, -0.085, 1.94, 0.19, c.accent),                    // 안테나 끝(팀 색)
-      box(0.04, 0.02, 0.27, -0.09, 1.4, -0.06, c.gearDark), box(0.04, 0.02, 0.27, 0.09, 1.4, -0.06, c.gearDark)   // 멜빵
-    ])],
-    ...teamMarks(c, { back: false })
-  ],
+  /* 공병: 큰 귀마개(맨머리 위 띠), 판 조끼의 절단기 주머니와 탄창 주머니, 등에 붙인 폭약 상자, 허리 양쪽 공구 주머니·렌치, 정강이 보호판 */
+  sapper: (c, look, H) => {
+    const cloth = weave(c.gear), dark = weave(c.gearDark);
+    const pc = carrier({ hex: cloth, dark });
+    return [
+      ['Head', merge(headset(H, { cup: c.gearDark, band: c.gearDark, r: 0.048, d: 0.042, mark: c.accent }))],
+      ['Chest', merge([
+        ...pc.parts,
+        ...pouches([-0.07, 0.0], 1.14, pc.frontZ, dark, cloth),
+        box(0.05, 0.12, 0.03, 0.08, 1.13, pc.frontZ - 0.015, dark),                                  // 절단기 주머니
+        box(0.018, 0.05, 0.014, 0.07, 1.215, pc.frontZ - 0.02, CUTTER, 0), box(0.018, 0.05, 0.014, 0.09, 1.215, pc.frontZ - 0.02, CUTTER, 0),   // 절단기 손잡이
+        box(0.2, 0.11, 0.06, 0, 1.13, pc.backZ + 0.03, DET),                                         // 폭약 상자(뒤판 아래쪽)
+        box(0.204, 0.014, 0.064, 0, 1.16, pc.backZ + 0.03, TAPE, 0)
+      ])],
+      ['Hips', merge([
+        box(0.075, 0.12, 0.1, 0.172, 0.92, -0.06, dark), box(0.075, 0.12, 0.1, -0.172, 0.92, -0.06, dark),   // 공구 주머니
+        box(0.012, 0.15, 0.024, 0.214, 0.89, -0.07, TOOL), box(0.016, 0.032, 0.056, 0.214, 0.975, -0.07, TOOL)   // 렌치
+      ])],
+      ...shinGuards(c.gearDark),
+      ...teamMarks(c, { chestZ: pc.frontZ - 0.004, backZ: pc.backZ + 0.004, chestY: 1.3 })
+    ];
+  },
 
-  // 사막 레인저: 챙 넓은 모자(GLB, 띠 = 팀 색) + 선글라스, 목 스카프, 수통
-  ranger: (c) => [
-    ['Head', merge([
-      box(0.19, 0.032, 0.014, 0, 1.632, -0.185, SHADES),                      // 선글라스
-      box(0.012, 0.014, 0.13, 0.103, 1.638, -0.12, SHADES),
-      box(0.012, 0.014, 0.13, -0.103, 1.638, -0.12, SHADES)
-    ])],
-    ['Neck', merge([
-      cyl(0.105, 0.12, 0.075, 12, 0, 1.46, -0.05, SCARF),                     // 목에 두른 스카프
-      cyl(0.124, 0.124, 0.014, 12, 0, 1.44, -0.05, SCARF_DK, true),
-      rbox(0.09, 0.14, 0.02, -0.04, 1.37, -0.17, 0.12, 0, 0.16, SCARF)        // 앞으로 늘어진 끝
-    ])],
-    ['Hips', merge([cyl(0.05, 0.05, 0.14, 12, -0.16, 0.93, 0.03, CANTEEN), cyl(0.02, 0.02, 0.03, 8, -0.16, 1.015, 0.03, CANTEEN_DK)])],
-    ...teamMarks(c)
-  ],
+  /* 통신병: 왼쪽 마이크가 달린 헤드셋, 등에 멘 무전기와 뒤로 휜 긴 안테나, 어깨끈의 송수화기, 가벼운 가슴 장비 */
+  signal: (c, look, H) => {
+    const cloth = weave(c.gear), dark = weave(c.gearDark), rz = BODY.front - 0.018;
+    return [
+      ['Head', merge(headset(H, { cup: 0x1f2226, band: 0x1f2226, mic: -1, mark: c.accent }))],
+      ['Chest', merge([
+        box(0.25, 0.11, 0.026, 0, 1.13, rz, cloth),                                                  // 가슴 장비 판
+        ...pouches([-0.07, 0, 0.07], 1.125, rz - 0.013, dark, cloth, { w: 0.06, h: 0.08, d: 0.03 }),
+        ...straps(dark, { front: rz, back: BODY.back + 0.05, y0: 1.19 }),
+        box(0.21, 0.29, 0.085, 0, 1.24, BODY.back + 0.05, cloth),                                    // 등에 멘 무전기
+        box(0.216, 0.06, 0.09, 0, 1.18, BODY.back + 0.05, c.accent),                                 // 무전기 팀 색 띠(등 표식 대신)
+        box(0.12, 0.07, 0.012, 0.035, 1.32, BODY.back + 0.096, dark),                                // 무전기 앞판
+        cylZ(0.014, 0.02, 8, -0.06, 1.34, BODY.back + 0.1, KNOB), cylZ(0.014, 0.02, 8, -0.06, 1.29, BODY.back + 0.1, KNOB),
+        box(0.012, 0.012, 0.006, 0.08, 1.355, BODY.back + 0.101, LED, 0),
+        box(0.028, 0.04, 0.028, -0.08, 1.405, BODY.back + 0.07, dark),                               // 안테나 받침
+        tube([[-0.08, 1.42, BODY.back + 0.07], [-0.085, 1.62, BODY.back + 0.1], [-0.095, 1.8, BODY.back + 0.17]], 0.0055, 5, ANTENNA),   // 휜 안테나
+        box(0.03, 0.1, 0.026, -0.09, 1.36, rz - 0.035, 0x1f2226),                                    // 송수화기(왼쪽 어깨끈)
+        tube([[-0.09, 1.31, rz - 0.03], [-0.13, 1.25, rz + 0.01], [-0.14, 1.28, BODY.back]], 0.004, 4, 0x1f2226)   // 송수화기 줄
+      ])],
+      ...teamMarks(c, { back: false, chestY: 1.2, chestZ: rz - 0.045 })
+    ];
+  },
 
-  // 야간 작전병: 복면(GLB 맨머리를 검게) + 가벼운 헬멧과 올려 둔 투시경, 검은 판
-  night: (c) => [
-    ['Head', merge(atHead([
-      shell(0.15, 14, 8, 0, TAU, 0, Math.PI * 0.52, 1, 0.78, 1.1, 0, 0.18, 0.006, BUMP),   // 가벼운 헬멧
-      box(0.022, 0.05, 0.17, 0.149, 0.15, 0.006, BUMP_DK),
-      box(0.022, 0.05, 0.17, -0.149, 0.15, 0.006, BUMP_DK),
-      box(0.012, 0.024, 0.11, 0.161, 0.15, 0.006, c.accent),                  // 팀 색 줄
-      box(0.012, 0.024, 0.11, -0.161, 0.15, 0.006, c.accent),
-      box(0.03, 0.026, 0.03, 0, 0.3, 0.06, c.strobe),                         // 적외선 표시등(밝은 팀 색)
-      box(0.07, 0.045, 0.03, 0, 0.228, -0.158, BUMP_DK),                      // 투시경 장착대
-      group(nvgParts(), 0, 0.29, -0.178, 1.15)                                // 이마 위로 올린 투시경
-    ]))],
-    ['Chest', merge([box(0.27, 0.22, 0.04, 0, 1.22, -0.2, c.gearDark), box(0.24, 0.2, 0.03, 0, 1.22, 0.07, c.gearDark)])],
-    ...shinGuards(c.gearDark),
-    ...teamMarks(c, { chestZ: -0.226, backZ: 0.092 })
-  ],
+  /* 사막 레인저: 목에 두른 모래색 스카프와 앞 자락, 조끼 깃에 건 선글라스, 가슴 장비, 침낭을 얹은 배낭, 허리 수통 */
+  ranger: (c, look, H) => {
+    const cloth = weave(c.gear), dark = weave(c.gearDark), rz = BODY.front - 0.018;
+    return [
+      ['Neck', merge([
+        neckWrap(SHEMAGH, { r: 0.08, lump: 0.012 }),                                                 // 목에 두른 스카프
+        rbox(0.09, 0.12, 0.018, -0.035, 1.43, -0.125, 0.25, 0, 0.18, SHEMAGH_DK)                     // 앞으로 늘어진 끝
+      ])],
+      ['Chest', merge([
+        box(0.26, 0.12, 0.026, 0, 1.13, rz, cloth),
+        ...pouches([-0.09, -0.03, 0.03, 0.09], 1.125, rz - 0.013, dark, cloth, { w: 0.056, h: 0.08, d: 0.03 }),
+        ...straps(dark, { front: rz, back: BODY.back + 0.06, y0: 1.19 }),
+        rbox(0.05, 0.022, 0.01, 0.06, 1.345, -0.17, 0.5, 0.2, 0.1, SHADES, 0), rbox(0.05, 0.022, 0.01, 0.06, 1.322, -0.176, 0.5, 0.2, 0.1, SHADES, 0),   // 깃에 건 선글라스
+        box(0.25, 0.3, 0.11, 0, 1.23, BODY.back + 0.06, cloth),                                      // 배낭
+        box(0.256, 0.05, 0.114, 0, 1.29, BODY.back + 0.06, c.accent),                                // 배낭 팀 색 띠(등 표식 대신)
+        box(0.17, 0.12, 0.03, 0, 1.17, BODY.back + 0.13, dark),                                      // 배낭 앞주머니
+        cylX(0.05, 0.3, 12, 0, 1.43, BODY.back + 0.07, ROLL), cylX(0.051, 0.012, 12, 0.1, 1.43, BODY.back + 0.07, dark), cylX(0.051, 0.012, 12, -0.1, 1.43, BODY.back + 0.07, dark)   // 침낭과 묶은 끈
+      ])],
+      ['Hips', merge([cyl(0.045, 0.045, 0.13, 12, -0.17, 0.93, 0.02, CANTEEN), cyl(0.018, 0.018, 0.03, 8, -0.17, 1.01, 0.02, CANTEEN_DK)])],   // 수통
+      ...teamMarks(c, { back: false, chestY: 1.2, chestZ: rz - 0.045 })
+    ];
+  },
 
-  // 중장갑병: 머리를 감싼 헬멧(가리개·팀 색 볏), 가슴·등판, 어깨 장갑(위팔), 무릎 판
-  heavy: (c) => {
-    const plate = metal(c.gear), dark = metal(c.gearDark), light = metal(mix(c.gear, '#ffffff', 0.12));
+  /* 야간 작전병: 검은 낮은 판 조끼, 가슴에 걸어 둔 쌍안 투시경, 오른쪽 귓속 무전기, 어깨의 작은 적외선 표시등, 왼쪽 가슴 칼, 정강이 보호판 */
+  night: (c, look, H) => {
+    const cloth = weave(c.gear), dark = weave(c.gearDark);
+    const pc = carrier({ hex: cloth, dark, h: 0.28, d: 0.04 });
+    return [
+      ['Head', merge(earpiece(H, 1))],
+      ['Chest', merge([
+        ...pc.parts,
+        ...pouches([-0.07, 0, 0.07], 1.13, pc.frontZ, dark, cloth, { w: 0.06, h: 0.08, d: 0.03 }),
+        place(merge(nvgParts()), 0.055, 1.23, pc.frontZ - 0.024, 0.1, 0, 0),                          // 가슴에 걸어 둔 투시경
+        rbox(0.022, 0.12, 0.016, -0.1, 1.29, pc.frontZ - 0.01, 0, 0, -0.35, 0x1b1d20, 0),             // 칼 손잡이·칼집
+        box(0.022, 0.022, 0.022, -0.092, BODY.shoulderY + 0.03, -0.06, c.strobe)                      // 적외선 표시등(밝은 팀 색)
+      ])],
+      ...shinGuards(c.gearDark),
+      ...teamMarks(c, { chestY: 1.33, chestZ: pc.frontZ - 0.004, backZ: pc.backZ + 0.004 })
+    ];
+  },
+
+  /* 중장갑병: 두꺼운 판 조끼(큰 탄약 주머니 둘), 세운 방탄 깃(얼굴은 드러난다), 겹친 어깨 장갑, 사타구니 덮개, 정강이 판 */
+  heavy: (c, look, H) => {
+    const plate = metal(c.gear), dark = metal(c.gearDark), pad = weave(c.gearDark), light = metal(mix(c.gear, '#ffffff', 0.12));
+    const pc = carrier({ hex: plate, dark: pad, w: 0.31, h: 0.32, d: 0.06, lift: 0.004 });
     const pads = [1, -1].map((s) => [s > 0 ? 'UpperArmR' : 'UpperArmL', merge([
-      rbox(0.17, 0.07, 0.17, s * 0.2, 1.47, -0.05, 0, 0, -s * 0.12, plate),     // 어깨 장갑(T자에서 위팔 위)
-      rbox(0.172, 0.014, 0.172, s * 0.2, 1.51, -0.05, 0, 0, -s * 0.12, c.accent),
-      rbox(0.13, 0.05, 0.15, s * 0.29, 1.44, -0.05, 0, 0, -s * 0.3, dark)
+      rbox(0.16, 0.06, 0.16, s * 0.205, 1.468, -0.05, 0, 0, -s * 0.14, plate),                        // 어깨 장갑(T자에서 위팔 위)
+      rbox(0.162, 0.012, 0.162, s * 0.205, 1.444, -0.05, 0, 0, -s * 0.14, c.accent, 0),
+      rbox(0.12, 0.045, 0.14, s * 0.292, 1.438, -0.05, 0, 0, -s * 0.32, dark)
     ])]);
     return [
-      ['Head', merge(atHead([
-        // 헬멧이 머리를 감싼다. 중심이 히트박스 머리 구 중심이고 크기도 거의 같다
-        shell(0.152, 16, 10, 0, TAU, 0, Math.PI * 0.8, 1, 1.05, 1.07, 0, 0.12, 0.006, plate),
-        shell(0.157, 12, 5, Math.PI * 1.5 - 0.82, 1.64, Math.PI * 0.36, Math.PI * 0.26, 1, 1.05, 1.07, 0, 0.12, 0.006, VISOR),   // 얼굴 가리개
-        shell(0.159, 12, 1, Math.PI * 1.5 - 0.7, 1.4, Math.PI * 0.485, Math.PI * 0.03, 1, 1.05, 1.07, 0, 0.12, 0.006, VISOR_HI), // 가리개 빛줄
-        shell(0.152, 10, 5, 0, TAU, 0, Math.PI * 0.3, 0.11, 1.12, 1.12, 0, 0.12, 0.006, c.accent),  // 팀 색 볏
-        box(0.2, 0.055, 0.07, 0, 0, -0.125, dark),                            // 턱 보호대
-        cylX(0.055, 0.03, 12, 0.152, 0.11, 0.01, dark),                       // 귀 판
-        cylX(0.055, 0.03, 12, -0.152, 0.11, 0.01, dark)
-      ]))],
       ['Chest', merge([
-        box(0.31, 0.28, 0.05, 0, 1.22, -0.2, plate),                          // 가슴판
-        box(0.25, 0.035, 0.012, 0, 1.3, -0.228, c.accent),                    // 가슴 팀 띠
-        box(0.28, 0.26, 0.05, 0, 1.22, 0.08, dark),                           // 등판
-        box(0.22, 0.06, 0.2, 0, 1.43, -0.05, light)                           // 목 보호대
+        ...pc.parts,
+        box(0.1, 0.11, 0.05, -0.075, 1.14, pc.frontZ - 0.025, pad), box(0.1, 0.11, 0.05, 0.075, 1.14, pc.frontZ - 0.025, pad),   // 큰 탄약 주머니
+        lathe([[0.135, 1.425], [0.128, 1.47], [0.11, 1.505]], 16, 0, 0, -0.035, light, 1, 0.92, Math.PI + 0.85, TAU - 1.7),   // 세운 방탄 깃(앞은 트임)
+        flipped(lathe([[0.129, 1.425], [0.122, 1.47], [0.104, 1.505]], 16, 0, 0, -0.035, 0x1c1e21, 1, 0.92, Math.PI + 0.85, TAU - 1.7))
       ])],
+      ['Hips', merge([rbox(0.16, 0.13, 0.03, 0, 0.88, -0.175, 0.12, 0, 0, plate)])],                // 사타구니 덮개
       ...pads,
       ...shinGuards(dark),
-      ...teamMarks(c, { chest: false, backZ: 0.112 })
+      ...teamMarks(c, { chestZ: pc.frontZ - 0.004, backZ: pc.backZ + 0.004 })
     ];
   },
 
-  // 정예·특수·코인 전용 대원 7명(engine/operator-kits.js)
-  ...makeEliteKits({ teamMarks, atHead, shinGuards })
+  // 정예·특수·코인 전용 대원 10명(engine/operator-kits.js)
+  ...makeEliteKits({ BODY, teamMarks, shinGuards, straps, carrier, pouches, headset, earpiece, neckWrap })
 });
 
 export const GEAR_KITS = Object.freeze(Object.keys(KITS));
 
-/** 장비 묶음 → [[뼈 이름, 지오메트리], ...]. colors = { uniform, accent, strobe(적외선 표시등, 밝은 팀 색), gear } (hex 숫자), look = 대원 모양(operator-look.js) */
-export function gearOf(kit, colors, look = null) {
+/**
+ * 장비 묶음 → [[뼈 이름, 지오메트리], ...]. colors = { uniform, accent, strobe(적외선 표시등, 밝은 팀 색), gear } (hex 숫자), look = 대원 모양(operator-look.js),
+ * head = 맨머리 살 부품 목록(헤드셋이 머리 겉면을 재서 앉는다. 없으면 근사 머리)
+ */
+export function gearOf(kit, colors, look = null, head = null) {
   const make = KITS[kit];
   if (!make) throw new Error('모르는 장비 묶음: ' + kit); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
   const c = { ...colors, gearDark: mix(colors.gear, '#000000', 0.35) };
-  return make(c, look);
+  return make(c, look, headOf(look || {}, head));
 }
 
 /* ---------------- 손에 드는 무기(손 소켓 기준) ----------------
