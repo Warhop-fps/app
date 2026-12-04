@@ -8,6 +8,7 @@
 #   npm run portraits -- av_vector av_titan        이 대원만(나머지 파일은 그대로, 목록은 폴더 전체로 다시 만든다)
 #   npm run portraits -- --list                    오리지 않고 목록만 다시 만든다
 #   --src <폴더>                                   콘셉트 그림 폴더(기본: 환경 변수 OPERATOR_CONCEPTS, 없으면 E:/ai-folder/_cache/operator-concepts)
+#   --hero <폴더>                                  대원마다 다른 자세의 초상 폴더(기본: OPERATOR_HEROES, 없으면 E:/ai-folder/_cache/operator-hero). 있는 대원은 콘셉트 그림 대신 이것으로 만든다
 #   --preview <폴더>                               마스크·자른 자리 확인용 그림을 그 폴더에 쓴다
 #   필요: Pillow(webp), numpy, scipy
 import hashlib
@@ -24,6 +25,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT_DIR = os.path.join(ROOT, 'assets', 'ui', 'operators')
 LIST_FILE = os.path.join(ROOT, 'js', 'engine', 'operator-portraits.js')
 DEFAULT_SRC = os.environ.get('OPERATOR_CONCEPTS') or 'E:/ai-folder/_cache/operator-concepts'
+# 대원마다 다른 자세의 초상(3:4, 어두운 남색 바탕). 있으면 콘셉트 그림 대신 이것을 쓴다
+DEFAULT_HERO = os.environ.get('OPERATOR_HEROES') or 'E:/ai-folder/_cache/operator-hero'
 
 CARD = (480, 640)          # 상점 초상 칸(120x160)과 같은 3:4
 FACE = 256
@@ -234,6 +237,49 @@ def process(src_path, out_id, preview=None):
     print(f'[portraits] {out_id}: 인물 높이 {fh}px, 카드 {cb / 1024:.1f} KB(q{cq}, 확대 {scale:.2f}배), 얼굴 {fb / 1024:.1f} KB(q{fq}, 확대 {FACE / fs:.2f}배)')
 
 
+def hero_boxes(img):
+    """자세 초상에서 카드(3:4, 오른쪽 아래 표식을 뺀다)와 얼굴(살색 덩어리 중 가장 위) 자리"""
+    W, H = img.size
+    cw = int(W * 0.87)
+    ch = int(cw * 4 / 3)
+    if ch > H:
+        ch = H
+        cw = int(ch * 3 / 4)
+    x0 = max(0, (W - cw) // 2 - int(W * 0.06))
+    card = (x0, 0, x0 + cw, ch)
+    a = np.asarray(img.convert('YCbCr')).astype(np.int32)
+    y, cb, cr = a[..., 0], a[..., 1], a[..., 2]
+    skin = (cr > 135) & (cr < 175) & (cb > 80) & (cb < 130) & (y > 60)
+    skin[int(H * 0.55):] = False
+    skin = ndimage.binary_opening(skin, iterations=3)
+    lab, n = ndimage.label(skin)
+    if n:
+        sizes = ndimage.sum(skin, lab, range(1, n + 1))
+        big = [i for i in range(n) if sizes[i] >= sizes.max() * 0.25]
+        cys = ndimage.center_of_mass(skin, lab, [i + 1 for i in big])
+        k = big[int(np.argmin([c[0] for c in cys]))] + 1
+        ys, xs = np.nonzero(lab == k)
+        cx, cy, fh = xs.mean(), ys.mean(), ys.max() - ys.min()
+    else:
+        cx, cy, fh = W / 2, H * 0.25, H * 0.15
+    s = max(fh * 2.0, W * 0.38)
+    fx0 = min(max(0, cx - s / 2), W - s)
+    fy0 = min(max(0, cy - s * 0.45), H - s)
+    face = (int(fx0), int(fy0), int(fx0 + s), int(fy0 + s))
+    return card, face
+
+
+def process_hero(src_path, out_id):
+    img = Image.open(src_path).convert('RGB')
+    card_box, face_box = hero_boxes(img)
+    card = img.crop(card_box).resize(CARD, Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.2, 40, 2))
+    face = img.crop(face_box).resize((FACE, FACE), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.0, 40, 2))
+    os.makedirs(OUT_DIR, exist_ok=True)
+    cb, cq = encode(card, os.path.join(OUT_DIR, f'{out_id}.webp'), CARD_MAX)
+    fb, fq = encode(face, os.path.join(OUT_DIR, f'{out_id}.face.webp'), FACE_MAX)
+    print(f'[portraits] {out_id}: 자세 초상, 카드 {cb / 1024:.1f} KB(q{cq}), 얼굴 {fb / 1024:.1f} KB(q{fq})')
+
+
 # ---------- 목록 모듈 ----------
 
 LIST_TEMPLATE = """/*
@@ -286,11 +332,13 @@ def main(argv):
         sys.stdout.reconfigure(encoding='utf-8')
     except Exception:
         pass
-    src, preview, ids, list_only = DEFAULT_SRC, None, [], False
+    src, hero, preview, ids, list_only = DEFAULT_SRC, DEFAULT_HERO, None, [], False
     it = iter(argv)
     for a in it:
         if a == '--src':
             src = next(it)
+        elif a == '--hero':
+            hero = next(it)
         elif a == '--preview':
             preview = next(it)
         elif a == '--list':
@@ -303,13 +351,18 @@ def main(argv):
     if not list_only:
         if not os.path.isdir(src):
             raise SystemExit(f'콘셉트 그림 폴더가 없어요: {src} (--src 또는 OPERATOR_CONCEPTS)')
-        have = sorted(f[:-4] for f in os.listdir(src) if f.endswith('.png') and re.match(r'^[a-z0-9_]+\.png$', f))
-        for id_ in ids or have:
-            if id_ not in have:
+        def pngs(d):
+            return set(f[:-4] for f in os.listdir(d) if re.match(r'^[a-z0-9_]+\.png$', f)) if os.path.isdir(d) else set()
+        have, heroes = pngs(src), pngs(hero)
+        for id_ in ids or sorted(have | heroes):
+            if id_ not in have and id_ not in heroes:
                 print(f'[portraits] {id_}: 콘셉트 그림이 없어 건너뛴다(게임은 실시간 초상을 쓴다)')
                 continue
             try:
-                process(os.path.join(src, id_ + '.png'), id_, preview)
+                if id_ in heroes:
+                    process_hero(os.path.join(hero, id_ + '.png'), id_)
+                else:
+                    process(os.path.join(src, id_ + '.png'), id_, preview)
             except Exception as e:  # 한 장이 실패해도 나머지는 만든다
                 print(f'[portraits] {id_}: 실패 {e}')
                 failed += 1

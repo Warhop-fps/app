@@ -8,6 +8,7 @@
 export const OPERATOR_PORTRAITS = Object.freeze({
   av_gust: '8ec45148',
   av_heavy: 'f80d33be',
+  av_idol_f: 'dc0c6525',
   av_marksman: 'd42d9ff5',
   av_mech: 'e2c44bea',
   av_medic: 'b4c54c57',
@@ -15,11 +16,11 @@ export const OPERATOR_PORTRAITS = Object.freeze({
   av_nova: '957614f3',
   av_pilot: 'f32e7144',
   av_ranger: '56971546',
-  av_sapper: 'bf097f40',
-  av_scout: 'c2f3cecb',
+  av_sapper: 'f58e9795',
+  av_scout: '77474f1d',
   av_signal: 'cc380341',
   av_specter: '71176cb7',
-  av_trooper: '6dd584ca'
+  av_trooper: '84a83e7a'
 });
 
 /**
