@@ -444,7 +444,7 @@ export function createHorde(o = {}) {
     const chest = P.chestPicks > 0;
     S.offerRound++;
     P.offer = {
-      cards: makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll: 0, round: S.offerRound, taken: P.cards, count, high: chest }),
+      cards: makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll: 0, round: S.offerRound, taken: P.cards, count, high: chest, difficulty: DIFF_ID }),
       roll: 0, round: S.offerRound, rerolls: 1 + Math.round(P.perks.rerolls || 0), count, chest
     };
     P.picked = false;
@@ -573,7 +573,7 @@ export function createHorde(o = {}) {
     if (act === 'reroll') {
       if (P.offer.rerolls <= 0) return [{ type: 'reject', reason: 'no_reroll', id }];
       const roll = P.offer.roll + 1;
-      const cards = makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll, round: P.offer.round, taken: P.cards, count: P.offer.count, exclude: P.offer.cards, high: P.offer.chest });
+      const cards = makeOffer({ seed, playerId: P.id, stage: Math.max(1, S.stage), roll, round: P.offer.round, taken: P.cards, count: P.offer.count, exclude: P.offer.cards, high: P.offer.chest, difficulty: DIFF_ID });
       P.offer = { ...P.offer, cards: cards.length ? cards : P.offer.cards, roll, rerolls: P.offer.rerolls - 1 };
       ev.push({ type: 'reroll', id: P.id });
       return ev;
@@ -2376,6 +2376,8 @@ export function createHorde(o = {}) {
   }
   /** 하드 장판 디버프가 하나라도 남았는가(받는 회복 절반) */
   const hasFieldDebuff = (P) => { for (const f of P.fields.values()) if (S.clock < f.until) return true; return false; };
+  /** 장판 피해 배율: 방호 장화(하드 전용 증강 fieldGuard)만큼 줄인다(0.9까지) */
+  const fieldDmgMul = (P) => 1 - Math.min(0.9, Math.max(0, P.perks.fieldGuard || 0));
   /**
    * 하드: 장판을 밟으면 그 종류의 디버프를 DIF.fieldLingerMs(10초) 동안 건다(밟고 있는 동안은 계속 새로 건다). 디버프가 남은 동안
    * 0.5초마다 그 장판의 피해(stepFieldDebuffs, 같은 종류는 몇 겹을 밟아도 한 번), 받는 회복 절반, 거미줄·빙결은 느려짐(slow, 1초마다 다시 알린다)
@@ -2403,7 +2405,7 @@ export function createHorde(o = {}) {
         const k = f.tick;
         f.tick = 0;
         if (invulnerable(P)) continue;
-        applyHpLoss(P, f.dps * k, ev);
+        applyHpLoss(P, f.dps * k * fieldDmgMul(P), ev);
         P.hurtAt = S.clock; P.hurtFrom = null;
       }
     }
@@ -2539,7 +2541,7 @@ export function createHorde(o = {}) {
           // 하드: 장판은 디버프를 걸고(벗어난 뒤에도 10초), 피해는 디버프가 준다. 그 밖은 장판이 바로 닳게 한다
           if (linger) lingerField(P, h, ev);
           else {
-            applyHpLoss(P, h.dps * k, ev); // 장판은 방어·방패·회피·피격 무적·회복과 관계없이 고정 피해
+            applyHpLoss(P, h.dps * k * fieldDmgMul(P), ev); // 장판은 방어·방패·회피·피격 무적·회복과 관계없이 고정 피해(방호 장화만 줄인다)
             P.hurtAt = S.clock; P.hurtFrom = [h.x, h.y + 0.5, h.z];
           }
           if (P.alive && h.boss) {

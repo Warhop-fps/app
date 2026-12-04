@@ -313,7 +313,7 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
   const OLD_SPECIALS = ('second glass wall chain luck wide medkit syringe drop hunter thrift perfect giant thirst runngun drum samurai iron ' +
     'tactical react dread coin adrenaline bunker fireNade iceNade decoyNade multiNade rearm sideGl sideRl').split(' ');
   const OLD = [...OLD_FAMILIES.flatMap((f) => [1, 2, 3, 4].map((n) => `${f}${n}`)), ...OLD_SPECIALS];
-  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash'];
+  const ADDED = ['reflex1', 'reflex2', 'reflex3', 'reflex4', 'wave1', 'wave2', 'wave3', 'wave4', 'anchor', 'c4', 'shieldKnife', 'airStrike', 'sideGravity', 'flameGun', 'railGun', 'aiGlasses', 'sideMaster', 'zeus', 'yasuoSword', 'strongArm', 'shieldBash', 'hazBoots'];
 
   test('기존 카드 번호는 유지하고 신규 전설 증강은 맨 뒤에 붙는다', () => {
     assert.equal(OLD.length, 187);
@@ -323,6 +323,32 @@ describe('새 카드: 이미 있는 카드의 전송 번호는 그대로', () =>
     assert.equal(encodeCards(['hp1', 'sideRl']), '00' + (186).toString(36), '예전 카드의 짧은 글자도 그대로');
     assert.deepEqual(decodeCards(encodeCards([...ADDED, 'mag1'])), [...ADDED, 'mag1']);
     assert.ok(CARD_COUNT <= 36 * 36, '36진수 두 자리 안');
+  });
+
+  test('방호 장화: 하드에서만 제안에 나오고(영웅, 한 장), 장판 피해를 절반으로 줄인다(하드 장판 디버프도)', () => {
+    const c = cardById('hazBoots');
+    assert.deepEqual([c.tier, c.max, c.difficulty, c.fx.fieldGuard], ['epic', 1, 'hard', 0.5]);
+    const seen = (difficulty) => {
+      for (let r = 0; r < 400; r++) if (makeOffer({ seed: 3, playerId: 'p1', stage: 10, round: r, difficulty }).includes('hazBoots')) return true;
+      return false;
+    };
+    assert.ok(seen('hard'), '하드에서는 나온다');
+    assert.ok(!seen('normal') && !seen('easy'), '노말·이지에는 나오지 않는다');
+    assert.ok(!makeOffer({ seed: 3, stage: 10, taken: ['hazBoots'], count: 6, difficulty: 'hard' }).includes('hazBoots'), '한 장만');
+    // 하드 장판 디버프(초당 10): 장화가 있으면 같은 시간 동안 절반만 닳는다
+    const lost = (cards) => {
+      const { d, pos, P } = makeFlat({ rules: { difficulty: 'hard' } });
+      const S = d.internals.S, p = P('p1');
+      S.queue.length = 0; S.queue.push({ type: 'walker' }); S.spawnAt = Infinity;
+      p.cards = cards.slice(); p.perks = computePerks(p.cards); p.maxHp = p.hp = 1000;
+      d.internals.hazards.push({ kind: 1, kindName: 'acid', x: 0, y: 0, z: 0, r: 2, until: S.clock + 600, dps: 10, slow: 0, tick: 0 });
+      step(d, Math.ceil(700 / STEP));
+      pos.p1 = [10, 0, 0];
+      step(d, Math.ceil(5000 / STEP));
+      return 1000 - p.hp;
+    };
+    const a = lost([]), b = lost(['hazBoots']);
+    assert.ok(a > 30 && near(b, a / 2, 1e-6), `장화 없음 ${a}, 장화 ${b}`);
   });
 
   test('반사 신경·검기·부동자세·C4: 등급·능력치·상한·요약', () => {
