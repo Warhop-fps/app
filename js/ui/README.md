@@ -79,7 +79,7 @@ ui.nicknameNeeded() → bool        // 닉네임이 없거나 서버가 닉네�
 ui.setWeapons(defs)               // 배열 또는 { id: def }
 ui.setMaps(source)                // js/maps/store.js·index.js 모듈 또는 맵 목록 배열. store.js면 맵 데이터가 도착할 때마다 떠 있는 화면(onMaps)을 다시 그린다
 ui.setPrep(prep)                  // 경기 준비물 받기(game/prep.js need·onChange). 대기실 준비·출격 버튼은 다 받기 전까지 잠기고 진행률을 보인다
-ui.setAvatarArt(fn)               // 캐릭터 초상: fn(id, team) → 그림 주소 | null. game/index.js가 createAvatarPortraits로 연결한다
+ui.setAvatarArt(fn)               // 캐릭터 초상: fn(id, team, kind) → 그림 주소 | null. kind = 'card'(3:4) | 'face'(정사각형). game/index.js가 미리 만든 초상(engine/operator-portraits.js) → 없으면 createAvatarPortraits로 연결한다
 ui.needsCursor() → bool           // 커서가 필요한 화면이 떠 있는가
 ui.isTyping() → bool              // UI 입력칸에 포커스가 있는가
 ui.el                             // .sk-ui 루트 요소
@@ -164,7 +164,7 @@ props 없음. 계정에서 읽습니다. 닉네임 변경(같은 검사 + 저장
 - **캐릭터 탭**: 위에 지금 캐릭터와 [블루 팀 | 레드 팀] 초상 색 고르기, 아래에 캐릭터 카드(초상 · 이름 · 설명 · 가격 · 구매/장착). 사면 장착 버튼으로 바뀌고 한 번 더 누르면 입습니다(`account.equipAvatar`).
   `account.avatarShop`이 `'open'`이 아니면(서버가 아직 캐릭터를 모름, `docs/SUPABASE_SETUP.md`) 사지 않은 캐릭터의 버튼은 "구매 준비 중"으로 꺼지고 "캐릭터 구매는 서버 업데이트 뒤에 열려요"를 보여 줍니다. 기본 캐릭터와 가진 캐릭터 장착은 그대로 됩니다. 소유자가 `schema.sql`을 다시 실행하면 다음 접속부터 열립니다.
 - `tab` props는 `show`로 열 때만 따릅니다. 계정이 바뀌어 `update`될 때는 보던 탭·스크롤·누른 버튼을 그대로 둡니다.
-  초상은 `ui.setAvatarArt`로 받은 그림입니다. 탭을 처음 열 때 그리고(캐릭터 × 팀마다 한 번) 그 뒤로는 저장한 그림을 씁니다. 그림이 없으면(데모, WebGL 없음) 캐릭터 아이콘을 보여 줍니다.
+  초상은 `ui.setAvatarArt`로 받은 그림입니다. 콘셉트 그림에서 오린 초상(`assets/ui/operators/`, `npm run portraits`)이 있는 대원은 그 파일을 쓰고, 없는 대원만 탭을 처음 열 때 그리고(캐릭터 × 팀마다 한 번) 그 뒤로는 저장한 그림을 씁니다. 그림이 없거나 파일을 받지 못하면 캐릭터 아이콘을 보여 줍니다.
 
 > **모드(MODES.md 3.3 · 5절):** `mode`는 `'team'`(팀전) · `'ffa'`(개인전) · `'bomb'`(폭파 미션)이고, **생략하면 `'team'`**입니다. 팀전 화면과 동작은 이전과 같습니다.
 > 폭파 미션은 팀으로 나뉘는 모드라서 팀 칼럼 · 팀 색 · 팀 시작 조건을 팀전과 똑같이 씁니다. 규칙은 언제나 클래식이고, 맵은 `MAP_LIST` 항목의 `mission: true`(클래식을 고를 수 있는 맵)만 고릅니다. 팀 이름은 블루 🟦 / 레드 🟥입니다(내부 id `owner`·`charterer`는 그대로).

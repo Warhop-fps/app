@@ -185,18 +185,31 @@ export function avatarTierBadge(a) {
   return avatarTierLabel(a) ? paintAvatarTier(h('span', { class: 'sk-av-tier' }), a) : null;
 }
 
+/** 받지 못한 초상 그림 주소(아이콘으로 대신한다) */
+const BROKEN_ART = new Set();
+
 /**
- * 캐릭터 초상 칸(core/avatar-defs.js의 항목 a). paint(artFn, team, next?): artFn(id, team) → 그림 주소 | null.
- * 그림이 없으면(그릴 렌더러가 없는 데모 등) 아이콘을 보여 준다. 같은 캐릭터·팀이고 받은 그림 주소도 같으면 칸을 건드리지 않는다. next를 주면 그 캐릭터로 바꾼다.
+ * 캐릭터 초상 칸(core/avatar-defs.js의 항목 a). paint(artFn, team, next?): artFn(id, team, kind) → 그림 주소 | null.
+ * kind = 'card'(반신 3:4, 기본) | 'face'(얼굴 정사각형, 친구 목록처럼 작은 칸). 공급자는 모르는 kind면 카드 그림을 줘도 된다.
+ * 그림이 없으면(그릴 렌더러가 없는 데모 등) 아이콘을 보여 준다. 그림 파일을 받지 못해도 아이콘으로 돌아간다.
+ * 같은 캐릭터·팀이고 받은 그림 주소도 같으면 칸을 건드리지 않는다. next를 주면 그 캐릭터로 바꾼다.
  */
-export function avatarArtEl(a, cls = '') {
+export function avatarArtEl(a, cls = '', { kind = 'card' } = {}) {
   let cur = a;
   let key = '';
   let shown = null;
-  const img = h('img', { class: 'sk-av-img', alt: '', draggable: 'false', hidden: true });
+  const img = h('img', { class: 'sk-av-img', alt: '', draggable: 'false', hidden: true, decoding: 'async' });
   // 그림이 없을 때(그릴 렌더러가 없는 데모 등)는 이모지 대신 헬멧 선 아이콘
   const ico = h('span', { class: 'sk-av-ico' }, uiIcon('helmet'));
   const el = h('div', { class: 'sk-av-art' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, img, ico);
+  // 미리 만든 초상 파일이 없거나 받지 못하면(배포 빠짐 등) 아이콘을 보인다. 같은 주소는 다시 시도하지 않는다
+  img.addEventListener('error', () => {
+    if (!shown) return;
+    BROKEN_ART.add(shown);
+    img.hidden = true; ico.hidden = false;
+    el.classList.remove('has-art');
+    key = ''; shown = null;
+  });
   return {
     el,
     paint(artFn, team, next) {
@@ -204,7 +217,8 @@ export function avatarArtEl(a, cls = '') {
       const k = cur.id + ':' + team;
       // 공급자는 그려 둔 그림을 바로 돌려준다. 같은 캐릭터·팀이어도 그림이 바뀌었으면(덧칠 무늬를 받아 다시 그림) 바꾼다
       let url = null;
-      try { url = typeof artFn === 'function' ? artFn(cur.id, team) : null; } catch (err) { url = null; }
+      try { url = typeof artFn === 'function' ? artFn(cur.id, team, kind) : null; } catch (err) { url = null; }
+      if (url && BROKEN_ART.has(url)) url = null;
       if (k === key && url === shown) return;
       key = url ? k : '';
       shown = url;
