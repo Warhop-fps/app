@@ -5,6 +5,7 @@
  *          폭파 미션은 팀 칼럼에 전반 진영(먼저 공격/수비)을 붙이고, 규칙은 클래식, 맵은 미션 맵만 고른다.
  *          자리 비움으로 방이 곧 닫히면(idleLeft) 위에 남은 초와 [계속 기다리기] 띠를 띄운다. 화면을 누르거나 키를 치면 'room:active'(1초에 한 번까지).
  *          장비 칸을 누르면 그 칸의 무기 창이 뜨고, 가진 무기는 바로 장착, 안 가진 무기는 포인트로 사서 바로 장착한다(account.buy·equip).
+ *          방 번호 옆 [초대 링크 복사]는 platform.inviteLink가 링크를 줄 때만 보인다(우리 도메인 ?join=, CrazyGames. itch는 숨김).
  */
 // 대기실: 팀 칼럼(팀전·폭파 미션) / 한 줄 명단(개인전), 준비/출격, 모드·규칙·목표 킬·맵 변경, 채팅
 import { h, btn, setText, num, fmtPoints, TEAMS, TEAM_KEYS, teamKey, pingText, pingClass, modeKey, modeLabel, MODE_NAME, SIDE_NAME, bombSide } from './dom.js';
@@ -16,6 +17,7 @@ import { RULESETS, normalizeRuleset, FFA_KILLS, FFA_KILL_PRESETS, normalizeKillT
 import { HORDE_DIFFICULTY_IDS, hordeDifficulty } from '../game/horde/rules.js';
 import { t, loc } from '../core/i18n.js';
 import { platform } from '../platform/index.js';
+import { copyText } from './invite.js';
 import { titleTag } from './title-tag.js';
 
 const CHAT_MAX = 30;
@@ -65,19 +67,30 @@ export function createRoom(ctx) {
     setText(c.text, text);
   };
   const idChip = h('span', { class: 'sk-chip sk-chip--dim' });
-  // 포털에서 초대 링크를 줄 수 있으면 방 번호 옆에 [초대 링크 복사]. 누르면 잠깐 '복사했어요'로 바뀐다
+  // 초대 링크를 줄 수 있으면(우리 도메인 ?join=, CrazyGames SDK 링크. itch는 없음) 방 번호 옆에 [초대 링크 복사].
+  // 누르면 잠깐 '복사했어요'로 바뀌고, 아래에 '링크에는 방 번호만, 비밀번호는 따로' 안내를 띄운다. 복사가 막히면 링크를 그대로 보여 준다
   const inviteLabel = t('room.copyInvite');
   let inviteTimer = 0;
+  let inviteHintTimer = 0;
+  const inviteHint = h('p', { class: 'sk-set-hint sk-room-invite-hint', role: 'status', hidden: true });
+  function showInviteHint(text, ms) {
+    setText(inviteHint, text);
+    inviteHint.hidden = !text;
+    clearTimeout(inviteHintTimer);
+    if (text) inviteHintTimer = setTimeout(() => { inviteHint.hidden = true; }, ms);
+  }
   const inviteBtn = h('button', {
-    type: 'button', class: 'sk-chip sk-chip--dim sk-room-invite', hidden: true, text: inviteLabel,
+    type: 'button', class: 'sk-chip sk-chip--dim sk-room-invite', hidden: true, text: inviteLabel, title: t('room.inviteHint'),
     onclick: () => {
-      const link = platform.isPortal ? platform.inviteLink(p.roomId) : null;
-      if (typeof link !== 'string' || !link || !navigator.clipboard) return;
-      navigator.clipboard.writeText(link).then(() => {
+      const link = platform.inviteLink(p.roomId);
+      if (!link) return;
+      copyText(link).then((ok) => {
+        if (!ok) { showInviteHint(t('room.inviteCopyFail', { link }), 20000); return; }
         setText(inviteBtn, t('portal.inviteCopied'));
         clearTimeout(inviteTimer);
         inviteTimer = setTimeout(() => setText(inviteBtn, inviteLabel), 2000);
-      }, () => {});
+        showInviteHint(t('room.inviteHint'), 8000);
+      });
     },
   });
 
@@ -377,7 +390,7 @@ export function createRoom(ctx) {
       h('header', { class: 'sk-bar' },
         btn([uiIcon('back'), h('span', { text: t('room.leave') })], () => ctx.emit('room:leave', { roomId: p.roomId }), 'sk-btn--ghost'),
         h('div', { class: 'sk-bar-title' },
-          title, h('p', { class: 'sk-bar-sub sk-chips' }, ruleChip.el, modeChip.el, mapChip.el, countChip.el, idChip, inviteBtn)),
+          title, h('p', { class: 'sk-bar-sub sk-chips' }, ruleChip.el, modeChip.el, mapChip.el, countChip.el, idChip, inviteBtn), inviteHint),
         modePick),
       idleBar,
       h('div', { class: 'sk-room-grid' },
@@ -436,8 +449,7 @@ export function createRoom(ctx) {
     setChip(countChip, 'squad', `${players.length}/${max}`);
     setText(idChip, p.roomId ? `#${p.roomId}` : '');
     idChip.hidden = !p.roomId;
-    const invite = p.roomId && platform.isPortal ? platform.inviteLink(p.roomId) : null;
-    inviteBtn.hidden = !(typeof invite === 'string' && invite && navigator.clipboard);
+    inviteBtn.hidden = !(p.roomId && platform.inviteLink(p.roomId));
 
     // 명단: 팀전·폭파 미션 = 팀 칼럼 두 개, 개인전 = 한 줄 명단
     teamsWrap.hidden = ffa;
@@ -577,7 +589,7 @@ export function createRoom(ctx) {
   }
 
   let prepOff = null;
-  screen = makeScreen(el, { render, onHide: () => modal.close() });
+  screen = makeScreen(el, { render, onHide: () => { modal.close(); inviteHint.hidden = true; } });
   screen.onAccount = () => paintGear();
   // 맵 데이터가 도착하면(maps/store.js) 맵 카드에 미니맵 약도를 채운다
   screen.onMaps = () => { mapSig = ''; screen.update(); };
