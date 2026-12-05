@@ -260,6 +260,17 @@ async function voxelSection(t, page, only) {
     await look(page, 0.9, 3.3, 1.2, [p[0], 0.85, 0]);
     await t.shot(`voxel-pose-${m}`);
   }
+  // 걷기·뛰기 동작 필름: 한 걸음 주기를 8컷으로 나눠 다리가 제대로 엇갈리는지 본다
+  for (const [m, len] of [['walk', 1.0], ['run', 0.7]]) {
+    await page.eval(`${D}.pause(false), ${D}.mode('${m}')`);
+    await sleep(500);
+    await page.eval(`${D}.pause(true)`);
+    await look(page, 1.45, 3.4, 1.2, [p[0], 0.9, 0], 44);
+    await page.eval(`${D}.strip(8, ${len})`);
+    await sleep(80);
+    await t.shot(`voxel-strip-${m}`);
+    await page.eval(`${D}.strip(0), ${D}.pause(false)`);
+  }
   await page.eval(`${D}.mode('idle'), ${D}.pitch(0.6)`);
   await sleep(300);
   await look(page, 1.2, 3.0, 1.3, [p[0], 1.0, 0]);

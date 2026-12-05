@@ -116,7 +116,7 @@ export const HEAD_PARTS = Object.freeze({ bare: 'm', bareF: 'f' });
  * 대원 17명 + 무대 차림 2명(PRODUCT_PLAN.md 4.4). 모두 맨얼굴이다: head는 맨머리('bare' 남성 · 'bareF' 여성), hat은 없다(null).
  * 헬멧·모자·후드·복면·가면·얼굴 가리개를 씌우지 않는다(2026-12-04 소유자 결정). 대원은 얼굴·머리카락·살색·수염과 몸 장비로 가른다.
  * face = 얼굴(FACES), hairMesh = 머리카락 메시(HAIR_MESHES, null = 바짝 민 머리), hairColor = 머리카락 색, beard = 수염(있으면 얼굴 살에 수염 자국 판을 쓴다).
- * hair = 좀비 모드 블록 대원의 머리 모양 이름(engine/operator-voxel-boxes.js, 실사 몸은 hairMesh를 쓴다).
+ * hair = 코드로 쌓는 머리 모양 이름(실사 몸은 hairMesh를 쓴다. 좀비 모드는 모든 대원이 옛 기본 캐릭터라 쓰지 않는다, engine/operator-voxel-boxes.js).
  * gear = 장비 색, kit = engine/operator-gear.js·operator-kits.js의 직접 만든 장비 묶음 이름.
  * build = 체형('f' = 여성 몸), brow = 눈썹 색(없으면 머리카락 색에서),
  * skin = 살색(없으면 기본), glove = 장갑 색, bareHands = 맨손, boot = 군화 색(없으면 기본 검정),
