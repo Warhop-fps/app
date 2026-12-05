@@ -39,9 +39,12 @@ import { sampleEmote, fk, sideRot, emoteEvents, emoteProp } from './emoteanim.js
 
 import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, hasPaint, usePaintThree } from './operator-paint.js';
 import { useOperatorTexThree, operatorTextures, onOperatorTex, operatorTexReady, SKIN_REF, SLOT_TX } from './operator-tex.js';
+import { OPERATOR_MODEL_HASHES } from './operator-model-hashes.js';
 usePaintThree(THREE);   // 무늬 텍스처는 이 모듈과 같은 three로 만든다(operator-paint.js는 three를 직접 들이지 않는다)
 useOperatorTexThree(THREE);
-export const OPERATOR_MODEL_URL = new URL('../../assets/models/operators/operators.glb', import.meta.url).href;
+/** 모형 자산은 1년 immutable 캐시라 주소에 내용 해시를 붙인다(같은 이름으로 덮어도 새로 받게. tools/models/operators/hash-models.mjs) */
+const modelUrl = (path) => new URL('../../assets/models/operators/' + path + (OPERATOR_MODEL_HASHES[path] ? '?v=' + OPERATOR_MODEL_HASHES[path] : ''), import.meta.url).href;
+export const OPERATOR_MODEL_URL = modelUrl('operators.glb');
 export const MODEL_SCALE = 0.96;
 /**
  * 모델 공간 → 아바타 공간: 뒤(+Z)로 이만큼 민다. 원본 몸통 가운데가 발 원점보다 앞에 있어서, 밀어야 몸통·머리가
@@ -697,7 +700,7 @@ function paintMaterialOf(tpl, id) {
  * 레드 팀은 셰이더에서 파란 기가 센 곳(완장·파란 천)만 빨강으로 바꾼다(무늬를 따로 만들지 않는다). 뼈 쉬는 자리가 operators.glb와 1 cm 넘게 다르면 쓰지 않는다.
  * 모형은 그 대원이 처음 보일 때(setLook) 받는다. 대원 전체를 한 번에 받지 않는다.
  */
-const WHOLE_URL = (path) => new URL('../../assets/models/operators/' + path, import.meta.url).href;
+const WHOLE_URL = modelUrl;
 /** 경로 → { state: 'loading' | 'ready' | 'failed', geometry, material, red, waiting: Set<OperatorBody> } */
 const wholeBodies = new Map();
 
