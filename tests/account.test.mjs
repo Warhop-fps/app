@@ -270,9 +270,9 @@ describe('economy', () => {
   test('캐릭터 목록: 기본 하나는 무료, 상점 캐릭터는 300~7,000 P', () => {
     assert.deepEqual(FREE_AVATARS, [DEFAULT_AVATAR], '기본 지급 캐릭터는 하나');
     assert.equal(AVATARS[0].id, DEFAULT_AVATAR, '상점 맨 앞이 기본 캐릭터');
-    assert.equal(PAID_AVATARS.length, 16, `상점 캐릭터 ${PAID_AVATARS.length}종`);
+    assert.equal(PAID_AVATARS.length, 18, `상점 캐릭터 ${PAID_AVATARS.length}종`);
     for (const a of AVATARS) {
-      assert.match(a.id, /^av_[a-z]+$/, a.id);
+      assert.match(a.id, /^av_[a-z]+(?:_[a-z]+)*$/, a.id);
       assert.ok(a.id.length <= 32, '서버 owned 항목 길이 한도(32자)');
       assert.equal(priceOf(a.id), a.price, a.id);
       assert.ok(typeof a.name === 'string' && a.name.length >= 2 && typeof a.desc === 'string' && a.desc.length > 8, a.id);
@@ -285,7 +285,7 @@ describe('economy', () => {
       // 코인 전용은 premium 등급뿐이고 premium은 모두 코인 전용이다
       assert.equal(a.coinOnly, a.tier === 'premium', `${a.id} coinOnly`);
     }
-    assert.deepEqual(COIN_ONLY, ['av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan'], '코인 전용은 다섯(키가 다른 셋 포함)');
+    assert.deepEqual(COIN_ONLY, ['av_nova', 'av_gust', 'av_vector', 'av_baekho', 'av_titan', 'av_idol_m', 'av_idol_f'], '코인 전용은 일곱(키가 다른 셋, 무대 차림 둘 포함)');
     for (const id of COIN_ONLY) {
       assert.equal(avatarById(id).tier, 'premium', id);
       assert.equal(isCoinOnlyAvatar(id), true, id);
@@ -304,7 +304,7 @@ describe('economy', () => {
     assert.deepEqual([...ITEM_IDS], [...SHOP_WEAPONS, ...EMOTE_IDS, ...AVATAR_IDS]);
     for (const id of ZOMBIE_ONLY) assert.ok(!ITEM_IDS.includes(id), `${id}는 좀비 전용이라 상점 물건이 아니다`);
     assert.equal(new Set(ITEM_IDS).size, ITEM_IDS.length);
-    assert.ok(ITEM_IDS.length <= 64, '서버 fps_owned_ok는 64개까지 받는다');
+    assert.ok(ITEM_IDS.length <= 96, '서버 fps_owned_ok는 96개까지 받는다(0013)');
     for (const id of AVATAR_IDS) assert.ok(!getDef(id) && !EMOTE_IDS.includes(id), id);
   });
 
@@ -2229,13 +2229,13 @@ describe('supabase/schema.sql', () => {
     for (const id of COIN_ONLY) assert.match(code, new RegExp(`"${id}": ${priceOf(id)}[,\\s]`), id);
   });
 
-  test('가진 물건 목록 상한(64)이 상점 물건 수보다 크다', () => {
+  test('가진 물건 목록 상한(96)이 상점 물건 수보다 크다', () => {
     const m = code.match(/if jsonb_array_length\(p_owned\) > (\d+) then return false; end if;/);
     assert.ok(m, 'fps_owned_ok의 상한');
-    assert.equal(Number(m[1]), 64);
+    assert.equal(Number(m[1]), 96);
     assert.ok(ITEM_IDS.length <= Number(m[1]), `상점 물건 ${ITEM_IDS.length}개`);
-    assert.equal(ITEM_IDS.length, 63, '물건 수가 바뀌면 마이그레이션의 fps_owned_ok 주석(남은 칸)도 고친다');
-    assert.match(sql, /상한 64: 지금 상점 물건\(js\/account\/economy\.js ITEM_IDS\)은 63개라 1개가 남는다/);
+    assert.equal(ITEM_IDS.length, 65, '물건 수가 바뀌면 마이그레이션의 fps_owned_ok 주석(남은 칸)도 고친다');
+    assert.match(sql, /상한 96: 지금 상점 물건\(js\/account\/economy\.js ITEM_IDS\)은 65개라 31개가 남는다/);
   });
 
   test('fps_features는 캐릭터 구매·건의함을 열고 서버 가격표를 알린다(클라이언트가 읽는 모양 { ok:true, avatars:true, feedback:true, prices })', () => {

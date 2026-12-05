@@ -169,7 +169,7 @@ export default {
       t.check(st.noHScroll, '가로 스크롤이 생기지 않는다');
       // friends.css가 fps.css보다 앞에 붙으면 .sk-av-art(120x160)가 이겨 그림이 이름을 덮는다
       const faces = await me.eval(`[...document.querySelectorAll('${PANEL} .sk-fr-row .sk-fr-av')].map((a) => { const b = a.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; })`);
-      t.check(faces.length === 1 && faces.every(([w, h]) => w === 40 && h === 52), '줄의 대표 캐릭터 그림은 40x52로 작게 그린다', faces);
+      t.check(faces.length === 1 && faces.every(([w, h]) => w === 40 && h === 40), '줄의 대표 캐릭터 얼굴 그림은 40x40으로 작게 그린다', faces);
       await t.shot('friends-incoming');
       await me.clickText(`${PANEL} .sk-fr-accept`, '수락');
       await me.waitFor(`[...document.querySelectorAll('${PANEL} .sk-fr-friends .sk-fr-name')].some((n) => n.textContent === ${JSON.stringify(PAL)})`, 8000, { label: '친구 목록' });

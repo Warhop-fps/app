@@ -4,6 +4,7 @@
  * Purpose: 대원 덧칠 무늬 검사기(npm run check:paint). 덧칠 목록(js/engine/operator-paint.js PAINTED)과 무늬 폴더(assets/models/operators/paint)가
  *          맞는지(있는 대원 id인가, 파일이 있는가, 목록에 없는 파일은 없는가, 2048×2048 webp인가, 900 KB 이하인가), 투영 약속(기준 사진 칸 배치·무늬 칸)과
  *          셰이더 조각이 성한지 본다. 아직 칠하지 않은 대원은 알리기만 하고 통과한다(--strict면 실패).
+ *          옛 모양으로 구워 게임이 쓰지 않는 무늬(PAINT_STALE)는 폴더에 남아 있어도 된다. 그 id가 캐릭터 목록에 있고 파일이 있으며 PAINTED에 함께 들지 않았는지만 본다.
  *          사용법: node tools/check-operator-paint.mjs [--strict] [--json]. tests/operator-paint.test.mjs가 같은 함수를 불러 npm test에서도 걸린다.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AVATAR_IDS } from '../js/core/avatar-defs.js';
 import { lookOf } from '../js/engine/operator-look.js';
-import { ATLAS, PAINT_FRAG_COLOR, PAINT_SHEET, PAINTED, VIEW_NAMES, paintFragDecl, sheetLayout } from '../js/engine/operator-paint.js';
+import { ATLAS, PAINT_FRAG_COLOR, PAINT_SHEET, PAINTED, PAINT_STALE, VIEW_NAMES, paintFragDecl, sheetLayout } from '../js/engine/operator-paint.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 /** 무늬 폴더(저장소 기준) */
@@ -130,12 +131,13 @@ export function checkPaintShader(decl = paintFragDecl(), color = PAINT_FRAG_COLO
  * @param {object} [o]
  * @param {string} [o.root] 저장소 맨 위(시험용)
  * @param {Iterable<string>} [o.painted] 덧칠 목록(기본: PAINTED)
+ * @param {Iterable<string>} [o.stale] 옛 모양으로 구워 쓰지 않는 무늬 목록(기본: PAINT_STALE). 이 파일들은 폴더에 남아 있어도 된다
  * @param {string[]} [o.ids] 캐릭터 id(기본: AVATAR_IDS)
  * @param {boolean} [o.strict] 칠하지 않은 대원이 있으면 실패
  * @returns {{ ok: boolean, strict: boolean, rows: { id: string, bytes: number, width: number, height: number, format: string, problems: string[] }[],
- *   strays: string[], unpainted: string[], layout: string[], shader: string[], problems: string[] }}
+ *   strays: string[], stale: string[], unpainted: string[], layout: string[], shader: string[], problems: string[] }}
  */
-export function checkOperatorPaint({ root = ROOT, painted = PAINTED, ids = AVATAR_IDS, strict = false } = {}) {
+export function checkOperatorPaint({ root = ROOT, painted = PAINTED, stale = PAINT_STALE, ids = AVATAR_IDS, strict = false } = {}) {
   const dir = join(root, ...PAINT_DIR.split('/'));
   const list = [...painted];
   const set = new Set(list);
@@ -159,12 +161,20 @@ export function checkOperatorPaint({ root = ROOT, painted = PAINTED, ids = AVATA
     return row;
   });
   if (list.length !== set.size) problems.push('덧칠 목록에 같은 id가 두 번 있다');
-  // 폴더에는 목록에 있는 대원의 webp만 둔다(덧칠 원본·기준 사진은 .paint-work/에)
+  // 옛 모양으로 구운 무늬: 게임은 쓰지 않지만 파일은 남는다. 있는 대원이고 파일이 있으며 덧칠 목록에 함께 들지 않아야 한다
+  const staleList = [...stale];
+  const staleSet = new Set(staleList);
+  for (const id of staleList) {
+    if (!ids.includes(id)) problems.push(`옛 무늬 목록(PAINT_STALE)의 ${id}가 캐릭터 목록에 없다`);
+    if (set.has(id)) problems.push(`${id}가 PAINTED와 PAINT_STALE에 함께 있다(다시 구웠으면 PAINT_STALE에서 뺀다)`);
+    if (!existsSync(join(dir, id + '.webp'))) problems.push(`옛 무늬 목록(PAINT_STALE)의 파일이 없다: ${PAINT_DIR}/${id}.webp(지웠으면 목록에서도 뺀다)`);
+  }
+  // 폴더에는 목록(PAINTED, PAINT_STALE)에 있는 대원의 webp만 둔다(덧칠 원본·기준 사진은 .paint-work/에)
   const strays = existsSync(dir) ? readdirSync(dir).filter((f) => {
     const full = join(dir, f);
     if (statSync(full).isDirectory()) return true;
     const m = /^(.+)\.webp$/.exec(f);
-    return !m || !set.has(m[1]);
+    return !m || !(set.has(m[1]) || staleSet.has(m[1]));
   }) : [];
   for (const f of strays) problems.push(`목록(PAINTED)에 없는 파일이 무늬 폴더에 있다: ${PAINT_DIR}/${f}`);
   const keys = [...new Set(ids.map(keyOf))];
@@ -173,7 +183,7 @@ export function checkOperatorPaint({ root = ROOT, painted = PAINTED, ids = AVATA
   const layout = checkPaintLayout();
   const shader = checkPaintShader();
   const ok = rows.every((r) => !r.problems.length) && !problems.length && !layout.length && !shader.length;
-  return { ok, strict, rows, strays, unpainted, layout, shader, problems };
+  return { ok, strict, rows, strays, stale: staleList, unpainted, layout, shader, problems };
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
@@ -188,6 +198,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     }
     for (const p of [...r.problems, ...r.layout.map((x) => '약속: ' + x), ...r.shader.map((x) => '셰이더: ' + x)]) console.log('실패  ' + p);
     console.log(`덧칠한 대원 ${r.rows.length}명, 아직 칠하지 않은 대원 ${r.unpainted.length}명${r.unpainted.length ? ': ' + r.unpainted.join(', ') : ''}`);
+    if (r.stale.length) console.log(`옛 모양으로 구워 쓰지 않는 무늬 ${r.stale.length}개(PAINT_STALE): ${r.stale.join(', ')}`);
     console.log(r.ok ? `대원 덧칠 무늬 검사 통과${r.strict ? '(--strict)' : ''}` : '대원 덧칠 무늬 검사 실패');
   }
   process.exit(r.ok ? 0 : 1);

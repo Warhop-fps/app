@@ -2,7 +2,8 @@
  * Date: 06NOV2026
  * Author: Minkyu Jung
  * Purpose: 대원 GLB를 한 번 불러와 대원 × 팀 몸 지오메트리를 굽고, 아바타마다 뼈대를 복제해 움직인다(OperatorBody).
- *          이동은 모델의 동작 클립을 섞고, 조준(상체 위아래)·총 든 팔·앉기·이모트·칼 휘두르기·반동·재장전·투척은 뼈를 직접 돌린다.
+ *          이동·서 있기·앉아 걷기는 절차 걸음(engine/gait.js)으로 골반·다리·발을 놓고(쓰러짐만 모델의 동작 클립),
+ *          조준(상체 위아래)·총 든 팔·이모트·칼 휘두르기·반동·재장전·투척은 뼈를 직접 돌린다.
  */
 /*
  *   await loadOperators()                 // 처음 한 번만 받는다. 실패하면 같은 오류로 계속 거부(OPERATOR_MODEL_URL을 알려 준다)
@@ -10,12 +11,14 @@
  *   const body = new OperatorBody(tpl, avatarId, team)
  *   scene.add(body.root)                  // root = 아바타 공간(발바닥 원점, 정면 -Z). 위치·yaw는 부르는 쪽이 root에 넣는다
  *   body.update(dt, { moveX, moveZ, crouch, pitch, emote })   // moveX·moveZ = 로컬 속도(m/s, -Z = 앞), crouch 0..1, emote = 번호(0 = 없음)
+ *     걸음은 root가 월드에서 실제로 간 거리·돈 각으로 발을 땅에 붙여 옮긴다(발이 미끄러지지 않는다). root가 한자리에 서 있는
+ *     몸(데모·무대)만 moveX·moveZ를 러닝머신처럼 쓴다. 한 번에 2.5 m 넘게 옮기면 순간이동으로 보고 서 있는 자세로 다시 시작한다
  *   body.setLook(id, team) / setHeldKey(key) / setHeld(obj) / setAiGlasses(on)
  *   body.setVoxel(VOXEL_KIT | null)       // 좀비 모드의 블록 대원(engine/operator-voxel.js). 같은 뼈대에 지오메트리·재질만 바꾼다
- *   body.swing(kind) / recoil() / reload(sec) / throwNade() / kill(dirLocal) / revive()
+ *   body.swing(kind) / recoil() / reload(sec) / throwNade() / kill(dirLocal) / revive() / resetMotion()(걷지 않고 옮겼을 때)
  *
  * 좌표: GLB 원본은 +Z를 보고 1.85 m다. 모델 묶음(model)을 Y축으로 π 돌리고 MODEL_SCALE배 해서 아바타 공간에 맞춘다
- *   → 머리 중심 1.632 m(히트박스 머리 구 1.62), 키 약 1.78 m(헬멧 끝). 굽는 지오메트리는 이 아바타 공간의 바인드 자세(T자)다.
+ *   → 머리 중심 약 1.636 m(히트박스 머리 구 1.62), 키 약 1.75 m(정수리). 굽는 지오메트리는 이 아바타 공간의 바인드 자세(T자)다.
  * 뼈 돌리기: 아바타 공간 회전 R(엉뚱한 뼈 축을 몰라도 되게)을 쓴다. 뼈의 아바타 공간 회전 = R × A × 쉬는 회전.
  *   A는 T자 팔을 아래로 내린 자세로 맞추는 회전이고(다리·몸통은 거의 단위), R은 emoteanim 리그와 같은 약속
  *   (단위 = 팔·다리가 아래로 늘어지고 정면 -Z, 팔꿈치·무릎 경첩 = 로컬 X)이다. 그래서 이모트 포즈를 그대로 옮길 수 있다.
@@ -24,16 +27,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { EMOTE_BLEND } from '../core/consts.js';
-import { lookOf, partsOf, colorOf, teamLookOf, heightOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
+import { lookOf, lookKeyOf, partsOf, bodyOf, meshBuildOf, colorOf, teamLookOf, heightOf, wholeBodyOf, TEAM_LOOK, OPERATOR_IDS } from './operator-look.js';
 import { gearOf, heldGeometry, glassesGeometry, propGeometry, HEAD_CENTER, merge } from './operator-gear.js';
 import { FX } from './operator-prims.js';
 import { morphPositions } from './operator-build.js';
 import { hairOf } from './operator-hair.js';
+import { measureBody } from './operator-fit.js';
 import { solveTwoBone } from './limb-ik.js';
+import { Gait, gaitRig } from './gait.js';
 import { sampleEmote, fk, sideRot, emoteEvents, emoteProp } from './emoteanim.js';
 
 import { paintFragDecl, PAINT_FRAG_COLOR, paintTexture, hasPaint, usePaintThree } from './operator-paint.js';
+import { useOperatorTexThree, operatorTextures, onOperatorTex, operatorTexReady, SKIN_REF, SLOT_TX } from './operator-tex.js';
 usePaintThree(THREE);   // 무늬 텍스처는 이 모듈과 같은 three로 만든다(operator-paint.js는 three를 직접 들이지 않는다)
+useOperatorTexThree(THREE);
 export const OPERATOR_MODEL_URL = new URL('../../assets/models/operators/operators.glb', import.meta.url).href;
 export const MODEL_SCALE = 0.96;
 /**
@@ -41,21 +48,26 @@ export const MODEL_SCALE = 0.96;
  * 히트박스(몸통 상자 z 0 중심, 머리 구 z 0)와 겹친다. 지오메트리·장비·IK 목표는 모두 밀기 전의 '모델 공간'에서 계산한다.
  */
 export const MODEL_SHIFT_Z = 0.065;
-/** 모델 안의 동작 이름(tools/models/build-operators.mjs KEEP_CLIPS) */
+/** 모델 안의 동작 이름(tools/models/operators/build-operators.mjs KEEP_CLIPS) */
 const CLIPS = Object.freeze({ idle: 'Idle', walk: 'Walk', run: 'Run', back: 'Run_Back', left: 'Run_Left', right: 'Run_Right', death: 'Death' });
 
 /** animPose에서 뼈 하나가 차지하는 칸(위치 3 · 회전 4 · 크기 3) */
 const POSE_STRIDE = 10;
 
 /* ---------------- 총 든 자세(아바타 공간, 서 있고 조준 0) ----------------
- * 오른손은 총 손잡이, 왼손은 총몸 아래를 받친다. 이 모델은 팔이 짧아(어깨~손목 0.40 m) 예전 상자 인물보다 손이 몸에 가깝다.
+ * 오른손은 총 손잡이, 왼손은 총몸 아래를 받친다. 예전 몸(어깨~손목 0.40 m)에 맞춘 자리라 손이 몸에 가깝다. 지금 몸은 0.51 m라 팔꿈치가 조금 더 굽는다.
  */
 const HOLD_R = Object.freeze([0.13, 1.22, -0.33]);
 const HOLD_L = Object.freeze([0.055, 1.21, -0.43]);
 /** 손바닥 쥐는 점 ← 손목(손 틀 H 기준: 손가락 = -Y, 오른손 손바닥 = -X) */
 const PALM_IN_HAND = 0.085, PALM_INSET = 0.02;
 const STANCE_TWIST = -0.12;   // 상체를 조금 오른쪽으로(왼 어깨가 앞으로 나와 왼손이 총몸에 닿게)
+/** 앉기: 골반을 내리는 높이·뒤로 빼는 거리(걸음이 쓴다), 가슴을 숙이는 각 */
 const SQUAT_DROP = 0.43, SQUAT_BACK = 0.11, SQUAT_LEAN = 0.38;
+/** 한 갱신에 몸이 이보다 멀리 옮겨지면(부활·순간이동) 걷지 않고 서 있는 자세로 다시 시작한다(m) */
+const TELEPORT = 2.5;
+/** root가 이만큼(s) 한자리에 있으면 넘겨받은 속도(moveX·moveZ)로 러닝머신처럼 걷는다(데모·무대 몸) */
+const TREADMILL_AFTER = 0.6;
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 /** 손가락 한 개의 마디별 굽힘(라디안, 뿌리 → 끝) */
 const CURL = Object.freeze({ fist: [0.25, 1.25, 1.2], grip: [0.2, 1.05, 1.1], hold: [0.1, 0.6, 0.7], flat: [0.03, 0.06, 0.05], relax: [0.12, 0.42, 0.36] });
@@ -80,7 +92,9 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
  *   - 장비 천(WEAVE)·머리카락(HAIR): 결. 유리(GLOSS)·금속(METAL)·머리카락: 하이라이트. 살(SKIN): 따뜻한 테두리. 발광(GLOW): 조명과 상관없이 밝다.
  * 손에 든 무기·안경처럼 fx 속성이 없는 메시는 0(무광)으로 읽혀 테두리 빛만 받는다.
  */
-const OP_VERT_DECL = 'attribute float fx;\nattribute float tm;\nvarying float vFx;\nvarying vec3 vBind;\nvarying vec3 vBindN;\nvarying float vTm;';
+const OP_VERT_DECL = 'attribute float fx;\nattribute float tm;\nattribute float tx;\nattribute vec2 opUv;\nvarying float vFx;\nvarying vec3 vBind;\nvarying vec3 vBindN;\nvarying float vTm;\nvarying float vTx;\nvarying vec2 vOpUv;';
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const SKIN_REF_LIN = SKIN_REF.map(lin).map((x) => x.toFixed(4)).join(', ');
 const OP_FRAG_DECL = [
   'varying float vFx;',
   'varying vec3 vBind;',
@@ -90,13 +104,46 @@ const OP_FRAG_DECL = [
   '  f = f * f * (3.0 - 2.0 * f);',
   '  return mix(mix(mix(opHash(i), opHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(opHash(i + vec3(0.0, 1.0, 0.0)), opHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),',
   '             mix(mix(opHash(i + vec3(0.0, 0.0, 1.0)), opHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(opHash(i + vec3(0.0, 1.0, 1.0)), opHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);',
+  '}',
+  // 몸 무늬(operator-tex.js): 살·옷·머리카락 세 장. 무늬 법선은 화면 미분으로 접선 틀을 만들어 얹는다(접선 속성 없이)
+  'uniform sampler2D opSkin;',
+  'uniform sampler2D opCloth;',
+  'uniform sampler2D opHair;',
+  'uniform float opTexOn;',
+  'varying float vTx;',
+  'varying vec2 vOpUv;',
+  'vec3 opPerturb(vec3 eyePos, vec3 n, vec3 mapN, vec2 uv, float fd) {',
+  '  vec3 q0 = dFdx(eyePos), q1 = dFdy(eyePos);',
+  '  vec2 st0 = dFdx(uv), st1 = dFdy(uv);',
+  '  vec3 q1p = cross(q1, n), q0p = cross(n, q0);',
+  '  vec3 T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y;',
+  '  float det = max(dot(T, T), dot(B, B));',
+  '  float sc = det == 0.0 ? 0.0 : fd * inversesqrt(det);',
+  '  return normalize(T * (mapN.x * sc) + B * (mapN.y * sc) + n * mapN.z);',
   '}'
 ].join('\n');
 const OP_FRAG_COLOR = [
   'float opFx = floor(vFx + 0.5);',
+  'float opTx = floor(vTx + 0.5);',
+  'vec3 opMapN = vec3(0.0, 0.0, 1.0);',
+  'bool opTextured = opTexOn > 0.5 && opTx > 0.5;',
+  // 무늬가 오기 전에는 머리카락·눈썹·속눈썹 카드를 그리지 않는다(정점색 판으로 보이면 이상하다)
+  'if (opTexOn < 0.5 && (opTx == 3.0 || opTx == 5.0)) discard;',
+  // 눈썹 카드(tx 5): 설정화 얼굴을 덧칠한 대원은 무늬 속 눈썹을 쓴다
+  'if (opTx == 5.0 && opPaintOn > 0.5 && opVoxel < 0.5) discard;',
+  'vec3 opVc = (mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 0.7) * 1.12);',
+  'if (opTexOn > 0.5) {',   // 재질 단위(유니폼) 분기라 밉맵 무늬 읽기가 안전하다. 세 장을 다 읽고 정점의 tx로 고른다
+  '  vec4 opS = texture2D(opSkin, vOpUv), opC = texture2D(opCloth, vOpUv), opH = texture2D(opHair, vOpUv);',
+  '  if (opTx == 1.0) diffuseColor.rgb *= pow(opS.rgb, vec3(2.2)) / vec3(' + SKIN_REF_LIN + ');',
+  // 살은 선형 공간에서 채도가 세게 나와 주황으로 읽힌다: 밝기 쪽으로 조금 당긴다
+  '  if (opTx == 1.0) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, 0.7) * 1.12;',
+  '  else if (opTx == 2.0) { diffuseColor.rgb *= opC.a * 2.0; opMapN = opC.rgb * 2.0 - 1.0; }',
+  '  else if (opTx == 3.0 || opTx == 5.0) { if (opH.a < 0.5) discard; diffuseColor.rgb *= opH.r * 2.0; }',
+  '  else if (opTx == 4.0) diffuseColor.rgb = pow(opH.rgb, vec3(2.2));',
+  '}',
   PAINT_FRAG_COLOR,
-  // 덧칠한 대원은 무늬에 천 결·얼룩이 이미 있다. 셰이더 무늬는 칠하지 않은 조각(팀 표식 등)에만 준다
-  'if (opPainted) {',
+  // 덧칠·몸 무늬가 있는 조각은 무늬에 천 결·얼룩이 이미 있다. 셰이더 무늬는 무늬 없는 조각(직접 만든 장비, 팀 표식 등)에만 준다
+  'if (opPainted || opTextured) {',
   '} else if (opFx == 1.0) {',
   '  float opA = smoothstep(0.55, 0.585, opNoise(vBind * vec3(10.0, 7.5, 10.0)));',
   '  float opB = smoothstep(0.6, 0.635, opNoise(vBind * vec3(17.0, 13.0, 17.0) + 31.7)) * (1.0 - opA);',
@@ -107,13 +154,28 @@ const OP_FRAG_COLOR = [
   '  diffuseColor.rgb *= 0.82 + 0.36 * opNoise(vec3(vBind.x * 130.0, vBind.y * 8.0, vBind.z * 130.0));',
   '}'
 ].join('\n');
+/** 표면마다 거칠기·금속성(MeshStandardMaterial). 장비 천은 고운 결로 법선을 조금 흔들어 플라스틱처럼 매끈해 보이지 않게 한다 */
+const OP_FRAG_ROUGH = [
+  'roughnessFactor = opTx == 1.0 ? 0.52 : opTx >= 5.0 || opTx == 3.0 ? 0.48 : opTx == 4.0 ? 0.12 : opFx == 6.0 ? 0.38 : opFx == 2.0 ? 0.15 : opFx == 5.0 ? 0.5 : 0.86;',
+  'metalnessFactor = opFx == 6.0 ? 0.45 : 0.0;'
+].join('\n');
+const OP_FRAG_NORMAL = [
+  'if (opTextured && opTx == 2.0) normal = opPerturb(-vViewPosition, normal, opMapN, vOpUv, faceDirection);',
+  'else if (!opTextured && (opFx == 7.0 || opFx == 1.0)) {',
+  '  vec3 opG = vec3(opNoise(vBind * 210.0), opNoise(vBind * 210.0 + 17.3), opNoise(vBind * 210.0 + 41.9)) - 0.5;',
+  '  normal = normalize(normal + opG * 0.22);',
+  '}'
+].join('\n');
 const OP_FRAG_LIGHT = [
   'vec3 opV = normalize(vViewPosition);',
   'float opRim = pow(1.0 - clamp(dot(normal, opV), 0.0, 1.0), 3.0);',
   'float opUp = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * 0.5 + 0.5;',
   'vec3 opBase = diffuseColor.rgb;',
   'outgoingLight = max(outgoingLight, opBase * 0.3);',
-  'outgoingLight += (opBase * 0.7 + vec3(0.1, 0.12, 0.15)) * opRim * (0.2 + 0.55 * opUp);',
+  // 살은 테두리 빛을 살색으로(푸른 테가 얼굴을 잿빛으로 만든다), 살 속으로 번지는 따뜻한 빛을 조금 더한다. 눈은 그늘에서도 흰자가 보이게
+  'if (opTx == 1.0) outgoingLight += opBase * (vec3(0.06, 0.03, 0.025) + opRim * (0.15 + 0.35 * opUp));',
+  'else outgoingLight += (opBase * 0.7 + vec3(0.1, 0.12, 0.15)) * opRim * (0.2 + 0.55 * opUp);',
+  'if (opTx == 4.0) outgoingLight = max(outgoingLight, opBase * 0.55);',
   'float opSpec = max(dot(normal, normalize(normalize(vec3(-0.35, 0.75, 0.55)) + opV)), 0.0);',
   'if (opFx == 2.0) outgoingLight += vec3(0.85) * pow(opSpec, 42.0) + vec3(0.3, 0.4, 0.5) * opRim * 0.6;',
   'else if (opFx == 6.0) outgoingLight += (opBase + vec3(0.22)) * pow(opSpec, 16.0) * 0.9;',
@@ -134,22 +196,42 @@ function blankTexture() {
  * voxel이면 같은 무늬의 블록 대원 칸(좀비 모드)을 쓴다. 셰이더 프로그램은 하나라(같은 캐시 키) 대원마다 재질이 달라도 컴파일은 한 번이다.
  * 무늬를 받기 전에는 정점색으로 그린다.
  */
+/** 몸 무늬 유니폼(모든 대원 재질이 같은 객체를 쓴다. 무늬가 오면 한 번에 켜진다) */
+let texUniforms = null;
+function operatorTexUniforms() {
+  if (texUniforms) return texUniforms;
+  const blank = blankTexture();
+  texUniforms = { opSkin: { value: blank }, opCloth: { value: blank }, opHair: { value: blank }, opTexOn: { value: 0 } };
+  const tex = operatorTextures();
+  if (tex) {
+    texUniforms.opSkin.value = tex.skin; texUniforms.opCloth.value = tex.cloth; texUniforms.opHair.value = tex.hair;
+    onOperatorTex(() => { texUniforms.opTexOn.value = 1; });
+  }
+  return texUniforms;
+}
+
+/** 몸 무늬를 다 받았는가(초상을 다시 그릴 때 본다) */
+export { operatorTexReady, onOperatorTex };
+
 export function operatorMaterial(paintId = null, voxel = false) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const uniforms = { opPaint: { value: blankTexture() }, opPaintOn: { value: 0 }, opVoxel: { value: voxel ? 1 : 0 } };
+  // 몸 무늬(살·옷·머리카락)를 쓰는 PBR 재질. 머리카락 카드는 뒷면도 보여야 해서 양면으로 그린다
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+  const uniforms = { opPaint: { value: blankTexture() }, opPaintOn: { value: 0 }, opVoxel: { value: voxel ? 1 : 0 }, ...operatorTexUniforms() };
   m.userData.paint = uniforms;
   if (paintId) paintTexture(paintId, (t) => { uniforms.opPaint.value = t; uniforms.opPaintOn.value = 1; });
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + OP_VERT_DECL)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = fx;\nvTm = tm;\nvBind = position;\nvBindN = normal;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = fx;\nvTm = tm;\nvTx = tx;\nvOpUv = opUv;\nvBind = position;\nvBindN = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + OP_FRAG_DECL + '\n' + paintFragDecl())
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + OP_FRAG_COLOR)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + OP_FRAG_ROUGH)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + OP_FRAG_NORMAL)
       .replace('#include <opaque_fragment>', OP_FRAG_LIGHT + '\n#include <opaque_fragment>');
   };
-  m.customProgramCacheKey = () => 'operator-v3';
+  m.customProgramCacheKey = () => 'operator-v4';
   return m;
 }
 
@@ -224,7 +306,10 @@ function buildTemplate(gltf) {
       for (let k = 0; k < 4; k++) { si[i * 4 + k] = g.attributes.skinIndex.getComponent(i, k); sw[i * 4 + k] = g.attributes.skinWeight.getComponent(i, k); sum += sw[i * 4 + k]; }
       if (sum > 0) for (let k = 0; k < 4; k++) sw[i * 4 + k] /= sum;
     }
-    parts.set(key, { pos, nor, si, sw, index: Array.from(g.index.array), count: n });
+    // UV(무늬 자리, 왼쪽 위 원점). 양자화된 값이면 three가 정규화해 읽는다
+    const uv = new Float32Array(n * 2);
+    if (g.attributes.uv) for (let i = 0; i < n; i++) { uv[i * 2] = g.attributes.uv.getX(i); uv[i * 2 + 1] = g.attributes.uv.getY(i); }
+    parts.set(key, { pos, nor, si, sw, uv, index: Array.from(g.index.array), count: n });
   }
 
   // 공유 재질 하나(정점색). 손에 든 무기·안경도 같은 재질을 쓴다(뼈대가 없는 메시는 three가 다른 셰이더로 컴파일)
@@ -286,7 +371,9 @@ function buildTemplate(gltf) {
     rigRoot, material, rest, boneIndex, parts, align, limbs, clips, driven, M,
     geometry: null, speeds: null, deathAngle: 0, sockets: null,
     cullSphere,
-    shapes: new Map(), geos: new Map()
+    shapes: new Map(), geos: new Map(),
+    // 무늬 자리(build-operators.mjs가 장면 extras에 둔 값): 남성 수염 판까지의 UV 거리
+    texInfo: (gltf.scene.userData && gltf.scene.userData.operatorTex) || (gltf.scenes && gltf.scenes[0] && gltf.scenes[0].userData.operatorTex) || null
   };
   tpl.geometry = (id, team) => geometryOf(tpl, id, team);
   tpl.shape = (id) => shapeOf(tpl, id);
@@ -352,20 +439,123 @@ const ACCENT_KEY = 0xff00fe;   // 장비를 만들 때 쓰는 팀 강조색 자�
 const UNIFORM_KEY = 0xfe01ff;
 const STROBE_KEY = 0xfe00fd;   // 적외선 표시등: 팀 강조색을 흰색 쪽으로 밝힌 색(멀리서 반짝이는 점)
 
-/** GLB 몸 부품의 색 칸 → 표면 종류(engine/operator-prims.js FX) */
+/** GLB 몸 부품의 색 칸 → 표면 종류(engine/operator-prims.js FX). 두피(hair)는 살과 같다(머리카락은 머리 모양 껍질이 그린다) */
 const SLOT_FX = Object.freeze({
   uniform: FX.CLOTH, accent: FX.WEAVE, gear: FX.WEAVE, hat: FX.WEAVE, mask: FX.WEAVE, balaclava: FX.WEAVE, skin: FX.SKIN,
-  visor: FX.GLOSS, eye: FX.GLOSS, helmet: FX.PLAIN, boot: FX.PLAIN, glove: FX.WEAVE, brow: FX.PLAIN, shell: FX.METAL
+  visor: FX.GLOSS, eye: FX.GLOSS, helmet: FX.PLAIN, boot: FX.PLAIN, glove: FX.WEAVE, brow: FX.PLAIN, shell: FX.METAL,
+  sclera: FX.GLOSS, hair: FX.SKIN, hand: FX.SKIN, hairmesh: FX.HAIR, lash: FX.PLAIN
 });
+
+/** 몸 메시의 살 부품(옷·신발·손·맨머리 살) 칸 */
+const FIT_SLOTS = new Set(['uniform', 'boot', 'glove', 'hand', 'skin']);
+/**
+ * 몸 단면 표(engine/operator-fit.js measureBody). 장비가 이 표로 실제 몸에 맞춰 옮겨진다. 몸 종류(남·여)와 체형 보정마다 한 번 잰다(수십 ms).
+ */
+function bodyFitOf(tpl, look) {
+  const meshBuild = meshBuildOf(look), key = bodyOf(look) + ':' + (meshBuild || '');
+  if (!tpl.fits) tpl.fits = new Map();
+  if (tpl.fits.has(key)) return tpl.fits.get(key);
+  let n = 0;
+  const parts = partsOf(look).filter(([, , slot]) => FIT_SLOTS.has(slot)).map(([base, mat]) => tpl.parts.get(base + '/' + mat)).filter(Boolean);
+  for (const p of parts) n += Math.floor(p.index.length / 3);
+  const tris = new Float32Array(n * 9);
+  let o = 0;
+  for (const p of parts) {
+    const P = morphPositions(meshBuild, p.pos), I = p.index;
+    for (let i = 0; i + 2 < I.length; i += 3) for (let k = 0; k < 3; k++) { const v = I[i + k] * 3; tris[o++] = P[v]; tris[o++] = P[v + 1]; tris[o++] = P[v + 2]; }
+  }
+  const joints = {};
+  for (const b of ['UpperArmR', 'LowerArmR', 'WristR', 'UpperLegR', 'LowerLegR', 'FootR']) joints[b] = tpl.rest.get(b).pos.toArray();
+  const fit = measureBody(tris, joints);
+  tpl.fits.set(key, fit);
+  return fit;
+}
+
+/* ---------------- 다리 장비의 뼈 무게(몸 겉면에서 옮겨 받기) ---------------- */
+
+/** 몸 겉면의 뼈 무게를 받는 장비 뼈와, 그 장비가 받을 수 있는 뼈(다리 사슬. 팔·가슴 무게는 버린다) */
+const SKIN_GEAR = new Map([
+  ['Hips', ['Body', 'Hips', 'Abdomen', 'UpperLegR', 'UpperLegL']],
+  ['UpperLegR', ['Body', 'Hips', 'UpperLegR', 'LowerLegR']], ['UpperLegL', ['Body', 'Hips', 'UpperLegL', 'LowerLegL']],
+  ['LowerLegR', ['UpperLegR', 'LowerLegR', 'FootR']], ['LowerLegL', ['UpperLegL', 'LowerLegL', 'FootL']]
+]);
+const SKIN_CELL = 0.04, SKIN_R = 0.07;
+
+/** 몸 부품 정점(위치·뼈·무게)을 4 cm 칸으로 나눈 표 */
+function bodySkinOf(parts) {
+  const cells = new Map(), list = [];
+  for (const c of parts) {
+    for (let i = 0; i < c.count; i++) {
+      const x = c.pos[i * 3], y = c.pos[i * 3 + 1], z = c.pos[i * 3 + 2];
+      const key = `${Math.floor(x / SKIN_CELL)},${Math.floor(y / SKIN_CELL)},${Math.floor(z / SKIN_CELL)}`;
+      let a = cells.get(key);
+      if (!a) cells.set(key, (a = []));
+      a.push(list.length);
+      list.push({ x, y, z, si: c.si.slice(i * 4, i * 4 + 4), sw: c.sw.slice(i * 4, i * 4 + 4) });
+    }
+  }
+  return { cells, list };
+}
+
+/**
+ * 장비 정점마다 가까운 몸 정점(7 cm 안, 받을 수 있는 뼈에 주로 붙은 것, 가까울수록 크게)의 뼈 무게를 섞어 받는다. 받을 수 있는 뼈(SKIN_GEAR)만 남기고 큰 넷을 1로 맞춘다.
+ * 가까운 몸 정점이 없으면 붙인 뼈 하나 그대로 둔다. 그래서 장비가 바로 밑 살과 같이 굽고 늘어나 어떤 자세에서도 살에 붙어 있다
+ */
+function skinLikeBody(tpl, body, bone, pos, si, sw) {
+  const allow = new Set(SKIN_GEAR.get(bone).map((b) => tpl.boneIndex.get(b)).filter((b) => b !== undefined));
+  const acc = new Map(), r = Math.ceil(SKIN_R / SKIN_CELL);
+  for (let i = 0; i < pos.length / 3; i++) {
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    const cx = Math.floor(x / SKIN_CELL), cy = Math.floor(y / SKIN_CELL), cz = Math.floor(z / SKIN_CELL);
+    // 가장 가까운 몸 정점까지 거리 → 그보다 2 cm 먼 것까지만 섞는다(살 한 겹만)
+    let near = Infinity;
+    const found = [];
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) {
+      const cell = body.cells.get(`${cx + a},${cy + b},${cz + c}`);
+      if (!cell) continue;
+      for (const j of cell) {
+        const v = body.list[j], d = Math.hypot(v.x - x, v.y - y, v.z - z);
+        if (d > SKIN_R) continue;
+        // 받을 수 있는 뼈에 반 넘게 붙은 몸 정점만(손·맞은편 다리는 가까워도 건너뛴다)
+        let own = 0;
+        for (let k = 0; k < 4; k++) if (allow.has(v.si[k])) own += v.sw[k];
+        if (own < 0.5) continue;
+        found.push(j, d);
+        if (d < near) near = d;
+      }
+    }
+    if (!found.length) continue;
+    acc.clear();
+    let total = 0;
+    for (let f = 0; f < found.length; f += 2) {
+      const d = found[f + 1];
+      if (d > near + 0.02) continue;
+      const v = body.list[found[f]], wd = 1 / (d - near + 0.005) ** 2;
+      for (let k = 0; k < 4; k++) {
+        const b = v.si[k], w = v.sw[k] * wd;
+        if (!(w > 0) || !allow.has(b)) continue;
+        acc.set(b, (acc.get(b) || 0) + w);
+        total += w;
+      }
+    }
+    if (!(total > 0)) continue;
+    const top = [...acc].sort((p, q) => q[1] - p[1]).slice(0, 4);
+    const sum = top.reduce((t, [, w]) => t + w, 0);
+    for (let k = 0; k < 4; k++) {
+      si[i * 4 + k] = top[k] ? top[k][0] : 0;
+      sw[i * 4 + k] = top[k] ? top[k][1] / sum : 0;
+    }
+  }
+}
 
 /** 대원 모양(팀과 상관없는 부분): 위치·법선·뼈 + 정점마다 기본 색·표면 종류와 팀 색 칸(0 = 기본, 1 = 강조, 2 = 전투복, 3 = 표시등) */
 function shapeOf(tpl, id) {
   const look = lookOf(id);
-  const key = OPERATOR_IDS.find((k) => lookOf(k) === look);
+  const key = lookKeyOf(id);
   if (tpl.shapes.has(key)) return tpl.shapes.get(key);
   const chunks = [];
   const solid = (hex) => new THREE.Color(hex);
-  const build = look.build || null;
+  const meshBuild = meshBuildOf(look);   // 여성 몸 GLB는 이미 여성 체형이라 보정하지 않는다
   // 전투복 표면: 기본은 얼룩 무늬 천, suit가 'metal'이면 칠한 장갑, 'sleek'이면 무늬 없는 매끈한 옷
   const suitFx = look.suit === 'metal' ? FX.METAL : look.suit === 'sleek' ? FX.PLAIN : FX.CLOTH;
   for (const [base, mat, slot] of partsOf(look)) {
@@ -375,7 +565,13 @@ function shapeOf(tpl, id) {
     const color = new Float32Array(p.count * 3);
     const c = solid(colorOf(look, 'owner', slot));
     const skin = solid(colorOf(look, 'owner', 'skin'));
-    const fx = new Float32Array(p.count).fill(slot === 'uniform' ? suitFx : SLOT_FX[slot] || FX.PLAIN);
+    // 맨손 대원(look.bareHands)의 손은 살 표면이다
+    const fx = new Float32Array(p.count).fill(slot === 'uniform' ? suitFx : slot === 'glove' && look.bareHands ? FX.SKIN : SLOT_FX[slot] || FX.PLAIN);
+    // 몸 무늬 자리: 수염 대원(look.beard)의 얼굴 살은 수염 자국을 칠한 판(같은 크기, 옆자리)을 읽는다
+    const tx = SLOT_TX[slot] || 0;
+    let uv = p.uv;
+    const shift = slot === 'skin' && look.beard && tpl.texInfo && tpl.texInfo.skinVariants.Male && tpl.texInfo.skinVariants.Male.beard;
+    if (shift && bodyOf(look) === 'm') { uv = Float32Array.from(p.uv); for (let i = 0; i < p.count; i++) { uv[i * 2] += shift[0]; uv[i * 2 + 1] += shift[1]; } }
     for (let i = 0; i < p.count; i++) {
       // 복면: 눈 둘레(앞쪽, 눈높이 띠)만 살색
       const eye = slot === 'balaclava' && p.pos[i * 3 + 2] < -0.1 && p.pos[i * 3 + 1] > 1.6 && p.pos[i * 3 + 1] < 1.665;
@@ -383,12 +579,18 @@ function shapeOf(tpl, id) {
       if (eye) fx[i] = FX.SKIN;
       color[i * 3] = cc.r; color[i * 3 + 1] = cc.g; color[i * 3 + 2] = cc.b;
     }
-    chunks.push({ pos: morphPositions(build, p.pos), nor: p.nor, si: p.si, sw: p.sw, index: p.index, count: p.count, color, fx, team: new Uint8Array(p.count).fill(team) });
+    chunks.push({ pos: morphPositions(meshBuild, p.pos), nor: p.nor, si: p.si, sw: p.sw, uv, tx: new Float32Array(p.count).fill(tx), index: p.index, count: p.count, color, fx, team: new Uint8Array(p.count).fill(team) });
   }
-  // 직접 만든 장비·머리 모양: 팀 색 자리표시로 만들고 정점색으로 칸을 찾는다. 몸과 같은 체형 보정을 거쳐 몸에 붙는다
+  // 직접 만든 장비·머리 모양: 팀 색 자리표시로 만들고 정점색으로 칸을 찾는다. 장비는 몸 단면 표로 실제 몸에 맞춰 옮겨 붙는다
   const accentC = solid(ACCENT_KEY), uniformC = solid(UNIFORM_KEY), strobeC = solid(STROBE_KEY);
   const colors = { accent: ACCENT_KEY, uniform: UNIFORM_KEY, strobe: STROBE_KEY, gear: new THREE.Color(colorOf(look, 'owner', 'gear')).getHex() };
-  const gear = [...gearOf(look.kit, colors, look), ...hairOf(look, colors)];
+  // 맨머리 살·머리 밑동(두피) 부품(머리카락·수염·헤드셋이 이 겉면을 재서 붙는다)
+  const head = partsOf(look).filter(([, , slot]) => slot === 'skin' || slot === 'hair').map(([base, mat]) => tpl.parts.get(base + '/' + mat));
+  const nBody = chunks.length;
+  let bodySkin = null;
+  // 머리카락: 실제 머리카락 메시(look.hairMesh, 바짝 민 머리는 null)를 쓰는 대원은 직접 만든 머리 모양 껍질을 붙이지 않는다
+  const hair = 'hairMesh' in look ? [] : hairOf(look, colors, head);
+  const gear = [...gearOf(look.kit, colors, look, head, bodyFitOf(tpl, look)), ...hair];
   const gearC = solid(colors.gear), gearDarkC = solid(solid(colors.gear).lerp(solid(0x000000), 0.35).getHex());   // gearOf의 gearDark와 같은 값(8비트로 반올림)
   for (const [bone, geo] of gear) {
     const bi = tpl.boneIndex.get(bone);
@@ -397,8 +599,10 @@ function shapeOf(tpl, id) {
     const si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), team = new Uint8Array(n);
     const col = geo.attributes.color.array;
     const fx = geo.attributes.fx ? new Float32Array(geo.attributes.fx.array) : new Float32Array(n);
+    for (let i = 0; i < n; i++) { si[i * 4] = bi; sw[i * 4] = 1; }
+    // 다리·허리 장비는 바로 밑 몸 겉면의 뼈 무게를 받는다(한 뼈에 통째로 붙이면 무릎·엉덩이가 굽을 때 살과 따로 놀아 떠 보인다)
+    if (SKIN_GEAR.has(bone)) skinLikeBody(tpl, bodySkin || (bodySkin = bodySkinOf(chunks.slice(0, nBody))), bone, geo.attributes.position.array, si, sw);
     for (let i = 0; i < n; i++) {
-      si[i * 4] = bi; sw[i * 4] = 1;
       const near = (c) => Math.abs(col[i * 3] - c.r) + Math.abs(col[i * 3 + 1] - c.g) + Math.abs(col[i * 3 + 2] - c.b) < 1e-3;
       team[i] = near(accentC) ? 1 : near(uniformC) ? 2 : near(strobeC) ? 3 : 0;
       if (team[i] === 3) fx[i] = FX.GLOW;
@@ -406,22 +610,27 @@ function shapeOf(tpl, id) {
       else if (team[i] === 2) fx[i] = suitFx;
       else if (team[i] === 1 || near(gearC) || near(gearDarkC)) fx[i] = FX.WEAVE;   // 팀 표식 천과 장비 색 천에는 결을 준다
     }
-    chunks.push({ pos: morphPositions(build, geo.attributes.position.array), nor: geo.attributes.normal.array, si, sw, index: Array.from(geo.index.array), count: n, color: col, fx, team });
+    chunks.push({ pos: geo.attributes.position.array, nor: geo.attributes.normal.array, si, sw, uv: new Float32Array(n * 2), tx: new Float32Array(n), index: Array.from(geo.index.array), count: n, color: col, fx, team });
   }
   let vc = 0, ic = 0;
+  const gearFrom = chunks.slice(0, nBody).reduce((n, c) => n + c.count, 0);
   for (const c of chunks) { vc += c.count; ic += c.index.length; }
   const pos = new Float32Array(vc * 3), nor = new Float32Array(vc * 3), si = new Uint8Array(vc * 4), sw = new Float32Array(vc * 4);
   const color = new Float32Array(vc * 3), fx = new Float32Array(vc), team = new Uint8Array(vc), index = vc < 65536 ? new Uint16Array(ic) : new Uint32Array(ic);
+  const uv = new Float32Array(vc * 2), tx = new Float32Array(vc);
   let vo = 0, io = 0;
   for (const c of chunks) {
     pos.set(c.pos, vo * 3); nor.set(c.nor, vo * 3); si.set(c.si, vo * 4); sw.set(c.sw, vo * 4); color.set(c.color, vo * 3); fx.set(c.fx, vo); team.set(c.team, vo);
+    uv.set(c.uv, vo * 2); tx.set(c.tx, vo);
     for (const x of c.index) index[io++] = x + vo;
     vo += c.count;
   }
   const shape = {
     position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3),
     skinIndex: new THREE.BufferAttribute(si, 4), skinWeight: new THREE.BufferAttribute(sw, 4), fx: new THREE.BufferAttribute(fx, 1),
-    index: new THREE.BufferAttribute(index, 1), color, team, tm: new THREE.BufferAttribute(Float32Array.from(team), 1), triangles: ic / 3
+    index: new THREE.BufferAttribute(index, 1), color, team, tm: new THREE.BufferAttribute(Float32Array.from(team), 1), triangles: ic / 3,
+    opUv: new THREE.BufferAttribute(uv, 2), tx: new THREE.BufferAttribute(tx, 1),
+    gearFrom
   };
   tpl.shapes.set(key, shape);
   return shape;
@@ -431,11 +640,12 @@ function shapeOf(tpl, id) {
 function geometryOf(tpl, id, team) {
   const t = TEAM_LOOK[team] ? team : 'owner';
   const look = lookOf(id);
-  const k = OPERATOR_IDS.find((x) => lookOf(x) === look) + ':' + t;
+  const k = lookKeyOf(id) + ':' + t;
   if (tpl.geos.has(k)) return tpl.geos.get(k);
   const shape = shapeOf(tpl, id);
   const T = teamLookOf(t);
-  const accent = new THREE.Color(T.accent), uniform = new THREE.Color(T.uniform), strobe = new THREE.Color(T.accent).lerp(new THREE.Color(0xffffff), 0.55);
+  // 전투복 칸: 대원별 전투복 색에 팀 전투복 색을 섞은 색(operator-look.js colorOf)
+  const accent = new THREE.Color(T.accent), uniform = new THREE.Color(colorOf(look, t, 'uniform')), strobe = new THREE.Color(T.accent).lerp(new THREE.Color(0xffffff), 0.55);
   const color = new Float32Array(shape.color);
   for (let i = 0; i < shape.team.length; i++) {
     const c = shape.team[i] === 1 ? accent : shape.team[i] === 2 ? uniform : shape.team[i] === 3 ? strobe : null;
@@ -446,20 +656,22 @@ function geometryOf(tpl, id, team) {
   g.setAttribute('normal', shape.normal);
   g.setAttribute('skinIndex', shape.skinIndex);
   g.setAttribute('skinWeight', shape.skinWeight);
+  g.setAttribute('opUv', shape.opUv);
+  g.setAttribute('tx', shape.tx);
   g.setAttribute('fx', shape.fx);
   g.setAttribute('tm', shape.tm);
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   g.setIndex(shape.index);
   g.boundingSphere = tpl.cullSphere.clone();
   g.userData.triangles = shape.triangles;
+  g.userData.gearFrom = shape.gearFrom;   // 이 번호부터는 직접 만든 장비·머리 모양 정점(앞은 몸 메시)
   tpl.geos.set(k, g);
   return g;
 }
 
 /** 캐릭터 id → 칠할 덧칠 무늬의 대원 id(모양이 같은 첫 대원). 무늬가 없거나 꺼져 있거나 받지 못했으면 null */
 export function paintIdOf(id) {
-  const look = lookOf(id);
-  const key = OPERATOR_IDS.find((k) => lookOf(k) === look);
+  const key = lookKeyOf(id);
   return key && hasPaint(key) ? key : null;
 }
 
@@ -478,6 +690,102 @@ function paintMaterialOf(tpl, id) {
   return m;
 }
 
+/* ---------------- 통째 몸 모형(operator-look.js WHOLE_BODY) ----------------
+ * 같은 62관절 뼈대에 붙인 실사 몸 GLB 한 벌. 정점은 operators.glb와 같은 월드 좌표라 같은 M으로 아바타 공간에 옮기고,
+ * 뼈 번호는 이름으로 템플릿 뼈대 번호에 다시 맞춘다. 그래서 같은 SkinnedMesh에 지오메트리·재질만 바꿔 끼우면 걸음·조준·이모트가 그대로 움직인다.
+ * 무늬는 모형에 든 색·법선 그림(MeshStandardMaterial)이다. 모형마다 파란 완장(팀 표식)이 그려져 있어 블루 팀은 그대로 쓰고,
+ * 레드 팀은 셰이더에서 파란 기가 센 곳(완장·파란 천)만 빨강으로 바꾼다(무늬를 따로 만들지 않는다). 뼈 쉬는 자리가 operators.glb와 1 cm 넘게 다르면 쓰지 않는다.
+ * 모형은 그 대원이 처음 보일 때(setLook) 받는다. 대원 전체를 한 번에 받지 않는다.
+ */
+const WHOLE_URL = (path) => new URL('../../assets/models/operators/' + path, import.meta.url).href;
+/** 경로 → { state: 'loading' | 'ready' | 'failed', geometry, material, red, waiting: Set<OperatorBody> } */
+const wholeBodies = new Map();
+
+function wholeBodyGeometry(tpl, gltf) {
+  gltf.scene.updateMatrixWorld(true);
+  let sk = null;
+  gltf.scene.traverse((o) => { if (!sk && o.isSkinnedMesh) sk = o; });
+  if (!sk) throw new Error('뼈대가 있는 메시가 없어요'); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
+  const remap = sk.skeleton.bones.map((b) => {
+    const i = tpl.boneIndex.get(b.name);
+    if (i === undefined) throw new Error('모르는 뼈: ' + b.name); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
+    const r = tpl.rest.get(b.name);
+    tmpV.setFromMatrixPosition(b.matrixWorld).applyMatrix4(tpl.M);
+    if (tmpV.distanceTo(r.pos) > 0.01) throw new Error('뼈 쉬는 자리가 달라요: ' + b.name); // i18n-ok: 개발자용 오류(화면에 나오지 않는다)
+    return i;
+  });
+  const g = sk.geometry, n = g.attributes.position.count;
+  // glTF 스키닝 메시의 노드 변환은 쓰이지 않는다: 쉬는 자세의 정점 월드 = 뼈 월드 × 역바인드 × 정점(쉬는 자세에서는 뼈마다 같다)
+  const bind = new THREE.Matrix4().multiplyMatrices(sk.skeleton.bones[0].matrixWorld, sk.skeleton.boneInverses[0]);
+  const toAv = new THREE.Matrix4().multiplyMatrices(tpl.M, bind);
+  const nmat = new THREE.Matrix3().getNormalMatrix(toAv);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    tmpV.fromBufferAttribute(g.attributes.position, i).applyMatrix4(toAv).toArray(pos, i * 3);
+    tmpV.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nmat).normalize().toArray(nor, i * 3);
+    let sum = 0;
+    for (let k = 0; k < 4; k++) { si[i * 4 + k] = remap[g.attributes.skinIndex.getComponent(i, k)]; sw[i * 4 + k] = g.attributes.skinWeight.getComponent(i, k); sum += sw[i * 4 + k]; }
+    if (sum > 0) for (let k = 0; k < 4; k++) sw[i * 4 + k] /= sum;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', g.attributes.uv);
+  out.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+  out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  out.setIndex(g.index);
+  out.boundingSphere = tpl.cullSphere.clone();
+  out.userData.triangles = g.index.count / 3;
+  out.userData.gearFrom = n;
+  const material = sk.material;
+  material.side = THREE.FrontSide;
+  return { geometry: out, material, red: redTeamMaterial(material) };
+}
+
+/**
+ * 레드 팀 재질: 같은 무늬를 쓰고, 무늬 색에서 파랑이 빨강·초록보다 뚜렷이 센 곳만 빨강 쪽으로 바꾼다(밝기는 비슷하게).
+ * 회색·검정·흰색·살색은 파랑이 앞서지 않아 그대로다
+ */
+function redTeamMaterial(base) {
+  const m = base.clone();
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', [
+      '#include <map_fragment>',
+      '{',
+      '  vec3 c = diffuseColor.rgb;',
+      '  float blue = smoothstep(0.04, 0.14, c.b - max(c.r, c.g));',
+      '  float lo = min(c.r, c.g);',
+      '  diffuseColor.rgb = mix(c, vec3(c.b * 1.1 + lo * 0.2, lo * 0.35, lo * 0.4), blue);',
+      '}'
+    ].join('\n'));
+  };
+  m.customProgramCacheKey = () => 'whole-body-red';
+  return m;
+}
+
+/** 대원의 통째 몸 { geometry, material }. 아직 받는 중이거나 실패했거나 없는 대원이면 null(받기를 시작하고, 받으면 body.setLook을 다시 부른다) */
+function wholeBodyFor(tpl, id, body) {
+  const path = wholeBodyOf(id);
+  if (!path) return null;
+  let e = wholeBodies.get(path);
+  if (!e) {
+    e = { state: 'loading', geometry: null, material: null, waiting: new Set() };
+    wholeBodies.set(path, e);
+    const url = WHOLE_URL(path);
+    new GLTFLoader().loadAsync(url)
+      .then((gltf) => { Object.assign(e, wholeBodyGeometry(tpl, gltf)); e.state = 'ready'; })
+      .catch((err) => { e.state = 'failed'; console.warn('[operators] 통째 몸 모형을 쓰지 못해 예전 몸으로 그려요', url, (err && err.message) || err); }) // i18n-ok: 개발자용 로그
+      .then(() => {
+        const list = [...e.waiting];
+        e.waiting.clear();
+        for (const b of list) b.setLook(b.avatarId, b.team);
+      });
+  }
+  if (e.state === 'ready') return e;   // { geometry, material(블루), red(레드) }
+  if (e.state === 'loading' && body) e.waiting.add(body);
+  return null;
+}
+
 /* ---------------- 회전 도우미 ---------------- */
 
 const EUL = new THREE.Euler();
@@ -492,6 +800,46 @@ function segQuat(dir, hinge, out) {
   BX.normalize();
   BZ.crossVectors(BX, BY);
   return out.setFromRotationMatrix(BM.makeBasis(BX, BY, BZ));
+}
+const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
+
+/* ---------------- 걸음 틀(템플릿마다 한 번) ---------------- */
+
+const GAIT_RIGS = new WeakMap();
+/**
+ * 쉬는 자세의 뼈 위치와 발 정점으로 걸음 틀(engine/gait.js gaitRig)을 만든다. 몸 메시를 바꿔도(뼈 이름이 같으면) 따라간다.
+ *   발 길이: 발 뼈에 반 넘게 붙은 정점이 발목보다 앞(발끝)·뒤(뒤꿈치)로 나간 거리(이상한 값이면 다리 길이 비율).
+ *   다리 맞춤 회전 A는 마디마다 따로: 쉬는 자세 무릎이 조금 굽어 있어 넓적다리 A를 정강이에 쓰면 정강이가 IK 방향에서 8°쯤 비껴 선다.
+ */
+function gaitRigOf(tpl) {
+  let g = GAIT_RIGS.get(tpl);
+  if (g) return g;
+  const P = (n) => tpl.rest.get(n).pos;
+  const at = (n) => P(n).toArray();
+  const L = P('UpperLegR').distanceTo(P('LowerLegR')) + P('LowerLegR').distanceTo(P('FootR'));
+  let toe = 0, heel = 0;
+  for (const s of ['R', 'L']) {
+    const bi = tpl.boneIndex.get('Foot' + s), az = P('Foot' + s).z;
+    for (const p of tpl.parts.values()) {
+      for (let i = 0; i < p.count; i++) {
+        let w = 0;
+        for (let k = 0; k < 4; k++) if (p.si[i * 4 + k] === bi) w += p.sw[i * 4 + k];
+        if (w <= 0.5) continue;
+        const dz = p.pos[i * 3 + 2] - az;
+        toe = Math.max(toe, -dz);
+        heel = Math.max(heel, dz);
+      }
+    }
+  }
+  const foot = { toe: toe > 0.08 * L && toe < 0.4 * L ? toe : 0, heel: heel > 0.02 * L && heel < 0.15 * L ? heel : 0 };
+  const rig = gaitRig({
+    hipR: at('UpperLegR'), hipL: at('UpperLegL'), kneeR: at('LowerLegR'), kneeL: at('LowerLegL'),
+    ankleR: at('FootR'), ankleL: at('FootL'), pelvis: at('Body')
+  }, foot);
+  const segA = (a, b) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3().subVectors(P(b), P(a)).normalize(), DOWN);
+  g = { rig, thigh: [segA('UpperLegR', 'LowerLegR'), segA('UpperLegL', 'LowerLegL')], shin: [segA('LowerLegR', 'FootR'), segA('LowerLegL', 'FootL')] };
+  GAIT_RIGS.set(tpl, g);
+  return g;
 }
 
 /* ---------------- 아바타 하나의 몸 ---------------- */
@@ -517,28 +865,24 @@ export class OperatorBody {
       if (tpl.driven.has(name)) this.animBones.push(b); else this.restBones.push({ b, r });
     }
     this.animPose = new Float32Array(this.animBones.length * POSE_STRIDE);   // 뼈마다 위치 3 · 회전 4 · 크기 3
-    this.animBones.forEach((b, i) => {
-      const r = tpl.rest.get(b.name), o = i * POSE_STRIDE;
-      r.lpos.toArray(this.animPose, o); r.lq.toArray(this.animPose, o + 3); r.lscale.toArray(this.animPose, o + 7);
-    });
+    this.restAnimPose();
     this.avatarId = null; this.team = null;
     this.voxel = voxel || null;   // 블록 대원 묶음(setVoxel). null이면 보통 몸. 처음부터 블록이면 쓰지 않을 실사 무늬를 받지 않는다
     this.setLook(avatarId, team);
 
+    // 동작 클립은 쓰러짐만. 쓰러질 때(kill) 틀기 시작해서, 그 순간의 자세에서 쓰러짐으로 섞인다(믹서가 그때 자세를 원래 값으로 잡는다)
     this.mixer = new THREE.AnimationMixer(this.model);
-    this.act = {};
-    for (const [k, clip] of Object.entries(tpl.clips)) {
-      const a = this.mixer.clipAction(clip);
-      a.setEffectiveWeight(0);
-      if (k === 'death') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
-      else a.timeScale = 0;   // 이동 클립은 시간을 직접 넣는다(걸음 위상을 맞춘다)
-      a.play();
-      this.act[k] = a;
-    }
+    const death = this.mixer.clipAction(tpl.clips.death);
+    death.setLoop(THREE.LoopOnce, 1); death.clampWhenFinished = true;
+    this.act = { death };
+    // 걸음(engine/gait.js): 골반·다리·발. idleT = 서 있는 숨쉬기·무게 옮기기 시계(초상은 정해 둔 값으로 그린다)
+    this.gaitRig = gaitRigOf(tpl);
+    this.gait = new Gait(this.gaitRig.rig, { crouchDrop: SQUAT_DROP, crouchBack: SQUAT_BACK });
     this.idleT = 0;
-    this.gait = 0;            // 이동 걸음 위상 0..1
-    this.crouchGait = 0;      // 앉아 걷기 위상(라디안)
-    this.weights = { idle: 1, walk: 0, run: 0, back: 0, left: 0, right: 0 };
+    this.lastSpace = [0, 0, 0, 0]; this.hasLast = false; this.still = 0;   // 지난 갱신의 몸 위치·yaw(월드), root가 서 있던 시간
+    this.mdx = 0; this.mdz = 0; this.mdyaw = 0;                         // 이번 갱신에 몸이 간 거리·돈 각(몸 공간)
+    this.toRoot = new THREE.Matrix4();
+    this.steady = new THREE.Vector3();
 
     // 손 소켓(오른손목)·등 소켓(가슴)
     this.socket = new THREE.Group(); this.socket.name = 'operator:hand';
@@ -575,9 +919,11 @@ export class OperatorBody {
    */
   setLook(avatarId, team) {
     const v = this.voxel;
-    const geo = v ? v.geometry(this.tpl, avatarId, team) : this.tpl.geometry(avatarId, team);
+    // 통째 몸 모형이 있는 대원(operator-look.js WHOLE_BODY): 받았으면 그 모형, 받는 중·실패면 예전 몸. 블록 대원(좀비 모드)은 늘 블록이다
+    const whole = v ? null : wholeBodyFor(this.tpl, avatarId, this);
+    const geo = whole ? whole.geometry : v ? v.geometry(this.tpl, avatarId, team) : this.tpl.geometry(avatarId, team);
     if (this.mesh.geometry !== geo) this.mesh.geometry = geo;
-    const mat = v ? v.material(this.tpl, avatarId) : paintMaterialOf(this.tpl, avatarId);
+    const mat = whole ? (team === 'charterer' ? whole.red : whole.material) : v ? v.material(this.tpl, avatarId) : paintMaterialOf(this.tpl, avatarId);
     if (this.mesh.material !== mat) this.mesh.material = mat;
     const h = heightOf(avatarId);
     if (this.space.scale.x !== h) this.space.scale.setScalar(h);
@@ -609,7 +955,7 @@ export class OperatorBody {
   setAiGlasses(on) {
     if (!!on === !!this.glasses) return;
     if (on) {
-      this.glasses = new THREE.Mesh(glassesGeometry(), this.tpl.material);
+      this.glasses = new THREE.Mesh(glassesGeometry(this.avatarId), this.tpl.material);
       this.tpl.sockets.glasses.decompose(this.glasses.position, this.glasses.quaternion, this.glasses.scale);
       this.bones.Head.add(this.glasses);
     } else {
@@ -640,9 +986,27 @@ export class OperatorBody {
   revive() {
     this.dead = false;
     this.deathW = 0;
-    this.act.death.setEffectiveWeight(0);
+    this.act.death.stop();
     this.model.rotation.y = Math.PI;
     this.emote = 0; this.emoteW = 0;
+    // 쓰러진 자세가 남지 않게 클립 자세 기록을 쉬는 자세로, 걸음은 서 있는 자세로 새로(부활 자리로 옮겨 온 거리는 걷지 않는다)
+    this.restAnimPose();
+    this.gait.reset();
+    this.hasLast = false;
+  }
+
+  /** 걷지 않고 옮겼을 때(순간이동·데모 되돌리기): 걸음을 서 있는 자세로 새로 시작하고 다음 갱신의 자리를 기준으로 삼는다 */
+  resetMotion() {
+    this.gait.reset(this.gait.crouch);
+    this.hasLast = false;
+  }
+
+  /** 클립 자세 기록(restorePose가 쓴다)을 쉬는 자세로 */
+  restAnimPose() {
+    this.animBones.forEach((b, i) => {
+      const r = this.tpl.rest.get(b.name), o = i * POSE_STRIDE;
+      r.lpos.toArray(this.animPose, o); r.lq.toArray(this.animPose, o + 3); r.lscale.toArray(this.animPose, o + 7);
+    });
   }
 
   /** 지금 들고 있는 것을 등(이모트)·손 중 어디에 둘지, 투척 중이면 잠깐 숨긴다 */
@@ -683,7 +1047,6 @@ export class OperatorBody {
   /* ---- 매 갱신 ---- */
 
   update(dt, inp = {}) {
-    const tpl = this.tpl;
     this.root.updateMatrixWorld(true);
     const ck = this.dead ? 0 : Math.min(1, Math.max(0, inp.crouch || 0));
     this.lastDt = dt;
@@ -692,44 +1055,25 @@ export class OperatorBody {
     this.deathW = this.dead ? Math.min(1, this.deathW + dt / 0.18) : 0;
     const live = 1 - this.deathW;
 
-    // 이동 클립 섞기
-    const mx = inp.moveX || 0, mz = inp.moveZ || 0;
-    const speed = Math.hypot(mx, mz);
-    const move = this.dead ? 0 : smooth(0.25, 1.1, speed) * (1 - ck);
-    const W = this.weights;
-    let f = 0, b = 0, l = 0, r = 0;
-    if (speed > 1e-3) { f = Math.max(0, -mz) / speed; b = Math.max(0, mz) / speed; r = Math.max(0, mx) / speed; l = Math.max(0, -mx) / speed; }
-    const sum = f + b + l + r || 1;
-    f /= sum; b /= sum; l /= sum; r /= sum;
-    const runK = smooth(2.4, 4.4, speed);
-    const k = Math.min(1, dt * 10);
-    const ease = (key, target) => { W[key] += (target - W[key]) * k; return W[key]; };
-    ease('idle', 1 - move); ease('walk', move * f * (1 - runK)); ease('run', move * f * runK);
-    ease('back', move * b); ease('left', move * l); ease('right', move * r);
-    // 걸음 위상: 가장 큰 클립의 원래 속도에 맞춘다
-    let dom = 'run', dw = -1;
-    for (const key of ['walk', 'run', 'back', 'left', 'right']) if (W[key] > dw) { dw = W[key]; dom = key; }
-    const scale = Math.min(2.2, Math.max(0.5, speed / tpl.speeds[dom]));
-    if (speed > 0.05) this.gait = (this.gait + (dt * scale) / tpl.clips[dom].duration) % 1;
-    this.idleT = (this.idleT + dt) % tpl.clips.idle.duration;
-    for (const key of ['idle', 'walk', 'run', 'back', 'left', 'right']) {
-      const a = this.act[key];
-      a.time = key === 'idle' ? this.idleT : this.gait * tpl.clips[key].duration;
-      a.setEffectiveWeight(W[key] * live);
+    // 걸음: 이번 갱신에 몸이 간 만큼 디딘 발을 땅에 붙여 둔 채 다음 걸음을 정한다
+    this.measureMove(dt, inp);
+    if (!this.dead) {
+      const g = this.gait;
+      g.t = this.idleT;
+      g.update(dt, this.mdx, this.mdz, this.mdyaw, ck);
+      this.idleT = g.t;
     }
-    this.act.death.setEffectiveWeight(this.deathW);
     this.restorePose();
-    this.mixer.update(this.dead ? dt : 0);
-    this.saveAnimPose();
+    if (this.dead) {
+      this.act.death.setEffectiveWeight(this.deathW);
+      this.mixer.update(dt);
+      this.saveAnimPose();
+    }
 
     if (live > 0.001) {
+      if (we < 0.999) this.applyGait(live);
       const ow = live * (1 - we);
-      if (ow > 0.001) {
-        const cw = ck * ow;
-        if (cw > 0.001) this.crouchDrop(cw);
-        this.poseAim(inp, ck, ow);
-        if (cw > 0.001) this.crouchLegs(cw, speed > 0.3 ? [mx, mz] : null, dt);
-      }
+      if (ow > 0.001) this.poseAim(inp, ck, ow);
       if (we > 0.001) this.poseEmote(we * live);
     }
     if (we <= 0.001 || live <= 0.001) { if (this.propMesh) this.propMesh.visible = false; this.fxPending.length = 0; }
@@ -757,6 +1101,64 @@ export class OperatorBody {
       const b = list[i], o = i * POSE_STRIDE;
       b.position.toArray(P, o); b.quaternion.toArray(P, o + 3); b.scale.toArray(P, o + 7);
     }
+  }
+
+  /**
+   * 지난 갱신부터 몸(operator:space)이 월드에서 간 거리·돈 각을 몸 공간으로 → mdx·mdz·mdyaw.
+   * 남의 대원은 보간한 위치라 조금 흔들려도 그대로 쓴다(디딘 발이 월드에 정확히 붙는다. 걸음 크기는 gait가 속도를 걸러 정한다).
+   * root가 한동안 서 있는데 속도를 받으면(데모·무대) 그 속도로 러닝머신처럼 걷는다. 멀리 옮겨지면 서 있는 자세로 다시 시작한다
+   */
+  measureMove(dt, inp) {
+    const m = this.space.matrixWorld.elements, last = this.lastSpace;
+    const sc = Math.hypot(m[8], m[9], m[10]) || 1, yaw = Math.atan2(m[8], m[10]);
+    let dx = 0, dz = 0, dyaw = 0;
+    if (this.hasLast) {
+      const wx = m[12] - last[0], wz = m[14] - last[2], dist = Math.hypot(wx, wz);
+      if (dist > TELEPORT) this.gait.reset(this.gait.crouch);
+      else {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        dx = (wx * c - wz * s) / sc; dz = (wx * s + wz * c) / sc;
+        dyaw = wrapAngle(yaw - last[3]);
+      }
+      this.still = dist > 1e-5 ? 0 : this.still + dt;
+      if (this.still > TREADMILL_AFTER) { dx = ((inp.moveX || 0) * dt) / sc; dz = ((inp.moveZ || 0) * dt) / sc; }
+    }
+    last[0] = m[12]; last[2] = m[14]; last[3] = yaw; this.hasLast = true;
+    this.mdx = dx; this.mdz = dz; this.mdyaw = dyaw;
+  }
+
+  /**
+   * 걸음 결과를 뼈에 놓는다(무게 w로 섞음): 골반 = Body 뼈 위치·회전, 넓적다리·정강이 = 두 마디 IK(무릎은 늘 앞으로),
+   * 발 = 발목 위치와 땅 위 방향·앞뒤 기울기(뒤꿈치 디딤 → 발바닥 → 발끝 떼기). Body와 발 뼈는 Root 바로 아래라 위치도 넣는다
+   */
+  applyGait(w) {
+    const B = this.bones, rest = this.tpl.rest, g = this.gait, gr = this.gaitRig, P = g.pelvis;
+    const [v0, v1, v2, v3, v4, v5] = this.v, [q0, q1] = this.q;
+    B.Root.updateWorldMatrix(true, false);
+    this.toRoot.copy(B.Root.matrixWorld).invert().multiply(this.space.matrixWorld);   // 몸 공간 → Root 로컬
+    // 골반: 쉬는 회전 위에 방향·숙임·옆 기울기(YXZ)
+    q0.setFromEuler(EUL.set(P.pitch, P.yaw, P.roll, 'YXZ'));
+    this.setAv(B.Body, q1.copy(q0).multiply(rest.get('Body').q), w);
+    this.putBone(B.Body, v0.set(P.x, P.y, P.z), w);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 'L' : 'R', F = g.feet[i];
+      const hip = v0.fromArray(F.hip), knee = v1.fromArray(F.knee), ankle = v2.fromArray(F.ankle);
+      const u = v3.subVectors(knee, hip).normalize(), f = v4.subVectors(ankle, knee).normalize();
+      // 무릎 경첩 = 정강이 × 넓적다리(무릎이 앞으로 굽으면 다리 기준 +X). 다리가 곧으면 발 방향으로
+      const hinge = v5.crossVectors(f, u);
+      if (hinge.lengthSq() < 1e-10) hinge.set(Math.cos(F.yaw), 0, -Math.sin(F.yaw));
+      this.setAv(B['UpperLeg' + s], this.restRot('UpperLeg' + s, segQuat(u, hinge, q0), gr.thigh[i], q1), w);
+      this.setAv(B['LowerLeg' + s], this.restRot('LowerLeg' + s, segQuat(f, hinge, q0), gr.shin[i], q1), w);
+      const fb = B['Foot' + s];
+      q0.setFromEuler(EUL.set(F.pitch, F.yaw, 0, 'YXZ'));
+      this.setAv(fb, q1.copy(q0).multiply(rest.get('Foot' + s).q), w);
+      this.putBone(fb, ankle, w);
+    }
+  }
+  /** 몸 공간 점 p를 Root 바로 아래 뼈의 위치로(무게 w). p는 바뀐다 */
+  putBone(bone, p, w) {
+    p.applyMatrix4(this.toRoot);
+    if (w >= 0.999) bone.position.copy(p); else bone.position.lerp(p, w);
   }
 
   stepTimers(dt, inp) {
@@ -802,9 +1204,9 @@ export class OperatorBody {
     const kick = this.recoilT >= 0 ? Math.sin(Math.PI * Math.min(1, this.recoilT * 1.6)) * (1 - this.recoilT) : 0;
     const lean = -SQUAT_LEAN * ck;
 
-    // 몸통: 엉덩이(클립) 회전에서 가슴 목표 회전으로 나눠 굽힌다
+    // 몸통: 엉덩이(걸음이 돌린 골반) 회전에서 가슴 목표 회전으로 나눠 굽힌다. 가슴은 걸음의 숙임·숨쉬기·어깨 맞비틀림을 더한다
     const Rh = this.avQ(B.Hips, q0).multiply(q1.copy(tpl.rest.get('Hips').q).invert());
-    const Rc = qe(aim * 0.35 + lean, STANCE_TWIST + swTwist, 0, q1);
+    const Rc = qe(aim * 0.35 + lean + this.gait.chest.pitch, STANCE_TWIST + swTwist + this.gait.chest.yaw, 0, q1);
     this.setAv(B.Abdomen, this.restRot('Abdomen', q2.copy(Rh).slerp(Rc, 0.35), null, q3), w);
     this.setAv(B.Torso, this.restRot('Torso', q2.copy(Rh).slerp(Rc, 0.7), null, q3), w);
     this.setAv(B.Chest, this.restRot('Chest', Rc, null, q3), w);
@@ -820,7 +1222,9 @@ export class OperatorBody {
     const S = qe(swRx, swRy, swRz, q0);
     const chest = this.avPos(B.Chest, v0);
     const restChest = tpl.rest.get('Chest').pos;
-    const palm = (hold, out) => out.set(hold[0] - restChest.x, hold[1] - restChest.y, hold[2] - restChest.z + swZ + 0.035 * kick).applyQuaternion(S).applyQuaternion(G).add(chest);
+    // 총은 가슴을 따라가되 걸음의 위아래·옆 출렁임 반은 팔이 받는다(총구가 몸통만큼 흔들리지 않게)
+    const steady = this.steady.fromArray(this.gait.steady);
+    const palm = (hold, out) => out.set(hold[0] - restChest.x, hold[1] - restChest.y, hold[2] - restChest.z + swZ + 0.035 * kick).applyQuaternion(S).applyQuaternion(G).add(chest).sub(steady);
     const palmR = palm(HOLD_R, v1), palmL = palm(HOLD_L, v2);
     let gripR = 'grip', gripL = 'hold';
     // 손 틀(손가락이 앞): 오른손 손바닥 = 안쪽(-X), 왼손은 총몸을 받치게 조금 위로 돌린다
@@ -896,48 +1300,6 @@ export class OperatorBody {
     const thumb = hs[4];
     R.copy(H).multiply(qe(0, 0, sign * thumb * 0.5, c));
     this.setAv(B['Thumb2' + s], this.restRot('Thumb2' + s, R, A, out), w);
-  }
-
-  /** 앉은 자세 1: Body 뼈(엉덩이·다리의 부모)를 아바타 공간에서 낮추고 뒤로 뺀다 → 상체·손 목표가 따라 내려간다 */
-  crouchDrop(w) {
-    const B = this.bones, rest = this.tpl.rest;
-    const drop = this.v[0].set(0, -SQUAT_DROP * w, SQUAT_BACK * w);
-    const rootQ = this.avQ(B.Root, this.q[0]).invert();
-    drop.applyQuaternion(rootQ).divideScalar(rest.get('Root').scale);
-    B.Body.position.add(drop);
-    this.model.updateMatrixWorld(true);
-  }
-
-  /** 앉은 자세 2: 두 다리를 IK로 접어 발을 땅에 둔다. move = 로컬 이동 [x, z](앉아 걷기) */
-  crouchLegs(w, move, dt) {
-    const B = this.bones, tpl = this.tpl, rest = tpl.rest;
-    this.model.updateMatrixWorld(true);
-    if (move) this.crouchGait += dt * Math.hypot(move[0], move[1]) * 7;
-    const amp = move ? 1 : 0;
-    const mdir = move ? this.v[1].set(move[0], 0, move[1]).normalize() : this.v[1].set(0, 0, 0);
-    for (const s of ['R', 'L']) {
-      const hip = this.avPos(B['UpperLeg' + s], this.v[2]);
-      const ph = this.crouchGait + (s === 'R' ? 0 : Math.PI);
-      const foot = this.v[3].copy(rest.get('Foot' + s).pos);
-      foot.z -= 0.06;
-      foot.addScaledVector(mdir, 0.13 * amp * Math.sin(ph));
-      foot.y += 0.07 * amp * Math.max(0, Math.cos(ph));
-      const ik = solveTwoBone(hip.toArray(), foot.toArray(), tpl.limbs.thigh, tpl.limbs.shin, [s === 'R' ? 0.15 : -0.15, 0, -1]);
-      const u = this.v[4].fromArray(ik.mid).sub(hip).normalize();
-      const f = this.v[5].fromArray(ik.end).sub(this.v[6].fromArray(ik.mid)).normalize();
-      const hinge = this.v[6].crossVectors(f, u);
-      if (hinge.lengthSq() < 1e-6) hinge.set(1, 0, 0);
-      const A = tpl.align['leg' + s];
-      this.setAv(B['UpperLeg' + s], this.restRot('UpperLeg' + s, segQuat(u, hinge, this.q[1]), A, this.q[2]), w);
-      this.setAv(B['LowerLeg' + s], this.restRot('LowerLeg' + s, segQuat(f, hinge, this.q[1]), A, this.q[2]), w);
-      // 발: 땅에 평평하게(쉬는 회전), 위치는 IK 끝
-      const fb = B['Foot' + s];
-      this.setAv(fb, this.q[3].copy(rest.get('Foot' + s).q), w);
-      const p = this.v[7].fromArray(ik.end);
-      this.space.localToWorld(p);
-      fb.parent.worldToLocal(p);
-      fb.position.lerp(p, w);
-    }
   }
 
   /** 이모트 포즈(emoteanim, 리그 약속) → 온몸 뼈. 손이 머리·다른 손에 닿는 자세는 이 모델 몸에 맞게 손목 목표를 고쳐 IK로 놓는다 */

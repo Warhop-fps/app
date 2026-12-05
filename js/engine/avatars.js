@@ -43,7 +43,7 @@ import { isEnglish } from '../core/i18n.js';
 import { medalById, normalizeTitleId, titleText } from '../account/titles.js';
 import { OPERATOR_IDS, heightOf } from './operator-look.js';
 import { heldGeometry, heldKeyOf, droppedGunGeometry, glassesGeometry, HELD_KEYS } from './operator-gear.js';
-import { OperatorBody, loadOperators, operatorsReady, paintIdOf } from './operator-model.js';
+import { OperatorBody, loadOperators, operatorsReady, paintIdOf, onOperatorTex } from './operator-model.js';
 import { onPaintEnabled, paintState, paintTexture } from './operator-paint.js';
 import { VOXEL_KIT, voxelGlassesGeometry } from './operator-voxel.js';
 import { corpseState } from './corpse.js';
@@ -237,7 +237,7 @@ class Avatar {
     const v = avatarIdOf(id);
     if (v === this.avatarId) return;
     this.avatarId = v;
-    if (this.body) this.body.setLook(v, this.team);
+    if (this.body) { this.body.setLook(v, this.team); this.fitGlasses(); }
   }
   setAiGlasses(on) {
     this.aiGlasses = !!on;
@@ -253,7 +253,7 @@ class Avatar {
   fitGlasses() {
     const g = this.body && this.body.glasses;
     if (!g) return;
-    const geo = this.mgr.voxel ? voxelGlassesGeometry() : glassesGeometry();
+    const geo = this.mgr.voxel ? voxelGlassesGeometry() : glassesGeometry(this.avatarId);
     if (g.geometry !== geo) g.geometry = geo;
   }
   /** 무기 담당의 3인칭 모형으로 교체(null이면 기본 모양). obj는 손 소켓 기준(총구 = -Z) */
@@ -645,6 +645,8 @@ export function createAvatarPortraits(three, { width = 240, height = 320 } = {})
   }
   // 품질 낮음에서 그린 정점색 초상은 무늬 받기가 다시 켜지면 지우고 다시 그린다
   onPaintEnabled(() => { cache.clear(); waiting.clear(); notify(); });
+  // 몸 무늬(살·옷·머리카락)가 오기 전에 그린 초상은 머리카락이 빠져 있다. 무늬가 오면 한 번 지우고 다시 그린다
+  onOperatorTex(() => { cache.clear(); notify(); });
   function waitPaint(key, id) {
     const pid = paintIdOf(id);
     if (!pid || waiting.has(key) || paintState(pid) !== 'loading') return;

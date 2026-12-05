@@ -1,16 +1,17 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 모드 블록 대원(engine/operator-voxel-boxes.js)을 시험한다. 정점 속성 크기, 뼈 무게, 삼각형 예산, 덧칠 범위,
- *          히트박스 머리를 덮는 블록 머리, 팀 색 칸(표식·전투복)과 팀 바꿔 칠하기, 대원마다 다른 머리 실루엣을 본다.
+ * Purpose: 좀비 모드 대원(옛 SKALA 기본 캐릭터, engine/operator-voxel-boxes.js)을 시험한다. 정점 속성 크기, 뼈 무게, 삼각형 예산, 덧칠 범위,
+ *          히트박스 머리를 덮는 머리·헬멧, 옛 팀 색 칸(표식·전투복)과 팀 바꿔 칠하기, 모든 대원이 같은 몸인지,
+ *          맨얼굴의 눈·코 앞을 다른 부품이 가리지 않는지 본다.
  *          뼈 위치는 대원 GLB의 노드 표에서 직접 계산한다(three.js 없이).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HITBOX } from '../js/core/consts.js';
-import { OPERATOR_IDS, TEAM_LOOK } from '../js/engine/operator-look.js';
-import { voxelArrays, voxelBoxes, voxelTeamColors, linearOf, VOXEL_FX, VOXEL_HEAD, VOXEL_TRIANGLE_BUDGET, VOXEL_NEUTRAL } from '../js/engine/operator-voxel-boxes.js';
+import { OPERATOR_IDS } from '../js/engine/operator-look.js';
+import { voxelArrays, voxelBoxes, voxelTeamColors, voxelKeyOf, linearOf, VOXEL_FX, VOXEL_HEAD, VOXEL_KEY, VOXEL_TEAM, VOXEL_TRIANGLE_BUDGET, VOXEL_NEUTRAL } from '../js/engine/operator-voxel-boxes.js';
 
 const src = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -79,8 +80,9 @@ function viewBounds() {
 
 test('GLB에서 계산한 뼈 위치가 모델의 쉬는 자세와 맞다(머리·손목·발)', () => {
   const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 0.003);
-  assert.ok(near(joints.Head, [0, 1.524, -0.041]), JSON.stringify(joints.Head));
-  assert.ok(near(joints.WristR, [0.545, 1.375, -0.082]), JSON.stringify(joints.WristR));
+  // 실제 비율 몸(tools/models/operators): 머리 관절은 목 위(머리뼈 아래), 팔은 어깨~손목 0.51 m. 다리 관절은 원본 그대로다
+  assert.ok(near(joints.Head, [0, 1.6, -0.085]), JSON.stringify(joints.Head));
+  assert.ok(near(joints.WristR, [0.696, 1.403, -0.057]), JSON.stringify(joints.WristR));
   assert.ok(near(joints.FootL, [-0.116, 0.022, -0.06]), JSON.stringify(joints.FootL));
 });
 
@@ -93,7 +95,7 @@ test('표면 종류 번호가 operator-prims.js FX와 같다', () => {
 test('정점 속성: 모두 있고 크기가 맞으며, 색인은 정점 안이다', () => {
   for (const [id, a] of shapes) {
     const n = a.position.length / 3;
-    assert.equal(n, a.boxes * 24, id);
+    assert.equal(n, a.list.reduce((s, b) => s + b.p.length, 0), id);
     assert.equal(a.normal.length, n * 3, id);
     assert.equal(a.color.length, n * 3, id);
     assert.equal(a.fx.length, n, id);
@@ -106,6 +108,7 @@ test('정점 속성: 모두 있고 크기가 맞으며, 색인은 정점 안이�
     for (const v of a.color) assert.ok(v >= 0 && v <= 1, id);
     for (const v of a.fx) assert.ok(Object.values(VOXEL_FX).includes(v), id + ' fx ' + v);
     for (const v of a.tm) assert.ok([0, 1, 2, 3].includes(v), id + ' tm ' + v);
+    for (let i = 0; i < a.normal.length; i += 3) assert.ok(Math.abs(Math.hypot(a.normal[i], a.normal[i + 1], a.normal[i + 2]) - 1) < 1e-4, id + ' 법선 길이');
   }
 });
 
@@ -146,49 +149,74 @@ test('덧칠 범위(operator-paint.js VIEW_BOUNDS) 안에 든다', () => {
   }
 });
 
-test('블록 머리가 히트박스 머리 높이를 덮고, 몸이 발바닥에 선다', () => {
-  const H = HITBOX.HEAD, half = VOXEL_HEAD.size / 2;
-  assert.ok(VOXEL_HEAD.size >= 0.34 && VOXEL_HEAD.size <= 0.4);
-  assert.ok(VOXEL_HEAD.center[1] - half <= H.y - H.r && VOXEL_HEAD.center[1] + half >= H.y + H.r, '머리 상자 높이');
-  assert.ok(half >= H.r, '머리 상자 폭');
+test('머리·헬멧이 히트박스 머리 높이를 덮고, 몸이 발바닥에 선다', () => {
+  const H = HITBOX.HEAD;
+  // 옛 머리 상자 가운데가 히트박스 머리 구 중심이다
+  assert.ok(Math.abs(VOXEL_HEAD.center[1] - H.y) < 1e-6, '머리 가운데 높이');
   for (const [id, a] of shapes) {
     const head = a.list.filter((b) => b.bone === 'Head');
     const lo = Math.min(...head.map((b) => b.min[1])), hi = Math.max(...head.map((b) => b.max[1]));
-    assert.ok(lo <= H.y - H.r && hi >= H.y + H.r, `${id}: 머리 ${lo}..${hi}`);
+    assert.ok(lo <= H.y - H.r + 0.03 && hi >= H.y + H.r, `${id}: 머리 ${lo}..${hi}`);
     let y0 = Infinity;
     for (let i = 1; i < a.position.length; i += 3) y0 = Math.min(y0, a.position[i]);
     assert.ok(Math.abs(y0) < 1e-6, `${id}: 발바닥 ${y0}`);
   }
 });
 
-test('팀 색 칸: 모든 대원에 팀 표식과 전투복이 있고, 팀을 바꾸면 그 칸만 바뀐다', () => {
+test('팀 색 칸: 옛 팀 색(블루 남색·레드 빨강)으로 칠하고, 팀을 바꾸면 그 칸만 바뀐다', () => {
   for (const [id, a] of shapes) {
     const tms = new Set(a.tm);
     assert.ok(tms.has(1) && tms.has(2), id);
     const blue = voxelTeamColors(a, 'owner'), red = voxelTeamColors(a, 'charterer'), neutral = voxelTeamColors(a, 'neutral');
-    const accentR = linearOf(TEAM_LOOK.charterer.accent), uniformR = linearOf(TEAM_LOOK.charterer.uniform), mark = linearOf(VOXEL_NEUTRAL[1]);
+    const want = {
+      owner: { 1: linearOf(VOXEL_TEAM.owner.accent), 2: linearOf(VOXEL_TEAM.owner.suit) },
+      charterer: { 1: linearOf(VOXEL_TEAM.charterer.accent), 2: linearOf(VOXEL_TEAM.charterer.suit) },
+      neutral: { 1: linearOf(VOXEL_NEUTRAL[1]), 2: linearOf(VOXEL_NEUTRAL[2]) }
+    };
     for (let i = 0; i < a.tm.length; i++) {
       const same = [0, 1, 2].every((d) => blue[i * 3 + d] === red[i * 3 + d]);
       if (a.tm[i] === 0) assert.ok(same, `${id}: 고정 색 정점 ${i}`);
-      else assert.ok(!same, `${id}: 팀 칸 정점 ${i}`);
-      if (a.tm[i] === 1) for (let d = 0; d < 3; d++) { assert.ok(Math.abs(red[i * 3 + d] - accentR[d]) < 1e-6); assert.ok(Math.abs(neutral[i * 3 + d] - mark[d]) < 1e-6); }
-      if (a.tm[i] === 2) for (let d = 0; d < 3; d++) assert.ok(Math.abs(red[i * 3 + d] - uniformR[d]) < 1e-6);
+      else {
+        assert.ok(!same, `${id}: 팀 칸 정점 ${i}`);
+        for (const [team, arr] of [['owner', blue], ['charterer', red], ['neutral', neutral]]) {
+          for (let d = 0; d < 3; d++) assert.ok(Math.abs(arr[i * 3 + d] - want[team][a.tm[i]][d]) < 1e-6, `${id}: ${team} 칸 ${a.tm[i]}`);
+        }
+      }
     }
-    // 블루 팀 색이 기본 color 배열이다
+    // 블루 팀 색이 기본 color 배열이다. 모르는 팀은 블루 팀 색
     assert.deepEqual(Array.from(blue), Array.from(a.color), id);
+    assert.deepEqual(Array.from(voxelTeamColors(a, 'nobody')), Array.from(blue), id);
   }
 });
 
-test('대원마다 머리 실루엣(머리에 붙은 상자 묶음)이 다르다', () => {
-  const sig = (id) => JSON.stringify(voxelBoxes(id, joints).filter((b) => b.bone === 'Head' && b.tm !== 1).map((b) => [b.min, b.max].flat().map((v) => v.toFixed(3))).sort());
-  const seen = new Map();
+test('좀비 모드는 모든 대원이 같은 옛 기본 캐릭터다(지오메트리 하나를 같이 쓴다)', () => {
+  const base = shapes.get(OPERATOR_IDS[0]);
+  for (const [id, a] of shapes) {
+    assert.equal(voxelKeyOf(id), VOXEL_KEY, id);
+    assert.deepEqual(Array.from(a.position), Array.from(base.position), id);
+  }
+  assert.equal(voxelKeyOf('av_unknown'), VOXEL_KEY);
+});
+
+test('맨얼굴: 머리 상자는 살색이고, 눈·코 앞을 다른 부품(헬멧·턱끈)이 가리지 않는다', () => {
+  const [sx, sy, sz] = VOXEL_HEAD.size, [cx, cy, cz] = VOXEL_HEAD.center, fz = cz - sz / 2, e = 1e-4;
+  // 눈 둘과 코가 차지하는 얼굴 앞 칸 [x0, x1, y0, y1]
+  const ey = cy + 0.005;
+  const spots = [[0.03, 0.07, ey - 0.009, ey + 0.009], [-0.07, -0.03, ey - 0.009, ey + 0.009], [-0.025, 0.025, cy - 0.07, cy - 0.03]];
+  const inside = (b, s) => b.min[0] >= s[0] - e && b.max[0] <= s[1] + e && b.min[1] >= s[2] - e && b.max[1] <= s[3] + e;
+  const overlaps = (b, s) => b.min[0] < s[1] - e && b.max[0] > s[0] + e && b.min[1] < s[3] - e && b.max[1] > s[2] + e;
   for (const id of OPERATOR_IDS) {
-    const s = sig(id);
-    assert.ok(!seen.has(s), `${id}와 ${seen.get(s)}의 머리가 같다`);
-    seen.set(s, id);
+    const head = voxelBoxes(id, joints).filter((b) => b.bone === 'Head');
+    const cube = head.find((b) => Math.abs(b.max[0] - b.min[0] - sx) < e && Math.abs(b.max[1] - b.min[1] - sy) < e && Math.abs(b.min[2] - fz) < e);
+    assert.ok(cube && cube.fx === VOXEL_FX.SKIN && Math.abs((cube.min[0] + cube.max[0]) / 2 - cx) < e, `${id}: 머리 상자가 맨살(살색)이다`);
+    assert.equal(spots.filter((s) => head.some((b) => b.min[2] < fz - e && inside(b, s))).length, 3, `${id}: 눈 둘과 코`);
+    for (const b of head) {
+      if (b.min[2] >= fz - e) continue;
+      for (const s of spots) if (overlaps(b, s)) assert.ok(inside(b, s), `${id}: 얼굴(눈·코)을 가리는 부품 ${JSON.stringify([b.min, b.max])}`);
+    }
   }
 });
 
-test('뼈대에 걸 자리: 상자는 정해진 뼈에만 붙고 손가락 뼈는 쓰지 않는다', () => {
+test('뼈대에 걸 자리: 부품은 정해진 뼈에만 붙고 손가락 뼈는 쓰지 않는다', () => {
   for (const [id, a] of shapes) for (const b of a.list) assert.ok(!/Index|Middle|Ring|Pinky|Thumb|PT[LR]/.test(b.bone), `${id}: ${b.bone}`);
 });

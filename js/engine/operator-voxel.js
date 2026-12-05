@@ -1,8 +1,8 @@
 /*
  * Date: 06NOV2026
  * Author: Minkyu Jung
- * Purpose: 좀비 모드의 블록 대원. 상자 모양 표(engine/operator-voxel-boxes.js)를 대원 뼈대에 붙는 지오메트리로 감싸고,
- *          OperatorBody.setVoxel에 넘기는 묶음(VOXEL_KIT)과 블록 얼굴에 맞춘 AI 안경 모양을 준다.
+ * Purpose: 좀비 모드 대원(옛 SKALA 기본 캐릭터, engine/operator-voxel-boxes.js)을 대원 뼈대에 붙는 지오메트리로 감싸고,
+ *          OperatorBody.setVoxel에 넘기는 묶음(VOXEL_KIT)과 옛 얼굴에 맞춘 AI 안경 모양을 준다. 모든 대원이 같은 몸이라 지오메트리는 팀마다 하나다.
  */
 /*
  *   voxelBindGeometry(tpl, id, team = 'neutral')   // 바인드 자세 지오메트리(기준 사진용, tools/paint/capture.mjs --voxel). 팀 칸은 중립 색
@@ -88,8 +88,9 @@ export function voxelGeometry(tpl, id, team) {
 /**
  * 블록 칸(무늬의 아래 오른쪽, ATLAS.voxel)까지 덧칠해 구운 대원(tools/paint/bake.py --voxel). PAINTED에 들어 있어도 여기 없으면 정점색으로 그린다.
  * 실사 칸만 구운 무늬는 블록 칸이 빈 회색이라, 그대로 쓰면 블록 대원이 회색 한 덩어리가 된다(2026-12-02 의무병 무늬가 그렇다).
+ * 2026-12-04 대원을 맨얼굴로 다시 만들어 옛 무늬를 모두 껐다(operator-paint.js PAINT_STALE). 블록 칸도 새 모양으로 다시 구운 뒤 넣는다.
  */
-export const VOXEL_PAINTED = new Set(['av_medic', 'av_trooper', 'av_scout', 'av_signal', 'av_sapper', 'av_ranger', 'av_night', 'av_heavy', 'av_marksman', 'av_pilot', 'av_specter', 'av_nova', 'av_baekho', 'av_gust', 'av_vector', 'av_titan', 'av_mech']);
+export const VOXEL_PAINTED = new Set([]);
 
 /** 블록 대원 재질: 블록 칸까지 덧칠한 대원은 무늬의 블록 칸을 쓰는 재질(operatorMaterial(id, true), 대원마다 하나), 없으면 공용 재질 */
 export function voxelMaterialOf(tpl, id) {
@@ -105,19 +106,18 @@ export function voxelMaterialOf(tpl, id) {
 export const VOXEL_KIT = Object.freeze({ geometry: voxelGeometry, material: voxelMaterialOf });
 
 let glassesGeo = null;
-/** AI 안경(좀비 증강)을 블록 머리 앞면에 맞춘 모양. 머리 소켓은 아바타 공간 그대로라 좌표도 아바타 공간이다 */
+/** AI 안경(좀비 증강)을 옛 머리 앞면에 맞춘 모양(옛 avatars.js glassesGeometry의 수치, 목 피벗 1.50 m 기준). 머리 소켓은 아바타 공간 그대로라 좌표도 아바타 공간이다 */
 export function voxelGlassesGeometry() {
   if (glassesGeo) return glassesGeo;
-  const [cx, cy, cz] = VOXEL_HEAD.center, s = VOXEL_HEAD.size / 2;
-  const fz = cz - s, y = cy + 0.005;
+  const cz = VOXEL_HEAD.center[2], ny = VOXEL_HEAD.center[1] - 0.12;
   const parts = [
-    [0.11, 0.06, 0.02, -0.075, y, fz - 0.02, 0x35eaff], [0.11, 0.06, 0.02, 0.075, y, fz - 0.02, 0x35eaff],
-    [0.04, 0.016, 0.02, 0, y + 0.01, fz - 0.02, 0x132a35],
-    [0.02, 0.018, s * 2 + 0.04, -(s + 0.012), y + 0.01, cz, 0x132a35], [0.02, 0.018, s * 2 + 0.04, s + 0.012, y + 0.01, cz, 0x132a35]
+    [0.092, 0.046, 0.018, -0.057, 0.135, -0.139, 0x35eaff], [0.092, 0.046, 0.018, 0.057, 0.135, -0.139, 0x35eaff],
+    [0.026, 0.012, 0.024, 0, 0.14, -0.141, 0x132a35],
+    [0.018, 0.012, 0.145, -0.119, 0.14, -0.05, 0x132a35], [0.018, 0.012, 0.145, 0.119, 0.14, -0.05, 0x132a35]
   ];
   const geos = parts.map(([w, h, d, x, py, z, hex]) => {
     const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
-    g.translate(x + cx, py, z);
+    g.translate(x, py + ny, z + cz);
     const n = g.attributes.position.count, col = new Float32Array(n * 3), c = new THREE.Color(hex);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));

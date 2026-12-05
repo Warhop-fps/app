@@ -44,8 +44,10 @@
 }
 .sk-fr-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
 .sk-fr-row.is-inroom { box-shadow: inset 2px 0 0 var(--sk-ok, #3dbb78); }
-/* 대표 캐릭터 그림은 fps.css의 .sk-av-art(120x160, 좁은 화면 96x128)를 쓰므로 두 단계 선택자로 작게 줄인다 */
-.sk-fr-row .sk-fr-av { width: 40px; height: 52px; }
+/* 대표 캐릭터 그림은 fps.css의 .sk-av-art(120x160, 좁은 화면 96x128)를 쓰므로 두 단계 선택자로 작게(40x40 얼굴) 줄인다 */
+.sk-fr-row .sk-fr-av { width: 40px; height: 40px; border-radius: 4px; }
+/* 친구 목록은 얼굴 그림(256x256)을 쓴다. 실시간 초상(3:4)이 오면 위쪽(얼굴)을 채워 자른다 */
+.sk-fr-row .sk-fr-av .sk-av-img { object-fit: cover; object-position: 50% 12%; }
 .sk-fr-row .sk-fr-av .sk-av-ico { font-size: 20px; }
 .sk-fr-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sk-fr-name { overflow: hidden; font-size: 14px; font-weight: 800; white-space: nowrap; text-overflow: ellipsis; color: var(--sk-text, #d8e1ea); }

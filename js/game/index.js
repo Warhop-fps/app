@@ -18,8 +18,10 @@ import { createUI } from '../ui/index.js';
 import { takeSpectateLink } from './spectate-link.js';
 import { WEAPONS } from '../weapons/defs.js';
 import { createAvatarPortraits } from '../engine/avatars.js';
+import { operatorPortraitUrl } from '../engine/operator-portraits.js';
 import { prefetchPaint } from '../engine/operator-model.js';
 import { setPaintEnabled, setPaintMaxSize } from '../engine/operator-paint.js';
+import { setOperatorTexMaxSize } from '../engine/operator-tex.js';
 import { createWorld, setWorldContext } from './world.js';
 import { createPractice, createPracticeSetup } from './practice.js';
 import { ownsWeapon } from './modes.js';
@@ -191,12 +193,13 @@ export async function install(ctx) {
   // 무기 표 전부를 등록한다: HUD(슬롯·탄약 칸)와 무기 고르기 카드가 id로 이름·아이콘을 찾는다.
   // 좀비 물량 막기 전용 무기(기관총·유탄 발사기·바주카포, zombieOnly)는 상점·마이페이지·빠른 교체 줄이 스스로 거른다(ui/shop.js·mypage.js·loadout.js). shop이 붙은 공기총·말뚝건은 판다
   ui.setWeapons(WEAPONS);
-  // 상점·마이페이지 캐릭터 초상: 같은 대원 모델을 게임 렌더러로 캐릭터 × 팀마다 한 번 그려 둔다(처음 보여 줄 때).
+  // 상점·마이페이지·친구 목록 캐릭터 초상: 대원 콘셉트 그림에서 오린 초상(assets/ui/operators/, tools/portraits/cut.py)이 있으면 그것을 쓴다(빠르고 실사풍).
+  // 목록에 없는 대원(새 대원 등)만 같은 대원 모델을 게임 렌더러로 캐릭터 × 팀마다 한 번 그려 둔다(처음 보여 줄 때).
   // 모델을 받기 전에는 아이콘을 보이고, 받으면 다시 연결해 열려 있는 화면도 초상으로 바꾼다
   const portraits = ctx.renderer && ctx.renderer.three ? createAvatarPortraits(ctx.renderer.three) : null;
+  const art = (id, team, kind) => operatorPortraitUrl(id, team, kind) || (portraits ? portraits.get(id, team) : null);
+  ui.setAvatarArt(art);
   if (portraits) {
-    const art = (id, team) => portraits.get(id, team);
-    ui.setAvatarArt(art);
     // 상점 이모트 미리 보기: 내 캐릭터가 그 이모트를 하는 모습을 같은 모델로 그린다
     if (typeof ui.setEmoteStage === 'function') ui.setEmoteStage((canvas, id, team, emote, dt) => portraits.stage(canvas, id, team, emote, dt));
     portraits.ready.then(() => ui.setAvatarArt(art), () => { /* 모델 오류는 맵 불러오기가 화면에 알린다 */ });
@@ -210,6 +213,8 @@ export async function install(ctx) {
   function applyPaintQuality(q) {
     setPaintMaxSize(q === 'high' || !(ctx.flags && ctx.flags.touch) ? 2048 : 1024);
     setPaintEnabled(q !== 'low');
+    // 몸 무늬 세 장(살·옷·머리카락)은 품질과 상관없이 받는다(머리카락이 무늬에 있다). 휴대폰과 '낮음'은 1024²로 줄여 올린다
+    setOperatorTexMaxSize(q === 'low' || (ctx.flags && ctx.flags.touch && q !== 'high') ? 1024 : 2048);
   }
   applyPaintQuality(ctx.renderer && ctx.renderer.quality);
   let paintPrefetchOn = false;

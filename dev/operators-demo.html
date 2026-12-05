@@ -3,6 +3,7 @@
   Date: 06NOV2026
   Author: Minkyu Jung
   Purpose: 모든 대원 × 두 팀을 한 줄로 세워 이동·앉기·조준·칼·반동·재장전·투척·쓰러짐·이모트를 돌려 보는 개발용 페이지. 히트박스 선과 초상도 같이 본다.
+           걸음은 제자리(러닝머신)나 '이동'을 켜서 바닥 격자 위를 실제로 가며 본다(발이 미끄러지면 격자에 보인다. 카메라가 따라간다).
 -->
 <html lang="ko">
 <head>
@@ -52,7 +53,7 @@
   <script type="module">
     import * as THREE from 'three';
     import { createRenderer } from '../js/engine/renderer.js';
-    import { loadOperators, OperatorBody, OPERATOR_MODEL_URL } from '../js/engine/operator-model.js';
+    import { loadOperators, OperatorBody, OPERATOR_MODEL_URL, operatorTexReady } from '../js/engine/operator-model.js';
     import { createAvatarPortraits } from '../js/engine/avatars.js';
     import { VOXEL_KIT, voxelGeometry, voxelGlassesGeometry } from '../js/engine/operator-voxel.js';
     import { glassesGeometry } from '../js/engine/operator-gear.js';
@@ -70,6 +71,11 @@
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     R.scene.add(ground);
+    // 바닥 격자(0.5 m 칸): 걸음을 볼 때 켠다. 디딘 발이 격자에 대해 움직이면 미끄러지는 것이다
+    const grid = new THREE.GridHelper(200, 400, 0x2c3440, 0x4a525d);
+    grid.position.y = 0.003;
+    grid.visible = false;
+    R.scene.add(grid);
 
     const tpl = await loadOperators().catch((e) => { showErr(e); throw e; });
     // 한 줄: 블루 대원들, 레드 대원들(대원 순서 같음). 모두 카메라(+Z 쪽)를 본다
@@ -81,7 +87,7 @@
         b.root.position.set((row * OPERATOR_IDS.length + i - (OPERATOR_IDS.length - 0.5)) * SPACING + (row ? 0.4 : -0.4), 0, 0);
         b.root.rotation.y = Math.PI;
         R.scene.add(b.root);
-        bodies.push({ b, id, team });
+        bodies.push({ b, id, team, home: [b.root.position.x, b.root.position.z, b.root.rotation.y] });
       });
     });
 
@@ -113,15 +119,20 @@
       fx.update(dt);
     };
 
-    const state = { mode: 'idle', emote: 0, pitch: 0, crouch: 0, crouchTarget: 0, hit: false, paused: false, spin: false, voxel: false };
+    const state = { mode: 'idle', emote: 0, pitch: 0, crouch: 0, crouchTarget: 0, hit: false, paused: false, spin: false, voxel: false, travel: false, follow: null };
+    // 게임 속도(core/consts.js PLAYER): 보통 이동 5.2 m/s(앞·뒤·옆 모두), Shift 걷기 2.4, 앉아 2.6. turn = 제자리에서 돌기(rad/s)
     const MODES = {
-      idle: { mx: 0, mz: 0 }, walk: { mx: 0, mz: -1.8 }, run: { mx: 0, mz: -5.2 }, back: { mx: 0, mz: 4 },
-      left: { mx: -4.5, mz: 0 }, right: { mx: 4.5, mz: 0 }, diag: { mx: 3.4, mz: -3.4 },
-      crouch: { mx: 0, mz: 0, crouch: 1 }, crouchWalk: { mx: 0, mz: -2.4, crouch: 1 }
+      idle: { mx: 0, mz: 0 }, walk: { mx: 0, mz: -2.4 }, run: { mx: 0, mz: -5.2 }, back: { mx: 0, mz: 5.2 },
+      left: { mx: -5.2, mz: 0 }, right: { mx: 5.2, mz: 0 }, diag: { mx: 3.68, mz: -3.68 }, diagBack: { mx: -3.68, mz: 3.68 },
+      crouch: { mx: 0, mz: 0, crouch: 1 }, crouchWalk: { mx: 0, mz: -2.6, crouch: 1 }, crouchSide: { mx: 2.6, mz: 0, crouch: 1 },
+      turn: { mx: 0, mz: 0, spin: 2.2 }
     };
     const btn = (parent, label, fn, cls) => { const e = document.createElement('button'); e.textContent = label; e.onclick = () => fn(e); if (cls) e.className = cls; parent.append(e); return e; };
     const modeBtns = {};
-    const NAMES = { idle: '서기', walk: '걷기', run: '뛰기', back: '뒤로', left: '왼쪽', right: '오른쪽', diag: '대각선', crouch: '앉기', crouchWalk: '앉아 걷기' };
+    const NAMES = {
+      idle: '서기', walk: '걷기', run: '뛰기', back: '뒤로', left: '왼쪽', right: '오른쪽', diag: '대각선', diagBack: '뒤 대각선',
+      crouch: '앉기', crouchWalk: '앉아 걷기', crouchSide: '앉아 옆', turn: '제자리 돌기'
+    };
     for (const k of Object.keys(MODES)) modeBtns[k] = btn($('modes'), NAMES[k], () => api.mode(k));
     btn($('once'), '위 조준', () => { state.pitch = 0.7; });
     btn($('once'), '정면', () => { state.pitch = 0; });
@@ -139,7 +150,22 @@
     btn($('views'), '초상', (e) => { const p = $('portraits'); p.style.display = p.style.display === 'grid' ? 'none' : 'grid'; e.classList.toggle('on', p.style.display === 'grid'); });
     btn($('views'), '멈춤', (e) => { state.paused = !state.paused; e.classList.toggle('on', state.paused); });
     btn($('views'), '블록(좀비)', (e) => { api.voxel(!state.voxel); e.classList.toggle('on', state.voxel); });
+    btn($('views'), '이동', (e) => { api.travel(!state.travel); e.classList.toggle('on', state.travel); });
+    btn($('views'), '격자', (e) => { api.grid(!grid.visible); e.classList.toggle('on', grid.visible); });
     const all = (fn) => bodies.forEach(({ b }, i) => fn(b, i));
+    /** 이동 켜짐: 몸(root)을 모드 속도로 실제로 옮긴다. turn은 늘 제자리에서 돈다 */
+    function advance(dt) {
+      const m = MODES[state.mode];
+      for (const { b } of bodies) {
+        const r = b.root;
+        if (m.spin) r.rotation.y += m.spin * dt;
+        if (!state.travel) continue;
+        const c = Math.cos(r.rotation.y), s = Math.sin(r.rotation.y);
+        r.position.x += (m.mx * c + m.mz * s) * dt;
+        r.position.z += (-m.mx * s + m.mz * c) * dt;
+      }
+    }
+    const inputOf = (m, ck) => ({ moveX: m.mx, moveZ: m.mz, crouch: ck, pitch: state.pitch, emote: state.emote });
 
     // 초상(상점과 같은 함수)
     const portraits = createAvatarPortraits(R.three);
@@ -160,9 +186,12 @@
     const tris = OPERATOR_IDS.map((id) => `${id.padEnd(11)} ${tpl.geometry(id, 'owner').userData.triangles}`).join('\n');
 
     let camA = 0, camD = 9.5, camY = 1.3, camT = [0, 0.95, 0];
+    /** 카메라: camT를 본다. 따라가는 몸이 있으면 camT는 그 몸 자리에서 더한 거리다 */
     function placeCamera() {
-      R.camera.position.set(camT[0] + Math.sin(camA) * camD, camY, camT[2] + Math.cos(camA) * camD);
-      R.camera.lookAt(camT[0], camT[1], camT[2]);
+      const f = state.follow && state.follow.root.position;
+      const tx = camT[0] + (f ? f.x : 0), tz = camT[2] + (f ? f.z : 0);
+      R.camera.position.set(tx + Math.sin(camA) * camD, camY, tz + Math.cos(camA) * camD);
+      R.camera.lookAt(tx, camT[1], tz);
     }
 
     let last = performance.now(), fps = 60, frames = 0, fpsT = 0;
@@ -175,7 +204,7 @@
       state.crouchTarget = m.crouch || 0;
       state.crouch += Math.sign(state.crouchTarget - state.crouch) * Math.min(Math.abs(state.crouchTarget - state.crouch), dt / 0.12);
       const ck = state.crouch * state.crouch * (3 - 2 * state.crouch);
-      if (!state.paused) for (const { b } of bodies) b.update(dt, { moveX: m.mx, moveZ: m.mz, crouch: ck, pitch: state.pitch, emote: state.emote });
+      if (!state.paused) { advance(dt); for (const { b } of bodies) b.update(dt, inputOf(m, ck)); }
       if (!state.paused) drainFx(dt);
       hitGroups.forEach((h) => { h.stand.visible = state.hit && ck < 0.5; h.crouch.visible = state.hit && ck >= 0.5; });
       if (state.spin) camA += dt * 0.3;
@@ -214,7 +243,47 @@
       glasses(on) { all((b) => { b.setAiGlasses(!!on); if (b.glasses) b.glasses.geometry = state.voxel ? voxelGlassesGeometry() : glassesGeometry(); }); },
       /** 지금 몸이 블록 대원인 대원 수 */
       voxelCount: () => bodies.filter(({ b }) => b.mesh.geometry.userData.voxel === true).length,
-      step(sec, n = 1) { for (let i = 0; i < n; i++) { for (const { b } of bodies) { const m = MODES[state.mode]; b.update(sec, { moveX: m.mx, moveZ: m.mz, crouch: state.crouch, pitch: state.pitch, emote: state.emote }); } drainFx(sec); } },
+      step(sec, n = 1) {
+        for (let i = 0; i < n; i++) {
+          const m = MODES[state.mode];
+          // 멈춤 상태에서도 앉기 값은 모드를 따라간다(프레임 갱신과 같은 빠르기)
+          state.crouch += Math.sign((m.crouch || 0) - state.crouch) * Math.min(Math.abs((m.crouch || 0) - state.crouch), sec / 0.12);
+          const ck = state.crouch * state.crouch * (3 - 2 * state.crouch);
+          advance(sec);
+          for (const { b } of bodies) b.update(sec, inputOf(m, ck));
+          drainFx(sec);
+        }
+      },
+      /** 이동 켜기·끄기(끄면 제자리로) */
+      travel(on) { state.travel = !!on; if (!state.travel) api.home(); },
+      /** 모두 처음 자리·방향으로(걸음도 서 있는 자세로 새로) */
+      home() { for (const x of bodies) { x.b.root.position.set(x.home[0], 0, x.home[1]); x.b.root.rotation.y = x.home[2]; x.b.resetMotion(); } },
+      grid(on) { grid.visible = !!on; },
+      /** 카메라가 그 대원을 따라간다(camera의 t는 그 몸에서 더한 거리). 없으면 고정 */
+      follow(id, team) { const x = id ? bodies.find((o) => o.id === id && (!team || o.team === team)) : null; state.follow = x ? x.b : null; },
+      bodyOf(id, team) { const x = bodies.find((o) => o.id === id && (!team || o.team === team)); return x ? x.b : null; },
+      /**
+       * sec초 동안 step하며 그 대원의 디딘 발이 땅(월드)에서 미끄러진 거리를 잰다 → { slide(m, 한 번 디딤 안 최대), stances, cross(m, 골반 틀 가로 최소 틈) }
+       * 디딘 자리(발을 평평히 놓았을 때 발목 아래 땅)를 월드로 옮겨 본다. 그려지는 발목과의 차이는 tests/gait.test.mjs가 본다
+       */
+      footSlide(id, team, sec, dt = 1 / 60) {
+        const b = api.bodyOf(id, team), g = b.gait, plant = [null, null];
+        let slide = 0, stances = 0, cross = Infinity;
+        const p = new THREE.Vector3();
+        for (let t = 0; t < sec; t += dt) {
+          api.step(dt, 1);
+          b.root.updateMatrixWorld(true);
+          for (let i = 0; i < 2; i++) {
+            const F = g.feet[i];
+            if (F.swing) { plant[i] = null; continue; }
+            b.space.localToWorld(p.set(F.px, 0, F.pz));
+            if (!plant[i]) { plant[i] = p.clone(); stances++; } else slide = Math.max(slide, Math.hypot(p.x - plant[i].x, p.z - plant[i].z));
+          }
+          const hc = Math.cos(g.heading), hs = Math.sin(g.heading), a = g.feet[0].ankle, c = g.feet[1].ankle;
+          cross = Math.min(cross, (a[0] * hc - a[2] * hs) - (c[0] * hc - c[2] * hs));
+        }
+        return { slide, stances, cross };
+      },
       fx,
       /**
        * 동작 필름: 지금 카메라로 len초 동안의 동작을 n컷으로 나눠 한 화면(4칸 × 2줄)에 모아 그린다. 화면 가운데 세로 띠만 잘라 넣는다.
@@ -239,6 +308,7 @@
           g.fillStyle = '#e8eef5'; g.font = '12px monospace'; g.fillText(want.toFixed(2) + 's', (k % cols) * cw + 6, Math.floor(k / cols) * ch + 16);
         }
       },
+      texReady: () => operatorTexReady(),
       bodies, tpl, ready: true
     };
     api.mode('idle');
